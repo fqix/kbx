@@ -171,6 +171,7 @@ type Clients struct {
 	Metrics   metricsclient.Interface
 
 	remote *remote.Client // the session used in remote modes
+	connID string         // the connection, as the agent knows it in remote modes
 }
 
 // Warm makes sure the remote session is up (installing the agent if needed); it does nothing in direct mode.
@@ -271,7 +272,7 @@ func (f *Factory) Get(id string) (*Clients, error) {
 	if err != nil {
 		return nil, err
 	}
-	cl.remote = rt
+	cl.remote, cl.connID = rt, c.ID
 	f.clients[id] = cachedClients{hash: hash, clients: cl}
 	return cl, nil
 }

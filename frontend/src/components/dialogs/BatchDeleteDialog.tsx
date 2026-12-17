@@ -1,0 +1,81 @@
+// Deletes several objects picked in a list, one by one, and shows how each went.
+import { useState } from "react";
+import { CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react";
+import { BrowseService, errorMessage, type ObjectRef } from "@/api";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+type Result = { state: "pending" | "running" | "ok" | "error"; error?: string };
+
+export function BatchDeleteDialog(props: { kind: string; refs: ObjectRef[]; onClose: () => void; onDone: () => void }) {
+  const [results, setResults] = useState<Result[]>(() => props.refs.map(() => ({ state: "pending" })));
+  const [running, setRunning] = useState(false);
+  const started = results.some((r) => r.state !== "pending");
+  const finished = started && !running;
+  const failed = results.filter((r) => r.state === "error").length;
+
+  const run = async () => {
+    setRunning(true);
+    for (let i = 0; i < props.refs.length; i++) {
+      setResults((rs) => rs.map((r, j) => (j === i ? { state: "running" } : r)));
+      try {
+        await BrowseService.Delete(props.refs[i]);
+        setResults((rs) => rs.map((r, j) => (j === i ? { state: "ok" } : r)));
+      } catch (e) {
+        setResults((rs) => rs.map((r, j) => (j === i ? { state: "error", error: errorMessage(e) } : r)));
+      }
+    }
+    setRunning(false);
+    props.onDone();
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !running && props.onClose()}>
+      <DialogContent className="max-w-xl" showClose={false}>
+        <DialogHeader>
+          <DialogTitle>
+            Delete {props.refs.length} {props.kind}
+            {props.refs.length > 1 ? " objects" : ""}?
+          </DialogTitle>
+          <DialogDescription>Objects they own (such as a Deployment's pods) are deleted in the background. This cannot be undone.</DialogDescription>
+        </DialogHeader>
+        <ul className="max-h-72 overflow-y-auto rounded-md border text-sm">
+          {props.refs.map((r, i) => {
+            const res = results[i];
+            return (
+              <li key={r.namespace + "/" + r.name} className="flex items-start gap-2 border-b px-3 py-1.5 last:border-b-0">
+                <span className="mt-0.5 size-4 shrink-0">
+                  {res.state === "running" && <LoaderCircleIcon className="size-4 animate-spin text-muted-foreground" />}
+                  {res.state === "ok" && <CheckIcon className="size-4 text-success" />}
+                  {res.state === "error" && <XIcon className="size-4 text-destructive" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  {r.namespace && <span className="text-muted-foreground">{r.namespace}/</span>}
+                  {r.name}
+                  {res.error && <span className="block text-xs break-words text-destructive">{res.error}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        <DialogFooter>
+          {finished ? (
+            <>
+              {failed > 0 && <span className="mr-auto self-center text-sm text-destructive">{failed} failed</span>}
+              <Button onClick={props.onClose}>Close</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" disabled={running} onClick={props.onClose}>
+                Cancel
+              </Button>
+              <Button variant="destructive" disabled={running} onClick={() => void run()}>
+                {running ? "Deleting…" : "Delete"}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

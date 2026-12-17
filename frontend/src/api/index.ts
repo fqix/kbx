@@ -3,6 +3,7 @@
 import { Events } from "@wailsio/runtime";
 
 export {
+  AppService,
   AskpassService,
   BrowseService,
   ConnectionService,
@@ -10,12 +11,24 @@ export {
   RemoteService,
 } from "../../bindings/github.com/fqix/kbx/internal/service";
 export type {
+  AppSettingsView,
   AskpassEvent,
   CandidateView,
   Change,
   ContainerInfo,
   EventView,
+  ExecRequest,
+  HelmChart,
+  HelmHook,
+  HelmRelease,
+  HelmReleaseDetail,
+  HelmRepo,
+  HelmResource,
+  HelmUpgradeRequest,
   LogOptions,
+  MetricSeries,
+  MetricsRequest,
+  MetricsResult,
   ObjectRef,
   ResourceType,
   TableRow,
@@ -24,13 +37,27 @@ export type {
   ConnectionView,
   MCPSettings,
   MCPStatus,
+  NodeStats,
+  Overview,
+  PortForwardRequest,
+  PortForwardView,
   ProgressEvent,
+  RelatedGroup,
   SaveInput,
   SecretsStatus,
+  StatusCount,
+  SyncResult,
+  TermEvent,
   TestResult,
   TshNode,
+  Usage,
+  UsageList,
+  UsageValue,
+  WarningEvent,
+  WorkloadStats,
 } from "../../bindings/github.com/fqix/kbx/internal/service";
 export type {
+  AppSettings,
   AuthConfig,
   ClusterAccess,
   ConnPolicy,
@@ -43,8 +70,8 @@ export type {
 } from "../../bindings/github.com/fqix/kbx/internal/model";
 export type { ContextInfo } from "../../bindings/github.com/fqix/kbx/internal/agent";
 
-import { KbxAskpass, KbxChanged, KbxLog, KbxProgress } from "../../bindings/events";
-import type { AskpassEvent, LogEvent } from "../../bindings/github.com/fqix/kbx/internal/service";
+import { KbxAskpass, KbxChanged, KbxConnections, KbxForwards, KbxLog, KbxProgress, KbxTerm } from "../../bindings/events";
+import type { AskpassEvent, LogEvent, TermEvent } from "../../bindings/github.com/fqix/kbx/internal/service";
 
 /** Subscribes to progress steps of one operation; returns the unsubscribe function. */
 export function onProgress(op: string, cb: (step: string) => void): () => void {
@@ -70,6 +97,23 @@ export function onLog(stream: string, cb: (e: LogEvent) => void): () => void {
   return Events.On(KbxLog, (ev) => {
     if (ev.data.stream === stream) cb(ev.data);
   });
+}
+
+/** Subscribes to the output and end of one terminal. */
+export function onTerm(stream: string, cb: (e: TermEvent) => void): () => void {
+  return Events.On(KbxTerm, (ev) => {
+    if (ev.data.stream === stream) cb(ev.data);
+  });
+}
+
+/** Subscribes to connection list changes made outside the GUI's calls (a kubeconfig sync). */
+export function onConnections(cb: () => void): () => void {
+  return Events.On(KbxConnections, () => cb());
+}
+
+/** Subscribes to changes of the port forward list. */
+export function onForwards(cb: () => void): () => void {
+  return Events.On(KbxForwards, () => cb());
 }
 
 let opCounter = 0;

@@ -160,7 +160,9 @@ func TestBrowse(t *testing.T) {
 				return ok && e.Watch == watch
 			})
 			b.StopStream(watch)
-			t.Logf("OK: %s: %d resource types, %d pods in kube-system, logs and watch work", conn.Mode, len(types), len(tbl.Rows))
+
+			testDetails(ctx, t, b, conn.ID, pod)
+			t.Logf("OK: %s: %d resource types, %d pods in kube-system, logs, watch, details and overview work", conn.Mode, len(types), len(tbl.Rows))
 		})
 	}
 }
@@ -168,6 +170,82 @@ func TestBrowse(t *testing.T) {
 func contains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// testDetails covers the details panel (object, related objects) and the
+// overview page against kube-system's coredns.
+func testDetails(ctx context.Context, t *testing.T, b *service.BrowseService, connID, pod string) {
+	t.Helper()
+	deploy := service.ObjectRef{ConnID: connID, Resource: "deployments.v1.apps", Namespace: "kube-system", Name: "coredns"}
+	obj, err := b.Object(ctx, deploy)
+	if err != nil || obj["kind"] != "Deployment" {
+		t.Fatalf("object: %v %v", obj["kind"], err)
+	}
+	if md, _ := obj["metadata"].(map[string]any); md["managedFields"] != nil {
+		t.Fatal("object keeps managedFields")
+	}
+
+	rel, err := b.Related(ctx, deploy)
+	if err != nil || len(rel) != 2 || rel[0].Title != "ReplicaSets" || len(rel[0].Table.Rows) == 0 || rel[1].Title != "Pods" || !hasRow(rel[1].Table, pod) {
+		t.Fatalf("deployment related: %+v %v", rel, err)
+	}
+	// the ReplicaSet found above lists its pods, owned by it
+	rs := service.ObjectRef{ConnID: connID, Resource: rel[0].Resource, Namespace: "kube-system", Name: rel[0].Table.Rows[0].Name}
+	if rel, err := b.Related(ctx, rs); err != nil || len(rel) != 1 || len(rel[0].Table.Rows) == 0 {
+		t.Fatalf("replicaset related: %+v %v", rel, err)
+	}
+	svc := service.ObjectRef{ConnID: connID, Resource: "services", Namespace: "kube-system", Name: "kube-dns"}
+	if rel, err := b.Related(ctx, svc); err != nil || len(rel) != 1 || !hasRow(rel[0].Table, pod) {
+		t.Fatalf("service related: %+v %v", rel, err)
+	}
+	p, err := b.Object(ctx, service.ObjectRef{ConnID: connID, Resource: "pods", Namespace: "kube-system", Name: pod})
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, _ := p["spec"].(map[string]any)["nodeName"].(string)
+	if rel, err := b.Related(ctx, service.ObjectRef{ConnID: connID, Resource: "nodes", Name: node}); err != nil || len(rel) != 1 || !hasRow(rel[0].Table, pod) {
+		t.Fatalf("node related: %+v %v", rel, err)
+	}
+	if rel, err := b.Related(ctx, service.ObjectRef{ConnID: connID, Resource: "configmaps", Namespace: "kube-system", Name: "coredns"}); err != nil || len(rel) != 0 {
+		t.Fatalf("configmap related: %+v %v", rel, err)
+	}
+
+	ov, err := b.Overview(ctx, connID, "")
+	if err != nil || len(ov.Errors) != 0 || ov.Nodes == nil || ov.Nodes.Total == 0 || ov.Nodes.Ready == 0 || ov.CPU.Allocatable <= 0 || ov.Memory.Allocatable <= 0 || ov.CPU.Requests <= 0 {
+		t.Fatalf("cluster overview: %+v %v", ov, err)
+	}
+	counts := map[string]int{}
+	for _, w := range ov.Workloads {
+		if w.Error != "" {
+			t.Fatalf("overview %s: %s", w.Kind, w.Error)
+		}
+		counts[w.Kind] = w.Total
+	}
+	if len(ov.Workloads) != 7 || counts["Pod"] == 0 || counts["Deployment"] == 0 || counts["DaemonSet"] == 0 {
+		t.Fatalf("overview workloads: %+v", ov.Workloads)
+	}
+	nsov, err := b.Overview(ctx, connID, "kube-system")
+	if err != nil || nsov.Nodes != nil || nsov.CPU.Allocatable != 0 || nsov.CPU.Requests <= 0 || nsov.Workloads[0].Total == 0 || nsov.Workloads[0].Total > counts["Pod"] {
+		t.Fatalf("namespace overview: %+v %v", nsov, err)
+	}
+	// a warning event names a resource the details panel can open
+	for _, w := range ov.Warnings {
+		if w.Resource != "" && w.Name != "" {
+			if _, err := b.Object(ctx, service.ObjectRef{ConnID: connID, Resource: w.Resource, Namespace: w.Namespace, Name: w.Name}); err != nil && !strings.Contains(err.Error(), "not found") {
+				t.Fatalf("open %s %s/%s from a warning: %v", w.Resource, w.Namespace, w.Name, err)
+			}
+			break
+		}
+	}
+}
+
+func hasRow(tv service.TableView, name string) bool {
+	for _, r := range tv.Rows {
+		if r.Name == name {
 			return true
 		}
 	}

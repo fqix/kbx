@@ -89,8 +89,8 @@ KBX_IT_CA_FILE="$WORK/ca.crt" \
 KBX_IT_SERVER_INTERNAL="$SERVER_INTERNAL" \
 KBX_IT_HOST_KUBECONFIG="$WORK/kubeconfig-host" \
 KBX_IT_HOST_CONTEXT="$CTX" \
-  go test -tags integration -count=1 -v ./test/integration/ 2>&1 | sed 's/^/    /' || true
-rc=${PIPESTATUS[0]}
+  go test -tags integration -count=1 -v ./test/integration/ 2>&1 | sed 's/^/    /' && rc=0 || rc=$?
+# with pipefail the pipeline fails when go test does; || keeps set -e from exiting before the summary
 if [ "$rc" = 0 ]; then ok 7 "integration tests passed"; else echo "[7/$TOTAL] ❌ integration tests failed"; fi
 echo "total $(( $(date +%s) - T0 ))s"
 exit "$rc"

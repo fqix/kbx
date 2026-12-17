@@ -9,6 +9,22 @@ import * as kube$0 from "../kube/models.js";
 import * as model$0 from "../model/models.js";
 
 /**
+ * AppSettingsView is the settings with their defaults filled in for display.
+ */
+export interface AppSettingsView {
+    /**
+     * empty uses DefaultNodeShellImage
+     */
+    "node_shell_image"?: string;
+
+    /**
+     * kubeconfig files or folders whose contexts become connections
+     */
+    "kubeconfig_sync"?: string[] | null;
+    "default_node_shell_image": string;
+}
+
+/**
  * AskpassEvent is emitted when ssh asks something.
  */
 export interface AskpassEvent {
@@ -77,6 +93,16 @@ export interface ConnectionView {
     "ssh"?: model$0.SSHTarget | null;
     "tsh"?: model$0.TshTarget | null;
     "remote"?: model$0.RemoteKube | null;
+
+    /**
+     * where the cluster's Prometheus is; nil looks for it
+     */
+    "prometheus"?: model$0.PrometheusConfig | null;
+
+    /**
+     * set on connections kept in step with a kubeconfig file
+     */
+    "synced"?: model$0.SyncSource | null;
     "has_token": boolean;
     "has_key": boolean;
     "has_mcp_token": boolean;
@@ -85,11 +111,33 @@ export interface ConnectionView {
 }
 
 /**
+ * ConnectionsEvent is emitted with EventConnections.
+ */
+export interface ConnectionsEvent {
+}
+
+/**
  * ContainerInfo is a container of a pod.
  */
 export interface ContainerInfo {
     "name": string;
     "init": boolean;
+}
+
+/**
+ * DrainRequest drains a node; Op ties the EventProgress steps to the call.
+ */
+export interface DrainRequest {
+    "conn_id": string;
+    "node": string;
+    "op": string;
+    "force": boolean;
+    "delete_empty_dir": boolean;
+
+    /**
+     * 0 is 5 minutes
+     */
+    "timeout_seconds": number;
 }
 
 /**
@@ -102,6 +150,176 @@ export interface EventView {
     "count": number;
     "age": string;
     "source": string;
+}
+
+/**
+ * ExecRequest opens a terminal in a container. An empty command starts a
+ * shell: bash if the image has it, else sh. Attach connects to the
+ * container's running process instead (it needs stdin and a TTY to be useful).
+ */
+export interface ExecRequest {
+    "conn_id": string;
+    "namespace": string;
+    "pod": string;
+    "container": string;
+    "command": string[] | null;
+    "attach": boolean;
+    "cols": number;
+    "rows": number;
+}
+
+/**
+ * ForwardsEvent is emitted with EventForwards.
+ */
+export interface ForwardsEvent {
+}
+
+/**
+ * HelmChart is a chart version in a repository.
+ */
+export interface HelmChart {
+    /**
+     * repo/chart
+     */
+    "name": string;
+    "version": string;
+    "app_version": string;
+    "description": string;
+}
+
+/**
+ * HelmHook is a hook of a release.
+ */
+export interface HelmHook {
+    "name": string;
+    "kind": string;
+    "events": string[] | null;
+
+    /**
+     * phase, e.g. Succeeded
+     */
+    "last_run": string;
+}
+
+/**
+ * HelmRelease is one revision of a release, as listed.
+ */
+export interface HelmRelease {
+    "name": string;
+    "namespace": string;
+    "revision": number;
+    "status": string;
+    "chart": string;
+    "chart_version": string;
+    "app_version": string;
+
+    /**
+     * RFC 3339
+     */
+    "updated": string;
+    "description": string;
+}
+
+/**
+ * HelmReleaseDetail is one revision with what it installed.
+ */
+export interface HelmReleaseDetail {
+    "name": string;
+    "namespace": string;
+    "revision": number;
+    "status": string;
+    "chart": string;
+    "chart_version": string;
+    "app_version": string;
+
+    /**
+     * RFC 3339
+     */
+    "updated": string;
+    "description": string;
+    "first_deployed": string;
+    "notes": string;
+
+    /**
+     * user-supplied, YAML
+     */
+    "values": string;
+
+    /**
+     * the chart's values.yaml, as parsed
+     */
+    "default_values": string;
+
+    /**
+     * Secret values masked unless asked for
+     */
+    "manifest": string;
+    "resources": HelmResource[] | null;
+    "hooks": HelmHook[] | null;
+
+    /**
+     * newest first
+     */
+    "history": HelmRelease[] | null;
+    "chart_info": { [_ in string]?: string } | null;
+}
+
+/**
+ * HelmRepo is a chart repository.
+ */
+export interface HelmRepo {
+    "name": string;
+    "url": string;
+}
+
+/**
+ * HelmResource is an object in a release's manifest.
+ */
+export interface HelmResource {
+    "api_version": string;
+    "kind": string;
+
+    /**
+     * the release's when the manifest leaves it out
+     */
+    "namespace": string;
+    "name": string;
+
+    /**
+     * to open it, e.g. deployment.apps
+     */
+    "resource": string;
+}
+
+/**
+ * HelmUpgradeRequest upgrades a release, or installs one (Install).
+ */
+export interface HelmUpgradeRequest {
+    "conn_id": string;
+    "namespace": string;
+    "name": string;
+
+    /**
+     * repo/chart, an oci:// reference or a URL
+     */
+    "chart": string;
+
+    /**
+     * empty is the latest
+     */
+    "version": string;
+
+    /**
+     * YAML; replaces the release's values
+     */
+    "values": string;
+    "install": boolean;
+    "create_namespace": boolean;
+
+    /**
+     * render and validate with the API server, change nothing
+     */
+    "dry_run": boolean;
 }
 
 /**
@@ -122,7 +340,17 @@ export interface LogOptions {
     "namespace": string;
     "pod": string;
     "container": string;
+
+    /**
+     * every container, each line prefixed with [name]
+     */
+    "all_containers": boolean;
     "previous": boolean;
+    "timestamps": boolean;
+
+    /**
+     * 0 is 500; -1 is the whole log
+     */
     "tail": number;
 }
 
@@ -166,6 +394,89 @@ export interface MCPStatus {
 }
 
 /**
+ * MetricSeries is one metric over time.
+ */
+export interface MetricSeries {
+    /**
+     * cpu (cores), memory (bytes), net_rx, net_tx (bytes/s)
+     */
+    "name": string;
+
+    /**
+     * [unix seconds, value]
+     */
+    "points": number[][] | null;
+}
+
+/**
+ * MetricsRequest asks for metrics history of one thing.
+ */
+export interface MetricsRequest {
+    "conn_id": string;
+
+    /**
+     * cluster | node | namespace | pod | pods (a workload's pods)
+     */
+    "kind": string;
+    "namespace": string;
+
+    /**
+     * node or pod name
+     */
+    "name": string;
+
+    /**
+     * for kind=pods
+     */
+    "pods": string[] | null;
+    "minutes": number;
+}
+
+/**
+ * MetricsResult is the history, or why there is none (Available false is
+ * not a failure: the cluster may simply have no Prometheus).
+ */
+export interface MetricsResult {
+    "available": boolean;
+    "error"?: string;
+
+    /**
+     * the Prometheus service used
+     */
+    "source"?: string;
+    "series": MetricSeries[] | null;
+
+    /**
+     * seconds between points
+     */
+    "step": number;
+}
+
+/**
+ * NodeShellRequest opens a root shell on a node.
+ */
+export interface NodeShellRequest {
+    "conn_id": string;
+    "node": string;
+
+    /**
+     * EventProgress steps while the pod starts
+     */
+    "op": string;
+    "cols": number;
+    "rows": number;
+}
+
+/**
+ * NodeStats counts nodes.
+ */
+export interface NodeStats {
+    "total": number;
+    "ready": number;
+    "unschedulable": number;
+}
+
+/**
  * ObjectRef names one object.
  */
 export interface ObjectRef {
@@ -173,6 +484,106 @@ export interface ObjectRef {
     "resource": string;
     "namespace": string;
     "name": string;
+}
+
+/**
+ * Overview summarizes a cluster, or one namespace of it, for the overview page.
+ */
+export interface Overview {
+    /**
+     * "" for the whole cluster
+     */
+    "namespace": string;
+
+    /**
+     * only for the whole cluster, if nodes can be listed
+     */
+    "nodes"?: NodeStats | null;
+
+    /**
+     * cores
+     */
+    "cpu": Usage;
+
+    /**
+     * bytes
+     */
+    "memory": Usage;
+
+    /**
+     * in a fixed order
+     */
+    "workloads": WorkloadStats[] | null;
+
+    /**
+     * newest first
+     */
+    "warnings": WarningEvent[] | null;
+
+    /**
+     * parts that could not be loaded
+     */
+    "errors"?: string[] | null;
+
+    /**
+     * some list hit maxOverviewItems
+     */
+    "truncated"?: boolean;
+
+    /**
+     * CPU.Usage and Memory.Usage are set from metrics-server
+     */
+    "metrics": boolean;
+}
+
+/**
+ * PortForwardRequest forwards a local port to a port of a pod, or of a
+ * Service (to a ready pod behind it, picked again for each connection).
+ */
+export interface PortForwardRequest {
+    "conn_id": string;
+    "namespace": string;
+
+    /**
+     * Pod or Service
+     */
+    "kind": string;
+    "name": string;
+
+    /**
+     * the pod's container port, or the Service's port
+     */
+    "port": number;
+
+    /**
+     * 0 picks a free one
+     */
+    "local_port": number;
+}
+
+/**
+ * PortForwardView is a running port forward.
+ */
+export interface PortForwardView {
+    "id": string;
+    "conn_id": string;
+    "namespace": string;
+    "kind": string;
+    "name": string;
+    "port": number;
+    "local_port": number;
+
+    /**
+     * 127.0.0.1:<local port>
+     */
+    "address": string;
+    "connections": number;
+    "last_error"?: string;
+
+    /**
+     * RFC 3339
+     */
+    "started": string;
 }
 
 /**
@@ -184,6 +595,20 @@ export interface ProgressEvent {
      */
     "op": string;
     "step": string;
+}
+
+/**
+ * RelatedGroup is a list of objects related to the one in the details panel,
+ * such as the pods of a Deployment or of a Node.
+ */
+export interface RelatedGroup {
+    "title": string;
+
+    /**
+     * to open a row
+     */
+    "resource": string;
+    "table": TableView;
 }
 
 /**
@@ -205,6 +630,12 @@ export interface ResourceType {
     "namespaced": boolean;
     "short_names": string[] | null;
     "category": string;
+
+    /**
+     * Allowed is false when the connection may not list it (a
+     * SelfSubjectAccessReview said no); unknown counts as allowed.
+     */
+    "allowed": boolean;
 }
 
 /**
@@ -225,6 +656,28 @@ export interface SaveInput {
 export interface SecretsStatus {
     "available": boolean;
     "error"?: string;
+}
+
+/**
+ * StatusCount is the number of objects in one status.
+ */
+export interface StatusCount {
+    "status": string;
+    "count": number;
+}
+
+/**
+ * SyncResult says what a kubeconfig sync changed.
+ */
+export interface SyncResult {
+    "added": string[] | null;
+    "updated": string[] | null;
+    "removed": string[] | null;
+
+    /**
+     * files that could not be read; their connections are kept
+     */
+    "errors": string[] | null;
 }
 
 /**
@@ -252,6 +705,22 @@ export interface TableView {
 }
 
 /**
+ * TermEvent is output of a terminal (base64, as it may split UTF-8
+ * sequences), or its end with the exit code or the error that stopped it.
+ */
+export interface TermEvent {
+    "stream": string;
+
+    /**
+     * base64
+     */
+    "data"?: string;
+    "done"?: boolean;
+    "code"?: number;
+    "error"?: string;
+}
+
+/**
  * TestResult is the outcome of a connection test.
  */
 export interface TestResult {
@@ -268,4 +737,82 @@ export interface TestResult {
 export interface TshNode {
     "name": string;
     "hostname": string;
+}
+
+/**
+ * Usage compares what pods request and are limited to, and use when
+ * metrics-server runs, with what nodes offer. Capacity and Allocatable are
+ * zero when nodes were not listed.
+ */
+export interface Usage {
+    "capacity": number;
+    "allocatable": number;
+    "requests": number;
+    "limits": number;
+
+    /**
+     * live, from metrics-server: the nodes', or the namespace's pods'
+     */
+    "usage": number;
+}
+
+/**
+ * UsageList is the live usage of pods, nodes or a pod's containers. When the
+ * metrics API cannot be read (metrics-server not installed, no permission)
+ * Available is false and Error says why; that is not a failure of the call.
+ */
+export interface UsageList {
+    "available": boolean;
+    "error"?: string;
+
+    /**
+     * pods: "namespace/name"; nodes: name; containers: name
+     */
+    "items": { [_ in string]?: UsageValue } | null;
+
+    /**
+     * Allocatable is what each node offers, for nodes only.
+     */
+    "allocatable"?: { [_ in string]?: UsageValue } | null;
+}
+
+/**
+ * UsageValue is live CPU (cores) and memory (bytes) from metrics-server.
+ */
+export interface UsageValue {
+    "cpu": number;
+    "memory": number;
+}
+
+/**
+ * WarningEvent is a recent Warning event and the object it is about.
+ */
+export interface WarningEvent {
+    "namespace": string;
+    "kind": string;
+    "name": string;
+
+    /**
+     * to open the object, e.g. pod or replicaset.apps
+     */
+    "resource": string;
+    "reason": string;
+    "message": string;
+    "count": number;
+    "age": string;
+}
+
+/**
+ * WorkloadStats counts the objects of a workload kind by status.
+ */
+export interface WorkloadStats {
+    "kind": string;
+    "resource": string;
+    "total": number;
+
+    /**
+     * in the order of workloadStatuses
+     */
+    "statuses": StatusCount[] | null;
+    "error"?: string;
 }

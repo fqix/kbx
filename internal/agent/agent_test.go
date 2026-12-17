@@ -55,13 +55,23 @@ func TestReadOnlyViolation(t *testing.T) {
 		{"GET", "/api/v1/namespaces/default/pods/p/attach", "", true},
 		{"GET", "/api/v1/namespaces/default/pods/p/portforward", "", true},
 		{"GET", "/api/v1/namespaces/default/pods", "websocket", true},
+		// Prometheus queries through the service proxy, and nothing else of the proxy
+		{"GET", "/api/v1/namespaces/monitoring/services/prometheus-k8s:web/proxy/api/v1/query_range", "", false},
+		{"GET", "/api/v1/namespaces/monitoring/services/prom:9090/proxy/prometheus/api/v1/query", "", false},
+		{"POST", "/api/v1/namespaces/monitoring/services/prom:9090/proxy/api/v1/query", "", true},
+		{"GET", "/api/v1/namespaces/monitoring/services/prom:9090/proxy/api/v1/admin/tsdb/snapshot", "", true},
+		{"GET", "/api/v1/namespaces/monitoring/services/prom:9090/proxy/../api/v1/query", "", true},
+		{"GET", "/api/v1/namespaces/default/pods/p/proxy/api/v1/query", "", true},
+		// access reviews change nothing
+		{"POST", "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", "", false},
+		{"POST", "/apis/authorization.k8s.io/v1/subjectaccessreviews", "", true},
 	}
 	for _, c := range cases {
 		r := httptest.NewRequest(c.method, "http://x"+c.path, nil)
 		if c.upgrade != "" {
 			r.Header.Set("Upgrade", c.upgrade)
 		}
-		if got := readOnlyViolation(r, c.path) != ""; got != c.denied {
+		if got := ReadOnlyViolation(r, c.path) != ""; got != c.denied {
 			t.Errorf("%s %s upgrade=%q: denied=%v, want %v", c.method, c.path, c.upgrade, got, c.denied)
 		}
 	}

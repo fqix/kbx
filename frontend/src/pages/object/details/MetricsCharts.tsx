@@ -1,0 +1,121 @@
+// Metrics history from the cluster's Prometheus: CPU, memory and network
+// charts for a pod, a workload's pods, a node, a namespace or the cluster.
+import { useEffect, useState } from "react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
+import { BrowseService, errorMessage, type MetricsRequest, type MetricsResult, type MetricSeries } from "@/api";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/utils";
+import { formatBytes, formatCores } from "@/utils/k8s";
+
+const RANGES = [
+  { label: "1h", minutes: 60 },
+  { label: "6h", minutes: 360 },
+  { label: "24h", minutes: 1440 },
+  { label: "7d", minutes: 10080 },
+];
+const REFRESH_MS = 60_000;
+
+type Req = Omit<MetricsRequest, "minutes">;
+
+export function MetricsCharts({ request, className }: { request: Req; className?: string }) {
+  const [minutes, setMinutes] = useState(60);
+  const [result, setResult] = useState<MetricsResult | null>(null);
+  const [error, setError] = useState("");
+  const key = JSON.stringify(request);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      BrowseService.Metrics({ ...request, minutes })
+        .then((r) => {
+          if (!alive) return;
+          setResult(r);
+          setError("");
+        })
+        .catch((e) => alive && setError(errorMessage(e)));
+    void load();
+    const t = window.setInterval(() => document.visibilityState === "visible" && void load(), REFRESH_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, [key, minutes]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (error) return <p className="text-sm text-destructive">{error}</p>;
+  if (!result) return <p className="text-sm text-muted-foreground">Loading metrics…</p>;
+  if (!result.available) return <p className="text-sm text-muted-foreground">No metrics history: {result.error}</p>;
+  const series = (name: string) => result.series?.find((s) => s.name === name);
+  const time = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], minutes > 1440 ? { month: "numeric", day: "numeric" } : { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className={cn("flex flex-col gap-3", className)}>
+      <div className="flex items-center gap-1">
+        {RANGES.map((r) => (
+          <Button key={r.label} variant={minutes === r.minutes ? "secondary" : "ghost"} size="xs" onClick={() => setMinutes(r.minutes)}>
+            {r.label}
+          </Button>
+        ))}
+        <span className="ml-auto text-[11px] text-muted-foreground">from {result.source}</span>
+      </div>
+      <Chart title="CPU" lines={[{ s: series("cpu"), color: "var(--info)", label: "used" }]} format={formatCores} time={time} />
+      <Chart title="Memory" lines={[{ s: series("memory"), color: "var(--success)", label: "working set" }]} format={formatBytes} time={time} />
+      <Chart
+        title="Network"
+        lines={[
+          { s: series("net_rx"), color: "var(--info)", label: "received" },
+          { s: series("net_tx"), color: "var(--warning)", label: "sent" },
+        ]}
+        format={(v) => `${formatBytes(v)}/s`}
+        time={time}
+      />
+    </div>
+  );
+}
+
+function Chart(props: { title: string; lines: { s?: MetricSeries; color: string; label: string }[]; format: (v: number) => string; time: (ts: number) => string }) {
+  // merge the series on their timestamps
+  const rows = new Map<number, Record<string, number>>();
+  props.lines.forEach((l, i) => {
+    for (const [ts, v] of l.s?.points ?? []) {
+      const row = rows.get(ts) ?? { ts };
+      row[`v${i}`] = v;
+      rows.set(ts, row);
+    }
+  });
+  const data = [...rows.values()].sort((a, b) => a.ts - b.ts);
+  const last = props.lines.map((l) => {
+    const pts = l.s?.points ?? [];
+    return pts.length ? pts[pts.length - 1][1] : undefined;
+  });
+  return (
+    <div>
+      <div className="mb-1 flex items-baseline gap-3 text-xs">
+        <span className="font-medium">{props.title}</span>
+        {props.lines.map((l, i) => (
+          <span key={l.label} className="flex items-center gap-1 text-muted-foreground">
+            <span className="size-2 rounded-full" style={{ background: l.color }} />
+            {l.label} {last[i] !== undefined ? props.format(last[i]!) : "-"}
+          </span>
+        ))}
+      </div>
+      {data.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No data in this range.</p>
+      ) : (
+        <ResponsiveContainer width="100%" height={110}>
+        <AreaChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis dataKey="ts" tickFormatter={props.time} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} minTickGap={40} stroke="var(--border)" />
+          <YAxis tickFormatter={(v: number) => props.format(v)} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} width={64} stroke="var(--border)" />
+          <ChartTooltip
+            labelFormatter={(ts) => new Date(Number(ts) * 1000).toLocaleString()}
+            formatter={(v, name) => [props.format(Number(v)), props.lines[Number(String(name).slice(1))]?.label ?? name]}
+            contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", fontSize: 12 }}
+          />
+          {props.lines.map((l, i) => (
+            <Area key={i} type="monotone" dataKey={`v${i}`} stroke={l.color} fill={l.color} fillOpacity={0.15} strokeWidth={1.5} isAnimationActive={false} dot={false} />
+          ))}
+        </AreaChart>
+        </ResponsiveContainer>
+      )}
+    </div>
+  );
+}

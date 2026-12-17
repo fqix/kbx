@@ -4,8 +4,15 @@ A desktop app for Kubernetes connections, in the spirit of [DBX](https://github.
 
 - **Connections**: direct, or through a remote host (`ssh-remote` via your `ssh` config, `tsh-remote` via Teleport). For remote modes, kbx installs a small agent (`kbx-agent`) on the host over the session and talks HTTP/2 to it; nothing listens on the network.
 - **Credentials**: imported from kubeconfig and encrypted with a master key kept in the system keyring, or taken from the kubeconfig on the remote host.
-- **Browsing**: resource tree, live tables, YAML, events and pod logs.
+- **Browsing**: every resource type the cluster serves (custom resources too), grouped in a tree and hidden when you may not list them; live tables with status colors, sorting and several namespaces at once; a details drawer with a panel per kind (pods, workloads, services, ingresses, nodes, storage, RBAC, quotas, autoscalers, CRDs…), related objects, YAML, events and logs.
+- **Overview**: nodes, CPU and memory requests against what nodes offer, workloads by status, recent warnings; live usage from metrics-server and history charts from the cluster's Prometheus (found automatically, through the API server's service proxy).
+- **Changes**: edit YAML with a diff preview, apply YAML or a template, scale, restart, delete (one or many), cordon and drain nodes, run or suspend CronJobs.
+- **Terminals**: a shell in (or attached to) a container, a root shell on a node, port forwards to pods and services, and a local terminal whose `kubectl` and `helm` reach the connection through kbx — also through `ssh-remote` and `tsh-remote` hosts, without credentials on disk.
+- **Helm**: releases with values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install from your repositories with the `helm` on your computer.
+- **Also**: a command palette (Cmd/Ctrl+K), kubeconfig files kept in sync and color themes.
 - **MCP**: per-connection limits (namespaces, denied resources, Secret masking), production connections always read-only.
+
+Production connections are read-only everywhere: in the GUI, at the remote agent, through the local proxy and for kbx-mcp.
 
 Design: [docs/design.md](docs/design.md) (Chinese).
 

@@ -130,16 +130,18 @@ func FetchTable(ctx context.Context, cl *cluster.Clients, r Resource, ns, name s
 // RowMeta returns the namespace and name of a table row (requested with
 // includeObject=Metadata).
 func RowMeta(row metav1.TableRow) (namespace, name string) {
-	var m struct {
-		Metadata struct {
-			Namespace string `json:"namespace"`
-			Name      string `json:"name"`
-		} `json:"metadata"`
-	}
+	m := RowObjectMeta(row)
+	return m.Namespace, m.Name
+}
+
+// RowObjectMeta returns the metadata of a table row (requested with
+// includeObject=Metadata); it is empty if the row carries no object.
+func RowObjectMeta(row metav1.TableRow) metav1.ObjectMeta {
+	var m metav1.PartialObjectMetadata
 	if len(row.Object.Raw) > 0 && json.Unmarshal(row.Object.Raw, &m) == nil {
-		return m.Metadata.Namespace, m.Metadata.Name
+		return m.ObjectMeta
 	}
-	return "", ""
+	return metav1.ObjectMeta{}
 }
 
 // Cell formats a table cell like kubectl does; long text is cut to max runes.

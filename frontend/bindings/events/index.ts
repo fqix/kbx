@@ -19,6 +19,16 @@ export const KbxAskpass = "kbx:askpass";
 export const KbxChanged = "kbx:changed";
 
 /**
+ * Name of the custom event "kbx:connections".
+ */
+export const KbxConnections = "kbx:connections";
+
+/**
+ * Name of the custom event "kbx:forwards".
+ */
+export const KbxForwards = "kbx:forwards";
+
+/**
  * Name of the custom event "kbx:log".
  */
 export const KbxLog = "kbx:log";
@@ -27,4 +37,9 @@ export const KbxLog = "kbx:log";
  * Name of the custom event "kbx:progress".
  */
 export const KbxProgress = "kbx:progress";
+
+/**
+ * Name of the custom event "kbx:term".
+ */
+export const KbxTerm = "kbx:term";
 

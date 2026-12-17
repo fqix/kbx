@@ -2,6 +2,7 @@ package agent
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -13,11 +14,28 @@ var deniedSubresources = map[string]bool{
 	"proxy":       true,
 }
 
-// readOnlyViolation reports why a request is denied on a read-only connection, or "" if it is allowed.
+// Reviews that only ask the authorizer a question; creating them changes nothing.
+var reviewPaths = map[string]bool{
+	"/apis/authorization.k8s.io/v1/selfsubjectaccessreviews": true,
+	"/apis/authorization.k8s.io/v1/selfsubjectrulesreviews":  true,
+}
+
+// promQuery matches Prometheus queries through the service proxy, which
+// read-only connections allow so kbx can draw metrics: only GET of the query
+// endpoints, under an optional route prefix.
+var promQuery = regexp.MustCompile(`^/api/v1/namespaces/[a-z0-9-]+/services/[a-z0-9.:-]+/proxy(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*/api/v1/(query|query_range)$`)
+
+// ReadOnlyViolation reports why a request is denied on a read-only connection, or "" if it is allowed.
 // apiPath is the API path with the /k8s/<id> prefix removed.
-func readOnlyViolation(r *http.Request, apiPath string) string {
+func ReadOnlyViolation(r *http.Request, apiPath string) string {
+	if r.Method == http.MethodPost && reviewPaths[apiPath] && r.URL.RawQuery == "" {
+		return ""
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return "method not allowed: " + r.Method
+	}
+	if r.Method == http.MethodGet && promQuery.MatchString(apiPath) && r.Header.Get("Upgrade") == "" {
+		return ""
 	}
 	if r.Header.Get("Upgrade") != "" || strings.EqualFold(r.Header.Get("Connection"), "upgrade") {
 		return "protocol upgrade not allowed"

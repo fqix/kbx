@@ -1,6 +1,6 @@
 # kbx 设计方案
 
-> 状态：v0.2（2026-12-17），M1–M6 已实现
+> 状态：v0.2（2026-12-18），M1–M9 已实现（插件系统待定方案见 docs/plugins.md）
 > 一句话：像 dbx 管数据库那样管 Kubernetes 集群——桌面客户端保存连接与加密凭据，可直连，也可仿照 VS Code Remote-SSH 在跳板机上放一个 agent 远程访问集群；附带一个受权限约束的 MCP server，让 AI 按连接名安全地查集群。
 >
 > v0.2 变更：去掉通用隧道链（SOCKS5 / HTTP CONNECT / direct-tcpip 串联），改为 `direct` / `ssh-remote` / `tsh-remote` 三种连接模式；补充跨平台。
@@ -41,7 +41,6 @@
 5. 本地端支持 macOS / Windows / Linux。
 
 **非目标（v1 不做）**
-- GUI 的 exec 终端、port-forward（远端模式需要协议升级，agent 不支持，见 §6.3）。
 - 远端 agent 支持 Linux 以外的系统。
 - 多用户、服务端部署、Web 版；导出 kubeconfig 给 kubectl 用。
 
@@ -256,7 +255,12 @@ type Launcher interface {
 - 本地：`golang.org/x/net/http2` 的 `Transport.NewClientConn` 建在会话的 stdin/stdout 上，包装成 `http.RoundTripper`；会话断开时下一次请求自动重建（GUI 可能再次弹认证框，`kbx-mcp` 失败即报错）。
 - `rest.Config`：`Host = "http://kbx-agent/k8s/<连接ID>"`、`Transport = 上述 RoundTripper`、TLS 与认证字段留空。client-go 支持 Host 带路径前缀（依据：`client-go/rest/config.go:57-60`「the (optional) Path of that URL represents a prefix」）。
 - 远端：agent 用 `http2.Server.ServeConn` 服务 stdin/stdout；`/k8s/<连接ID>/...` 去掉前缀后用 `httputil.ReverseProxy` 转发，下游 transport 由 `rest.TransportFor(restConfig)` 生成（TLS、token、证书、exec 插件、token 刷新都由 client-go 处理）。
-- watch、日志 follow 是普通的流式响应，HTTP/2 上没有问题；exec / attach / port-forward 需要协议升级，v1 不支持（agent 直接拒绝，见 §6.5）。
+- watch、日志 follow 是普通的流式响应，HTTP/2 上没有问题。exec / port-forward 需要协议升级（WebSocket 或 SPDY），不能经 HTTP/2 反向代理；client-go 的升级路径也不接受自定义 Dial（`transport/websocket/roundtripper.go` 自建 gorilla Dialer），所以不走 `/k8s/` 代理，而由凭据所在的一端执行：
+  - `internal/kstream` 用 client-go 执行 exec（先 WebSocket v5，失败回退 SPDY）和单连接 port-forward（先 SPDY over WebSocket，失败回退 SPDY）。direct 模式在本地调用；远端模式由 agent 调用。
+  - 协议版本 2 新增两个 agent 端点，均为全双工 HTTP/2 流：`POST /kbx/v1/exec/<连接ID>`，请求体和响应体都是帧（1 字节类型 + 4 字节长度 + 负载；客户端发 options / stdin / stdin EOF / resize，agent 回 stdout / stderr / exit）；`POST /kbx/v1/portforward/<连接ID>?namespace&pod&port`，请求体和响应体就是端口上的原始字节，中途出错用 trailer `Kbx-Error` 带回。
+  - 每条转发连接单独建一次到 API server 的流；agent 的 stdin 写入走独立 goroutine，命令没读输入时不会挡住后面的 resize。
+  - attach（M9）走同一个端点：ExecOptions.Attach 为真时改用 attach 子资源。`/proxy` 子资源仍不经 agent 转发，只有 Prometheus 查询例外（见 §6.5）。
+- 只读连接（生产连接、MCP 设为只读的连接）的 agent 直接拒绝 exec / port-forward 端点（403 `KbxReadOnly`）。
 - agent 在 stdin 关闭（会话断开）时退出，不在远端留常驻进程。
 
 ### 6.4 会话配置与凭据
@@ -281,7 +285,8 @@ agent 启动后从 stdin 读取一行 JSON：
 
 本地 `kbx-mcp` 的策略（§9）是第一道防线；agent 对 `read_only: true` 的 context 再做一次：
 - 只放行 `GET` / `HEAD`。
-- 拒绝带 `Upgrade` / `Connection: upgrade` 头的请求，以及路径中含 `/exec`、`/attach`、`/portforward`、`/proxy` 子资源的请求（WebSocket exec 用的也是 GET）。
+- 拒绝带 `Upgrade` / `Connection: upgrade` 头的请求，以及路径中含 `/exec`、`/attach`、`/portforward`、`/proxy` 子资源的请求（WebSocket exec 用的也是 GET）；`/kbx/v1/exec`、`/kbx/v1/portforward` 端点对只读连接也直接拒绝。
+- 例外（M9）：放行 `POST /apis/authorization.k8s.io/v1/selfsubjectaccessreviews`、`selfsubjectrulesreviews`（只问授权、不改状态，用来隐藏无权限的资源类型）；放行 `GET /api/v1/namespaces/<ns>/services/<svc>/proxy[/<前缀>]/api/v1/query` 和 `query_range`（画 Prometheus 曲线；路径段不能以点开头，防 `..`）。其他 proxy 请求仍拒绝。
 - 被拒时返回 `403` 与 K8s 风格的 `Status`，`reason: KbxReadOnly`。
 
 ---
@@ -404,7 +409,35 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 布局（M3 实现）：顶部工具栏（macOS 上与标题栏合一）→ 左侧按环境分组的连接树（搜索、状态点、悬停菜单）→ 中间为欢迎页（统计、Quick Start、Shortcuts、MCP 注册命令）或连接详情页 → 底部状态栏。连接对话框为 Basic / Access / Cluster & TLS / MCP credentials 标签页，底部 Test Connection 可测试未保存的草稿；MCP 权限在设置对话框里。
 
-资源浏览（M4 实现）：侧栏展开连接后按 Workloads / Network / Config / Storage / Access / Cluster / Other / Custom Resources 分类列出可 list 的资源类型；点类型在主区以标签页打开服务端 Table（namespace 选择、label selector、按名过滤，watch 实时刷新，单次最多 2000 行）；点行打开对象标签页：YAML（隐藏 managedFields，Secret 默认打码、二次确认后显示）、事件、Pod 日志（容器切换、previous、实时跟随，每 100ms 批量推送）。GUI 与 kbx-mcp 共用 `internal/kube` 的资源解析与 Table 请求。
+资源浏览（M4 实现）：侧栏展开连接后按 Workloads / Network / Config / Storage / Access / Cluster / Other / Custom Resources 分类列出可 list 的资源类型；点类型在主区以标签页打开服务端 Table（namespace 选择、label selector、按名过滤，watch 实时刷新，单次最多 2000 行）；点行打开对象详情（M7 起改为右侧抽屉，见下）：YAML（隐藏 managedFields，Secret 默认打码、二次确认后显示）、事件、Pod 日志（容器切换、previous、实时跟随，每 100ms 批量推送）。GUI 与 kbx-mcp 共用 `internal/kube` 的资源解析与 Table 请求。
+
+资源详情与概览（M7 实现，交互参考 Lens）：
+- 详情抽屉：在列表或概览页上从右侧滑出，可拖动调宽（宽度记在 localStorage），Esc 关闭；标签为 Overview / YAML / Events / Logs（Pod）。抽屉内的链接（所属对象、节点、Service、PVC、ConfigMap、Secret、关联对象等）压栈打开，Back 返回上一个。列表 watch 有变化时抽屉的 Overview 一并刷新。
+- Overview 按 kind 展示：通用的 metadata（创建时间、Controlled by、labels、annotations、finalizers）+ 专用详情：Pod（状态、节点、IP、QoS、容器的状态 / 镜像 / 端口 / requests / limits / 探针 / 挂载 / 环境变量来源、卷、容忍）、Deployment / StatefulSet / DaemonSet / ReplicaSet / ReplicationController / Job / CronJob（副本或完成情况、策略、selector、conditions、Pod 模板）、Service（类型、IP、端口、selector）、Ingress（规则、TLS）、ConfigMap（键值）、Secret（键与打码长度）、Node（地址、系统信息、capacity / allocatable、taints、conditions、镜像）、Namespace、PVC、PV；其他 kind 只显示 metadata 与 conditions。数据来自 `BrowseService.Object`（净化后的对象）。
+- 关联对象（`BrowseService.Related`，复用服务端 Table）：Deployment → 它拥有的 ReplicaSet + selector 匹配的 Pod；ReplicaSet / StatefulSet / DaemonSet / Job / ReplicationController → selector 匹配且 ownerReference 指向它的 Pod；CronJob → 它拥有的 Job；Service → selector 匹配的 Pod；Node → `spec.nodeName` 为它的 Pod；PVC → 挂载它的 Pod（含通用临时卷）。
+- 概览页（侧栏每个连接下的 Overview，`BrowseService.Overview`）：全集群或单个 namespace；节点 Ready / 总数 / 已 cordon；CPU、内存的 requests、limits 占 allocatable 的比例（按调度器口径计算：app 容器与 sidecar 相加，取与 init 容器的较大值，加 overhead，不计已结束的 Pod；不是实时用量，实时用量需要 metrics-server，未做）；Pod / Deployment / StatefulSet / DaemonSet / ReplicaSet / Job / CronJob 按状态计数的环形图；最近 50 条 Warning 事件，可点开对象。每类最多统计 20000 个对象，超出时提示；连接无权读取的部分单独报错，其余照常显示；页面每 30 秒刷新一次。图表用 recharts。
+- 列表着色：Status / Phase 列按状态着色（Running 绿、Pending 黄、CrashLoopBackOff 等红），Ready / Completions 的 `a/b` 未满时为黄色，Restarts 非 0 为黄色。
+
+完善（M8 实现）：
+- 详情补齐：HPA、NetworkPolicy、Endpoints、EndpointSlice、IngressClass、ResourceQuota、LimitRange、PDB、PriorityClass、ServiceAccount、Role / ClusterRole、RoleBinding / ClusterRoleBinding、StorageClass、CRD；没有专用详情的 kind（主要是自定义资源）把 spec 和 status 展开成键值树。关联对象新增 PDB / NetworkPolicy → selector 选中的 Pod（PDB 没有 selector 时不列）。
+- 列表交互：点表头排序（数字感知，Age 按时长，CPU / 内存按数值），三态切换；namespace 可多选（每个 namespace 各请求一次、各开一个 watch 再合并）；行右键菜单（详情、日志、Shell、YAML、事件、复制名称、扩缩容、重启、删除）；勾选多行批量删除（逐个删除并显示每项结果）。
+- 实时用量（metrics-server，`BrowseService.Usage` / `ContainerUsage`）：Pod、Node 列表加 CPU / 内存列（Node 带占 allocatable 的比例），Pod 详情显示整体和每个容器的用量，Node 详情显示占 allocatable 的比例，概览页加「Usage」环。读不到 metrics API（没装 metrics-server、无权限）时 `available=false`，界面隐藏这些内容，不算错误。每 30 秒刷新，列表变化时最多 10 秒刷新一次。
+- exec 终端：Pod 抽屉的 Shell 标签（xterm.js），可选容器；默认命令先找 bash，没有就用 sh；输出每 20ms 合并成一个事件（base64）推给前端；切换标签不断开，Reconnect 重建。生产连接禁用。
+- port-forward：Pod / Service 抽屉的 Forward 按钮，只监听 127.0.0.1，本地端口可留空自动分配；Service 每条新连接都重新选一个 ready 的 Pod，并解析具名 targetPort；状态栏显示正在运行的转发，可打开、复制、停止。生产连接禁用；退出 kbx 时全部关闭。
+- Helm（只读）：侧栏每个连接下的「Helm releases」。直接读 Helm 3 存在集群里的 release 记录（`owner=helm` 的 `helm.sh/release.v1` Secret，以及 ConfigMap 驱动），解 base64 + gzip + JSON，不引入 Helm SDK，远端模式同样可用。列表显示每个 release 的最新版本；抽屉显示状态、chart、notes、manifest 里的资源（可点开）、hooks、用户 values 与 chart 默认 values、渲染后的 manifest（其中 Secret 的值默认打码，二次确认后显示）、历史版本，以及任意两个版本的 values + manifest diff。卸载、回滚、升级不做。
+
+对齐 Lens（M9 实现）：
+- 运维动作：Node 抽屉的 Cordon / Uncordon、Drain（先 cordon，再用 Eviction API 逐个驱逐以遵守 PDB，被 PDB 挡住时每 5 秒重试直到超时；跳过 DaemonSet 和静态 Pod；无控制器的 Pod、带 emptyDir 的 Pod 需要勾选对应选项；逐步进度显示在对话框）、Node Shell（在该节点建一个特权 Pod，hostPID / hostNetwork / hostIPC、容忍所有污点，再 `nsenter -t 1` 进宿主机；会话结束删除 Pod，Pod 本身 6 小时后自动结束；镜像在设置里可改，默认 alpine）。Pod Shell 标签可切换 Attach。CronJob 抽屉有 Run now（按模板建 Job，ownerReference 指向 CronJob，标注 `cronjob.kubernetes.io/instantiate=manual`）和 Suspend / Resume。生产连接全部禁用。
+- 日志：全部容器（每行前缀 `[容器名]`）、时间戳、搜索（只显示匹配行并高亮）、保存完整日志到文件（系统保存对话框，不只是当前视图）。
+- 按权限隐藏：ResourceTypes 发一次 SelfSubjectRulesReview（连接的默认 namespace，没有就用 default；ClusterRoleBinding 的规则在任何 namespace 都生效），本地匹配每个类型的 list 权限；没权限的类型在侧栏折叠，可展开。审查失败或结果不完整（某些授权器列不出规则）时视为有权限。逐个类型发 SelfSubjectAccessReview 会被 client-go 默认 5 QPS 限流，85 个类型要十几秒，所以不用。
+- 命令面板：Cmd/Ctrl+K，搜索连接、概览、Helm、终端、资源类型和应用命令（子序列模糊匹配）。
+- 资源模板：Apply YAML 可从 Deployment、Service、Ingress、ConfigMap、Secret、Job、CronJob、PVC、Namespace、ServiceAccount+Role+Binding、HPA 模板开始。
+- kubeconfig 同步：设置 → General 里列文件或目录；启动时和每 30 秒同步一次，也可手动 Sync now。新 context 自动建连接（记录 `synced` 来源和内容哈希），内容变了就更新集群设置（名称、环境、生产标记、MCP 设置保留），context 消失则删除连接；文件读不到时保留它的连接；不碰用户自己建的连接。
+- Prometheus 曲线：经 API server 的 service proxy 访问集群里的 Prometheus（自动找 prometheus-operated、prometheus-k8s、kube-prometheus-stack-prometheus、prometheus-server 等；连接设置里可指定 `namespace/service:port` 和路径前缀，或关闭）。用 cAdvisor 指标画 CPU、内存、网络收发曲线（1h / 6h / 24h / 7d，约 240 个点，每分钟刷新）：Pod、工作负载（它的 Pod）、Node（`node` 或 `instance` 标签）、Namespace、整个集群。读不到时显示原因，不报错。
+- 本地认证代理：每个连接按需在 127.0.0.1 随机端口起一个 HTTPS 反向代理（证书由本进程自签，CA 写进 kubeconfig；client-go 只在 TLS 下发送凭据，见 `clientcmd/client_config.go` 的 `IsConfigTransportTLS`），只认随机 token；给本地工具的临时 kubeconfig（权限 0600，退出时删除）里只有这个 token，不落真实凭据。请求经连接自己的客户端转发，三种模式都能用；生产连接按 agent 同一套只读规则过滤；远端模式下协议升级（kubectl exec / port-forward）无法经 agent，返回 501 并提示改用 kbx 的 Shell / Forward。direct 模式的升级请求改用只走 HTTP/1.1 的 transport 转发。
+- Helm 写操作：调用本机 helm（PATH 或 /opt/homebrew/bin、/usr/local/bin 等常见目录）指向本地代理：升级（选仓库里的 chart 和版本，编辑 values，可先 Preview 即 `--dry-run=server`）、按历史版本回滚、卸载（可保留历史）、从仓库搜索 chart 并安装（默认 values 取自 `helm show values`）、管理 helm 自己的仓库（列出、添加、删除、更新）。生产连接拒绝。
+- 本地终端：连接菜单或命令面板「Open terminal」，用 go-pty 起用户的登录 shell（Windows 为 PowerShell），`KUBECONFIG` 指向本地代理，kubectl、helm 等工具直接可用；切换标签不断开。
+- 主题：Light、Dark（样式表自带配色）以及 Nord、Dracula、Solarized Light / Dark、GitHub Dark、Tokyo Night。主题覆盖 CSS 变量（背景、文字、边框、侧栏、主色、状态色），并给终端和日志视图提供背景、前景和 16 色 ANSI 配色；图表用 CSS 变量所以跟着变。设置 → General 里用色块预览选择，命令面板也能切换，立即生效并记住；工具栏按钮仍是亮 / 暗快速切换。
 
 分发（M5 实现）：
 - macOS：`scripts/package-macos.sh` 生成通用二进制（arm64 + x86_64）的 kbx.app 与 dmg，`Contents/Resources` 内置 kbx-mcp 与 agent 包；默认 ad-hoc 签名，设置 `KBX_SIGN_IDENTITY` / `KBX_NOTARY_PROFILE` 时走 Developer ID 签名与公证。
@@ -419,7 +452,8 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | 连接 | 按环境分组，生产红色标识；新建（三种模式）/ 导入 kubeconfig / 测试连接（逐步进度） |
 | 远端选择 | ssh-remote：从 `~/.ssh/config` 列出 Host 别名；tsh-remote：`tsh ls` 列节点；再列出远端 kubeconfig 的 context |
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
-| 详情 | YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换） |
+| 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换） |
+| 概览 | 节点健康、CPU / 内存 requests 与 limits 占比、各类工作负载按状态计数、最近 Warning 事件 |
 | MCP 设置 | 模式、允许的连接、每连接 namespace / 资源类型、工具白名单；`kbx-mcp` 安装状态；显示注册到 Claude Code 的完整命令，由用户执行 |
 | 认证弹框 | ssh 的 askpass：密码、OTP、主机密钥确认 |
 
@@ -481,6 +515,9 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | M4 资源浏览 | 资源树、Table、YAML、事件、日志 | 对 kind 和一个远端模式的集群走查通过 |
 | M5 分发 | 发布流程（agent 构建、sha256、GitHub Release）、`kbx-mcp` 安装、打包 | 新机器按文档能装起来，远端能自动下载 agent |
 | M6 写操作 | MCP：apply / scale / restart / delete（dry-run + diff）；GUI：编辑、Apply YAML、扩缩容、重启、删除 | 集成测试覆盖 direct / ssh-remote 的写操作和拒绝路径；exec / port-forward 未做 |
+| M7 详情与概览 | 右侧详情抽屉（按 kind 的详情、关联对象）、集群 / namespace 概览页、列表状态着色 | 集成测试覆盖 direct / ssh-remote 的 Object / Related / Overview；GUI 走查 |
+| M9 对齐 Lens | 节点 cordon / drain / shell、attach、CronJob 触发与暂停、日志增强、按权限隐藏、命令面板、资源模板、kubeconfig 同步、Prometheus 曲线、本地认证代理 + Helm 写操作（helm 命令）、本地 kubectl 终端、配色主题 | 集成测试覆盖 direct / ssh-remote；GUI 未走查 |
+| M8 完善 | 其余资源详情、列表交互（排序 / 多 namespace / 右键菜单 / 批量删除）、metrics-server 实时用量、exec 终端与 port-forward（agent 协议 v2）、Helm release 只读浏览 | 集成测试覆盖 direct / ssh-remote 的 exec、port-forward、用量、Helm；GUI 未走查 |
 
 ---
 
@@ -493,6 +530,10 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | `golang.org/x/net` | v0.65.0 | `http2`（h2c 通道） | 已加入 |
 | `github.com/wailsapp/wails/v3` | v3.1.0 | 桌面框架 | 已加入 |
 | 前端：react 18、vite 8、typescript 5、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |
+| 前端：recharts 3.11（及 peer 依赖 react-is 18） | 见 frontend/package-lock.json | 概览页图表 | M7 |
+| 前端：@xterm/xterm 6.0、@xterm/addon-fit 0.11 | 见 frontend/package-lock.json | exec 终端 | M8 |
+| `github.com/aymanbagabas/go-pty` | v0.2.3（带入 creack/pty、u-root 为 indirect） | 本地终端的伪终端（macOS / Linux / Windows ConPTY） | M9 |
+| `gorilla/websocket`、`moby/spdystream`、`k8s.io/streaming`（indirect） | 见 go.mod | client-go 的 remotecommand / portforward 自带的依赖 | M8 |
 | `github.com/modelcontextprotocol/go-sdk` | v1.9.1 | MCP server | M2 |
 | `k8s.io/metrics` | v0.38.0 | `kbx_top` | M2 |
 

@@ -104,6 +104,9 @@ func (s *ConnectionService) Save(in SaveInput) (string, error) {
 		var oldAuth, oldMCP *model.AuthConfig
 		if old != nil {
 			oldAuth, oldMCP = authOf(old), old.MCPAuth
+			c.Synced = old.Synced // only a sync sets it
+		} else {
+			c.Synced = nil
 		}
 		obsolete = nil
 		if a := authOf(&c); a != nil {

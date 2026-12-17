@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, newOpId, onProgress } from "../api";
+import { setCurrentTheme, themeById, THEMES } from "@/styles/themes";
 
 /** Loads data on mount and on reload(); keeps the last error as text. */
 export function useLoad<T>(load: () => Promise<T>) {
@@ -52,20 +53,22 @@ export function useProgressOp() {
   return { steps, running, run };
 }
 
-/** Light / dark theme: follows the system until the user picks one, which is remembered. */
+/**
+ * The color theme: light or dark after the system until the user picks one,
+ * which is remembered. toggle switches between the plain light and dark ones.
+ */
 export function useTheme() {
-  const [dark, setDark] = useState<boolean>(() => {
+  const [themeId, setThemeId] = useState<string>(() => {
     const saved = localStorage.getItem("kbx.theme");
-    return saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    if (themeById(saved)) return saved!;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   });
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
-  const toggle = useCallback(() => {
-    setDark((d) => {
-      localStorage.setItem("kbx.theme", d ? "light" : "dark");
-      return !d;
-    });
+  const theme = themeById(themeId) ?? THEMES[0];
+  useEffect(() => setCurrentTheme(theme), [theme]);
+  const setTheme = useCallback((id: string) => {
+    localStorage.setItem("kbx.theme", id);
+    setThemeId(id);
   }, []);
-  return { dark, toggle };
+  const toggle = useCallback(() => setTheme(theme.dark ? "light" : "dark"), [theme, setTheme]);
+  return { dark: theme.dark, theme, setTheme, toggle };
 }

@@ -1,9 +1,9 @@
 // App shell in the DBX layout: toolbar on top, connection and resource tree on
-// the left, tabs (connection, resource list, object) or the welcome dashboard
+// the left, tabs (connection, overview, resource list, Helm releases) or the welcome dashboard
 // in the middle, status bar at the bottom.
-import { useCallback, useEffect, useState } from "react";
-import { ChevronsRightIcon } from "lucide-react";
-import { BrowseService, ConnectionService, MCPService, errorMessage, type ConnectionView, type ResourceType } from "@/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BotIcon, ChevronsRightIcon, FileInputIcon, LayoutDashboardIcon, MoonIcon, PackageIcon, PaletteIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon, TableIcon } from "lucide-react";
+import { BrowseService, ConnectionService, MCPService, errorMessage, onConnections, type ConnectionView, type ResourceType } from "@/api";
 import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
 import { ConfirmDeleteDialog } from "@/components/dialogs/ConfirmDeleteDialog";
@@ -13,12 +13,17 @@ import { SettingsDialog, type SettingsSection } from "@/components/dialogs/Setti
 import { AppSidebar, type TypesState } from "@/components/layout/AppSidebar";
 import { AppTabBar } from "@/components/layout/AppTabBar";
 import { AppToolbar } from "@/components/layout/AppToolbar";
+import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useLoad, useProgressOp, useTheme } from "@/hooks";
+import { THEMES } from "@/styles/themes";
+import { cn } from "@/utils";
 import { ConnectionPage } from "@/pages/connection/ConnectionPage";
-import { ObjectPage } from "@/pages/object/ObjectPage";
+import { HelmPage } from "@/pages/helm/HelmPage";
+import { TerminalSession } from "@/pages/object/TerminalView";
+import { OverviewPage } from "@/pages/overview/OverviewPage";
 import { ResourceListPage } from "@/pages/resource/ResourceListPage";
 import { WelcomePage } from "@/pages/welcome/WelcomePage";
 import type { ConnStatus, Tab } from "@/types";
@@ -31,7 +36,7 @@ type DialogState =
   | null;
 
 export default function App() {
-  const { dark, toggle } = useTheme();
+  const { dark, toggle, theme, setTheme } = useTheme();
   const list = useLoad(() => ConnectionService.List());
   const secrets = useLoad(() => ConnectionService.Secrets());
   const mcp = useLoad(() => MCPService.Status());
@@ -42,6 +47,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [error, setError] = useState("");
   const testOp = useProgressOp();
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -94,8 +100,16 @@ export default function App() {
     }
   };
 
-  const openResource = (c: ConnectionView, rt: ResourceType) =>
-    openTab({ id: `list:${c.id}:${rt.resource}`, kind: "list", connId: c.id, resource: rt.resource, title: rt.name, namespaced: rt.namespaced });
+  const openList = (c: ConnectionView, resource: string, title: string, namespaced: boolean) =>
+    openTab({ id: `list:${c.id}:${resource}`, kind: "list", connId: c.id, resource, title, namespaced });
+  const openResource = (c: ConnectionView, rt: ResourceType) => openList(c, rt.resource, rt.name, rt.namespaced);
+  const openOverview = (c: ConnectionView) => openTab({ id: `overview:${c.id}`, kind: "overview", connId: c.id });
+  const openHelm = (c: ConnectionView) => openTab({ id: `helm:${c.id}`, kind: "helm", connId: c.id });
+  const terminals = useRef(0); // numbers terminal tabs; a ref, so memoized commands see the latest
+  const openTerminal = (c: ConnectionView) => {
+    const n = ++terminals.current;
+    openTab({ id: `term:${c.id}:${n}`, kind: "terminal", connId: c.id, n });
+  };
 
   const runTest = async (c: ConnectionView) => {
     openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id });
@@ -124,6 +138,45 @@ export default function App() {
 
   const openSettings = (section: SettingsSection) => setDialog({ kind: "settings", section });
 
+  // a kubeconfig sync may add, change or remove connections
+  useEffect(() => onConnections(() => void list.reload()), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Cmd/Ctrl+K opens the command palette
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const commands = useMemo<Command[]>(() => {
+    const out: Command[] = [
+      { id: "new", label: "New connection", group: "Command", icon: <PlusIcon />, run: () => setDialog({ kind: "connection" }) },
+      { id: "import", label: "Import kubeconfig", group: "Command", icon: <FileInputIcon />, run: () => setDialog({ kind: "import" }) },
+      { id: "mcp", label: "MCP access settings", group: "Command", icon: <BotIcon />, run: () => openSettings("mcp") },
+      { id: "settings", label: "Settings", group: "Command", icon: <SettingsIcon />, run: () => openSettings("general") },
+      { id: "theme", label: dark ? "Light theme" : "Dark theme", group: "Command", icon: <MoonIcon />, run: toggle },
+      ...THEMES.map((t) => ({ id: `theme:${t.id}`, label: t.name, hint: t.id === theme.id ? "current" : undefined, group: "Theme", icon: <PaletteIcon />, run: () => setTheme(t.id) })),
+    ];
+    for (const c of conns) {
+      out.push(
+        { id: `conn:${c.id}`, label: c.name, group: "Connection", icon: <ServerIcon />, run: () => openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id }) },
+        { id: `ov:${c.id}`, label: "Overview", hint: c.name, group: "Overview", icon: <LayoutDashboardIcon />, run: () => openOverview(c) },
+        { id: `helm:${c.id}`, label: "Helm", hint: c.name, group: "Helm", icon: <PackageIcon />, run: () => openHelm(c) },
+        { id: `term:${c.id}`, label: "Open terminal", hint: c.name, group: "Terminal", icon: <SquareTerminalIcon />, run: () => openTerminal(c) },
+      );
+      for (const rt of types[c.id]?.items ?? []) {
+        if (!rt.allowed) continue;
+        out.push({ id: `rt:${c.id}:${rt.resource}`, label: rt.name, hint: `${rt.kind} in ${c.name}`, group: "Resource", icon: <TableIcon />, run: () => openResource(c, rt) });
+      }
+    }
+    return out;
+  }, [conns, types, dark, theme]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const renderTab = (t: Tab) => {
     const c = connById(t.connId);
     if (!c) return null;
@@ -150,13 +203,14 @@ export default function App() {
             resource={t.resource}
             title={t.title}
             namespaced={t.namespaced}
-            onOpen={(ns, name, kind) =>
-              openTab({ id: `obj:${c.id}:${t.resource}:${ns}/${name}`, kind: "object", connId: c.id, resource: t.resource, kindName: kind, namespace: ns, name })
-            }
           />
         );
-      case "object":
-        return <ObjectPage key={t.id} conn={c} resource={t.resource} kind={t.kindName} namespace={t.namespace} name={t.name} onDeleted={() => closeTab(t.id)} />;
+      case "overview":
+        return <OverviewPage key={t.id} conn={c} onOpenList={(resource, title) => openList(c, resource, title, resource !== "nodes")} />;
+      case "helm":
+        return <HelmPage key={t.id} conn={c} />;
+      case "terminal":
+        return null; // kept mounted below, so switching tabs does not end the shell
     }
   };
 
@@ -188,6 +242,9 @@ export default function App() {
               types={types}
               onExpand={(c) => void loadTypes(c)}
               onOpenResource={openResource}
+              onOpenOverview={openOverview}
+              onOpenHelm={openHelm}
+              onOpenTerminal={openTerminal}
             />
           ) : (
             <div className="border-r p-1">
@@ -207,9 +264,25 @@ export default function App() {
               </div>
             ) : null}
             <AppTabBar tabs={tabs} activeId={activeTab} connections={conns} onActivate={setActiveTab} onClose={closeTab} />
-            <div className="min-h-0 flex-1">
+            <div className="relative min-h-0 flex-1">
+              {tabs
+                .filter((t) => t.kind === "terminal")
+                .map((t) => {
+                  const c = connById(t.connId);
+                  return (
+                    c && (
+                      <div key={t.id} className={cn("absolute inset-0", t.id !== activeTab && "invisible")}>
+                        <TerminalSession
+                          sessionKey={t.id}
+                          start={(stream, cols, rows) => BrowseService.StartLocalTerminal(stream, c.id, cols, rows)}
+                          hint="your shell, with KUBECONFIG pointing at this connection through kbx"
+                        />
+                      </div>
+                    )
+                  );
+                })}
               {active ? (
-                renderTab(active)
+                active.kind === "terminal" ? null : renderTab(active)
               ) : (
                 <div className="h-full overflow-y-auto">
                   <WelcomePage
@@ -227,7 +300,7 @@ export default function App() {
             </div>
           </main>
         </div>
-        <StatusBar selected={selected} />
+        <StatusBar selected={selected} connections={conns} />
       </div>
 
       {dialog?.kind === "connection" && (
@@ -255,9 +328,10 @@ export default function App() {
           }}
         />
       )}
-      {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} onClose={() => setDialog(null)} onSaved={reload} />}
+      {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} theme={theme} onTheme={setTheme} onClose={() => setDialog(null)} onSaved={reload} />}
       {dialog?.kind === "delete" && <ConfirmDeleteDialog conn={dialog.conn} onCancel={() => setDialog(null)} onConfirm={() => void remove(dialog.conn)} />}
       <AskpassDialog />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
     </TooltipProvider>
   );
 }

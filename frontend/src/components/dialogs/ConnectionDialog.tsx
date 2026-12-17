@@ -133,6 +133,12 @@ export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () 
 
           <div className="min-h-0 flex-1 overflow-y-auto pr-1">
             <TabsContent value="basic" className="flex flex-col gap-4">
+              {conn.synced && (
+                <Notice kind="info">
+                  Kept in step with context {conn.synced.context} of {conn.synced.path}: when the file changes, its cluster settings replace yours here; name,
+                  environment, production mark and MCP settings stay.
+                </Notice>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Name">
                   <Input value={conn.name} autoFocus onChange={(e) => set({ name: e.target.value })} />
@@ -171,6 +177,30 @@ export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () 
               <Field label="Note" hint="Shown to MCP clients; do not put secrets here.">
                 <Input value={conn.note ?? ""} onChange={(e) => set({ note: e.target.value })} />
               </Field>
+              <div className="grid grid-cols-[1fr_12rem] gap-4">
+                <Field label="Prometheus" hint="For metrics history, as namespace/service:port. Empty looks for a well-known install.">
+                  <Input
+                    className="font-mono text-xs"
+                    placeholder="monitoring/prometheus-k8s:web"
+                    disabled={!!conn.prometheus?.disabled}
+                    value={conn.prometheus?.service ?? ""}
+                    onChange={(e) => set({ prometheus: { ...conn.prometheus, service: e.target.value.trim() } })}
+                  />
+                </Field>
+                <Field label="Path prefix" hint="If it serves under one.">
+                  <Input
+                    className="font-mono text-xs"
+                    placeholder="/prometheus"
+                    disabled={!!conn.prometheus?.disabled}
+                    value={conn.prometheus?.path_prefix ?? ""}
+                    onChange={(e) => set({ prometheus: { ...conn.prometheus, path_prefix: e.target.value.trim() } })}
+                  />
+                </Field>
+              </div>
+              <Label className="-mt-2 font-normal">
+                <Switch checked={!!conn.prometheus?.disabled} onCheckedChange={(v) => set({ prometheus: { ...conn.prometheus, disabled: v } })} />
+                Do not show metrics history for this connection
+              </Label>
             </TabsContent>
 
             <TabsContent value="access" className="flex flex-col gap-4">

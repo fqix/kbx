@@ -1,39 +1,90 @@
-// A resource type as a live table: namespace and label filters, refreshed by a watch.
+// A resource type as a live table: namespace (one, several or all) and label
+// filters, refreshed by a watch; columns sort on click; rows open in the
+// details drawer, have a context menu and can be picked for a batch delete.
+// Pods and nodes get live CPU and memory columns when metrics-server runs.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FilePlus2Icon, LoaderCircleIcon, RadioIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
-import { BrowseService, errorMessage, newOpId, onChanged, type ConnectionView, type TableView } from "@/api";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  FileCode2Icon,
+  FilePlus2Icon,
+  InfoIcon,
+  ListIcon,
+  LoaderCircleIcon,
+  RadioIcon,
+  RefreshCwIcon,
+  RotateCwIcon,
+  ScalingIcon,
+  ScrollTextIcon,
+  SearchIcon,
+  SquareTerminalIcon,
+  Trash2Icon,
+} from "lucide-react";
+import { BrowseService, errorMessage, newOpId, onChanged, type ConnectionView, type ObjectRef, type TableView, type UsageList } from "@/api";
 import { Notice } from "@/components/common";
 import { ApplyDialog } from "@/components/dialogs/ApplyDialog";
+import { BatchDeleteDialog } from "@/components/dialogs/BatchDeleteDialog";
+import { ObjectActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tip } from "@/components/ui/tooltip";
+import { ObjectDrawer, PRODUCTION_TIP, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
+import { cn } from "@/utils";
+import { cellTone, formatBytes, formatCores, targetKey, TONE_TEXT, type DrawerTab, type ObjectTarget } from "@/utils/k8s";
 
-const ALL = "__all__";
+/** A row of the merged table. */
+interface Row {
+  namespace: string;
+  name: string;
+  cells: string[];
+}
 
-export function ResourceListPage(props: {
-  conn: ConnectionView;
-  resource: string;
-  title: string;
-  namespaced: boolean;
-  onOpen: (namespace: string, name: string, kind: string) => void;
-}) {
+/** Sorting: a column index (-1 is the namespace column) and direction. */
+interface Sort {
+  col: number;
+  desc: boolean;
+}
+
+const rowKey = (r: { namespace: string; name: string }) => `${r.namespace}/${r.name}`;
+
+// Lists that get live CPU and memory columns from metrics-server.
+const USAGE_KINDS: Record<string, "pods" | "nodes"> = { pods: "pods", nodes: "nodes" };
+const USAGE_REFRESH_MS = 30_000;
+
+export function ResourceListPage(props: { conn: ConnectionView; resource: string; title: string; namespaced: boolean }) {
   const { conn, resource } = props;
+  const readOnly = !!conn.production;
   const [namespaces, setNamespaces] = useState<string[]>([]);
-  const [ns, setNs] = useState<string>(conn.default_namespace || ALL);
+  const [nsError, setNsError] = useState("");
+  // the namespaces shown; empty means all
+  const [selectedNS, setSelectedNS] = useState<string[]>(conn.default_namespace ? [conn.default_namespace] : []);
+  const [nsInput, setNsInput] = useState(conn.default_namespace ?? "");
   const [labelInput, setLabelInput] = useState("");
   const [labels, setLabels] = useState("");
   const [filter, setFilter] = useState("");
-  const [table, setTable] = useState<TableView | null>(null);
+  const [table, setTable] = useState<{ columns: string[]; kind: string; rows: Row[]; more: boolean } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [live, setLive] = useState(false);
-  const [watchGen, setWatchGen] = useState(0); // bumped to start a new watch after the server ended one
-  const [nsError, setNsError] = useState("");
-  const [nsInput, setNsInput] = useState(conn.default_namespace ?? "");
+  const [watchGen, setWatchGen] = useState(0); // bumped to start new watches after the server ended one
   const [applying, setApplying] = useState(false);
+  const [drawer, setDrawer] = useState<ObjectTarget[]>([]);
+  const [listVersion, setListVersion] = useState(0); // bumped on each change, to refresh the drawer
+  const [sort, setSort] = useState<Sort | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [action, setAction] = useState<{ action: ObjectAction; ref: ObjectRef } | null>(null);
+  const [batchDelete, setBatchDelete] = useState(false);
+  const [usage, setUsage] = useState<UsageList | null>(null);
   const request = useRef(0); // ignores responses of superseded requests
-  const namespace = props.namespaced && ns !== ALL ? ns : "";
+  const usageAt = useRef(0); // when usage was last loaded
+  const usageKind = USAGE_KINDS[resource];
+  const scope = props.namespaced ? selectedNS : []; // namespaces to request; [] is all
+  const scopeKey = scope.join(",");
 
   useEffect(() => {
     if (!props.namespaced) return;
@@ -52,73 +103,144 @@ export function ResourceListPage(props: {
     const id = ++request.current;
     setLoading(true);
     try {
-      const t = await BrowseService.List(conn.id, resource, namespace, labels);
+      const parts: TableView[] = await Promise.all((scope.length ? scope : [""]).map((ns) => BrowseService.List(conn.id, resource, ns, labels)));
       if (id !== request.current) return;
-      setTable(t);
+      const first = parts[0];
+      setTable({
+        columns: first.columns ?? [],
+        kind: first.kind,
+        more: parts.some((p) => p.more),
+        rows: parts.flatMap((p) => (p.rows ?? []).map((r) => ({ namespace: r.namespace, name: r.name, cells: r.cells ?? [] }))),
+      });
       setError("");
     } catch (e) {
       if (id === request.current) setError(errorMessage(e));
     } finally {
       if (id === request.current) setLoading(false);
     }
-  }, [conn.id, resource, namespace, labels]);
+  }, [conn.id, resource, scopeKey, labels]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // load, then keep the table fresh with a watch while the tab is open
+  // load, then keep the table fresh with one watch per namespace (or one for all)
   useEffect(() => {
     void load();
-    const watch = newOpId("watch");
-    const off = onChanged(watch, (ended) => {
-      void load();
-      if (ended) setWatchGen((g) => g + 1);
-    });
-    BrowseService.Watch(watch, conn.id, resource, namespace, labels)
+    const watches = (scope.length ? scope : [""]).map((ns) => ({ ns, id: newOpId("watch") }));
+    const offs = watches.map((w) =>
+      onChanged(w.id, (ended) => {
+        void load();
+        setListVersion((v) => v + 1);
+        if (ended) setWatchGen((g) => g + 1);
+      }),
+    );
+    Promise.all(watches.map((w) => BrowseService.Watch(w.id, conn.id, resource, w.ns, labels)))
       .then(() => setLive(true))
       .catch(() => setLive(false));
     return () => {
-      off();
+      offs.forEach((off) => off());
       setLive(false);
-      void BrowseService.StopStream(watch);
+      watches.forEach((w) => void BrowseService.StopStream(w.id));
     };
-  }, [conn.id, resource, namespace, labels, load, watchGen]);
+  }, [conn.id, resource, scopeKey, labels, load, watchGen]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // live usage for pods and nodes, refreshed with the list and every 30s
+  const loadUsage = useCallback(async () => {
+    if (!usageKind) return;
+    usageAt.current = Date.now();
+    try {
+      const lists = await Promise.all((scope.length && usageKind === "pods" ? scope : [""]).map((ns) => BrowseService.Usage(conn.id, usageKind, ns)));
+      const items = Object.assign({}, ...lists.map((l) => l.items ?? {}));
+      setUsage({ ...lists[0], available: lists.every((l) => l.available), items });
+    } catch {
+      setUsage(null);
+    }
+  }, [conn.id, usageKind, scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setUsage(null);
+    void loadUsage();
+    const t = window.setInterval(() => document.visibilityState === "visible" && void loadUsage(), USAGE_REFRESH_MS);
+    return () => window.clearInterval(t);
+  }, [loadUsage]);
+  // a changed list (a new pod, say) refreshes usage too, at most every 10s
+  useEffect(() => {
+    if (listVersion > 0 && Date.now() - usageAt.current > 10_000) void loadUsage();
+  }, [listVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // picks are for the current list only
+  useEffect(() => setPicked(new Set()), [conn.id, resource, scopeKey, labels]);
+  useEffect(() => {
+    if (!table) return;
+    setPicked((p) => {
+      const keys = new Set(table.rows.map(rowKey));
+      const next = new Set([...p].filter((k) => keys.has(k)));
+      return next.size === p.size ? p : next;
+    });
+  }, [table]);
+
+  const columns = useMemo(() => table?.columns ?? [], [table]);
+  const showUsage = !!usage?.available;
+  // usage of a row: pods are keyed namespace/name, nodes by name
+  const usageOf = useCallback((r: Row) => usage?.items?.[usageKind === "nodes" ? r.name : rowKey(r)], [usage, usageKind]);
   const rows = useMemo(() => {
     const q = filter.trim().toLowerCase();
     const all = table?.rows ?? [];
-    return q ? all.filter((r) => r.name.toLowerCase().includes(q) || r.namespace.toLowerCase().includes(q)) : all;
-  }, [table, filter]);
-  const showNS = props.namespaced && namespace === "";
+    const shown = q ? all.filter((r) => r.name.toLowerCase().includes(q) || r.namespace.toLowerCase().includes(q)) : all;
+    if (!sort) return shown;
+    const isAge = sort.col >= 0 && columns[sort.col] === "Age";
+    const usageCol = sort.col >= columns.length ? (sort.col === columns.length ? "cpu" : "memory") : null;
+    const value = (r: Row) => (sort.col < 0 ? r.namespace : (r.cells[sort.col] ?? ""));
+    const sorted = [...shown].sort((a, b) => {
+      const c = usageCol
+        ? (usageOf(a)?.[usageCol] ?? -1) - (usageOf(b)?.[usageCol] ?? -1)
+        : isAge
+          ? ageSeconds(value(a)) - ageSeconds(value(b))
+          : value(a).localeCompare(value(b), undefined, { numeric: true, sensitivity: "base" });
+      return c || a.name.localeCompare(b.name);
+    });
+    return sort.desc ? sorted.reverse() : sorted;
+  }, [table, filter, sort, columns, usageOf]);
+
+  const showNS = props.namespaced && scope.length !== 1;
+  const selected = drawer.length > 0 ? targetKey(drawer[0]) : "";
+  const kind = table?.kind ?? "";
+  const target = (r: Row, tab?: DrawerTab): ObjectTarget => ({ resource, kind, namespace: r.namespace, name: r.name, tab });
+  const objRef = (r: Row): ObjectRef => ({ conn_id: conn.id, resource, namespace: r.namespace, name: r.name });
+  const allPicked = rows.length > 0 && rows.every((r) => picked.has(rowKey(r)));
+  const pickedRows = (table?.rows ?? []).filter((r) => picked.has(rowKey(r)));
+
+  const toggleSort = (col: number) => setSort((s) => (s?.col !== col ? { col, desc: false } : s.desc ? null : { col, desc: true }));
+  const togglePick = (r: Row) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(rowKey(r))) n.delete(rowKey(r));
+      else n.add(rowKey(r));
+      return n;
+    });
+
+  const header = (label: string, col: number) => (
+    <th key={label + col} className="px-3 py-2 font-medium whitespace-nowrap">
+      <button className="flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort(col)}>
+        {label}
+        {sort?.col === col && (sort.desc ? <ArrowDownIcon className="size-3" /> : <ArrowUpIcon className="size-3" />)}
+      </button>
+    </th>
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
         <span className="font-semibold">{props.title}</span>
         {props.namespaced && nsError && (
-          <Tip label={`Namespaces cannot be listed (${nsError}); type one, or leave empty for all`}>
+          <Tip label={`Namespaces cannot be listed (${nsError}); type one or more, comma separated, or leave empty for all`}>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                setNs(nsInput.trim() || ALL);
+                setSelectedNS(splitNS(nsInput));
               }}
             >
-              <Input className="h-8 w-44" placeholder="namespace" value={nsInput} onChange={(e) => setNsInput(e.target.value)} onBlur={() => setNs(nsInput.trim() || ALL)} />
+              <Input className="h-8 w-44" placeholder="namespace" value={nsInput} onChange={(e) => setNsInput(e.target.value)} onBlur={() => setSelectedNS(splitNS(nsInput))} />
             </form>
           </Tip>
         )}
-        {props.namespaced && !nsError && (
-          <Select value={ns} onValueChange={setNs}>
-            <SelectTrigger className="h-8 w-52">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All namespaces</SelectItem>
-              {namespaces.map((n) => (
-                <SelectItem key={n} value={n}>
-                  {n}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+        {props.namespaced && !nsError && <NamespacePicker all={namespaces} selected={selectedNS} onChange={setSelectedNS} />}
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => {
@@ -133,14 +255,29 @@ export function ResourceListPage(props: {
           <input className="w-36 bg-transparent text-sm outline-none" placeholder="Filter by name" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
         <div className="flex-1" />
-        <Tip label={conn.production ? "Production connections are read-only" : "Create or update objects from YAML"}>
+        {picked.size > 0 && (
+          <>
+            <span className="text-xs text-muted-foreground">{picked.size} selected</span>
+            <Tip label={readOnly ? PRODUCTION_TIP : "Delete the selected objects"}>
+              <span>
+                <Button variant="ghost" size="xs" className="text-destructive" disabled={readOnly} onClick={() => setBatchDelete(true)}>
+                  <Trash2Icon /> Delete
+                </Button>
+              </span>
+            </Tip>
+            <Button variant="ghost" size="xs" onClick={() => setPicked(new Set())}>
+              Clear
+            </Button>
+          </>
+        )}
+        <Tip label={readOnly ? PRODUCTION_TIP : "Create or update objects from YAML"}>
           <span>
-            <Button variant="ghost" size="xs" disabled={!!conn.production} onClick={() => setApplying(true)}>
+            <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setApplying(true)}>
               <FilePlus2Icon /> Apply YAML
             </Button>
           </span>
         </Tip>
-        {applying && <ApplyDialog conn={conn} namespace={namespace} onClose={() => setApplying(false)} />}
+        {applying && <ApplyDialog conn={conn} namespace={scope.length === 1 ? scope[0] : ""} onClose={() => setApplying(false)} />}
         {live && (
           <Tip label="Updates live through a watch">
             <span className="flex items-center gap-1 text-xs text-success">
@@ -155,39 +292,191 @@ export function ResourceListPage(props: {
         </Tip>
       </div>
       {error && <Notice kind="error" className="m-3">{error}</Notice>}
-      <div className="min-h-0 flex-1 overflow-auto">
-        {table && (
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
-              <tr>
-                {showNS && <th className="px-3 py-2 font-medium whitespace-nowrap">Namespace</th>}
-                {table.columns?.map((c) => (
-                  <th key={c} className="px-3 py-2 font-medium whitespace-nowrap">
-                    {c}
+      <div className="relative min-h-0 flex-1">
+        <div className="h-full overflow-auto">
+          {table && (
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
+                <tr>
+                  <th className="w-8 pl-3">
+                    <Checkbox checked={allPicked} onCheckedChange={(v) => setPicked(v === true ? new Set(rows.map(rowKey)) : new Set())} aria-label="Select all" />
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.namespace + "/" + r.name} className="cursor-default border-b border-border/60 hover:bg-accent/60" onClick={() => props.onOpen(r.namespace, r.name, table.kind)}>
-                  {showNS && <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{r.namespace}</td>}
-                  {r.cells?.map((c, i) => (
-                    <td key={i} className={`max-w-[420px] truncate px-3 py-1.5 whitespace-nowrap ${i === 0 ? "font-medium" : ""}`} title={c}>
-                      {c}
-                    </td>
-                  ))}
+                  {showNS && header("Namespace", -1)}
+                  {columns.map((c, i) => header(c, i))}
+                  {showUsage && header("CPU", columns.length)}
+                  {showUsage && header("Memory", columns.length + 1)}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {table && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">No {props.title.toLowerCase()} found.</p>}
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <ContextMenu key={rowKey(r)}>
+                    <ContextMenuTrigger asChild>
+                      <tr
+                        className={cn(
+                          "cursor-default border-b border-border/60 hover:bg-accent/60",
+                          selected === targetKey(target(r)) && "bg-accent",
+                          picked.has(rowKey(r)) && "bg-info/10",
+                        )}
+                        onClick={() => setDrawer([target(r)])}
+                      >
+                        <td className="w-8 pl-3" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox checked={picked.has(rowKey(r))} onCheckedChange={() => togglePick(r)} aria-label={`Select ${r.name}`} />
+                        </td>
+                        {showNS && <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{r.namespace}</td>}
+                        {r.cells.map((c, i) => {
+                          const tone = cellTone(columns[i] ?? "", c);
+                          return (
+                            <td key={i} className={cn("max-w-[420px] truncate px-3 py-1.5 whitespace-nowrap", i === 0 && "font-medium", tone && TONE_TEXT[tone])} title={c}>
+                              {c}
+                            </td>
+                          );
+                        })}
+                        {showUsage && <UsageCells value={usageOf(r)} allocatable={usageKind === "nodes" ? usage?.allocatable?.[r.name] : undefined} />}
+                      </tr>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent>
+                      <ContextMenuItem onSelect={() => setDrawer([target(r)])}>
+                        <InfoIcon /> Details
+                      </ContextMenuItem>
+                      {kind === "Pod" && (
+                        <ContextMenuItem onSelect={() => setDrawer([target(r, "logs")])}>
+                          <ScrollTextIcon /> Logs
+                        </ContextMenuItem>
+                      )}
+                      {kind === "Pod" && (
+                        <ContextMenuItem disabled={readOnly} onSelect={() => setDrawer([target(r, "shell")])}>
+                          <SquareTerminalIcon /> Shell
+                        </ContextMenuItem>
+                      )}
+                      <ContextMenuItem onSelect={() => setDrawer([target(r, "yaml")])}>
+                        <FileCode2Icon /> YAML
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => setDrawer([target(r, "events")])}>
+                        <ListIcon /> Events
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(r.name)}>
+                        <CopyIcon /> Copy name
+                      </ContextMenuItem>
+                      <ContextMenuSeparator />
+                      {SCALABLE.includes(kind) && (
+                        <ContextMenuItem disabled={readOnly} onSelect={() => setAction({ action: "scale", ref: objRef(r) })}>
+                          <ScalingIcon /> Scale
+                        </ContextMenuItem>
+                      )}
+                      {RESTARTABLE.includes(kind) && (
+                        <ContextMenuItem disabled={readOnly} onSelect={() => setAction({ action: "restart", ref: objRef(r) })}>
+                          <RotateCwIcon /> Restart
+                        </ContextMenuItem>
+                      )}
+                      <ContextMenuItem variant="destructive" disabled={readOnly} onSelect={() => setAction({ action: "delete", ref: objRef(r) })}>
+                        <Trash2Icon /> Delete
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {table && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">No {props.title.toLowerCase()} found.</p>}
+        </div>
+        <ObjectDrawer conn={conn} stack={drawer} version={listVersion} onNavigate={setDrawer} />
       </div>
       <div className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground">
-        {table ? `${rows.length}${rows.length !== (table.rows?.length ?? 0) ? ` of ${table.rows?.length ?? 0}` : ""} items` : ""}
-        {table?.more && <span className="ml-2 text-warning">only the first 2000 are shown; narrow the namespace or label selector</span>}
+        {table ? `${rows.length}${rows.length !== table.rows.length ? ` of ${table.rows.length}` : ""} items` : ""}
+        {table?.more && <span className="ml-2 text-warning">only the first 2000 per namespace are shown; narrow the namespace or label selector</span>}
       </div>
+      {action && (
+        <ObjectActionDialog
+          action={action.action}
+          objRef={action.ref}
+          kind={kind}
+          onClose={() => setAction(null)}
+          onDone={(a) => {
+            if (a === "delete" && drawer.length > 0 && drawer[0].namespace === action.ref.namespace && drawer[0].name === action.ref.name) setDrawer([]);
+            void load();
+          }}
+        />
+      )}
+      {batchDelete && (
+        <BatchDeleteDialog
+          kind={kind}
+          refs={pickedRows.map(objRef)}
+          onClose={() => setBatchDelete(false)}
+          onDone={() => {
+            setDrawer((d) => (d.length > 0 && picked.has(rowKey(d[0])) ? [] : d));
+            setPicked(new Set());
+            void load();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** Picks namespaces: all, or any set of them. */
+export function NamespacePicker(props: { all: string[]; selected: string[]; onChange: (ns: string[]) => void }) {
+  const { selected } = props;
+  const label = selected.length === 0 ? "All namespaces" : selected.length === 1 ? selected[0] : `${selected.length} namespaces`;
+  const toggle = (ns: string) => props.onChange(selected.includes(ns) ? selected.filter((n) => n !== ns) : [...selected, ns].sort());
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8 w-52 justify-between font-normal" title={selected.join(", ")}>
+          <span className="truncate">{label}</span>
+          <ChevronDownIcon className="size-4 opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-80 w-56 overflow-y-auto">
+        <DropdownMenuItem onSelect={() => props.onChange([])}>All namespaces</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {props.all.map((ns) => (
+          <DropdownMenuCheckboxItem
+            key={ns}
+            checked={selected.includes(ns)}
+            onCheckedChange={() => toggle(ns)}
+            onSelect={(e) => e.preventDefault()} // keep the menu open to pick more
+          >
+            {ns}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function splitNS(text: string): string[] {
+  return [...new Set(text.split(",").map((s) => s.trim()).filter(Boolean))].sort();
+}
+
+/** Seconds in a kubectl age like 5m30s, 3d4h or 2y45d; unparsable ages sort last. */
+function ageSeconds(age: string): number {
+  const units: Record<string, number> = { y: 31536000, d: 86400, h: 3600, m: 60, s: 1 };
+  const parts = [...age.matchAll(/(\d+)([ydhms])/g)];
+  if (parts.length === 0) return Number.MAX_SAFE_INTEGER;
+  return parts.reduce((sum, [, n, u]) => sum + Number(n) * units[u], 0);
+}
+
+/** Live CPU and memory cells; for nodes also the share of what they can allocate. */
+function UsageCells({ value, allocatable }: { value?: { cpu: number; memory: number }; allocatable?: { cpu: number; memory: number } }) {
+  const pct = (v: number, of?: number) => (of ? ` (${Math.round((v / of) * 100)}%)` : "");
+  if (!value) {
+    return (
+      <>
+        <td className="px-3 py-1.5 text-muted-foreground">-</td>
+        <td className="px-3 py-1.5 text-muted-foreground">-</td>
+      </>
+    );
+  }
+  return (
+    <>
+      <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
+        {formatCores(value.cpu)}
+        <span className="text-muted-foreground">{pct(value.cpu, allocatable?.cpu)}</span>
+      </td>
+      <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
+        {formatBytes(value.memory)}
+        <span className="text-muted-foreground">{pct(value.memory, allocatable?.memory)}</span>
+      </td>
+    </>
   );
 }

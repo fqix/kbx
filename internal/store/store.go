@@ -35,6 +35,7 @@ type Config struct {
 	SchemaVersion int                `json:"schema_version"`
 	Connections   []model.Connection `json:"connections"`
 	MCP           model.MCPPolicy    `json:"mcp"`
+	App           model.AppSettings  `json:"app"`
 }
 
 // Connection looks up a connection by ID.

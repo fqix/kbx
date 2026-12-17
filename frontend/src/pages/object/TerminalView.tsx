@@ -1,0 +1,186 @@
+// Terminals in the drawer: a shell in (or attached to) a pod's container, and
+// a root shell on a node. TerminalSession wires xterm.js to a terminal stream
+// of BrowseService; the session lives as long as the view.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FitAddon } from "@xterm/addon-fit";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import { RotateCcwIcon } from "lucide-react";
+import { BrowseService, errorMessage, newOpId, onProgress, onTerm, type ConnectionView, type ContainerInfo } from "@/api";
+import { Notice } from "@/components/common";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { currentTheme, THEME_EVENT, type Theme } from "@/styles/themes";
+
+function decode(b64: string): Uint8Array {
+  const bin = atob(b64);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+/** Starts a terminal stream; log writes a status line into the terminal while it starts. */
+export type StartTerminal = (stream: string, cols: number, rows: number, log: (line: string) => void) => Promise<void>;
+
+/** One terminal session; a new sessionKey (or Reconnect) starts another. */
+export function TerminalSession(props: { start: StartTerminal; sessionKey: string; toolbar?: ReactNode; hint?: string }) {
+  const [session, setSession] = useState(0);
+  const [state, setState] = useState<"connecting" | "open" | "ended">("connecting");
+  const [error, setError] = useState("");
+  const host = useRef<HTMLDivElement>(null);
+  const start = useRef(props.start);
+  start.current = props.start;
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const style = getComputedStyle(document.documentElement);
+    const term = new Terminal({
+      cursorBlink: true,
+      fontFamily: style.getPropertyValue("--font-mono") || "monospace",
+      fontSize: 12,
+      scrollback: 5000,
+      theme: currentTheme().terminal,
+    });
+    const recolor = (e: Event) => {
+      term.options.theme = (e as CustomEvent<Theme>).detail.terminal;
+    };
+    window.addEventListener(THEME_EVENT, recolor);
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(el);
+    const refit = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) fit.fit();
+    };
+    refit();
+    const stream = newOpId("term");
+    setState("connecting");
+    setError("");
+    let live = false;
+    const off = onTerm(stream, (e) => {
+      if (e.data) term.write(decode(e.data));
+      if (e.done) {
+        live = false;
+        setState("ended");
+        if (e.error) {
+          setError(e.error);
+          term.write(`\r\n\x1b[31m${e.error}\x1b[0m\r\n`);
+        } else term.write(`\r\n\x1b[90m[session ended${e.code ? `, exit code ${e.code}` : ""}]\x1b[0m\r\n`);
+      }
+    });
+    start
+      .current(stream, term.cols, term.rows, (line) => term.write(`\x1b[90m${line}\x1b[0m\r\n`))
+      .then(() => {
+        live = true;
+        setState((s) => (s === "connecting" ? "open" : s));
+        term.focus();
+      })
+      .catch((e) => {
+        setState("ended");
+        setError(errorMessage(e));
+        term.write(`\x1b[31m${errorMessage(e)}\x1b[0m\r\n`);
+      });
+    const input = term.onData((d) => live && void BrowseService.ExecInput(stream, d).catch(() => {}));
+    const resized = term.onResize(({ cols, rows }) => live && void BrowseService.ExecResize(stream, cols, rows).catch(() => {}));
+    const ro = new ResizeObserver(refit);
+    ro.observe(el);
+    return () => {
+      window.removeEventListener(THEME_EVENT, recolor);
+      ro.disconnect();
+      input.dispose();
+      resized.dispose();
+      off();
+      void BrowseService.StopStream(stream);
+      term.dispose();
+    };
+  }, [props.sessionKey, session]);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center gap-3 px-3 py-2">
+        {props.toolbar}
+        <Button variant="ghost" size="xs" onClick={() => setSession((n) => n + 1)}>
+          <RotateCcwIcon /> {state === "ended" ? "Reconnect" : "Restart"}
+        </Button>
+        <span className="text-xs text-muted-foreground">{state === "connecting" ? "connecting…" : state === "open" ? props.hint : "ended"}</span>
+      </div>
+      {error && state === "ended" && <Notice kind="error" className="mx-3 mb-2">{error}</Notice>}
+      <div className="min-h-0 flex-1 border-t bg-terminal p-1">
+        <div ref={host} className="h-full w-full" />
+      </div>
+    </div>
+  );
+}
+
+/** A shell in a pod's container, or an attach to its main process. */
+export function TerminalView({ conn, namespace, pod }: { conn: ConnectionView; namespace: string; pod: string }) {
+  const [containers, setContainers] = useState<ContainerInfo[]>([]);
+  const [container, setContainer] = useState("");
+  const [mode, setMode] = useState<"shell" | "attach">("shell");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    BrowseService.Containers(conn.id, namespace, pod)
+      .then((list) => {
+        const all = list ?? [];
+        setContainers(all);
+        setContainer((c) => c || all.find((x) => !x.init)?.name || all[0]?.name || "");
+      })
+      .catch((e) => setError(errorMessage(e)));
+  }, [conn.id, namespace, pod]);
+
+  if (error) return <Notice kind="error" className="m-3">{error}</Notice>;
+  if (!container) return null;
+  return (
+    <TerminalSession
+      sessionKey={`${conn.id}/${namespace}/${pod}/${container}/${mode}`}
+      start={(stream, cols, rows) =>
+        BrowseService.StartExec(stream, { conn_id: conn.id, namespace, pod, container, command: [], attach: mode === "attach", cols, rows })
+      }
+      hint={mode === "shell" ? "bash, or sh if the image has no bash" : "attached to the container's process; it needs stdin and a TTY to take input"}
+      toolbar={
+        <>
+          <Select value={container} onValueChange={setContainer}>
+            <SelectTrigger className="h-8 w-48">
+              <SelectValue placeholder="container" />
+            </SelectTrigger>
+            <SelectContent>
+              {containers.map((c) => (
+                <SelectItem key={c.name} value={c.name}>
+                  {c.name}
+                  {c.init ? " (init)" : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={mode} onValueChange={(v) => setMode(v as "shell" | "attach")}>
+            <SelectTrigger className="h-8 w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="shell">Shell</SelectItem>
+              <SelectItem value="attach">Attach</SelectItem>
+            </SelectContent>
+          </Select>
+        </>
+      }
+    />
+  );
+}
+
+/** A root shell on a node, through a privileged pod that kbx deletes afterwards. */
+export function NodeTerminal({ conn, node }: { conn: ConnectionView; node: string }) {
+  return (
+    <TerminalSession
+      sessionKey={`${conn.id}/${node}`}
+      start={async (stream, cols, rows, log) => {
+        const op = newOpId("node-shell");
+        const off = onProgress(op, log);
+        try {
+          await BrowseService.StartNodeShell(stream, { conn_id: conn.id, node, op, cols, rows });
+        } finally {
+          off();
+        }
+      }}
+      hint="root on the node (nsenter into the host); the helper pod is deleted when the session ends"
+    />
+  );
+}

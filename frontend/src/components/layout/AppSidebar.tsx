@@ -8,12 +8,15 @@ import {
   ChevronsLeftIcon,
   EllipsisIcon,
   FolderIcon,
+  LayoutDashboardIcon,
   LoaderCircleIcon,
+  PackageIcon,
   TableIcon,
   PencilIcon,
   PlugZapIcon,
   RefreshCwIcon,
   SearchIcon,
+  SquareTerminalIcon,
   Trash2Icon,
 } from "lucide-react";
 import type { ConnectionView, ResourceType } from "@/api";
@@ -48,11 +51,15 @@ export function AppSidebar(props: {
   types: Record<string, TypesState>;
   onExpand: (c: ConnectionView) => void;
   onOpenResource: (c: ConnectionView, rt: ResourceType) => void;
+  onOpenOverview: (c: ConnectionView) => void;
+  onOpenHelm: (c: ConnectionView) => void;
+  onOpenTerminal: (c: ConnectionView) => void;
 }) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set()); // connection IDs
   const [openCats, setOpenCats] = useState<Set<string>>(new Set()); // connID/category
+  const [showDenied, setShowDenied] = useState<Set<string>>(new Set()); // connIDs showing types they may not list
 
   const toggleConn = (c: ConnectionView) => {
     const open = !expanded.has(c.id);
@@ -179,6 +186,9 @@ export function AppSidebar(props: {
                             <DropdownMenuItem onSelect={() => props.onTest(c)}>
                               <PlugZapIcon /> Test connection
                             </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => props.onOpenTerminal(c)}>
+                              <SquareTerminalIcon /> Open terminal
+                            </DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => props.onEdit(c)}>
                               <PencilIcon /> Edit
                             </DropdownMenuItem>
@@ -204,8 +214,29 @@ export function AppSidebar(props: {
                               {ts.error.length > 160 ? ts.error.slice(0, 160) + "…" : ts.error}
                             </div>
                           )}
+                          {ts?.items && (
+                            <button
+                              className="flex h-6 w-full items-center gap-1.5 rounded-md pl-1 text-left text-[13px] hover:bg-sidebar-accent"
+                              onClick={() => props.onOpenOverview(c)}
+                            >
+                              <LayoutDashboardIcon className="size-3.5 text-muted-foreground" />
+                              Overview
+                            </button>
+                          )}
+                          {ts?.items && (
+                            <button
+                              className="flex h-6 w-full items-center gap-1.5 rounded-md pl-1 text-left text-[13px] hover:bg-sidebar-accent"
+                              onClick={() => props.onOpenHelm(c)}
+                            >
+                              <PackageIcon className="size-3.5 text-muted-foreground" />
+                              Helm
+                            </button>
+                          )}
                           {ts?.items &&
-                            groupBy(ts.items, (rt) => rt.category).map(([cat, rts]) => {
+                            groupBy(
+                              ts.items.filter((rt) => rt.allowed || showDenied.has(c.id)),
+                              (rt) => rt.category,
+                            ).map(([cat, rts]) => {
                               const key = `${c.id}/${cat}`;
                               const catOpen = openCats.has(key);
                               return (
@@ -231,6 +262,22 @@ export function AppSidebar(props: {
                                 </div>
                               );
                             })}
+                          {ts?.items && ts.items.some((rt) => !rt.allowed) && (
+                            <button
+                              className="flex h-6 w-full items-center pl-1 text-left text-[11px] text-muted-foreground hover:text-foreground"
+                              title="Resource types this connection may not list"
+                              onClick={() =>
+                                setShowDenied((s) => {
+                                  const n = new Set(s);
+                                  if (n.has(c.id)) n.delete(c.id);
+                                  else n.add(c.id);
+                                  return n;
+                                })
+                              }
+                            >
+                              {showDenied.has(c.id) ? "Hide" : "Show"} {ts.items.filter((rt) => !rt.allowed).length} types without list permission
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>

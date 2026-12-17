@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/fqix/kbx/internal/kstream"
 	"github.com/fqix/kbx/internal/model"
 	"golang.org/x/net/http2"
 	"k8s.io/client-go/rest"
@@ -47,19 +49,44 @@ func Serve(in io.Reader, out io.Writer, logw io.Writer) error {
 	return nil
 }
 
+// route is how the agent serves one context.
+type route struct {
+	proxy    http.Handler
+	rc       *rest.Config // nil if the context failed to initialize
+	readOnly bool
+	err      string
+}
+
 // NewHandler builds the routes from the session config. A context that fails to initialize only affects its own requests.
 func NewHandler(cfg SessionConfig, logger *log.Logger) http.Handler {
-	routes := make(map[string]http.Handler, len(cfg.Contexts))
+	routes := make(map[string]*route, len(cfg.Contexts))
 	for _, c := range cfg.Contexts {
-		h, err := newContextProxy(c, logger)
+		rt := &route{readOnly: c.ReadOnly}
+		rc, h, err := newContextProxy(c, logger)
 		if err != nil {
 			logger.Printf("context %s failed to initialize: %v", c.ID, err)
-			msg := err.Error()
+			rt.err = err.Error()
 			h = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				writeStatus(w, http.StatusBadGateway, "KbxContextError", msg)
+				writeStatus(w, http.StatusBadGateway, "KbxContextError", rt.err)
 			})
 		}
-		routes[c.ID] = h
+		rt.proxy, rt.rc = h, rc
+		routes[c.ID] = rt
+	}
+	// stream returns the context for an exec or port-forward request, or writes why there is none.
+	stream := func(w http.ResponseWriter, r *http.Request) *route {
+		rt, ok := routes[r.PathValue("id")]
+		switch {
+		case !ok:
+			writeStatus(w, http.StatusNotFound, "KbxUnknownContext", "unknown connection: "+r.PathValue("id"))
+		case rt.rc == nil:
+			writeStatus(w, http.StatusBadGateway, "KbxContextError", rt.err)
+		case rt.readOnly:
+			writeStatus(w, http.StatusForbidden, "KbxReadOnly", "read-only connection: exec and port-forward are not allowed")
+		default:
+			return rt
+		}
+		return nil
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /kbx/v1/ping", func(w http.ResponseWriter, _ *http.Request) {
@@ -67,24 +94,40 @@ func NewHandler(cfg SessionConfig, logger *log.Logger) http.Handler {
 		fmt.Fprintln(w, "ok")
 	})
 	mux.HandleFunc(PathPrefix+"{id}/{rest...}", func(w http.ResponseWriter, r *http.Request) {
-		h, ok := routes[r.PathValue("id")]
+		rt, ok := routes[r.PathValue("id")]
 		if !ok {
 			writeStatus(w, http.StatusNotFound, "KbxUnknownContext", "unknown connection: "+r.PathValue("id"))
 			return
 		}
-		h.ServeHTTP(w, r)
+		rt.proxy.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("POST "+ExecPath+"{id}", func(w http.ResponseWriter, r *http.Request) {
+		if rt := stream(w, r); rt != nil {
+			serveExec(w, r, func(ctx context.Context, o kstream.ExecOptions, stdin io.Reader, stdout, stderr io.Writer, resize <-chan kstream.Size) error {
+				logger.Printf("context %s: exec in %s/%s", r.PathValue("id"), o.Namespace, o.Pod)
+				return kstream.Exec(ctx, rt.rc, o, stdin, stdout, stderr, resize)
+			})
+		}
+	})
+	mux.HandleFunc("POST "+PortForwardPath+"{id}", func(w http.ResponseWriter, r *http.Request) {
+		if rt := stream(w, r); rt != nil {
+			servePortForward(w, r, func(ctx context.Context, ns, pod string, port int, conn io.ReadWriteCloser) error {
+				return kstream.PortForward(ctx, rt.rc, ns, pod, port, conn)
+			})
+		}
 	})
 	return mux
 }
 
-func newContextProxy(c ContextConfig, logger *log.Logger) (http.Handler, error) {
+// newContextProxy returns the context's REST config and the reverse proxy to its API server.
+func newContextProxy(c ContextConfig, logger *log.Logger) (*rest.Config, http.Handler, error) {
 	rc, err := restConfigFor(c)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	transport, err := rest.TransportFor(rc)
 	if err != nil {
-		return nil, fmt.Errorf("create transport: %w", err)
+		return nil, nil, fmt.Errorf("create transport: %w", err)
 	}
 	host := rc.Host
 	if !strings.Contains(host, "://") {
@@ -92,7 +135,7 @@ func newContextProxy(c ContextConfig, logger *log.Logger) (http.Handler, error) 
 	}
 	target, err := url.Parse(host)
 	if err != nil {
-		return nil, fmt.Errorf("parse server address %q: %w", rc.Host, err)
+		return nil, nil, fmt.Errorf("parse server address %q: %w", rc.Host, err)
 	}
 	prefix := PathPrefix + c.ID
 	rp := &httputil.ReverseProxy{
@@ -113,10 +156,10 @@ func newContextProxy(c ContextConfig, logger *log.Logger) (http.Handler, error) 
 		},
 	}
 	if !c.ReadOnly {
-		return rp, nil
+		return rc, rp, nil
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if reason := readOnlyViolation(r, strings.TrimPrefix(r.URL.Path, prefix)); reason != "" {
+	return rc, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if reason := ReadOnlyViolation(r, strings.TrimPrefix(r.URL.Path, prefix)); reason != "" {
 			writeStatus(w, http.StatusForbidden, "KbxReadOnly", "read-only connection: "+reason)
 			return
 		}

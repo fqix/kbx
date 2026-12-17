@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -18,6 +20,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/fqix/kbx/internal/cluster"
+	"github.com/fqix/kbx/internal/kstream"
 	"github.com/fqix/kbx/internal/kube"
 	"github.com/fqix/kbx/internal/sanitize"
 )
@@ -49,17 +52,24 @@ type LogEvent struct {
 type BrowseService struct {
 	core *Core
 
-	mu      sync.Mutex
-	factory *cluster.Factory
-	streams map[string]*stream // watches and log follows, by ID
+	mu       sync.Mutex
+	factory  *cluster.Factory
+	streams  map[string]*stream  // watches, log follows and terminals, by ID
+	forwards map[string]*forward // port forwards, by ID
+	proxies  map[string]*localProxy
+	tmpDir   string // kubeconfigs of the local proxies
+
+	proxyCertPEM, proxyKeyPEM []byte // the local proxies' certificate, made once per process
+
+	localResize map[string]chan [2]int // resizes of local terminals, by stream ID
 }
 
 // NewBrowseService creates a BrowseService.
 func NewBrowseService(c *Core) *BrowseService {
-	return &BrowseService{core: c, streams: map[string]*stream{}}
+	return &BrowseService{core: c, streams: map[string]*stream{}, localResize: map[string]chan [2]int{}}
 }
 
-// ServiceShutdown stops all streams and remote sessions. Wails calls it when
+// ServiceShutdown stops all streams, port forwards, local proxies and remote sessions. Wails calls it when
 // the app quits; lifecycle methods are not exposed to the frontend.
 func (s *BrowseService) ServiceShutdown() error {
 	s.mu.Lock()
@@ -67,8 +77,13 @@ func (s *BrowseService) ServiceShutdown() error {
 		st.cancel()
 		delete(s.streams, id)
 	}
+	for id, fw := range s.forwards {
+		fw.stop()
+		delete(s.forwards, id)
+	}
 	f := s.factory
 	s.mu.Unlock()
+	s.stopProxies()
 	if f != nil {
 		f.Close()
 	}
@@ -116,6 +131,9 @@ type ResourceType struct {
 	Namespaced bool     `json:"namespaced"`
 	ShortNames []string `json:"short_names"`
 	Category   string   `json:"category"`
+	// Allowed is false when the connection may not list it (a
+	// SelfSubjectAccessReview said no); unknown counts as allowed.
+	Allowed bool `json:"allowed"`
 }
 
 // Categories in the order the tree shows them.
@@ -179,6 +197,7 @@ func (s *BrowseService) ResourceTypes(ctx context.Context, connID string) ([]Res
 			})
 		}
 	}
+	s.checkListAccess(ctx, cl, connID, out)
 	rank := map[string]int{}
 	for i, c := range categoryOrder {
 		rank[c] = i
@@ -275,6 +294,12 @@ func (s *BrowseService) List(ctx context.Context, connID, resource, namespace, l
 	if err != nil {
 		return TableView{}, err
 	}
+	return tableView(tbl, r, nil), nil
+}
+
+// tableView converts a server table, keeping the columns kubectl shows by
+// default; keep, if set, selects the rows.
+func tableView(tbl *metav1.Table, r kube.Resource, keep func(metav1.ObjectMeta) bool) TableView {
 	view := TableView{Namespaced: r.Namespaced, Kind: r.GVK.Kind, More: tbl.Continue != ""}
 	var cols []int
 	for i, c := range tbl.ColumnDefinitions {
@@ -284,16 +309,19 @@ func (s *BrowseService) List(ctx context.Context, connID, resource, namespace, l
 		}
 	}
 	for _, row := range tbl.Rows {
-		rowNS, name := kube.RowMeta(row)
+		m := kube.RowObjectMeta(row)
+		if keep != nil && !keep(m) {
+			continue
+		}
 		cells := make([]string, 0, len(cols))
 		for _, i := range cols {
 			if i < len(row.Cells) {
 				cells = append(cells, kube.Cell(row.Cells[i], 500))
 			}
 		}
-		view.Rows = append(view.Rows, TableRow{Namespace: rowNS, Name: name, Cells: cells})
+		view.Rows = append(view.Rows, TableRow{Namespace: m.Namespace, Name: m.Name, Cells: cells})
 	}
-	return view, nil
+	return view
 }
 
 // plainList lists objects without a server table: name and age only.
@@ -440,50 +468,120 @@ func (s *BrowseService) Containers(ctx context.Context, connID, namespace, pod s
 
 // LogOptions selects which log lines to show.
 type LogOptions struct {
-	ConnID    string `json:"conn_id"`
-	Namespace string `json:"namespace"`
-	Pod       string `json:"pod"`
-	Container string `json:"container"`
-	Previous  bool   `json:"previous"`
-	Tail      int    `json:"tail"`
+	ConnID        string `json:"conn_id"`
+	Namespace     string `json:"namespace"`
+	Pod           string `json:"pod"`
+	Container     string `json:"container"`
+	AllContainers bool   `json:"all_containers"` // every container, each line prefixed with [name]
+	Previous      bool   `json:"previous"`
+	Timestamps    bool   `json:"timestamps"`
+	Tail          int    `json:"tail"` // 0 is 500; -1 is the whole log
 }
 
-// FollowLogs streams a container's log as EventLog events with the given
-// stream ID until StopStream or the end of the log. It returns once the
-// stream has started.
-func (s *BrowseService) FollowLogs(ctx context.Context, stream string, o LogOptions) error {
+// logStream is one container's log.
+type logStream struct {
+	container string
+	rc        io.ReadCloser
+}
+
+// openLogs opens the log of the selected container, or of all of them.
+func (s *BrowseService) openLogs(ctx context.Context, o LogOptions, follow bool) ([]logStream, error) {
 	cl, err := s.clients(ctx, o.ConnID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	tail := int64(o.Tail)
-	if tail <= 0 {
-		tail = 500
+	containers := []string{o.Container}
+	if o.AllContainers {
+		p, err := cl.Kube.CoreV1().Pods(o.Namespace).Get(ctx, o.Pod, metav1.GetOptions{})
+		if err != nil {
+			return nil, err
+		}
+		containers = nil
+		for _, c := range p.Spec.InitContainers {
+			containers = append(containers, c.Name)
+		}
+		for _, c := range p.Spec.Containers {
+			containers = append(containers, c.Name)
+		}
 	}
+	var tail *int64
+	switch {
+	case o.Tail == 0:
+		tail = ptr(int64(500))
+	case o.Tail > 0:
+		tail = ptr(int64(o.Tail))
+	}
+	var out []logStream
+	for _, c := range containers {
+		rc, err := cl.Kube.CoreV1().Pods(o.Namespace).GetLogs(o.Pod, &corev1.PodLogOptions{
+			Container: c, Previous: o.Previous, TailLines: tail, Follow: follow && !o.Previous, Timestamps: o.Timestamps,
+		}).Stream(ctx)
+		if err != nil {
+			if o.AllContainers && len(containers) > 1 {
+				continue // an init container that never ran, say; show the others
+			}
+			for _, l := range out {
+				l.rc.Close()
+			}
+			return nil, err
+		}
+		out = append(out, logStream{container: c, rc: rc})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("no container of the pod has a log")
+	}
+	return out, nil
+}
+
+// scanLogs sends the lines of the streams to lines, prefixed with the
+// container name when there are several, and closes it when all have ended.
+func scanLogs(streams []logStream, prefix bool, lines chan<- string) <-chan error {
+	errc := make(chan error, 1)
+	var wg sync.WaitGroup
+	var once sync.Once
+	for _, l := range streams {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer l.rc.Close()
+			sc := bufio.NewScanner(l.rc)
+			sc.Buffer(make([]byte, 64*1024), 1024*1024)
+			for sc.Scan() {
+				if prefix {
+					lines <- "[" + l.container + "] " + sc.Text()
+				} else {
+					lines <- sc.Text()
+				}
+			}
+			if err := sc.Err(); err != nil {
+				once.Do(func() { errc <- err })
+			}
+		}()
+	}
+	go func() {
+		wg.Wait()
+		close(lines)
+		once.Do(func() { errc <- nil })
+	}()
+	return errc
+}
+
+// FollowLogs streams a container's log (or all of a pod's containers') as
+// EventLog events with the given stream ID until StopStream or the end of the
+// log. It returns once the stream has started.
+func (s *BrowseService) FollowLogs(ctx context.Context, stream string, o LogOptions) error {
 	st := s.startStream(stream)
 	sctx := st.ctx
-	rc, err := cl.Kube.CoreV1().Pods(o.Namespace).GetLogs(o.Pod, &corev1.PodLogOptions{
-		Container: o.Container, Previous: o.Previous, TailLines: &tail, Follow: !o.Previous,
-	}).Stream(sctx)
+	streams, err := s.openLogs(sctx, o, true)
 	if err != nil {
 		s.endStream(stream, st)
 		return err
 	}
 	go func() {
-		defer rc.Close()
 		defer s.endStream(stream, st)
 		emit := func(e LogEvent) { e.Stream = stream; s.core.opts.Emit(EventLog, e) }
 		lines := make(chan string, 256)
-		var scanErr error
-		go func() {
-			defer close(lines)
-			sc := bufio.NewScanner(rc)
-			sc.Buffer(make([]byte, 64*1024), 1024*1024)
-			for sc.Scan() {
-				lines <- sc.Text()
-			}
-			scanErr = sc.Err()
-		}()
+		errc := scanLogs(streams, o.AllContainers, lines)
 		// send what arrived every 100ms, so a busy log does not flood the
 		// frontend and a quiet one is not held back
 		tick := time.NewTicker(100 * time.Millisecond)
@@ -501,8 +599,8 @@ func (s *BrowseService) FollowLogs(ctx context.Context, stream string, o LogOpti
 				if !ok {
 					flush()
 					end := LogEvent{Done: true}
-					if scanErr != nil && sctx.Err() == nil {
-						end.Error = scanErr.Error()
+					if err := <-errc; err != nil && sctx.Err() == nil {
+						end.Error = err.Error()
 					}
 					emit(end)
 					return
@@ -518,6 +616,50 @@ func (s *BrowseService) FollowLogs(ctx context.Context, stream string, o LogOpti
 		}
 	}()
 	return nil
+}
+
+// SaveLogs asks where to save and writes the whole log there (not only what
+// the view holds). It returns the path, or "" when the user cancelled.
+func (s *BrowseService) SaveLogs(ctx context.Context, o LogOptions) (string, error) {
+	if s.core.opts.SaveFile == nil {
+		return "", errors.New("saving files is not available")
+	}
+	name := o.Pod
+	if !o.AllContainers && o.Container != "" {
+		name += "-" + o.Container
+	}
+	path, err := s.core.opts.SaveFile("Save the log", name+".log")
+	if err != nil || path == "" {
+		return "", err
+	}
+	o.Tail = -1
+	streams, err := s.openLogs(ctx, o, false)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		for _, l := range streams {
+			l.rc.Close()
+		}
+		return "", err
+	}
+	w := bufio.NewWriter(f)
+	lines := make(chan string, 256)
+	errc := scanLogs(streams, o.AllContainers, lines)
+	for line := range lines {
+		w.WriteString(line)
+		w.WriteByte('\n')
+	}
+	if err := <-errc; err != nil {
+		f.Close()
+		return "", err
+	}
+	if err := w.Flush(); err != nil {
+		f.Close()
+		return "", err
+	}
+	return path, f.Close()
 }
 
 // Watch emits EventChanged with the given watch ID whenever objects of the
@@ -575,6 +717,10 @@ func (s *BrowseService) Watch(ctx context.Context, watch, connID, resource, name
 type stream struct {
 	ctx    context.Context
 	cancel context.CancelFunc
+
+	// terminals only
+	stdin  *io.PipeWriter
+	resize chan kstream.Size
 }
 
 // startStream registers a stream under id, cancelling any earlier stream with

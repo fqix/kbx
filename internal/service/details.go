@@ -1,0 +1,193 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+
+	"github.com/fqix/kbx/internal/cluster"
+	"github.com/fqix/kbx/internal/kube"
+	"github.com/fqix/kbx/internal/sanitize"
+)
+
+// Object returns an object for the details panel: without managedFields and
+// the last-applied annotation, with Secret values masked.
+func (s *BrowseService) Object(ctx context.Context, ref ObjectRef) (map[string]any, error) {
+	_, _, ri, err := s.object(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	obj, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	sanitize.Object(obj, false)
+	return obj.Object, nil
+}
+
+// RelatedGroup is a list of objects related to the one in the details panel,
+// such as the pods of a Deployment or of a Node.
+type RelatedGroup struct {
+	Title    string    `json:"title"`
+	Resource string    `json:"resource"` // to open a row
+	Table    TableView `json:"table"`
+}
+
+// Related lists the objects related to one: the pods (and ReplicaSets or Jobs)
+// of a workload, the pods behind a Service, selected by a
+// PodDisruptionBudget or NetworkPolicy, on a Node or using a
+// PersistentVolumeClaim. Kinds without related objects return none.
+func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGroup, error) {
+	cl, r, ri, err := s.object(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	obj, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	ns, uid := obj.GetNamespace(), obj.GetUID()
+	q := relatedQuery{s: s, cl: cl}
+	switch r.GVK.GroupKind().String() {
+	case "Deployment.apps":
+		sel, err := selectorAt(obj, "spec", "selector")
+		if err != nil {
+			return nil, err
+		}
+		q.add(ctx, "ReplicaSets", "replicasets.v1.apps", ns, sel, "", ownedBy(uid))
+		q.add(ctx, "Pods", "pods", ns, sel, "", nil)
+	case "ReplicaSet.apps", "StatefulSet.apps", "DaemonSet.apps", "Job.batch":
+		sel, err := selectorAt(obj, "spec", "selector")
+		if err != nil {
+			return nil, err
+		}
+		q.add(ctx, "Pods", "pods", ns, sel, "", ownedBy(uid))
+	case "PodDisruptionBudget.policy", "NetworkPolicy.networking.k8s.io":
+		field := "selector"
+		if r.GVK.Kind == "NetworkPolicy" {
+			field = "podSelector"
+		}
+		// an empty selector selects every pod in the namespace; a PDB without one selects none
+		if _, ok, _ := unstructured.NestedMap(obj.Object, "spec", field); ok {
+			sel, err := selectorAt(obj, "spec", field)
+			if err != nil {
+				return nil, err
+			}
+			q.add(ctx, "Pods", "pods", ns, sel, "", nil)
+		}
+	case "ReplicationController":
+		sel, _, _ := unstructured.NestedStringMap(obj.Object, "spec", "selector")
+		if len(sel) > 0 {
+			q.add(ctx, "Pods", "pods", ns, labels.SelectorFromSet(sel).String(), "", ownedBy(uid))
+		}
+	case "CronJob.batch":
+		q.add(ctx, "Jobs", "jobs.v1.batch", ns, "", "", ownedBy(uid))
+	case "Service":
+		sel, _, _ := unstructured.NestedStringMap(obj.Object, "spec", "selector")
+		if len(sel) > 0 { // a Service without a selector has its endpoints managed by hand
+			q.add(ctx, "Pods", "pods", ns, labels.SelectorFromSet(sel).String(), "", nil)
+		}
+	case "Node":
+		q.add(ctx, "Pods", "pods", "", "", fields.OneTermEqualSelector("spec.nodeName", obj.GetName()).String(), nil)
+	case "PersistentVolumeClaim":
+		names, err := podsUsingClaim(ctx, cl, ns, obj.GetName())
+		if err != nil {
+			return nil, err
+		}
+		if len(names) > 0 {
+			q.add(ctx, "Pods", "pods", ns, "", "", func(m metav1.ObjectMeta) bool { return names[m.Name] })
+		}
+	}
+	return q.groups, q.err
+}
+
+// relatedQuery collects related groups; the first error stops it.
+type relatedQuery struct {
+	s      *BrowseService
+	cl     *cluster.Clients
+	groups []RelatedGroup
+	err    error
+}
+
+func (q *relatedQuery) add(ctx context.Context, title, resource, ns, labelSel, fieldSel string, keep func(metav1.ObjectMeta) bool) {
+	if q.err != nil {
+		return
+	}
+	r, err := kube.Resolve(q.cl, resource)
+	if err != nil {
+		q.err = err
+		return
+	}
+	tbl, err := kube.FetchTable(ctx, q.cl, r, ns, "", kube.ListOptions{Limit: maxRows, LabelSelector: labelSel, FieldSelector: fieldSel})
+	if err != nil {
+		q.err = fmt.Errorf("list %s: %w", strings.ToLower(title), err)
+		return
+	}
+	q.groups = append(q.groups, RelatedGroup{Title: title, Resource: resource, Table: tableView(tbl, r, keep)})
+}
+
+// ownedBy keeps objects with a controller owner reference to uid.
+func ownedBy(uid types.UID) func(metav1.ObjectMeta) bool {
+	return func(m metav1.ObjectMeta) bool {
+		for _, o := range m.OwnerReferences {
+			if o.UID == uid {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// selectorAt returns the metav1.LabelSelector at path as a label selector
+// string; a missing or empty one selects everything ("").
+func selectorAt(obj *unstructured.Unstructured, path ...string) (string, error) {
+	raw, ok, _ := unstructured.NestedMap(obj.Object, path...)
+	if !ok {
+		return "", nil
+	}
+	var ls metav1.LabelSelector
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &ls); err != nil {
+		return "", fmt.Errorf("read %s: %w", strings.Join(path, "."), err)
+	}
+	sel, err := metav1.LabelSelectorAsSelector(&ls)
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", strings.Join(path, "."), err)
+	}
+	return sel.String(), nil
+}
+
+// podsUsingClaim returns the names of the pods in ns that mount the claim.
+func podsUsingClaim(ctx context.Context, cl *cluster.Clients, ns, claim string) (map[string]bool, error) {
+	pods, err := cl.Kube.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("list pods: %w", err)
+	}
+	names := map[string]bool{}
+	for _, p := range pods.Items {
+		if usesClaim(p, claim) {
+			names[p.Name] = true
+		}
+	}
+	return names, nil
+}
+
+func usesClaim(p corev1.Pod, claim string) bool {
+	for _, v := range p.Spec.Volumes {
+		if v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName == claim {
+			return true
+		}
+		// generic ephemeral volumes get a claim named <pod>-<volume>
+		if v.Ephemeral != nil && p.Name+"-"+v.Name == claim {
+			return true
+		}
+	}
+	return false
+}

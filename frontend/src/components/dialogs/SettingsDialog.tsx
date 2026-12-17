@@ -1,8 +1,9 @@
-// Settings dialog with a sidebar of sections; MCP holds the kbx-mcp permissions (DBX settings layout).
+// Settings dialog with a sidebar of sections: General (kbx's own settings),
+// MCP (the kbx-mcp permissions) and About (DBX settings layout).
 import { useEffect, useState } from "react";
-import { BotIcon, CopyIcon, InfoIcon, WrenchIcon } from "lucide-react";
+import { BotIcon, CopyIcon, InfoIcon, RefreshCwIcon, SlidersHorizontalIcon, WrenchIcon } from "lucide-react";
 import { Clipboard } from "@wailsio/runtime";
-import { MCPService, errorMessage, type ConnPolicy, type MCPPolicy, type MCPStatus } from "@/api";
+import { AppService, MCPService, errorMessage, type ConnPolicy, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
 import { Field, Notice } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,17 +13,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useLoad } from "@/hooks";
+import { THEMES, type Theme } from "@/styles/themes";
 import { cn, joinList, splitList } from "@/utils";
 
-export type SettingsSection = "mcp" | "tools" | "about";
+export type SettingsSection = "general" | "mcp" | "tools" | "about";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] = [
+  { id: "general", label: "General", icon: <SlidersHorizontalIcon /> },
   { id: "mcp", label: "MCP access", icon: <BotIcon /> },
   { id: "tools", label: "MCP tools", icon: <WrenchIcon /> },
   { id: "about", label: "About", icon: <InfoIcon /> },
 ];
 
-export function SettingsDialog(props: { section: SettingsSection; onClose: () => void; onSaved: () => void }) {
+export function SettingsDialog(props: { section: SettingsSection; theme: Theme; onTheme: (id: string) => void; onClose: () => void; onSaved: () => void }) {
   const [section, setSection] = useState<SettingsSection>(props.section);
   const settings = useLoad(() => MCPService.Settings());
   const status = useLoad(() => MCPService.Status());
@@ -74,7 +77,9 @@ export function SettingsDialog(props: { section: SettingsSection; onClose: () =>
           </nav>
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto p-6">
-              {!policy || !settings.data ? (
+              {section === "general" ? (
+                <GeneralSection onSaved={props.onSaved} theme={props.theme} onTheme={props.onTheme} />
+              ) : !policy || !settings.data ? (
                 settings.error ? <Notice kind="error">{settings.error}</Notice> : <p className="text-muted-foreground">Loading…</p>
               ) : section === "mcp" ? (
                 <AccessSection policy={policy} settings={settings.data} change={change} />
@@ -84,7 +89,7 @@ export function SettingsDialog(props: { section: SettingsSection; onClose: () =>
                 <AboutSection status={status.data} onChanged={() => void status.reload()} />
               )}
             </div>
-            {section !== "about" && (
+            {section !== "about" && section !== "general" && (
               <div className="flex items-center gap-2 border-t px-6 py-3">
                 {error && <Notice kind="error" className="flex-1 py-1">{error}</Notice>}
                 {saved && !error && <span className="flex-1 text-xs text-success">Saved. kbx-mcp applies it on its next call; tool changes need a reconnect in the client.</span>}
@@ -286,5 +291,145 @@ function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: ()
         </div>
       </div>
     </div>
+  );
+}
+
+/** kbx's own settings: the node shell image and the kubeconfigs to keep in sync. */
+function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; theme: Theme; onTheme: (id: string) => void }) {
+  const settings = useLoad(() => AppService.Settings());
+  const [image, setImage] = useState("");
+  const [paths, setPaths] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [result, setResult] = useState<SyncResult | null>(null);
+
+  useEffect(() => {
+    if (!settings.data) return;
+    setImage(settings.data.node_shell_image ?? "");
+    setPaths((settings.data.kubeconfig_sync ?? []).join("\n"));
+  }, [settings.data]);
+
+  const save = async () => {
+    setError("");
+    try {
+      await AppService.SaveSettings({ node_shell_image: image.trim(), kubeconfig_sync: splitList(paths) });
+      setDirty(false);
+      setSaved(true);
+      onSaved();
+      return true;
+    } catch (e) {
+      setError(errorMessage(e));
+      return false;
+    }
+  };
+  const sync = async () => {
+    if (dirty && !(await save())) return;
+    setSyncing(true);
+    setResult(null);
+    try {
+      setResult(await AppService.SyncKubeconfigs());
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  if (settings.error) return <Notice kind="error">{settings.error}</Notice>;
+  if (!settings.data) return <p className="text-muted-foreground">Loading…</p>;
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h3 className="font-semibold">Theme</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Colors the whole app, the charts, the terminals and the logs. It applies at once.</p>
+        <div className="mt-2 grid grid-cols-4 gap-2">
+          {THEMES.map((t) => (
+            <ThemeSwatch key={t.id} theme={t} selected={t.id === theme.id} onSelect={() => onTheme(t.id)} />
+          ))}
+        </div>
+      </div>
+      <div>
+        <h3 className="font-semibold">Kubeconfig sync</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Files or folders (one per line). Every context in them becomes a connection, kept up to date every 30 seconds: new contexts are added, changed ones updated,
+          removed ones removed. Connections you created or imported yourself are not touched.
+        </p>
+        <textarea
+          className="mt-2 h-24 w-full rounded-md border bg-transparent px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          placeholder={"~/.kube/config\n~/.kube/clusters"}
+          value={paths}
+          onChange={(e) => {
+            setPaths(e.target.value);
+            setDirty(true);
+            setSaved(false);
+          }}
+        />
+        <div className="mt-2 flex items-center gap-2">
+          <Button variant="outline" size="sm" disabled={syncing} onClick={() => void sync()}>
+            <RefreshCwIcon className={cn(syncing && "animate-spin")} /> Sync now
+          </Button>
+          {result && (
+            <span className="text-xs text-muted-foreground">
+              {result.added?.length ?? 0} added, {result.updated?.length ?? 0} updated, {result.removed?.length ?? 0} removed
+            </span>
+          )}
+        </div>
+        {(result?.errors ?? []).map((e) => (
+          <Notice key={e} kind="warning" className="mt-2">
+            {e}
+          </Notice>
+        ))}
+      </div>
+      <div>
+        <h3 className="font-semibold">Node shell image</h3>
+        <p className="mt-1 text-sm text-muted-foreground">The image of the privileged pod a node shell runs in; it needs sh and nsenter. Empty uses {settings.data.default_node_shell_image}.</p>
+        <Input
+          className="mt-2 font-mono text-xs"
+          placeholder={settings.data.default_node_shell_image}
+          value={image}
+          onChange={(e) => {
+            setImage(e.target.value);
+            setDirty(true);
+            setSaved(false);
+          }}
+        />
+      </div>
+      <div className="flex items-center gap-2 border-t pt-4">
+        {error && <Notice kind="error" className="flex-1 py-1">{error}</Notice>}
+        {saved && !error && <span className="flex-1 text-xs text-success">Saved.</span>}
+        {!saved && !error && <span className="flex-1 text-xs text-muted-foreground">{dirty ? "Unsaved changes" : ""}</span>}
+        <Button disabled={!dirty} onClick={() => void save()}>
+          Save
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A theme as a small preview: sidebar, background, text and accent colors. */
+function ThemeSwatch({ theme, selected, onSelect }: { theme: Theme; selected: boolean; onSelect: () => void }) {
+  // the stylesheet's own light and dark palettes, for the two themes without one
+  const p = theme.palette ?? (theme.dark
+    ? { background: "#0a0a0a", sidebar: "#171717", foreground: "#fafafa", mutedForeground: "#a3a3a3", primary: "#e5e5e5", border: "#262626", success: "#22c55e", info: "#60a5fa" }
+    : { background: "#ffffff", sidebar: "#fafafa", foreground: "#0a0a0a", mutedForeground: "#737373", primary: "#171717", border: "#e5e5e5", success: "#16a34a", info: "#2563eb" });
+  return (
+    <button onClick={onSelect} className={cn("overflow-hidden rounded-lg border-2 text-left transition-colors", selected ? "border-ring" : "border-transparent hover:border-border")}>
+      <div className="flex h-14" style={{ background: p.background }}>
+        <div className="w-4 border-r" style={{ background: p.sidebar, borderColor: p.border }} />
+        <div className="flex flex-1 flex-col justify-center gap-1 px-2">
+          <div className="h-1.5 w-3/4 rounded" style={{ background: p.foreground }} />
+          <div className="h-1.5 w-1/2 rounded" style={{ background: p.mutedForeground }} />
+          <div className="flex gap-1">
+            <div className="size-2 rounded-full" style={{ background: p.primary }} />
+            <div className="size-2 rounded-full" style={{ background: p.success }} />
+            <div className="size-2 rounded-full" style={{ background: p.info }} />
+          </div>
+        </div>
+      </div>
+      <div className="px-2 py-1 text-xs">{theme.name}</div>
+    </button>
   );
 }

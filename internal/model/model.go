@@ -39,7 +39,34 @@ type Connection struct {
 	SSH     *SSHTarget     `json:"ssh,omitempty"`
 	Tsh     *TshTarget     `json:"tsh,omitempty"`
 	Remote  *RemoteKube    `json:"remote,omitempty"`
+
+	Prometheus *PrometheusConfig `json:"prometheus,omitempty"` // where the cluster's Prometheus is; nil looks for it
+	Synced     *SyncSource       `json:"synced,omitempty"`     // set on connections kept in step with a kubeconfig file
 }
+
+// PrometheusConfig says where kbx queries the cluster's Prometheus, through
+// the API server's service proxy.
+type PrometheusConfig struct {
+	Disabled   bool   `json:"disabled,omitempty"`
+	Service    string `json:"service,omitempty"`     // namespace/name:port; empty looks for a well-known one
+	PathPrefix string `json:"path_prefix,omitempty"` // e.g. /prometheus when it serves under a route prefix
+}
+
+// SyncSource is the kubeconfig context a synced connection comes from.
+type SyncSource struct {
+	Path    string `json:"path"`
+	Context string `json:"context"`
+	Hash    string `json:"hash"` // of the context's settings, to notice changes
+}
+
+// AppSettings are kbx's own settings.
+type AppSettings struct {
+	NodeShellImage string   `json:"node_shell_image,omitempty"` // empty uses DefaultNodeShellImage
+	KubeconfigSync []string `json:"kubeconfig_sync,omitempty"`  // kubeconfig files or folders whose contexts become connections
+}
+
+// DefaultNodeShellImage runs node shells: it needs sh and nsenter.
+const DefaultNodeShellImage = "docker.io/library/alpine:3.21"
 
 // ClusterAccess is cluster access information kept by kbx.
 type ClusterAccess struct {

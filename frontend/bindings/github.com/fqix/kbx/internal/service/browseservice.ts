@@ -24,6 +24,13 @@ export function Apply(connID: string, manifest: string, $namespace: string, dryR
 }
 
 /**
+ * ContainerUsage returns the live usage of a pod's containers.
+ */
+export function ContainerUsage(connID: string, $namespace: string, pod: string): $CancellablePromise<$models.UsageList> {
+    return $Call.ByID(4028921735, connID, $namespace, pod);
+}
+
+/**
  * Containers lists a pod's containers, init containers first.
  */
 export function Containers(connID: string, $namespace: string, pod: string): $CancellablePromise<$models.ContainerInfo[] | null> {
@@ -31,10 +38,24 @@ export function Containers(connID: string, $namespace: string, pod: string): $Ca
 }
 
 /**
+ * Cordon marks a node unschedulable, or schedulable again with on=false.
+ */
+export function Cordon(connID: string, node: string, on: boolean): $CancellablePromise<$models.Change> {
+    return $Call.ByID(2966687524, connID, node, on);
+}
+
+/**
  * Delete deletes an object.
  */
 export function Delete(ref: $models.ObjectRef): $CancellablePromise<$models.Change> {
     return $Call.ByID(3109317746, ref);
+}
+
+/**
+ * Drain cordons a node and evicts its pods (see kube.Drain), reporting each step.
+ */
+export function Drain(r: $models.DrainRequest): $CancellablePromise<$models.Change> {
+    return $Call.ByID(1834529729, r);
 }
 
 /**
@@ -53,12 +74,115 @@ export function Events(ref: $models.ObjectRef): $CancellablePromise<$models.Even
 }
 
 /**
- * FollowLogs streams a container's log as EventLog events with the given
- * stream ID until StopStream or the end of the log. It returns once the
- * stream has started.
+ * ExecInput sends keystrokes to a terminal.
+ */
+export function ExecInput(streamID: string, data: string): $CancellablePromise<void> {
+    return $Call.ByID(1067928296, streamID, data);
+}
+
+/**
+ * ExecResize tells a terminal its new size in characters.
+ */
+export function ExecResize(streamID: string, cols: number, rows: number): $CancellablePromise<void> {
+    return $Call.ByID(1327898716, streamID, cols, rows);
+}
+
+/**
+ * FollowLogs streams a container's log (or all of a pod's containers') as
+ * EventLog events with the given stream ID until StopStream or the end of the
+ * log. It returns once the stream has started.
  */
 export function FollowLogs(stream: string, o: $models.LogOptions): $CancellablePromise<void> {
     return $Call.ByID(3621594443, stream, o);
+}
+
+/**
+ * HelmDiff compares two revisions of a release: their values, then their
+ * manifests (Secret values masked), as unified diffs.
+ */
+export function HelmDiff(connID: string, $namespace: string, name: string, $from: number, to: number): $CancellablePromise<string> {
+    return $Call.ByID(2137902878, connID, $namespace, name, $from, to);
+}
+
+/**
+ * HelmRelease returns one revision of a release (0 for the latest) with its
+ * values, manifest, resources, hooks and history. Secret values in the
+ * manifest are masked unless showSecrets is set.
+ */
+export function HelmRelease(connID: string, $namespace: string, name: string, revision: number, showSecrets: boolean): $CancellablePromise<$models.HelmReleaseDetail> {
+    return $Call.ByID(696355074, connID, $namespace, name, revision, showSecrets);
+}
+
+/**
+ * HelmReleases lists the latest revision of each release in namespace ("" for all).
+ */
+export function HelmReleases(connID: string, $namespace: string): $CancellablePromise<$models.HelmRelease[] | null> {
+    return $Call.ByID(3354090723, connID, $namespace);
+}
+
+/**
+ * HelmRepoAdd adds a chart repository.
+ */
+export function HelmRepoAdd(name: string, url: string): $CancellablePromise<string> {
+    return $Call.ByID(1665989104, name, url);
+}
+
+/**
+ * HelmRepoRemove removes a chart repository.
+ */
+export function HelmRepoRemove(name: string): $CancellablePromise<string> {
+    return $Call.ByID(1108772537, name);
+}
+
+/**
+ * HelmRepoUpdate refreshes the charts of all repositories.
+ */
+export function HelmRepoUpdate(): $CancellablePromise<string> {
+    return $Call.ByID(3671400296);
+}
+
+/**
+ * HelmRepos lists the added chart repositories.
+ */
+export function HelmRepos(): $CancellablePromise<$models.HelmRepo[] | null> {
+    return $Call.ByID(1564432846);
+}
+
+/**
+ * HelmRollback rolls a release back to a revision.
+ */
+export function HelmRollback(connID: string, $namespace: string, name: string, revision: number): $CancellablePromise<string> {
+    return $Call.ByID(687846369, connID, $namespace, name, revision);
+}
+
+/**
+ * HelmSearch searches the added repositories (helm search repo); with
+ * versions, every version of the charts matching query is listed.
+ */
+export function HelmSearch(query: string, versions: boolean): $CancellablePromise<$models.HelmChart[] | null> {
+    return $Call.ByID(1492725885, query, versions);
+}
+
+/**
+ * HelmShowValues returns a chart's default values.
+ */
+export function HelmShowValues(chart: string, version: string): $CancellablePromise<string> {
+    return $Call.ByID(4225406718, chart, version);
+}
+
+/**
+ * HelmUninstall uninstalls a release.
+ */
+export function HelmUninstall(connID: string, $namespace: string, name: string, keepHistory: boolean): $CancellablePromise<string> {
+    return $Call.ByID(254855341, connID, $namespace, name, keepHistory);
+}
+
+/**
+ * HelmUpgrade upgrades (or installs) a release with a chart and values, and
+ * returns helm's output: with DryRun, the rendered manifest.
+ */
+export function HelmUpgrade(r: $models.HelmUpgradeRequest): $CancellablePromise<string> {
+    return $Call.ByID(1425176219, r);
 }
 
 /**
@@ -69,10 +193,53 @@ export function List(connID: string, resource: string, $namespace: string, label
 }
 
 /**
+ * Metrics returns the CPU, memory and network history of a pod, a
+ * workload's pods, a node, a namespace or the cluster from Prometheus.
+ */
+export function Metrics(r: $models.MetricsRequest): $CancellablePromise<$models.MetricsResult> {
+    return $Call.ByID(480201918, r);
+}
+
+/**
  * Namespaces lists namespace names.
  */
 export function Namespaces(connID: string): $CancellablePromise<string[] | null> {
     return $Call.ByID(3316283297, connID);
+}
+
+/**
+ * Object returns an object for the details panel: without managedFields and
+ * the last-applied annotation, with Secret values masked.
+ */
+export function Object(ref: $models.ObjectRef): $CancellablePromise<{ [_ in string]?: any } | null> {
+    return $Call.ByID(3158291154, ref);
+}
+
+/**
+ * Overview summarizes the cluster, or one namespace when namespace is set:
+ * node health, CPU and memory requests (and live usage, with metrics-server)
+ * against capacity, workloads by status and recent Warning events. Parts the connection may not read are reported in
+ * Errors; the rest is still returned.
+ */
+export function Overview(connID: string, $namespace: string): $CancellablePromise<$models.Overview> {
+    return $Call.ByID(3139881970, connID, $namespace);
+}
+
+/**
+ * PortForwards lists the running port forwards, oldest first.
+ */
+export function PortForwards(): $CancellablePromise<$models.PortForwardView[] | null> {
+    return $Call.ByID(1143906752);
+}
+
+/**
+ * Related lists the objects related to one: the pods (and ReplicaSets or Jobs)
+ * of a workload, the pods behind a Service, selected by a
+ * PodDisruptionBudget or NetworkPolicy, on a Node or using a
+ * PersistentVolumeClaim. Kinds without related objects return none.
+ */
+export function Related(ref: $models.ObjectRef): $CancellablePromise<$models.RelatedGroup[] | null> {
+    return $Call.ByID(2875089168, ref);
 }
 
 /**
@@ -90,6 +257,14 @@ export function Restart(ref: $models.ObjectRef): $CancellablePromise<$models.Cha
 }
 
 /**
+ * SaveLogs asks where to save and writes the whole log there (not only what
+ * the view holds). It returns the path, or "" when the user cancelled.
+ */
+export function SaveLogs(o: $models.LogOptions): $CancellablePromise<string> {
+    return $Call.ByID(3427657315, o);
+}
+
+/**
  * Scale sets an object's replicas.
  */
 export function Scale(ref: $models.ObjectRef, replicas: number, dryRun: boolean): $CancellablePromise<$models.Change> {
@@ -97,10 +272,77 @@ export function Scale(ref: $models.ObjectRef, replicas: number, dryRun: boolean)
 }
 
 /**
+ * StartExec opens a terminal (a TTY) in a container and streams its output as
+ * EventTerm events with the given stream ID; ExecInput and ExecResize drive
+ * it, StopStream ends it. It returns once the terminal is set up; the
+ * connection's errors arrive as the final event.
+ */
+export function StartExec(streamID: string, r: $models.ExecRequest): $CancellablePromise<void> {
+    return $Call.ByID(2580259946, streamID, r);
+}
+
+/**
+ * StartLocalTerminal opens a shell on this computer whose KUBECONFIG points
+ * at the connection through kbx's local proxy, so kubectl, helm and other
+ * tools work on it without credentials on disk. Its output arrives as
+ * EventTerm events, like StartExec; ExecInput, ExecResize and StopStream
+ * drive it.
+ */
+export function StartLocalTerminal(streamID: string, connID: string, cols: number, rows: number): $CancellablePromise<void> {
+    return $Call.ByID(2567206694, streamID, connID, cols, rows);
+}
+
+/**
+ * StartNodeShell starts a privileged pod on a node that shares the host's
+ * namespaces, and opens a terminal in it that enters the host with nsenter
+ * (see StartExec for the events). The pod is deleted when the terminal ends.
+ */
+export function StartNodeShell(streamID: string, r: $models.NodeShellRequest): $CancellablePromise<void> {
+    return $Call.ByID(2154357467, streamID, r);
+}
+
+/**
+ * StartPortForward listens on 127.0.0.1 and forwards each connection to the
+ * pod or Service port until StopPortForward.
+ */
+export function StartPortForward(r: $models.PortForwardRequest): $CancellablePromise<$models.PortForwardView> {
+    return $Call.ByID(2351268621, r);
+}
+
+/**
+ * StopPortForward stops a port forward and closes its connections; unknown IDs are ignored.
+ */
+export function StopPortForward(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2421910467, id);
+}
+
+/**
  * StopStream stops a watch or a log follow; unknown IDs are ignored.
  */
 export function StopStream(id: string): $CancellablePromise<void> {
     return $Call.ByID(694288765, id);
+}
+
+/**
+ * SuspendCronJob suspends a CronJob, or resumes it with on=false.
+ */
+export function SuspendCronJob(ref: $models.ObjectRef, on: boolean): $CancellablePromise<$models.Change> {
+    return $Call.ByID(3462519454, ref, on);
+}
+
+/**
+ * TriggerCronJob runs a CronJob now.
+ */
+export function TriggerCronJob(ref: $models.ObjectRef): $CancellablePromise<$models.Change> {
+    return $Call.ByID(408549598, ref);
+}
+
+/**
+ * Usage returns the live usage of all pods in namespace ("" for all) when
+ * kind is "pods", or of all nodes (with their allocatable) when it is "nodes".
+ */
+export function Usage(connID: string, kind: string, $namespace: string): $CancellablePromise<$models.UsageList> {
+    return $Call.ByID(3869779408, connID, kind, $namespace);
 }
 
 /**

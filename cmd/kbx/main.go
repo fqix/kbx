@@ -38,6 +38,9 @@ func init() {
 	application.RegisterEvent[service.AskpassEvent](service.EventAskpass)
 	application.RegisterEvent[service.ChangedEvent](service.EventChanged)
 	application.RegisterEvent[service.LogEvent](service.EventLog)
+	application.RegisterEvent[service.TermEvent](service.EventTerm)
+	application.RegisterEvent[service.ForwardsEvent](service.EventForwards)
+	application.RegisterEvent[service.ConnectionsEvent](service.EventConnections)
 }
 
 func main() {
@@ -102,10 +105,15 @@ func run() error {
 		PickFile: func(title, dir string) (string, error) {
 			return app.Dialog.OpenFile().SetTitle(title).SetDirectory(dir).PromptForSingleSelection()
 		},
+		SaveFile: func(title, name string) (string, error) {
+			return app.Dialog.SaveFile().SetMessage(title).SetFilename(name).CanCreateDirectories(true).PromptForSingleSelection()
+		},
 		RunCommand: runCommand,
 	})
 
 	browse := service.NewBrowseService(core)
+	appSvc := service.NewAppService(core)
+	go service.RunKubeconfigSync(context.Background(), appSvc)
 
 	app = application.New(application.Options{
 		Name:        "kbx",
@@ -115,6 +123,7 @@ func run() error {
 			application.NewService(service.NewRemoteService(core)),
 			application.NewService(browse),
 			application.NewService(service.NewMCPService(core)),
+			application.NewService(appSvc),
 			application.NewService(service.NewAskpassService(broker)),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(kbx.FrontendAssets())},

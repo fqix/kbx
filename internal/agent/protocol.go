@@ -1,5 +1,6 @@
 // Package agent is kbx-agent, which runs on the remote host: it serves HTTP/2 (h2c)
-// over the SSH session's stdin/stdout and reverse-proxies /k8s/<connection ID>/... to the API server.
+// over the SSH session's stdin/stdout, reverse-proxies /k8s/<connection ID>/... to the API server
+// and runs exec and port-forward for the local side (see stream.go).
 //
 // The local side (internal/remote) also uses the protocol types in this package.
 package agent
@@ -12,7 +13,8 @@ import (
 )
 
 // ProtocolVersion is the version of the protocol between the local side and the agent.
-const ProtocolVersion = 1
+// Version 2 added the exec and port-forward endpoints.
+const ProtocolVersion = 2
 
 // Line prefixes printed by the agent during bootstrap.
 const (
