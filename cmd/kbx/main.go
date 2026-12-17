@@ -41,6 +41,7 @@ func init() {
 	application.RegisterEvent[service.TermEvent](service.EventTerm)
 	application.RegisterEvent[service.ForwardsEvent](service.EventForwards)
 	application.RegisterEvent[service.ConnectionsEvent](service.EventConnections)
+	application.RegisterEvent[service.PluginProgressEvent](service.EventPluginProgress)
 }
 
 func main() {
@@ -105,6 +106,9 @@ func run() error {
 		PickFile: func(title, dir string) (string, error) {
 			return app.Dialog.OpenFile().SetTitle(title).SetDirectory(dir).PromptForSingleSelection()
 		},
+		PickFolder: func(title string) (string, error) {
+			return app.Dialog.OpenFile().SetTitle(title).CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection()
+		},
 		SaveFile: func(title, name string) (string, error) {
 			return app.Dialog.SaveFile().SetMessage(title).SetFilename(name).CanCreateDirectories(true).PromptForSingleSelection()
 		},
@@ -124,6 +128,7 @@ func run() error {
 			application.NewService(browse),
 			application.NewService(service.NewMCPService(core)),
 			application.NewService(appSvc),
+			application.NewService(service.NewPluginService(core, browse)),
 			application.NewService(service.NewAskpassService(broker)),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(kbx.FrontendAssets())},

@@ -143,10 +143,19 @@ func TestOps(t *testing.T) {
 				}
 			}
 
-			// no Prometheus on kind: metrics say so without failing
-			m, err := b.Metrics(ctx, service.MetricsRequest{ConnID: conn.ID, Kind: "pod", Namespace: opsNS, Name: "probe"})
-			if err != nil || m.Available || !strings.Contains(m.Error, "no Prometheus") {
+			// run.sh installs Prometheus: it is found, and the node has history
+			m, err := b.Metrics(ctx, service.MetricsRequest{ConnID: conn.ID, Kind: "node", Name: "k8s-control-plane", Minutes: 30})
+			if err != nil || !m.Available || m.Source != "monitoring/prometheus-server:http" || len(m.Series) != 4 {
 				t.Fatalf("metrics: %+v %v", m, err)
+			}
+			for _, s := range m.Series {
+				if (s.Name == "cpu" || s.Name == "memory") && len(s.Points) == 0 {
+					t.Fatalf("no %s history for the node", s.Name)
+				}
+			}
+			// a pod's metrics are found too, even when the pod is too new for points
+			if m, err := b.Metrics(ctx, service.MetricsRequest{ConnID: conn.ID, Kind: "pod", Namespace: opsNS, Name: "probe"}); err != nil || !m.Available {
+				t.Fatalf("pod metrics: %+v %v", m, err)
 			}
 
 			// Helm through the local proxy: install, upgrade, roll back, uninstall

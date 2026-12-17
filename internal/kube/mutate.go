@@ -144,6 +144,20 @@ func Apply(ctx context.Context, cl *cluster.Clients, manifest, defaultNS string,
 	return changes, nil
 }
 
+// ManifestKinds returns the resource of each object in a manifest, as
+// Resolve takes it (the lowercase kind and its group).
+func ManifestKinds(manifest string) ([]string, error) {
+	objs, err := decodeManifest(manifest)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(objs))
+	for i, o := range objs {
+		out[i] = KindResource(o.GetAPIVersion(), o.GetKind())
+	}
+	return out, nil
+}
+
 func decodeManifest(manifest string) ([]*unstructured.Unstructured, error) {
 	dec := utilyaml.NewYAMLOrJSONDecoder(bytes.NewBufferString(manifest), 4096)
 	var objs []*unstructured.Unstructured

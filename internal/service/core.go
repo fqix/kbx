@@ -36,6 +36,7 @@ type Options struct {
 	Emit        func(name string, data any)
 	PickFile    func(title, dir string) (string, error)
 	SaveFile    func(title, name string) (string, error) // asks where to save; "" when cancelled
+	PickFolder  func(title string) (string, error)       // "" when cancelled
 	// RunCommand runs an external command and returns its stdout (tsh ls,
 	// kbx-mcp version); replaced in tests.
 	RunCommand func(name string, args ...string) ([]byte, error)

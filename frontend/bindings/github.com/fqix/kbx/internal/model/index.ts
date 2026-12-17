@@ -10,6 +10,7 @@ export type {
     EnvVar,
     ExecConfig,
     MCPPolicy,
+    PluginState,
     PrometheusConfig,
     RemoteKube,
     SSHTarget,

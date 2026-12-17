@@ -1,0 +1,15 @@
+{
+  "name": "deployment-info",
+  "version": "0.1.0",
+  "description": "Example plugin: a Deployment's images and pods, an action that marks it reviewed, and a command that opens the Deployment docs.",
+  "command": ["./deployment-info"],
+  "permissions": {
+    "read": ["apps/deployments", "pods"],
+    "write": ["apps/deployments"]
+  },
+  "contributes": {
+    "details": [{ "group": "apps", "kind": "Deployment", "title": "Deployment info" }],
+    "actions": [{ "id": "mark-reviewed", "title": "Mark as reviewed", "group": "apps", "kind": "Deployment", "write": true }],
+    "commands": [{ "id": "docs", "title": "Open the Deployment docs" }]
+  }
+}

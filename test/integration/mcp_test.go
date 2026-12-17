@@ -165,10 +165,17 @@ func TestMCPTools(t *testing.T) {
 			mustOK(t, cs, "kbx_events", map[string]any{"connection": conn, "all_namespaces": true, "limit": 5})
 			mustOK(t, cs, "kbx_logs", map[string]any{"connection": conn, "namespace": "kube-system", "pod": dnsPod(t), "tail": 5})
 			mustOK(t, cs, "kbx_explain", map[string]any{"connection": conn, "resource": "deployments", "field_path": "spec.replicas"}, "FIELD:    spec.replicas <integer>")
-			// kind ships without metrics-server: expect a clear error rather than a crash
+			// without metrics-server kbx_top fails with a clear error; with it (run.sh installs one), it answers
 			if out, isErr := call(t, cs, "kbx_top", map[string]any{"connection": conn, "kind": "nodes"}); isErr && !strings.Contains(out, "metrics") {
 				t.Fatalf("kbx_top error should mention metrics: %s", out)
 			}
+			// Helm releases (run.sh installs metrics-server and Prometheus with helm); values stay hidden
+			mustOK(t, cs, "kbx_helm_releases", map[string]any{"connection": conn, "all_namespaces": true}, "prometheus", "metrics-server")
+			mustOK(t, cs, "kbx_helm_releases", map[string]any{"connection": conn, "namespace": "monitoring", "name": "prometheus"}, "History:", "Objects:", "Values and notes are not shown")
+			// metrics history from that Prometheus
+			mustOK(t, cs, "kbx_metrics", map[string]any{"connection": conn, "kind": "node", "name": "k8s-control-plane", "minutes": 30}, "prometheus-server", "cpu", "memory")
+			mustOK(t, cs, "kbx_metrics", map[string]any{"connection": conn, "kind": "cluster"}, "the cluster")
+			mustErr(t, cs, "kbx_metrics", map[string]any{"connection": conn, "kind": "pod", "namespace": "kube-system", "name": "x\"}) or vector(1"}, "invalid name")
 			mustErr(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "nosuchthings"}, "unknown resource")
 		})
 	}
@@ -176,6 +183,7 @@ func TestMCPTools(t *testing.T) {
 	t.Run("limited", func(t *testing.T) {
 		mustOK(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods", "namespace": "kube-system"}, "kube-apiserver")
 		mustOK(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "nodes"}, "control-plane")
+		mustErr(t, cs, "kbx_helm_releases", map[string]any{"connection": "kind-limited", "namespace": "monitoring"}, "may not access namespace monitoring")
 		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods"}, "KBX_POLICY_DENIED")
 		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods", "all_namespaces": true}, "specify one of: kube-system")
 		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "configmaps", "namespace": "kube-system"}, "may not access resource configmaps")

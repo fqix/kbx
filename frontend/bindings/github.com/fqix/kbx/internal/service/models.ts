@@ -3,10 +3,31 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as helm$0 from "../helm/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as kube$0 from "../kube/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as model$0 from "../model/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as plugin$0 from "../plugin/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as prom$0 from "../prom/models.js";
+
+/**
+ * ActionResult is what an action did.
+ */
+export interface ActionResult {
+    "message": string;
+
+    /**
+     * the writes kbx made for the plugin
+     */
+    "changes": Change[] | null;
+}
 
 /**
  * AppSettingsView is the settings with their defaults filled in for display.
@@ -21,6 +42,7 @@ export interface AppSettingsView {
      * kubeconfig files or folders whose contexts become connections
      */
     "kubeconfig_sync"?: string[] | null;
+    "plugins"?: { [_ in string]?: model$0.PluginState } | null;
     "default_node_shell_image": string;
 }
 
@@ -59,6 +81,18 @@ export type Change = kube$0.Change;
 export interface ChangedEvent {
     "watch": string;
     "ended"?: boolean;
+}
+
+/**
+ * CommandResult is what a command did: a message, or a web page to open.
+ */
+export interface CommandResult {
+    "message": string;
+
+    /**
+     * http or https only
+     */
+    "open_url": string;
 }
 
 /**
@@ -188,81 +222,14 @@ export interface HelmChart {
 }
 
 /**
- * HelmHook is a hook of a release.
+ * Helm releases as the GUI shows them; see package helm.
  */
-export interface HelmHook {
-    "name": string;
-    "kind": string;
-    "events": string[] | null;
-
-    /**
-     * phase, e.g. Succeeded
-     */
-    "last_run": string;
-}
+export type HelmRelease = helm$0.Release;
 
 /**
- * HelmRelease is one revision of a release, as listed.
+ * Helm releases as the GUI shows them; see package helm.
  */
-export interface HelmRelease {
-    "name": string;
-    "namespace": string;
-    "revision": number;
-    "status": string;
-    "chart": string;
-    "chart_version": string;
-    "app_version": string;
-
-    /**
-     * RFC 3339
-     */
-    "updated": string;
-    "description": string;
-}
-
-/**
- * HelmReleaseDetail is one revision with what it installed.
- */
-export interface HelmReleaseDetail {
-    "name": string;
-    "namespace": string;
-    "revision": number;
-    "status": string;
-    "chart": string;
-    "chart_version": string;
-    "app_version": string;
-
-    /**
-     * RFC 3339
-     */
-    "updated": string;
-    "description": string;
-    "first_deployed": string;
-    "notes": string;
-
-    /**
-     * user-supplied, YAML
-     */
-    "values": string;
-
-    /**
-     * the chart's values.yaml, as parsed
-     */
-    "default_values": string;
-
-    /**
-     * Secret values masked unless asked for
-     */
-    "manifest": string;
-    "resources": HelmResource[] | null;
-    "hooks": HelmHook[] | null;
-
-    /**
-     * newest first
-     */
-    "history": HelmRelease[] | null;
-    "chart_info": { [_ in string]?: string } | null;
-}
+export type HelmReleaseDetail = helm$0.Detail;
 
 /**
  * HelmRepo is a chart repository.
@@ -270,25 +237,6 @@ export interface HelmReleaseDetail {
 export interface HelmRepo {
     "name": string;
     "url": string;
-}
-
-/**
- * HelmResource is an object in a release's manifest.
- */
-export interface HelmResource {
-    "api_version": string;
-    "kind": string;
-
-    /**
-     * the release's when the manifest leaves it out
-     */
-    "namespace": string;
-    "name": string;
-
-    /**
-     * to open it, e.g. deployment.apps
-     */
-    "resource": string;
 }
 
 /**
@@ -394,63 +342,14 @@ export interface MCPStatus {
 }
 
 /**
- * MetricSeries is one metric over time.
+ * Metrics history as the GUI asks for it; see package prom.
  */
-export interface MetricSeries {
-    /**
-     * cpu (cores), memory (bytes), net_rx, net_tx (bytes/s)
-     */
-    "name": string;
-
-    /**
-     * [unix seconds, value]
-     */
-    "points": number[][] | null;
-}
+export type MetricsRequest = prom$0.Request;
 
 /**
- * MetricsRequest asks for metrics history of one thing.
+ * Metrics history as the GUI asks for it; see package prom.
  */
-export interface MetricsRequest {
-    "conn_id": string;
-
-    /**
-     * cluster | node | namespace | pod | pods (a workload's pods)
-     */
-    "kind": string;
-    "namespace": string;
-
-    /**
-     * node or pod name
-     */
-    "name": string;
-
-    /**
-     * for kind=pods
-     */
-    "pods": string[] | null;
-    "minutes": number;
-}
-
-/**
- * MetricsResult is the history, or why there is none (Available false is
- * not a failure: the cluster may simply have no Prometheus).
- */
-export interface MetricsResult {
-    "available": boolean;
-    "error"?: string;
-
-    /**
-     * the Prometheus service used
-     */
-    "source"?: string;
-    "series": MetricSeries[] | null;
-
-    /**
-     * seconds between points
-     */
-    "step": number;
-}
+export type MetricsResult = prom$0.Result;
 
 /**
  * NodeShellRequest opens a root shell on a node.
@@ -534,6 +433,62 @@ export interface Overview {
      * CPU.Usage and Memory.Usage are set from metrics-server
      */
     "metrics": boolean;
+}
+
+/**
+ * PluginAction is an action a plugin offers on objects of a kind.
+ */
+export interface PluginAction {
+    "plugin": string;
+    "id": string;
+    "title": string;
+    "write": boolean;
+}
+
+/**
+ * PluginCommand is a command a plugin adds to the command palette.
+ */
+export interface PluginCommand {
+    "plugin": string;
+    "id": string;
+    "title": string;
+}
+
+/**
+ * PluginPanel is a details panel a plugin rendered, as blocks (see docs/plugins.md).
+ */
+export interface PluginPanel {
+    "plugin": string;
+    "title": string;
+    "blocks": ({ [_ in string]?: any } | null)[] | null;
+    "error"?: string;
+}
+
+/**
+ * PluginProgressEvent is a line a plugin reports while it works.
+ */
+export interface PluginProgressEvent {
+    "plugin": string;
+    "text": string;
+}
+
+/**
+ * PluginView is an installed plugin.
+ */
+export interface PluginView {
+    "name": string;
+    "version": string;
+    "description": string;
+    "permissions": plugin$0.Permissions;
+    "contributes": plugin$0.Contributes;
+    "enabled": boolean;
+
+    /**
+     * new, or asking for other permissions than approved
+     */
+    "needs_approval": boolean;
+    "error"?: string;
+    "dir": string;
 }
 
 /**

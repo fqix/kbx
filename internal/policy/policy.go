@@ -12,7 +12,7 @@ import (
 // DefaultTools are the tools exposed when no allowlist is set (all read-only).
 var DefaultTools = []string{
 	"kbx_list_connections", "kbx_api_resources", "kbx_get", "kbx_describe",
-	"kbx_events", "kbx_logs", "kbx_top", "kbx_explain",
+	"kbx_events", "kbx_logs", "kbx_top", "kbx_explain", "kbx_helm_releases", "kbx_metrics",
 }
 
 // WriteTools change the cluster. They are never enabled by default, and work

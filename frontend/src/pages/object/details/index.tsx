@@ -2,7 +2,8 @@
 // objects related to this one.
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { LoaderCircleIcon } from "lucide-react";
-import { BrowseService, errorMessage, type ObjectRef, type RelatedGroup } from "@/api";
+import { BrowseService, PluginService, errorMessage, type ObjectRef, type PluginPanel, type RelatedGroup } from "@/api";
+import { PluginBlocks } from "@/components/common/PluginBlocks";
 import { Notice } from "@/components/common";
 import { cn } from "@/utils";
 import { cellTone, TONE_TEXT, timeWithAge, type ObjectTarget } from "@/utils/k8s";
@@ -68,6 +69,7 @@ export function ObjectDetails(props: { objRef: ObjectRef; version: number; onOpe
   const [related, setRelated] = useState<RelatedGroup[]>([]);
   const [error, setError] = useState("");
   const [relatedError, setRelatedError] = useState("");
+  const [panels, setPanels] = useState<PluginPanel[]>([]);
   const request = useRef(0);
 
   useEffect(() => {
@@ -79,6 +81,9 @@ export function ObjectDetails(props: { objRef: ObjectRef; version: number; onOpe
         setError("");
       })
       .catch((e) => id === request.current && setError(errorMessage(e)));
+    PluginService.Panels(objRef)
+      .then((p) => id === request.current && setPanels(p ?? []))
+      .catch(() => id === request.current && setPanels([]));
     BrowseService.Related(objRef)
       .then((r) => {
         if (id !== request.current) return;
@@ -102,6 +107,11 @@ export function ObjectDetails(props: { objRef: ObjectRef; version: number; onOpe
       {error && <Notice kind="error" className="m-3">{error}</Notice>}
       <Metadata obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} />
       {Details ? <Details obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} /> : <GenericDetails obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} />}
+      {panels.map((p) => (
+        <Section key={p.plugin + p.title} title={p.title} aside={<span className="text-[10px] text-muted-foreground">plugin {p.plugin}</span>}>
+          {p.error ? <Notice kind="error">{p.error}</Notice> : <PluginBlocks blocks={p.blocks ?? []} onOpen={props.onOpen} />}
+        </Section>
+      ))}
       <ObjectMetrics obj={obj} connId={objRef.conn_id} related={related} />
       {relatedError && <Notice kind="warning" className="m-3">Related objects: {relatedError}</Notice>}
       {related.map((g) => (

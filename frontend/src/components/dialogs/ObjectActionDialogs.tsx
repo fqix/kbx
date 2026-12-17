@@ -1,8 +1,8 @@
 // Dialogs for the write actions on one object: scale, restart, delete, and
 // for nodes and CronJobs cordon, uncordon, trigger, suspend and resume. Drain
 // has its own dialog (DrainDialog).
-import { useState } from "react";
-import { BrowseService, errorMessage, newOpId, onProgress, type Change, type ObjectRef } from "@/api";
+import { useEffect, useState } from "react";
+import { BrowseService, PluginService, errorMessage, newOpId, onPluginProgress, onProgress, type Change, type ObjectRef, type PluginAction } from "@/api";
 import { ChangeList, Field, Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -171,6 +171,73 @@ export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onD
               </Button>
               <Button variant="destructive" disabled={busy || !(Number.isInteger(t) && t > 0)} onClick={() => void run()}>
                 {busy ? "Draining…" : "Drain"}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Runs a plugin action on an object. One that writes is confirmed first; the
+ * result lists what kbx changed for the plugin.
+ */
+export function PluginActionDialog(props: { action: PluginAction; objRef: ObjectRef; kind: string; onClose: () => void; onDone: () => void }) {
+  const { action, objRef } = props;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [steps, setSteps] = useState<string[]>([]);
+  const [result, setResult] = useState<{ message: string; changes: Change[] } | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setError("");
+    const off = onPluginProgress((p, text) => p === action.plugin && setSteps((s) => [...s, text]));
+    try {
+      const r = await PluginService.RunAction(action.plugin, action.id, objRef);
+      setResult({ message: r.message, changes: r.changes ?? [] });
+      props.onDone();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      off();
+      setBusy(false);
+    }
+  };
+  // actions that only read run at once
+  useEffect(() => {
+    if (!action.write) void run();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && props.onClose()}>
+      <DialogContent showClose={false}>
+        <DialogHeader>
+          <DialogTitle>
+            {action.title} {props.kind} {objRef.name}
+            {action.write && !result ? "?" : ""}
+          </DialogTitle>
+          <DialogDescription>
+            From plugin {action.plugin}.
+            {action.write ? " It changes the cluster, within the permissions you approved for the plugin." : ""}
+          </DialogDescription>
+        </DialogHeader>
+        {steps.length > 0 && <pre className="max-h-32 overflow-y-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs">{steps.join("\n")}</pre>}
+        {error && <Notice kind="error">{error}</Notice>}
+        {result?.message && <Notice kind="success">{result.message}</Notice>}
+        {result && result.changes.length > 0 && <ChangeList changes={result.changes} />}
+        <DialogFooter>
+          {result || error || !action.write ? (
+            <Button disabled={busy} onClick={props.onClose}>
+              Close
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" disabled={busy} onClick={props.onClose}>
+                Cancel
+              </Button>
+              <Button disabled={busy} onClick={() => void run()}>
+                {busy ? "Running…" : "Run"}
               </Button>
             </>
           )}

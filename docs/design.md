@@ -1,6 +1,6 @@
 # kbx 设计方案
 
-> 状态：v0.2（2026-12-18），M1–M9 已实现（插件系统待定方案见 docs/plugins.md）
+> 状态：v0.2（2026-12-18），M1–M10 已实现（插件系统见 docs/plugins.md）
 > 一句话：像 dbx 管数据库那样管 Kubernetes 集群——桌面客户端保存连接与加密凭据，可直连，也可仿照 VS Code Remote-SSH 在跳板机上放一个 agent 远程访问集群；附带一个受权限约束的 MCP server，让 AI 按连接名安全地查集群。
 >
 > v0.2 变更：去掉通用隧道链（SOCKS5 / HTTP CONNECT / direct-tcpip 串联），改为 `direct` / `ssh-remote` / `tsh-remote` 三种连接模式；补充跨平台。
@@ -332,6 +332,8 @@ agent 启动后从 stdin 读取一行 JSON：
 | `kbx_logs` | 容器日志 | `pod` `container` `previous` `since`；`tail` 默认 200，上限 2000；不支持 follow |
 | `kbx_top` | 节点 / Pod 资源用量 | 需要 metrics-server，没有时明确报错 |
 | `kbx_explain` | 字段说明（OpenAPI v3） | `resource` `field_path` |
+| `kbx_helm_releases`（M10） | Helm release 列表；指定 `name` 时给历史版本和安装的对象 | 读的是 Helm 存在 Secret 里的记录，所以连接必须允许读 secrets（含 namespace 限制）；values 和 notes 可能含机密，只在连接开了「显示 Secret 值」时给出 |
+| `kbx_metrics`（M10） | Prometheus 里 Pod、namespace、节点或整个集群的 CPU、内存、网络历史，每项给最新值和区间内最小、平均、最大 | `kind` `namespace` `name` `minutes`（默认 60，上限 7 天）；Prometheus 按连接设置或自动查找；Pod / namespace 按 pods 资源、节点 / 集群按 nodes 资源校验权限 |
 
 ### 8.2.1 写工具（M6）
 
@@ -502,6 +504,9 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | 跨平台 | `GOOS=darwin/windows/linux` × `GOARCH=amd64/arm64` 交叉编译；Linux 单元测试在 podman 的 golang 容器里跑；Windows 只验证编译 |
 | 集成（`-tags integration`） | podman 跑一个 openssh-server 容器，加入 kind 的网络作为「跳板机」，放 `kind get kubeconfig --internal` 生成的 kubeconfig；本机用真实 `ssh` 走 ssh-remote，覆盖上传安装、复用已安装、remote_kubeconfig 与 kbx 两种凭据来源、只读拒绝写请求 |
 | tsh-remote | 只有参数测试；真实节点实测需你批准（§6.1） |
+| 集成环境里的观测组件 | `test/integration/run.sh` 第 3 步在 kind 里装 metrics-server（`--kubelet-insecure-tls`）和精简版 Prometheus（prometheus-community chart，只留 server），已装则跳过；helm 用临时的空仓库配置，不碰用户自己的。kind 上 cAdvisor 指标的节点名在 `instance` 标签 |
+| 老版本与多节点 | `TestOldCluster` 需要设置 `KBX_IT_OLD_KUBECONFIG` / `KBX_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
+| 插件 | `internal/plugin` 单元测试编译示例插件，走完整协议（面板、回调 kube.list、写动作只在确认期间可写、只读连接拒绝、权限外资源拒绝、命令、重启）；集成测试在 kind 上安装、批准、渲染、执行写动作、生产连接拒绝 |
 
 ---
 
@@ -517,6 +522,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | M6 写操作 | MCP：apply / scale / restart / delete（dry-run + diff）；GUI：编辑、Apply YAML、扩缩容、重启、删除 | 集成测试覆盖 direct / ssh-remote 的写操作和拒绝路径；exec / port-forward 未做 |
 | M7 详情与概览 | 右侧详情抽屉（按 kind 的详情、关联对象）、集群 / namespace 概览页、列表状态着色 | 集成测试覆盖 direct / ssh-remote 的 Object / Related / Overview；GUI 走查 |
 | M9 对齐 Lens | 节点 cordon / drain / shell、attach、CronJob 触发与暂停、日志增强、按权限隐藏、命令面板、资源模板、kubeconfig 同步、Prometheus 曲线、本地认证代理 + Helm 写操作（helm 命令）、本地 kubectl 终端、配色主题 | 集成测试覆盖 direct / ssh-remote；GUI 未走查 |
+| M10 插件与收尾 | 插件系统（方案 A，GUI）、示例插件、kbx-mcp 的 `kbx_helm_releases` / `kbx_metrics`、Helm / Prometheus 读取逻辑抽成 `internal/helm`、`internal/prom` 供 GUI 和 MCP 共用 | 单元测试含插件协议全流程；集成测试在装了 metrics-server 和 Prometheus 的 kind 上覆盖插件、MCP 新工具、实时用量和历史曲线；另在临时 1.29 双节点集群上测 SPDY 回退和 drain |
 | M8 完善 | 其余资源详情、列表交互（排序 / 多 namespace / 右键菜单 / 批量删除）、metrics-server 实时用量、exec 终端与 port-forward（agent 协议 v2）、Helm release 只读浏览 | 集成测试覆盖 direct / ssh-remote 的 exec、port-forward、用量、Helm；GUI 未走查 |
 
 ---

@@ -2,11 +2,14 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -93,5 +96,67 @@ func TestLocalProxy(t *testing.T) {
 	}
 	if len(gotAuth) != 2 {
 		t.Fatalf("the API server saw %v", gotAuth)
+	}
+}
+
+// TestLocalTerminal opens the local terminal on a fake cluster: the shell
+// runs in a pseudo-terminal with KUBECONFIG set to the tool kubeconfig.
+func TestLocalTerminal(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{}`))
+	}))
+	defer api.Close()
+	var mu sync.Mutex
+	var out strings.Builder
+	done := make(chan TermEvent, 1)
+	core, st := newCore(t, func(o *Options) {
+		o.Emit = func(_ string, data any) {
+			e, ok := data.(TermEvent)
+			if !ok {
+				return
+			}
+			b, _ := base64.StdEncoding.DecodeString(e.Data)
+			mu.Lock()
+			out.Write(b)
+			mu.Unlock()
+			if e.Done {
+				done <- e
+			}
+		}
+	})
+	ref := store.NewSecretRef()
+	if err := st.PutSecret(ref, []byte("t")); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.update(func(cfg *store.Config) error {
+		cfg.Connections = append(cfg.Connections, model.Connection{ID: "c1", Name: "fake", Mode: model.ModeDirect,
+			Cluster: &model.ClusterAccess{Server: api.URL, Auth: model.AuthConfig{Type: "token", TokenRef: ref}}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", "/bin/sh")
+	b := NewBrowseService(core)
+	defer b.ServiceShutdown()
+	if err := b.StartLocalTerminal(context.Background(), "lt", "c1", 100, 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ExecResize("lt", 120, 40); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ExecInput("lt", "echo kc=$KUBECONFIG cols=$(tput cols 2>/dev/null || stty size); exit 3\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case e := <-done:
+		mu.Lock()
+		got := out.String()
+		mu.Unlock()
+		if e.Code != 3 || !strings.Contains(got, ".kubeconfig") || !strings.Contains(got, "kbx: KUBECONFIG points at fake") {
+			t.Fatalf("end %+v, output:\n%s", e, got)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatalf("the shell did not exit; output:\n%s", out.String())
 	}
 }

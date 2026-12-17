@@ -23,6 +23,7 @@ import (
 	"k8s.io/client-go/tools/remotecommand"
 	"k8s.io/client-go/transport/spdy"
 	"k8s.io/client-go/util/exec"
+	streamhttp "k8s.io/streaming/pkg/httpstream"
 )
 
 // ExecOptions selects the container and the command to run, or with Attach
@@ -74,9 +75,7 @@ func Exec(ctx context.Context, rc *rest.Config, o ExecOptions, stdin io.Reader, 
 	if err != nil {
 		return err
 	}
-	ex, err := remotecommand.NewFallbackExecutor(ws, sp, func(err error) bool {
-		return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err)
-	})
+	ex, err := remotecommand.NewFallbackExecutor(ws, sp, shouldFallback)
 	if err != nil {
 		return err
 	}
@@ -192,7 +191,15 @@ func dialerFor(rc *rest.Config, u *url.URL) (httpstream.Dialer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return portforward.NewFallbackDialer(ws, sp, func(err error) bool {
-		return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err)
-	}), nil
+	return portforward.NewFallbackDialer(ws, sp, shouldFallback), nil
+}
+
+// shouldFallback reports whether a WebSocket attempt failed in a way SPDY may
+// not: the server refused the upgrade (servers before 1.30 for exec, 1.31 for
+// port-forward) or an HTTPS proxy is in the way. client-go raises these
+// errors from both k8s.io/streaming and the older apimachinery package, whose
+// types differ, so both are checked.
+func shouldFallback(err error) bool {
+	return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err) ||
+		streamhttp.IsUpgradeFailure(err) || streamhttp.IsHTTPSProxyError(err)
 }

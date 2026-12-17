@@ -1,4 +1,4 @@
-package service
+package prom
 
 import (
 	"context"
@@ -25,31 +25,31 @@ func TestFindPrometheus(t *testing.T) {
 		svc("obs", "my-prom", map[string]string{"app.kubernetes.io/name": "prometheus"}, corev1.ServicePort{Port: 9090}),
 		svc("monitoring", "prometheus-k8s", nil, corev1.ServicePort{Name: "reloader", Port: 8080}, corev1.ServicePort{Name: "web", Port: 9090}),
 	)
-	got, err := findPrometheus(context.Background(), kc)
+	got, err := Find(context.Background(), kc)
 	if err != nil || got.String() != "monitoring/prometheus-k8s:web" {
 		t.Fatalf("found %s, %v", got, err)
 	}
-	if _, err := findPrometheus(context.Background(), fake.NewClientset(svc("default", "web", nil, corev1.ServicePort{Port: 80}))); err == nil {
+	if _, err := Find(context.Background(), fake.NewClientset(svc("default", "web", nil, corev1.ServicePort{Port: 80}))); err == nil {
 		t.Error("found a Prometheus where there is none")
 	}
-	if tg, err := parsePromService("obs/prom:9090", "/prometheus/"); err != nil || tg.path("query") != "/api/v1/namespaces/obs/services/prom:9090/proxy/prometheus/api/v1/query" {
+	if tg, err := Parse("obs/prom:9090", "/prometheus/"); err != nil || tg.path("query") != "/api/v1/namespaces/obs/services/prom:9090/proxy/prometheus/api/v1/query" {
 		t.Errorf("parse: %+v %v", tg, err)
 	}
-	if _, err := parsePromService("prom:9090", ""); err == nil {
+	if _, err := Parse("prom:9090", ""); err == nil {
 		t.Error("a service without a namespace parsed")
 	}
 }
 
 func TestPromQueries(t *testing.T) {
-	q, err := promQueries(MetricsRequest{Kind: "pods", Namespace: "apps", Pods: []string{"web-1.a", "web-2"}})
+	q, err := Queries(Request{Kind: "pods", Namespace: "apps", Pods: []string{"web-1.a", "web-2"}})
 	if err != nil || !strings.Contains(q["cpu"], `pod=~"web-1\\.a|web-2"`) {
 		t.Fatalf("pods: %v %v", q, err)
 	}
-	q, _ = promQueries(MetricsRequest{Kind: "node", Name: "n1"})
+	q, _ = Queries(Request{Kind: "node", Name: "n1"})
 	if !strings.Contains(q["memory"], `node="n1"`) || !strings.Contains(q["memory"], `or sum(container_memory_working_set_bytes{id="/",instance="n1"})`) {
 		t.Errorf("node: %s", q["memory"])
 	}
-	if _, err := promQueries(MetricsRequest{Kind: "pod", Namespace: "a", Name: `x"}) or vector(1`}); err == nil {
+	if _, err := Queries(Request{Kind: "pod", Namespace: "a", Name: `x"}) or vector(1`}); err == nil {
 		t.Error("a name that breaks out of the label matcher was accepted")
 	}
 }
@@ -67,8 +67,8 @@ func TestPromRange(t *testing.T) {
 	}))
 	defer srv.Close()
 	kc := kubernetes.NewForConfigOrDie(&rest.Config{Host: srv.URL})
-	tg := promTarget{Namespace: "monitoring", Service: "prometheus-k8s", Port: "web"}
-	pts, err := promRange(context.Background(), kc, tg, "up", time.Now().Add(-time.Hour), time.Now(), 60)
+	tg := Target{Namespace: "monitoring", Service: "prometheus-k8s", Port: "web"}
+	pts, err := Range(context.Background(), kc, tg, "up", time.Now().Add(-time.Hour), time.Now(), 60)
 	if err != nil || gotQuery != "up" || len(pts) != 2 || pts[1] != [2]float64{1700000120, 0.5} {
 		t.Fatalf("points %v, query %q, %v", pts, gotQuery, err)
 	}

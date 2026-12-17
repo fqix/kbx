@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -14,9 +13,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/duration"
 	"k8s.io/client-go/kubernetes"
+
+	"github.com/fqix/kbx/internal/kube"
 )
 
 // Overview summarizes a cluster, or one namespace of it, for the overview page.
@@ -531,23 +531,10 @@ func warnings(ctx context.Context, kc kubernetes.Interface, ns string) ([]Warnin
 		}
 		o := e.InvolvedObject
 		out = append(out, WarningEvent{
-			Namespace: o.Namespace, Kind: o.Kind, Name: o.Name, Resource: kindResource(o.APIVersion, o.Kind),
+			Namespace: o.Namespace, Kind: o.Kind, Name: o.Name, Resource: kube.KindResource(o.APIVersion, o.Kind),
 			Reason: e.Reason, Message: e.Message, Count: max(count, 1),
 			Age: duration.HumanDuration(time.Since(eventTime(e))),
 		})
 	}
 	return out, nil
-}
-
-// kindResource names a kind so that kube.Resolve finds it: the lowercase kind,
-// which the REST mapper takes as the singular resource, with its group.
-func kindResource(apiVersion, kind string) string {
-	if kind == "" {
-		return ""
-	}
-	gv, _ := schema.ParseGroupVersion(apiVersion)
-	if gv.Group == "" {
-		return strings.ToLower(kind)
-	}
-	return strings.ToLower(kind) + "." + gv.Group
 }

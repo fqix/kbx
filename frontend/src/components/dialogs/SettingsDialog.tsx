@@ -1,9 +1,9 @@
 // Settings dialog with a sidebar of sections: General (kbx's own settings),
 // MCP (the kbx-mcp permissions) and About (DBX settings layout).
 import { useEffect, useState } from "react";
-import { BotIcon, CopyIcon, InfoIcon, RefreshCwIcon, SlidersHorizontalIcon, WrenchIcon } from "lucide-react";
+import { BotIcon, CopyIcon, FolderOpenIcon, InfoIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
 import { Clipboard } from "@wailsio/runtime";
-import { AppService, MCPService, errorMessage, type ConnPolicy, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
+import { AppService, MCPService, PluginService, errorMessage, type PluginView, type ConnPolicy, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
 import { Field, Notice } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,11 @@ import { useLoad } from "@/hooks";
 import { THEMES, type Theme } from "@/styles/themes";
 import { cn, joinList, splitList } from "@/utils";
 
-export type SettingsSection = "general" | "mcp" | "tools" | "about";
+export type SettingsSection = "general" | "plugins" | "mcp" | "tools" | "about";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] = [
   { id: "general", label: "General", icon: <SlidersHorizontalIcon /> },
+  { id: "plugins", label: "Plugins", icon: <PuzzleIcon /> },
   { id: "mcp", label: "MCP access", icon: <BotIcon /> },
   { id: "tools", label: "MCP tools", icon: <WrenchIcon /> },
   { id: "about", label: "About", icon: <InfoIcon /> },
@@ -79,6 +80,8 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
             <div className="min-h-0 flex-1 overflow-y-auto p-6">
               {section === "general" ? (
                 <GeneralSection onSaved={props.onSaved} theme={props.theme} onTheme={props.onTheme} />
+              ) : section === "plugins" ? (
+                <PluginsSection onChanged={props.onSaved} />
               ) : !policy || !settings.data ? (
                 settings.error ? <Notice kind="error">{settings.error}</Notice> : <p className="text-muted-foreground">Loading…</p>
               ) : section === "mcp" ? (
@@ -89,7 +92,7 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
                 <AboutSection status={status.data} onChanged={() => void status.reload()} />
               )}
             </div>
-            {section !== "about" && section !== "general" && (
+            {section !== "about" && section !== "general" && section !== "plugins" && (
               <div className="flex items-center gap-2 border-t px-6 py-3">
                 {error && <Notice kind="error" className="flex-1 py-1">{error}</Notice>}
                 {saved && !error && <span className="flex-1 text-xs text-success">Saved. kbx-mcp applies it on its next call; tool changes need a reconnect in the client.</span>}
@@ -431,5 +434,127 @@ function ThemeSwatch({ theme, selected, onSelect }: { theme: Theme; selected: bo
       </div>
       <div className="px-2 py-1 text-xs">{theme.name}</div>
     </button>
+  );
+}
+
+/** Installed plugins: install from a folder, approve their permissions, turn them on or off, remove. */
+function PluginsSection({ onChanged }: { onChanged: () => void }) {
+  const plugins = useLoad(() => PluginService.List());
+  const [error, setError] = useState("");
+  const [approving, setApproving] = useState<PluginView | null>(null);
+  const [logs, setLogs] = useState<{ name: string; lines: string[] } | null>(null);
+  const act = async (f: () => Promise<unknown>) => {
+    setError("");
+    try {
+      await f();
+      await plugins.reload();
+      onChanged();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  const install = () =>
+    act(async () => {
+      const name = await PluginService.Install();
+      if (!name) return;
+      const list = (await PluginService.List()) ?? [];
+      const p = list.find((x) => x.name === name);
+      if (p?.needs_approval) setApproving(p);
+    });
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <h3 className="font-semibold">Plugins</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Plugins are programs that add details panels, actions and commands. They reach the cluster only through kbx, within the permissions you approve, never on
+          production connections for changes, and never see credentials. They run as you on this computer, so install only plugins you trust.
+        </p>
+        <Button variant="outline" size="sm" className="mt-2" onClick={() => void install()}>
+          <FolderOpenIcon /> Install from a folder
+        </Button>
+      </div>
+      {error && <Notice kind="error">{error}</Notice>}
+      {plugins.error && <Notice kind="error">{plugins.error}</Notice>}
+      {(plugins.data ?? []).length === 0 && plugins.data && <p className="text-sm text-muted-foreground">No plugins installed.</p>}
+      {(plugins.data ?? []).map((p) => (
+        <div key={p.name} className="rounded-lg border p-3">
+          <div className="flex items-center gap-2">
+            <span className="font-medium">{p.name}</span>
+            <span className="text-xs text-muted-foreground">{p.version}</span>
+            {p.error ? (
+              <Badge variant="destructive">broken</Badge>
+            ) : p.needs_approval ? (
+              <Badge variant="warning">needs approval</Badge>
+            ) : p.enabled ? (
+              <Badge variant="success">on</Badge>
+            ) : (
+              <Badge>off</Badge>
+            )}
+            <div className="flex-1" />
+            {!p.error && p.needs_approval && (
+              <Button size="xs" onClick={() => setApproving(p)}>
+                Review and approve
+              </Button>
+            )}
+            {!p.error && !p.needs_approval && <Switch checked={p.enabled} onCheckedChange={(v) => void act(() => PluginService.SetEnabled(p.name, v))} />}
+            <Button variant="ghost" size="xs" onClick={() => void PluginService.Logs(p.name).then((l) => setLogs({ name: p.name, lines: l ?? [] }))}>
+              Logs
+            </Button>
+            <Button variant="ghost" size="icon-sm" title="Remove" onClick={() => void act(() => PluginService.Remove(p.name))}>
+              <Trash2Icon className="text-destructive" />
+            </Button>
+          </div>
+          {p.error ? <p className="mt-1 text-xs text-destructive">{p.error}</p> : <p className="mt-1 text-sm text-muted-foreground">{p.description}</p>}
+          {logs?.name === p.name && (
+            <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs">{logs.lines.join("\n") || "(no output)"}</pre>
+          )}
+        </div>
+      ))}
+      {approving && (
+        <Dialog open onOpenChange={(o) => !o && setApproving(null)}>
+          <DialogContent>
+            <DialogTitle>Approve {approving.name}?</DialogTitle>
+            <div className="flex flex-col gap-2 text-sm">
+              <p className="text-muted-foreground">{approving.description}</p>
+              <PermList title="It may read" items={approving.permissions?.read} />
+              <PermList title="It may change (only in actions you confirm, never on production)" items={approving.permissions?.write} />
+              <PermList title="It adds panels for" items={(approving.contributes?.details ?? []).map((d) => (d.group ? `${d.group}/` : "") + d.kind)} />
+              <PermList title="Actions" items={(approving.contributes?.actions ?? []).map((a) => `${a.title}${a.write ? " (changes the cluster)" : ""}`)} />
+              <PermList title="Commands" items={(approving.contributes?.commands ?? []).map((c) => c.title)} />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setApproving(null)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={() =>
+                  void act(() => PluginService.Approve(approving.name)).then(() => {
+                    setApproving(null);
+                  })
+                }
+              >
+                Approve and turn on
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+function PermList({ title, items }: { title: string; items?: string[] | null }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <div>
+      <div className="text-xs font-medium text-muted-foreground">{title}</div>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {items.map((i) => (
+          <Badge key={i} variant="secondary" className="font-mono font-normal">
+            {i}
+          </Badge>
+        ))}
+      </div>
+    </div>
   );
 }

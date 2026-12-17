@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	gopty "github.com/aymanbagabas/go-pty"
 )
@@ -80,10 +81,21 @@ func (s *BrowseService) StartLocalTerminal(ctx context.Context, streamID, connID
 	go func() {
 		defer s.endStream(streamID, st)
 		stop := out.start()
-		_, _ = io.Copy(out, pty) // ends when the shell exits and the pty closes
+		copied := make(chan struct{})
+		go func() {
+			_, _ = io.Copy(out, pty)
+			close(copied)
+		}()
 		werr := cmd.Wait()
-		stop()
+		// on Linux the pty stays readable after the shell exits (the parent
+		// holds the other end), so after a moment for the last output, close it
+		select {
+		case <-copied:
+		case <-time.After(200 * time.Millisecond):
+		}
 		pty.Close()
+		<-copied
+		stop()
 		stdinR.Close()
 		s.mu.Lock()
 		delete(s.localResize, streamID)

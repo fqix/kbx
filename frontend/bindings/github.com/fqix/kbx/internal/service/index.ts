@@ -6,6 +6,7 @@ import * as AskpassService from "./askpassservice.js";
 import * as BrowseService from "./browseservice.js";
 import * as ConnectionService from "./connectionservice.js";
 import * as MCPService from "./mcpservice.js";
+import * as PluginService from "./pluginservice.js";
 import * as RemoteService from "./remoteservice.js";
 export {
     AppService,
@@ -13,15 +14,18 @@ export {
     BrowseService,
     ConnectionService,
     MCPService,
+    PluginService,
     RemoteService
 };
 
 export type {
+    ActionResult,
     AppSettingsView,
     AskpassEvent,
     CandidateView,
     Change,
     ChangedEvent,
+    CommandResult,
     ConnRef,
     ConnectionView,
     ConnectionsEvent,
@@ -31,23 +35,25 @@ export type {
     ExecRequest,
     ForwardsEvent,
     HelmChart,
-    HelmHook,
     HelmRelease,
     HelmReleaseDetail,
     HelmRepo,
-    HelmResource,
     HelmUpgradeRequest,
     LogEvent,
     LogOptions,
     MCPSettings,
     MCPStatus,
-    MetricSeries,
     MetricsRequest,
     MetricsResult,
     NodeShellRequest,
     NodeStats,
     ObjectRef,
     Overview,
+    PluginAction,
+    PluginCommand,
+    PluginPanel,
+    PluginProgressEvent,
+    PluginView,
     PortForwardRequest,
     PortForwardView,
     ProgressEvent,

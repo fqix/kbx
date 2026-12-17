@@ -1,0 +1,204 @@
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/fqix/kbx/internal/helm"
+	"github.com/fqix/kbx/internal/kube"
+	"github.com/fqix/kbx/internal/policy"
+	"github.com/fqix/kbx/internal/prom"
+)
+
+func registerInsightTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
+	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
+	if enabled["kbx_helm_releases"] {
+		mcp.AddTool(srv, &mcp.Tool{Name: "kbx_helm_releases", Title: "Helm releases", Annotations: ro, Description: "List Helm releases (latest revision of each: chart, version, status, last update), or with `name` show one release: " +
+			"its history and the objects it installed; its values and notes only on connections that show Secret values. Read from Helm's release records, which are Secrets, so the connection must be allowed to read secrets."},
+			s.helmReleases)
+	}
+	if enabled["kbx_metrics"] {
+		mcp.AddTool(srv, &mcp.Tool{Name: "kbx_metrics", Title: "Metrics history", Annotations: ro, Description: "CPU, memory and network history from the cluster's Prometheus (found automatically, or as set on the connection) " +
+			"for a pod, a namespace, a node or the whole cluster: for each, the latest value and the minimum, average and maximum over the range (default 60 minutes). For current usage only, kbx_top is enough."},
+			s.metrics)
+	}
+}
+
+// ---- kbx_helm_releases
+
+type helmInput struct {
+	Connection    string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Namespace     string `json:"namespace,omitempty" jsonschema:"namespace; default the connection's default namespace"`
+	AllNamespaces bool   `json:"all_namespaces,omitempty" jsonschema:"list releases in all namespaces"`
+	Name          string `json:"name,omitempty" jsonschema:"a release to show in detail"`
+	Revision      int    `json:"revision,omitempty" jsonschema:"with name: a revision to show; default the latest"`
+	TimeoutSecs   int    `json:"timeout_secs,omitempty" jsonschema:"request timeout in seconds, default 15, max 60"`
+}
+
+func (s *Server) helmReleases(ctx context.Context, _ *mcp.CallToolRequest, in helmInput) (*mcp.CallToolResult, any, error) {
+	c, cancel, err := s.begin(ctx, "kbx_helm_releases", in.Connection, in.TimeoutSecs)
+	if err != nil {
+		return fail(err)
+	}
+	defer cancel()
+	secrets := resolved{Namespaced: true}
+	secrets.GVR.Resource = "secrets"
+	ns := c.namespace(secrets, in.Namespace, in.AllNamespaces && in.Name == "")
+	if err := c.pol.CheckResource(c.conn, policyResource(secrets), ns); err != nil {
+		return fail(err)
+	}
+	if in.Name == "" {
+		rels, err := helm.List(c.ctx, c.cl.Kube, ns)
+		if err != nil {
+			return fail(err)
+		}
+		if len(rels) == 0 {
+			return text("No Helm releases found.")
+		}
+		var rows [][]string
+		for _, r := range rels {
+			rows = append(rows, []string{r.Namespace, r.Name, fmt.Sprint(r.Revision), r.Status, r.Chart + "-" + r.ChartVersion, dash(r.AppVersion), r.Updated})
+		}
+		return text(renderTable([]string{"NAMESPACE", "NAME", "REVISION", "STATUS", "CHART", "APP VERSION", "UPDATED"}, rows))
+	}
+	d, err := helm.Get(c.ctx, c.cl.Kube, ns, in.Name, in.Revision, false)
+	if err != nil {
+		return fail(err)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Release %s/%s revision %d: %s, chart %s %s, app version %s, updated %s\n", d.Namespace, d.Name, d.Revision, d.Status, d.Chart, d.ChartVersion, dash(d.AppVersion), d.Updated)
+	if d.Description != "" {
+		fmt.Fprintf(&b, "Description: %s\n", d.Description)
+	}
+	b.WriteString("\nHistory:\n")
+	var rows [][]string
+	for _, h := range d.History {
+		rows = append(rows, []string{fmt.Sprint(h.Revision), h.Status, h.Chart + "-" + h.ChartVersion, dash(h.AppVersion), h.Updated, kube.OneLine(h.Description, 100)})
+	}
+	b.WriteString(renderTable([]string{"REVISION", "STATUS", "CHART", "APP VERSION", "UPDATED", "DESCRIPTION"}, rows))
+	b.WriteString("\nObjects:\n")
+	rows = nil
+	for _, r := range d.Resources {
+		rows = append(rows, []string{r.Kind, r.Namespace, r.Name})
+	}
+	b.WriteString(renderTable([]string{"KIND", "NAMESPACE", "NAME"}, rows))
+	if c.pol.ShowSecretValues(c.conn) {
+		if d.Values != "" {
+			b.WriteString("\nValues:\n" + d.Values)
+		}
+		if d.Notes != "" {
+			b.WriteString("\nNotes:\n" + d.Notes + "\n")
+		}
+	} else {
+		b.WriteString("\nValues and notes are not shown: they may hold secrets, and this connection does not show Secret values (kbx Settings > MCP access).\n")
+	}
+	return text(b.String())
+}
+
+// ---- kbx_metrics
+
+type metricsInput struct {
+	Connection  string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Kind        string `json:"kind" jsonschema:"pod, namespace, node or cluster"`
+	Namespace   string `json:"namespace,omitempty" jsonschema:"for pod and namespace; default the connection's default namespace"`
+	Name        string `json:"name,omitempty" jsonschema:"the pod or node"`
+	Minutes     int    `json:"minutes,omitempty" jsonschema:"how far back, default 60, max 10080 (7 days)"`
+	TimeoutSecs int    `json:"timeout_secs,omitempty" jsonschema:"request timeout in seconds, default 15, max 60"`
+}
+
+var seriesUnits = map[string]func(float64) string{
+	"cpu":    func(v float64) string { return fmt.Sprintf("%.0fm", v*1000) },
+	"memory": func(v float64) string { return fmt.Sprintf("%.0fMi", v/(1<<20)) },
+	"net_rx": func(v float64) string { return fmt.Sprintf("%.1fKiB/s", v/1024) },
+	"net_tx": func(v float64) string { return fmt.Sprintf("%.1fKiB/s", v/1024) },
+}
+
+func (s *Server) metrics(ctx context.Context, _ *mcp.CallToolRequest, in metricsInput) (*mcp.CallToolResult, any, error) {
+	c, cancel, err := s.begin(ctx, "kbx_metrics", in.Connection, in.TimeoutSecs)
+	if err != nil {
+		return fail(err)
+	}
+	defer cancel()
+	kind := strings.ToLower(in.Kind)
+	req := prom.Request{Kind: kind, Name: in.Name, Minutes: min(max(in.Minutes, 0), 10080)}
+	switch kind {
+	case "pod", "namespace":
+		pods := resolved{Namespaced: true}
+		pods.GVR.Resource = "pods"
+		req.Namespace = c.namespace(pods, in.Namespace, false)
+		if kind == "namespace" && in.Namespace == "" && in.Name != "" {
+			req.Namespace = in.Name
+		}
+		if err := c.pol.CheckResource(c.conn, policyResource(pods), req.Namespace); err != nil {
+			return fail(err)
+		}
+	case "node", "cluster":
+		if err := c.pol.CheckResource(c.conn, policy.Resource{Resource: "nodes"}, ""); err != nil {
+			return fail(err)
+		}
+	default:
+		return fail(errors.New("kind must be pod, namespace, node or cluster"))
+	}
+	if (kind == "pod" || kind == "node") && in.Name == "" {
+		return fail(errors.New("name the " + kind))
+	}
+	var t prom.Target
+	switch pc := c.conn.Prometheus; {
+	case pc != nil && pc.Disabled:
+		return fail(coded(CodeClusterError, "metrics history is turned off for this connection"))
+	case pc != nil && pc.Service != "":
+		t, err = prom.Parse(pc.Service, pc.PathPrefix)
+	default:
+		t, err = prom.Find(c.ctx, c.cl.Kube)
+		if err == nil && pc != nil && pc.PathPrefix != "" {
+			t.Prefix = "/" + strings.Trim(pc.PathPrefix, "/")
+		}
+	}
+	if err != nil {
+		return fail(coded(CodeClusterError, err.Error()))
+	}
+	res, err := prom.Query(c.ctx, c.cl.Kube, t, req)
+	if err != nil {
+		return fail(err)
+	}
+	if !res.Available {
+		return fail(coded(CodeClusterError, res.Error))
+	}
+	minutes := req.Minutes
+	if minutes == 0 {
+		minutes = 60
+	}
+	var rows [][]string
+	for _, sr := range res.Series {
+		f := seriesUnits[sr.Name]
+		if len(sr.Points) == 0 {
+			rows = append(rows, []string{sr.Name, "-", "-", "-", "-"})
+			continue
+		}
+		lo, hi, sum := math.Inf(1), math.Inf(-1), 0.0
+		for _, p := range sr.Points {
+			lo, hi, sum = math.Min(lo, p[1]), math.Max(hi, p[1]), sum+p[1]
+		}
+		rows = append(rows, []string{sr.Name, f(sr.Points[len(sr.Points)-1][1]), f(lo), f(sum / float64(len(sr.Points))), f(hi)})
+	}
+	header := fmt.Sprintf("Metrics of %s over the last %s, from Prometheus at %s:\n", describeTarget(req), time.Duration(minutes)*time.Minute, res.Source)
+	return text(header + renderTable([]string{"SERIES", "LATEST", "MIN", "AVG", "MAX"}, rows))
+}
+
+func describeTarget(r prom.Request) string {
+	switch r.Kind {
+	case "pod":
+		return "pod " + r.Namespace + "/" + r.Name
+	case "namespace":
+		return "namespace " + r.Namespace
+	case "node":
+		return "node " + r.Name
+	}
+	return "the cluster"
+}

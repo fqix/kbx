@@ -61,8 +61,15 @@ type SyncSource struct {
 
 // AppSettings are kbx's own settings.
 type AppSettings struct {
-	NodeShellImage string   `json:"node_shell_image,omitempty"` // empty uses DefaultNodeShellImage
-	KubeconfigSync []string `json:"kubeconfig_sync,omitempty"`  // kubeconfig files or folders whose contexts become connections
+	NodeShellImage string                 `json:"node_shell_image,omitempty"` // empty uses DefaultNodeShellImage
+	KubeconfigSync []string               `json:"kubeconfig_sync,omitempty"`  // kubeconfig files or folders whose contexts become connections
+	Plugins        map[string]PluginState `json:"plugins,omitempty"`
+}
+
+// PluginState is what the user decided about an installed plugin.
+type PluginState struct {
+	Enabled  bool   `json:"enabled"`
+	Approved string `json:"approved"` // hash of the permissions the user approved; a plugin asking for others is off until approved again
 }
 
 // DefaultNodeShellImage runs node shells: it needs sh and nsenter.

@@ -111,6 +111,7 @@ func (s *Server) MCPServer(version string) (*mcp.Server, error) {
 			"Results are capped; when a result says it is incomplete, narrow the query.",
 	})
 	registerTools(srv, s, enabled)
+	registerInsightTools(srv, s, enabled)
 	registerWriteTools(srv, s, enabled)
 	return srv, nil
 }

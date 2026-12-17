@@ -173,3 +173,16 @@ func OneLine(s string, max int) string {
 	}
 	return s
 }
+
+// KindResource names a kind so that kube.Resolve finds it: the lowercase kind,
+// which the REST mapper takes as the singular resource, with its group.
+func KindResource(apiVersion, kind string) string {
+	if kind == "" {
+		return ""
+	}
+	gv, _ := schema.ParseGroupVersion(apiVersion)
+	if gv.Group == "" {
+		return strings.ToLower(kind)
+	}
+	return strings.ToLower(kind) + "." + gv.Group
+}

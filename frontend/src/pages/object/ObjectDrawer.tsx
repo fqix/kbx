@@ -3,10 +3,11 @@
 // shell) with scale, restart, port forward and delete where they apply. Links to other objects push them
 // on a stack, so Back returns to the previous one.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, DownloadIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
-import { BrowseService, errorMessage, newOpId, onLog, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef } from "@/api";
+import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, PuzzleIcon, DownloadIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
+import { BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
-import { DrainDialog, ObjectActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
+import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PortForwardDialog } from "@/components/dialogs/PortForwardDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Tip } from "@/components/ui/tooltip";
 import { cn } from "@/utils";
-import { targetKey, type ObjectTarget } from "@/utils/k8s";
+import { groupOfResource, targetKey, type ObjectTarget } from "@/utils/k8s";
 import { ObjectDetails } from "./details";
 import { NodeTerminal, TerminalView } from "./TerminalView";
 
@@ -129,6 +130,13 @@ function DrawerBody(props: {
   const forwardable = target.kind === "Pod" || target.kind === "Service";
   const [action, setAction] = useState<ObjectAction | null>(null);
   const [draining, setDraining] = useState(false);
+  const [pluginActions, setPluginActions] = useState<PluginAction[]>([]);
+  const [pluginRun, setPluginRun] = useState<PluginAction | null>(null);
+  useEffect(() => {
+    PluginService.Actions(groupOfResource(target.resource), target.kind)
+      .then((a) => setPluginActions(a ?? []))
+      .catch(() => setPluginActions([]));
+  }, [target.resource, target.kind]);
   const [version, setVersion] = useState(0); // bumped after a write, to reload
   // nodes and CronJobs offer actions by state: cordon or uncordon, suspend or resume
   const [toggled, setToggled] = useState<boolean | null>(null);
@@ -186,6 +194,23 @@ function DrawerBody(props: {
             </span>
           </Tip>
         )}
+        {pluginActions.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="xs">
+                <PuzzleIcon /> Plugins
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {pluginActions.map((a) => (
+                <DropdownMenuItem key={a.plugin + a.id} disabled={a.write && readOnly} onSelect={() => setPluginRun(a)}>
+                  {a.title}
+                  <span className="ml-auto pl-3 text-[10px] text-muted-foreground">{a.plugin}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {actionButton("delete", "Delete", Trash2Icon)}
         <Tip label="Close (Esc)">
           <Button variant="ghost" size="icon-sm" onClick={props.onClose}>
@@ -203,6 +228,7 @@ function DrawerBody(props: {
           onClose={() => setForwarding(false)}
         />
       )}
+      {pluginRun && <PluginActionDialog action={pluginRun} objRef={ref} kind={target.kind} onClose={() => setPluginRun(null)} onDone={() => setVersion((v) => v + 1)} />}
       {draining && <DrainDialog objRef={ref} onClose={() => setDraining(false)} onDone={() => setVersion((v) => v + 1)} />}
       {action && (
         <ObjectActionDialog

@@ -34,6 +34,11 @@ export const KbxForwards = "kbx:forwards";
 export const KbxLog = "kbx:log";
 
 /**
+ * Name of the custom event "kbx:plugin-progress".
+ */
+export const KbxPluginProgress = "kbx:plugin-progress";
+
+/**
  * Name of the custom event "kbx:progress".
  */
 export const KbxProgress = "kbx:progress";

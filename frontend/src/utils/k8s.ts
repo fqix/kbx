@@ -112,6 +112,13 @@ export function targetKey(t: ObjectTarget): string {
   return `${t.resource}:${t.namespace}/${t.name}`;
 }
 
+/** The API group of a resource as the frontend names it: pods, deployments.v1.apps, replicaset.apps. */
+export function groupOfResource(resource: string): string {
+  const parts = resource.split(".");
+  if (parts.length >= 3 && /^v\d/.test(parts[1])) return parts.slice(2).join(".");
+  return parts.slice(1).join(".");
+}
+
 /** Names a kind so the backend resolves it: the lowercase kind (its singular resource) with its group. */
 export function kindResource(apiVersion: string | undefined, kind: string): string {
   const slash = (apiVersion ?? "").indexOf("/");

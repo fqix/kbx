@@ -1,99 +1,109 @@
-# kbx 插件系统方案（草案，待确认）
+# kbx 插件系统
 
-> 状态：草案（2026-12-18），未实现。确认后作为 M10 实现。
+> 状态：已实现（M10，2026-12-18）。范围：方案 A，只做 GUI；插件不能扩展 kbx-mcp，只能从本地文件夹安装。示例见 `examples/plugins/deployment-info`。
 
-## 1. 目标
+## 1. 能做什么
 
-让团队给 kbx 加自己的东西，而不必改 kbx 本身：
+让团队给 kbx 加自己的东西，不必改 kbx 本身：
 
-- 自己 CRD 的详情面板（例如 Volcano 的 Job、Kubeflow 的 TrainJob、HAMi 的 GPU 分配）。
-- 资源上的自定义动作（例如「重新调度这个 TrainJob」「给这个节点打 GPU 维护标签」）。
-- 命令面板里的命令（例如「打开这个集群的 Grafana」）。
-- 给 kbx-mcp 加工具（让 AI 也能用到团队的运维动作）。
+- 某类对象（含 CRD）的详情面板，例如 Volcano Job、Kubeflow TrainJob、HAMi 的 GPU 分配。
+- 对象上的动作，例如「重新调度这个 TrainJob」「给节点打维护标签」。
+- 命令面板里的命令，例如「打开这个集群的 Grafana」。
 
-## 2. 关键约束
+## 2. 安全边界
 
-kbx 保管着集群凭据，插件是第三方代码，所以：
+1. **插件拿不到凭据**：它访问集群只能请 kbx 代办，kbx 按清单里声明、并经用户批准的权限过滤；进程环境里也去掉了 `KUBECONFIG` 和 `KBX_*`。
+2. **默认只读，写要确认**：写操作只在用户确认执行的「写动作」期间允许，并且只能写清单 `permissions.write` 里的资源；平时（面板、命令、只读动作）任何写请求都被拒绝。
+3. **生产连接永远只读**：插件的写请求和写动作都会被拒绝。
+4. **Secret 值打码**：插件读到的对象和 GUI 一样，Secret 的值被打码。
+5. **插件代码不进 kbx 的页面**：它只返回数据（界面块），由 kbx 自己的组件渲染，不能执行脚本、加载外部资源；命令只能要求打开 http / https 网页。
+6. **不是沙箱**：插件以当前用户身份运行在本机，理论上能读用户自己的文件（包括 `~/.kube/config`）。所以只安装信任的插件；安装页也这样提示。kbx 能保证的是：它**经由 kbx** 能做的事被限制在批准的范围内。
+7. **权限变了要重新批准**：清单里的权限有哈希；新版本申请的权限与已批准的不同时，插件自动停用，直到再次批准。
+8. **只能碰当前调用的连接**：插件回调只能读写 kbx 正在调用它时给出的那个连接，后台无法凭记下的连接 ID 去读别的集群。
+9. **面板和动作也要读权限**：只有当对象所属的资源在插件的 read 权限里时，kbx 才会把对象交给插件渲染面板或执行动作。
+10. **同一插件的写动作一次一个**：前一个没结束时，再启动会被拒绝，确保每个对话框里列出的改动都属于它自己。
 
-1. **插件拿不到凭据**。它对集群的所有访问都经过 kbx，kbx 按插件声明并经用户批准的权限过滤。
-2. **默认只读**。写操作、exec、对哪些连接可用，都要在安装时由用户逐项批准。
-3. **生产连接仍然只读**，插件不能绕过。
-4. **插件代码不进 kbx 的 webview**：它不能调用 kbx 的前端绑定（那里能读 Secret、改设置）。
+## 3. 安装与管理
 
-## 3. 方案对比
+- 位置：`~/.kbx/plugins/<名字>/`，里面放 `kbx-plugin.json` 和可执行文件。
+- 设置 → Plugins：
+  - 「从文件夹安装」：复制整个文件夹（不跟随符号链接），装好后处于停用状态。
+  - 「Review and approve」：列出可读、可写的资源、面板、动作、命令，批准后启用。
+  - 可开关、删除，查看插件最近 200 行 stderr 输出。
 
-| | A. 独立进程 + 声明式界面（推荐） | B. 前端 JS 插件（类似 Lens 扩展） | C. 沙箱 iframe |
-|---|---|---|---|
-| 运行方式 | 插件是一个可执行文件，kbx 按需启动，stdin/stdout 上跑 JSON-RPC（类似 MCP / LSP） | JS 包加载进 kbx 的 webview | 插件提供 HTML，kbx 放进 `sandbox` iframe，postMessage 通信 |
-| 界面能力 | kbx 提供固定的界面块：键值行、表格、Markdown、状态徽章、曲线、按钮 | 任意 React 组件 | 任意 HTML |
-| 安全 | 进程隔离；集群访问只能经 kbx 的接口 | 和 kbx 同一个页面，能调所有绑定，无法隔离 | iframe 隔离，但 HTML 里可以藏外联、钓鱼界面 |
-| 语言 | 任意（Go、Python、Shell 都行） | 只能 JS / TS | JS |
-| 和 MCP 的关系 | 同一套工具描述可以直接暴露成 kbx-mcp 工具 | 无 | 无 |
-| 实现量 | 中 | 中（但安全问题无解） | 大 |
-
-推荐 A，界面受限换来安全和多语言。以后确实需要自定义界面时，再在 A 上加 C 作为可选的面板类型。
-
-## 4. 方案 A 细节
-
-### 4.1 安装与清单
-
-- 位置：`~/.kbx/plugins/<名字>/`，里面放 `kbx-plugin.json` 和可执行文件（按平台分：`bin/<os>-<arch>/<名字>`）。
-- 安装方式：设置 → Plugins 里「从文件夹安装」或「从 URL 安装」（.tar.gz，必须附 sha256）。安装时显示清单里申请的权限，用户批准后才启用；升级时权限变了要重新批准。
-- `kbx-plugin.json` 示例：
+## 4. 清单 `kbx-plugin.json`
 
 ```json
 {
-  "name": "volcano",
+  "name": "deployment-info",
   "version": "0.1.0",
-  "description": "Volcano Job 与 Queue 的详情和动作",
+  "description": "…",
+  "command": ["./deployment-info"],
+  "timeout_secs": 30,
   "permissions": {
-    "read": ["batch.volcano.sh/jobs", "scheduling.volcano.sh/queues", "pods"],
-    "write": ["batch.volcano.sh/jobs"],
-    "exec": false
+    "read": ["apps/deployments", "pods"],
+    "write": ["apps/deployments"]
   },
   "contributes": {
-    "details": [{ "group": "batch.volcano.sh", "kind": "Job", "title": "Volcano" }],
-    "actions": [{ "id": "restart-job", "title": "Restart job", "group": "batch.volcano.sh", "kind": "Job", "write": true }],
-    "commands": [{ "id": "open-grafana", "title": "Open Grafana" }],
-    "mcpTools": [{ "name": "volcano_queue_status", "description": "Queue capacity and usage", "readOnly": true }]
+    "details": [{ "group": "apps", "kind": "Deployment", "title": "Deployment info" }],
+    "actions": [{ "id": "mark-reviewed", "title": "Mark as reviewed", "group": "apps", "kind": "Deployment", "write": true }],
+    "commands": [{ "id": "docs", "title": "Open the Deployment docs" }]
   }
 }
 ```
 
-### 4.2 协议（JSON-RPC 2.0，stdio）
+- `name`：小写字母、数字、连字符，和文件夹同名。
+- `command`：程序及参数。相对路径表示插件文件夹里的文件，不能含 `..`。
+- 资源写法：`group/resource`；核心组直接写 `pods`；`*` 表示任意。
+- 一个动作如果 `write: true`，清单必须申请 write 权限。
+- `timeout_secs`：每次调用的超时，默认 30 秒，最长 300 秒。
 
-kbx → 插件：
+## 5. 协议
 
-- `initialize {kbxVersion, protocol}` → `{capabilities}`
-- `details.render {connection, object}` → `{blocks: [...]}`（界面块，见 4.3）
-- `action.run {id, connection, object, input}` → `{message, changes?}`
-- `command.run {id, connection?}` → `{message?, openURL?}`
-- `mcp.call {tool, arguments}` → `{content}`
+JSON-RPC 2.0，走插件的 stdin / stdout，每行一条消息。stdout 只能写协议消息，日志写到 stderr。
 
-插件 → kbx（只能调这些，都按授权过滤）：
+### 5.1 kbx 调用插件
 
-- `kube.get / kube.list / kube.watch`（只限 `permissions.read` 里的资源）
-- `kube.apply / kube.patch / kube.delete`（只限 `permissions.write`，生产连接一律拒绝，写之前 kbx 弹确认框给出 diff）
-- `ui.progress {text}`、`ui.confirm {title, text}`（由 kbx 弹出，插件不能自己画对话框）
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `initialize` | `{kbx_version, protocol: 1}` | `{}` |
+| `details.render` | `{connection, object}` | `{blocks: [...]}` |
+| `action.run` | `{id, connection, object}` | `{message}` |
+| `command.run` | `{id, connection}`（connection 是当前选中的连接，可能为空） | `{message?, open_url?}` |
 
-### 4.3 界面块
+### 5.2 插件回调 kbx
 
-`rows`（键值）、`table`（列和行，行可链接到对象）、`markdown`（不渲染 HTML 和外链图片）、`badge`（状态色）、`chart`（时序点）、`actions`（按钮，指向本插件的 action）。kbx 用自己的组件渲染，风格和内置详情一致。
+回调可以在应答 kbx 之前发出，所以插件读消息时要能并发处理。
 
-### 4.4 生命周期与资源
+| 方法 | 参数 | 说明 |
+|---|---|---|
+| `kube.get` | `{connection, resource, namespace, name}` | 读取对象；Secret 打码 |
+| `kube.list` | `{connection, resource, namespace, label_selector}` | namespace 为空表示全部；最多 2000 个 |
+| `kube.patch` | `{connection, resource, namespace, name, patch}` | JSON merge patch；field manager 为 `kbx-plugin-<名字>` |
+| `kube.apply` | `{connection, manifest, namespace}` | server-side apply；清单里每个对象都必须在 write 权限内 |
+| `kube.delete` | `{connection, resource, namespace, name}` | 后台级联删除 |
+| `ui.progress` | `{text}` | 在动作对话框里显示一行进度 |
 
-- 按需启动（第一次用到时），空闲 5 分钟退出；每次调用默认超时 30 秒，可在清单里调高。
-- 插件的 stderr 进日志，设置页里可查看。
-- 崩溃不影响 kbx：调用报错，详情面板显示错误。
-- kbx-mcp 也能加载同一个插件来暴露 `mcpTools`，再叠加 MCP 自身的策略（只读模式下只暴露 `readOnly` 的工具）。
+`resource` 可以用 kubectl 能识别的任何写法（`pods`、`deployments.apps`、`deployment.apps`、CRD 复数名）；kbx 解析后再按权限检查。
 
-### 4.5 远端模式
+错误码：`-32001` 表示没有权限或连接只读，`-32602` 表示参数错，`-32601` 表示没有这个方法，`-32000` 是其他错误。
 
-插件跑在本机，经 kbx 的接口访问集群，所以 ssh-remote / tsh-remote 自动可用，不需要在跳板机上装东西。
+### 5.3 界面块
 
-## 5. 需要确认的问题
+| type | 字段 |
+|---|---|
+| `badge` | `text`，`tone`（success / warning / error / info / muted） |
+| `rows` | `rows: [[标签, 值], ...]` |
+| `table` | `columns`、`rows`，可选 `links`：与行一一对应的 `{resource, kind, namespace, name}`，点击行在抽屉里打开该对象 |
+| `markdown` | `text`：只支持标题、列表、代码块、粗体、斜体、行内代码和 http(s) 链接，不渲染 HTML |
+| `chart` | `title`、`unit`、`points: [[unix 秒, 值], ...]` |
 
-1. 选方案 A（推荐）、B 还是 A+C？
-2. 第一版要不要支持 `mcpTools`（让插件扩展 kbx-mcp）？
-3. 安装来源：只允许本地文件夹，还是也允许 URL（必须附 sha256）？
-4. 要不要先做一个示例插件（比如 Volcano 的 Job / Queue 详情）来验证接口？
+### 5.4 生命周期
+
+- 第一次用到时启动并调用 `initialize`；空闲 5 分钟后退出；进程退出后下次调用时重新启动。
+- 停用、删除插件或退出 kbx 时进程会被结束。
+
+## 6. 与草案相比的变化
+
+- 草案里「写之前 kbx 弹确认框给出 diff」改成了：写动作执行前确认一次，结束后在对话框里列出 kbx 代插件做的每个改动（ChangeList）。原因是一个动作可能写多次，逐次打断不现实。
+- 不支持插件扩展 kbx-mcp，不支持从 URL 安装（按你的选择）。

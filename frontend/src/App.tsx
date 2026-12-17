@@ -2,8 +2,9 @@
 // the left, tabs (connection, overview, resource list, Helm releases) or the welcome dashboard
 // in the middle, status bar at the bottom.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BotIcon, ChevronsRightIcon, FileInputIcon, LayoutDashboardIcon, MoonIcon, PackageIcon, PaletteIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon, TableIcon } from "lucide-react";
-import { BrowseService, ConnectionService, MCPService, errorMessage, onConnections, type ConnectionView, type ResourceType } from "@/api";
+import { BotIcon, ChevronsRightIcon, FileInputIcon, LayoutDashboardIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon, TableIcon } from "lucide-react";
+import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
+import { Browser } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
 import { ConfirmDeleteDialog } from "@/components/dialogs/ConfirmDeleteDialog";
@@ -48,6 +49,16 @@ export default function App() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [pluginCommands, setPluginCommands] = useState<PluginCommand[]>([]);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+  useEffect(() => {
+    if (paletteOpen) PluginService.Commands().then((c) => setPluginCommands(c ?? [])).catch(() => setPluginCommands([]));
+  }, [paletteOpen]);
   const [error, setError] = useState("");
   const testOp = useProgressOp();
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -160,6 +171,20 @@ export default function App() {
       { id: "mcp", label: "MCP access settings", group: "Command", icon: <BotIcon />, run: () => openSettings("mcp") },
       { id: "settings", label: "Settings", group: "Command", icon: <SettingsIcon />, run: () => openSettings("general") },
       { id: "theme", label: dark ? "Light theme" : "Dark theme", group: "Command", icon: <MoonIcon />, run: toggle },
+      ...pluginCommands.map((pc) => ({
+        id: `plugin:${pc.plugin}:${pc.id}`,
+        label: pc.title,
+        hint: pc.plugin,
+        group: "Plugin",
+        icon: <PuzzleIcon />,
+        run: () =>
+          void PluginService.RunCommand(pc.plugin, pc.id, selected?.id ?? "")
+            .then((r) => {
+              if (r.open_url) void Browser.OpenURL(r.open_url);
+              if (r.message) setNotice(r.message);
+            })
+            .catch((e) => setError(errorMessage(e))),
+      })),
       ...THEMES.map((t) => ({ id: `theme:${t.id}`, label: t.name, hint: t.id === theme.id ? "current" : undefined, group: "Theme", icon: <PaletteIcon />, run: () => setTheme(t.id) })),
     ];
     for (const c of conns) {
@@ -175,7 +200,7 @@ export default function App() {
       }
     }
     return out;
-  }, [conns, types, dark, theme]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [conns, types, dark, theme, pluginCommands, selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderTab = (t: Tab) => {
     const c = connById(t.connId);
@@ -254,13 +279,14 @@ export default function App() {
             </div>
           )}
           <main className="flex min-w-0 flex-1 flex-col">
-            {(secrets.data && !secrets.data.available) || error || list.error ? (
+            {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
               <div className="flex flex-col gap-2 px-4 pt-3">
                 {secrets.data && !secrets.data.available && (
                   <Notice kind="warning">Credentials kept by kbx are unavailable: {secrets.data.error}. Remote kubeconfigs and exec plugins still work.</Notice>
                 )}
                 {list.error && <Notice kind="error">{list.error}</Notice>}
                 {error && <Notice kind="error">{error}</Notice>}
+                {notice && <Notice kind="info">{notice}</Notice>}
               </div>
             ) : null}
             <AppTabBar tabs={tabs} activeId={activeTab} connections={conns} onActivate={setActiveTab} onClose={closeTab} />

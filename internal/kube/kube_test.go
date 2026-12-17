@@ -72,3 +72,16 @@ func TestMergePatch(t *testing.T) {
 		t.Fatalf("equal objects should give an empty patch: %v", p)
 	}
 }
+
+func TestKindResource(t *testing.T) {
+	for _, c := range [][3]string{
+		{"v1", "Pod", "pod"},
+		{"apps/v1", "ReplicaSet", "replicaset.apps"},
+		{"example.com/v1alpha1", "Widget", "widget.example.com"},
+		{"", "", ""},
+	} {
+		if got := KindResource(c[0], c[1]); got != c[2] {
+			t.Errorf("KindResource(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}

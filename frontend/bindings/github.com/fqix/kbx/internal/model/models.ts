@@ -14,6 +14,7 @@ export interface AppSettings {
      * kubeconfig files or folders whose contexts become connections
      */
     "kubeconfig_sync"?: string[] | null;
+    "plugins"?: { [_ in string]?: PluginState } | null;
 }
 
 /**
@@ -141,6 +142,18 @@ export interface MCPPolicy {
      * keyed by connection ID
      */
     "connections"?: { [_ in string]?: ConnPolicy } | null;
+}
+
+/**
+ * PluginState is what the user decided about an installed plugin.
+ */
+export interface PluginState {
+    "enabled": boolean;
+
+    /**
+     * hash of the permissions the user approved; a plugin asking for others is off until approved again
+     */
+    "approved": string;
 }
 
 /**

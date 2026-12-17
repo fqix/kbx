@@ -194,9 +194,9 @@ func TestStreams(t *testing.T) {
 				t.Fatal("a forward to a port the service does not have started")
 			}
 
-			// no metrics-server on kind: usage reports unavailable, without failing
-			u, err := b.Usage(ctx, conn.ID, "pods", streamNS)
-			if err != nil || u.Available || u.Error == "" {
+			// run.sh installs metrics-server: node usage is there, with what nodes can allocate
+			u, err := b.Usage(ctx, conn.ID, "nodes", "")
+			if err != nil || !u.Available || u.Items["k8s-control-plane"].CPU <= 0 || u.Allocatable["k8s-control-plane"].Memory <= 0 {
 				t.Fatalf("usage: %+v %v", u, err)
 			}
 

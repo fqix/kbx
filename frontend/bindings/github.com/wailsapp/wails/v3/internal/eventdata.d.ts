@@ -17,6 +17,7 @@ declare module "@wailsio/runtime" {
             "kbx:connections": service$0.ConnectionsEvent;
             "kbx:forwards": service$0.ForwardsEvent;
             "kbx:log": service$0.LogEvent;
+            "kbx:plugin-progress": service$0.PluginProgressEvent;
             "kbx:progress": service$0.ProgressEvent;
             "kbx:term": service$0.TermEvent;
         }
