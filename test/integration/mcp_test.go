@@ -1,0 +1,184 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/tools/clientcmd"
+
+	"github.com/fqix/kbx/internal/kubeimport"
+	"github.com/fqix/kbx/internal/mcpserver"
+	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/kbx/internal/remote"
+	"github.com/fqix/kbx/internal/store"
+)
+
+type staticConfig struct{ cfg *store.Config }
+
+func (s staticConfig) LoadConfig() (*store.Config, error) { return s.cfg, nil }
+
+// mcpSession starts kbx-mcp's server in memory against the kind cluster with
+// a direct connection, an ssh-remote connection, a namespace-limited one and
+// one that is not exposed.
+func mcpSession(t *testing.T) *mcp.ClientSession {
+	t.Helper()
+	dist, err := remote.LoadDist("it", "", env(t, "KBX_IT_AGENT_DIR"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cands, err := kubeimport.ParseFile(env(t, "KBX_IT_HOST_KUBECONFIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var direct model.Connection
+	secrets := memSecrets{}
+	for _, c := range cands {
+		if c.ContextName == env(t, "KBX_IT_HOST_CONTEXT") {
+			direct = c.Connection
+			secrets["key"], secrets["tok"] = c.Key, c.Token
+		}
+	}
+	direct.ID, direct.Name = "d", "kind-direct"
+	direct.Cluster.Auth.KeyRef, direct.Cluster.Auth.TokenRef = "key", "tok"
+
+	target := sshTarget(t)
+	remoteKube := &model.RemoteKube{CredSource: model.CredRemoteKubeconfig, Context: env(t, "KBX_IT_REMOTE_CONTEXT")}
+	cfg := &store.Config{
+		Connections: []model.Connection{
+			direct,
+			{ID: "s", Name: "kind-ssh", Mode: model.ModeSSHRemote, SSH: target, Remote: remoteKube, DefaultNamespace: "kube-system"},
+			{ID: "l", Name: "kind-limited", Mode: model.ModeSSHRemote, SSH: target, Remote: remoteKube},
+			{ID: "h", Name: "kind-hidden", Mode: model.ModeSSHRemote, SSH: target, Remote: remoteKube},
+		},
+		MCP: model.MCPPolicy{
+			AllowedConnections: []string{"d", "s", "l"},
+			Connections: map[string]model.ConnPolicy{
+				"l": {Namespaces: []string{"kube-system"}, DeniedResources: []string{"configmaps"}},
+			},
+		},
+	}
+	s := mcpserver.New(mcpserver.Options{Config: staticConfig{cfg}, Secrets: secrets, Dist: dist})
+	t.Cleanup(s.Close)
+	ms, err := s.MCPServer("it")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, ct := mcp.NewInMemoryTransports()
+	if _, err := ms.Connect(context.Background(), st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "it"}, nil).Connect(context.Background(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
+func call(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any) (string, bool) {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", tool, err)
+	}
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String(), res.IsError
+}
+
+// mustOK calls a tool that must succeed and contain every want string.
+func mustOK(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any, want ...string) string {
+	t.Helper()
+	out, isErr := call(t, cs, tool, args)
+	if isErr {
+		t.Fatalf("%s %v failed: %s", tool, args, out)
+	}
+	for _, w := range want {
+		if !strings.Contains(out, w) {
+			t.Fatalf("%s %v: output lacks %q:\n%s", tool, args, w, out)
+		}
+	}
+	t.Logf("OK: %s %v (%d bytes)", tool, args, len(out))
+	return out
+}
+
+// mustErr calls a tool that must fail with an error containing want.
+func mustErr(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any, want string) {
+	t.Helper()
+	out, isErr := call(t, cs, tool, args)
+	if !isErr || !strings.Contains(out, want) {
+		t.Fatalf("%s %v: want an error containing %q, got (error=%v) %s", tool, args, want, isErr, out)
+	}
+	t.Logf("OK: %s %v denied: %s", tool, args, firstLine(out))
+}
+
+func firstLine(s string) string { return strings.SplitN(s, "\n", 2)[0] }
+
+// dnsPod finds a CoreDNS pod name with plain client-go, for the logs test.
+func dnsPod(t *testing.T) string {
+	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+		&clientcmd.ClientConfigLoadingRules{ExplicitPath: env(t, "KBX_IT_HOST_KUBECONFIG")},
+		&clientcmd.ConfigOverrides{CurrentContext: env(t, "KBX_IT_HOST_CONTEXT")}).ClientConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kc := kubernetes.NewForConfigOrDie(cfg)
+	pods, err := kc.CoreV1().Pods("kube-system").List(context.Background(), metav1.ListOptions{LabelSelector: "k8s-app=kube-dns"})
+	if err != nil || len(pods.Items) == 0 {
+		t.Fatalf("no CoreDNS pod: %v", err)
+	}
+	return pods.Items[0].Name
+}
+
+func TestMCPTools(t *testing.T) {
+	cs := mcpSession(t)
+
+	out := mustOK(t, cs, "kbx_list_connections", nil, "kind-direct", "kind-ssh", "kind-limited", "ssh root@127.0.0.1")
+	if strings.Contains(out, "kind-hidden") {
+		t.Fatalf("an unexposed connection was listed:\n%s", out)
+	}
+
+	for _, conn := range []string{"kind-direct", "kind-ssh"} {
+		t.Run(conn, func(t *testing.T) {
+			mustOK(t, cs, "kbx_api_resources", map[string]any{"connection": conn, "keyword": "deploy"}, "deployments", "apps/v1")
+			mustOK(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "po", "namespace": "kube-system"}, "NAME", "READY", "kube-apiserver")
+			mustOK(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "nodes"}, "control-plane")
+			yml := mustOK(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "deployments.apps", "namespace": "kube-system", "name": "coredns", "output": "yaml"}, "kind: Deployment", "replicas:")
+			if strings.Contains(yml, "managedFields") || strings.Contains(yml, "last-applied-configuration") {
+				t.Fatalf("yaml was not sanitized:\n%s", yml)
+			}
+			mustOK(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "pods", "all_namespaces": true, "limit": 2}, "NAMESPACE", "the result is incomplete")
+			mustOK(t, cs, "kbx_describe", map[string]any{"connection": conn, "resource": "deploy", "namespace": "kube-system", "name": "coredns"}, "kind: Deployment", "Events:")
+			mustOK(t, cs, "kbx_events", map[string]any{"connection": conn, "all_namespaces": true, "limit": 5})
+			mustOK(t, cs, "kbx_logs", map[string]any{"connection": conn, "namespace": "kube-system", "pod": dnsPod(t), "tail": 5})
+			mustOK(t, cs, "kbx_explain", map[string]any{"connection": conn, "resource": "deployments", "field_path": "spec.replicas"}, "FIELD:    spec.replicas <integer>")
+			// kind ships without metrics-server: expect a clear error rather than a crash
+			if out, isErr := call(t, cs, "kbx_top", map[string]any{"connection": conn, "kind": "nodes"}); isErr && !strings.Contains(out, "metrics") {
+				t.Fatalf("kbx_top error should mention metrics: %s", out)
+			}
+			mustErr(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "nosuchthings"}, "unknown resource")
+		})
+	}
+
+	t.Run("limited", func(t *testing.T) {
+		mustOK(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods", "namespace": "kube-system"}, "kube-apiserver")
+		mustOK(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "nodes"}, "control-plane")
+		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods"}, "KBX_POLICY_DENIED")
+		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods", "all_namespaces": true}, "specify one of: kube-system")
+		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "configmaps", "namespace": "kube-system"}, "may not access resource configmaps")
+		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "clusterroles"}, "cluster-scoped resource clusterroles is not allowed")
+		mustErr(t, cs, "kbx_logs", map[string]any{"connection": "kind-limited", "namespace": "default", "pod": "x"}, "KBX_POLICY_DENIED")
+	})
+
+	mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-hidden", "resource": "pods"}, "not exposed to MCP")
+}

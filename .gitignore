@@ -1,0 +1,10 @@
+# build output
+/dist/
+/kbx-agent
+/kbx-mcp
+*.exe
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

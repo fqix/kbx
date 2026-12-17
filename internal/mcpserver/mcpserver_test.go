@@ -1,0 +1,227 @@
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/kbx/internal/policy"
+	"github.com/fqix/kbx/internal/remote"
+	"github.com/fqix/kbx/internal/secret"
+	"github.com/fqix/kbx/internal/store"
+)
+
+type staticConfig struct{ cfg *store.Config }
+
+func (s staticConfig) LoadConfig() (*store.Config, error) { return s.cfg, nil }
+
+func connect(t *testing.T, cfg *store.Config) *mcp.ClientSession {
+	t.Helper()
+	s := New(Options{Config: staticConfig{cfg}})
+	t.Cleanup(s.Close)
+	ms, err := s.MCPServer("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, ct := mcp.NewInMemoryTransports()
+	ctx := context.Background()
+	if _, err := ms.Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
+func callText(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) (string, bool) {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String(), res.IsError
+}
+
+func testConfig() *store.Config {
+	return &store.Config{
+		Connections: []model.Connection{
+			{ID: "c1", Name: "dev", Env: "dev", Mode: model.ModeDirect, Note: "dev cluster"},
+			{ID: "c2", Name: "prod", Env: "prod", Production: true, Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "prod-jump"}},
+			{ID: "c3", Name: "hidden", Mode: model.ModeDirect},
+		},
+		MCP: model.MCPPolicy{AllowedConnections: []string{"c1", "c2"}},
+	}
+}
+
+func TestToolList(t *testing.T) {
+	cs := connect(t, testConfig())
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Tools) != len(policy.DefaultTools) {
+		t.Fatalf("want %d tools, got %d", len(policy.DefaultTools), len(res.Tools))
+	}
+	for _, tl := range res.Tools {
+		if tl.Annotations == nil || !tl.Annotations.ReadOnlyHint {
+			t.Errorf("%s should be annotated read-only", tl.Name)
+		}
+	}
+
+	cfg := testConfig()
+	cfg.MCP.AllowedTools = []string{"kbx_list_connections"}
+	res, _ = connect(t, cfg).ListTools(context.Background(), nil)
+	if len(res.Tools) != 1 || res.Tools[0].Name != "kbx_list_connections" {
+		t.Fatalf("only allowlisted tools should be registered: %+v", res.Tools)
+	}
+}
+
+func TestListConnections(t *testing.T) {
+	out, isErr := callText(t, connect(t, testConfig()), "kbx_list_connections", nil)
+	if isErr {
+		t.Fatal(out)
+	}
+	if !strings.Contains(out, "dev cluster") || !strings.Contains(out, "ssh prod-jump") || strings.Contains(out, "hidden") {
+		t.Fatalf("should list only exposed connections:\n%s", out)
+	}
+
+	empty := testConfig()
+	empty.MCP = model.MCPPolicy{}
+	out, _ = callText(t, connect(t, empty), "kbx_list_connections", nil)
+	if !strings.Contains(out, "No connections are exposed") {
+		t.Fatalf("the zero policy should expose nothing: %s", out)
+	}
+}
+
+func TestDeniedCalls(t *testing.T) {
+	cs := connect(t, testConfig())
+	cases := []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"kbx_get", map[string]any{"connection": "hidden", "resource": "pods"}, policy.CodeDenied},
+		{"kbx_get", map[string]any{"connection": "nope", "resource": "pods"}, "unknown connection"},
+		{"kbx_logs", map[string]any{"connection": "", "pod": "x"}, policy.CodeDenied},
+		// remote mode without agent packages fails cleanly
+		{"kbx_get", map[string]any{"connection": "prod", "resource": "pods"}, "no agent packages"},
+	}
+	for _, c := range cases {
+		out, isErr := callText(t, cs, c.tool, c.args)
+		if !isErr || !strings.Contains(out, c.want) {
+			t.Errorf("%s %v: want error containing %q, got (%v) %s", c.tool, c.args, c.want, isErr, out)
+		}
+	}
+	// a required argument is validated by the SDK before the handler runs
+	if out, isErr := callText(t, cs, "kbx_get", map[string]any{"connection": "dev"}); !isErr {
+		t.Fatalf("missing resource should be rejected: %s", out)
+	}
+}
+
+func TestMapError(t *testing.T) {
+	cases := []struct {
+		err  error
+		code string
+	}{
+		{&remote.SessionError{Kind: "ssh", Stage: "setup", Err: errors.New("x")}, CodeSSHFailed},
+		{&remote.SessionError{Kind: "ssh", Stage: "install agent", Err: errors.New("x")}, CodeAgentInstall},
+		{&remote.SessionError{Kind: "tsh", Stage: "setup", Err: errors.New("x"), Stderr: "ERROR: Your session has expired"}, CodeTshLogin},
+		{&remote.SessionError{Kind: "tsh", Stage: "setup", Err: errors.New("x"), Stderr: "node not found"}, CodeTshFailed},
+		{&remote.SessionError{Kind: "tsh", Stage: "setup", Err: errors.New("x"), Stderr: "x509: certificate has expired"}, CodeTshFailed},
+		{secret.ErrKeyringAccess, CodeKeyringAccess},
+		{&apierrors.StatusError{ErrStatus: metav1.Status{Reason: "KbxReadOnly", Message: "read-only connection", Code: 403}}, policy.CodeReadOnly},
+		{apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "x", errors.New("rbac")), CodeClusterError},
+		{context.DeadlineExceeded, CodeClusterError},
+	}
+	for _, c := range cases {
+		got := mapError(c.err)
+		if !strings.Contains(got.Error(), "["+c.code+"]") {
+			t.Errorf("mapError(%v) = %v, want code %s", c.err, got, c.code)
+		}
+	}
+}
+
+const testOpenAPI = `{"components":{"schemas":{
+ "io.k8s.api.apps.v1.Deployment":{"type":"object","description":"Deployment enables declarative updates.",
+   "x-kubernetes-group-version-kind":[{"group":"apps","version":"v1","kind":"Deployment"}],
+   "properties":{"spec":{"allOf":[{"$ref":"#/components/schemas/io.k8s.api.apps.v1.DeploymentSpec"}],"description":"Specification of the desired behavior."},
+                 "metadata":{"type":"object","description":"Standard object metadata."}}},
+ "io.k8s.api.apps.v1.DeploymentSpec":{"type":"object","description":"DeploymentSpec is the spec.","required":["selector"],
+   "properties":{"replicas":{"type":"integer","format":"int32","description":"Number of desired pods. Defaults to 1."},
+                 "selector":{"type":"object","description":"Label selector."},
+                 "template":{"allOf":[{"$ref":"#/components/schemas/io.k8s.api.core.v1.PodTemplateSpec"}]},
+                 "strategy":{"type":"object","properties":{"rollingUpdate":{"type":"object","properties":{"maxSurge":{"x-kubernetes-int-or-string":true}}}}}}},
+ "io.k8s.api.core.v1.PodTemplateSpec":{"type":"object","properties":{"spec":{"type":"object","properties":{"containers":{"type":"array","items":{"allOf":[{"$ref":"#/components/schemas/io.k8s.api.core.v1.Container"}]}}}}}},
+ "io.k8s.api.core.v1.Container":{"type":"object","description":"A single container.","properties":{"image":{"type":"string","description":"Container image name."},"env":{"type":"array","items":{"type":"object"}}}}
+}}}`
+
+func TestExplainSchema(t *testing.T) {
+	out, err := explainSchema([]byte(testOpenAPI), "apps", "v1", "Deployment", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "KIND:     Deployment") || !strings.Contains(out, "spec <Object>") {
+		t.Fatalf("type overview is wrong:\n%s", out)
+	}
+	out, err = explainSchema([]byte(testOpenAPI), "apps", "v1", "Deployment", "deployment.spec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "FIELD:    spec <Object>") || !strings.Contains(out, "Specification of the desired") ||
+		!strings.Contains(out, "selector <Object> -required-") || !strings.Contains(out, "replicas <integer>") {
+		t.Fatalf("spec is wrong:\n%s", out)
+	}
+	out, err = explainSchema([]byte(testOpenAPI), "apps", "v1", "Deployment", "spec.template.spec.containers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "<[]Object>") || !strings.Contains(out, "image <string>") || !strings.Contains(out, "env <[]Object>") {
+		t.Fatalf("array fields are wrong:\n%s", out)
+	}
+	out, _ = explainSchema([]byte(testOpenAPI), "apps", "v1", "Deployment", "spec.strategy.rollingUpdate")
+	if !strings.Contains(out, "maxSurge <IntOrString>") {
+		t.Fatalf("int-or-string is wrong:\n%s", out)
+	}
+	if _, err := explainSchema([]byte(testOpenAPI), "apps", "v1", "Deployment", "spec.nope"); err == nil || !strings.Contains(err.Error(), "replicas") {
+		t.Fatalf("unknown fields should list the valid ones: %v", err)
+	}
+}
+
+func TestTailKeeper(t *testing.T) {
+	k := &tailKeeper{max: 10}
+	for _, chunk := range []string{"0123456", "789abc", "def"} {
+		k.Write([]byte(chunk))
+	}
+	if string(k.data) != "6789abcdef" || k.total != 16 {
+		t.Fatalf("want the last 10 bytes of 16, got %q (total %d)", k.data, k.total)
+	}
+}
+
+func TestFindConnectionAmbiguous(t *testing.T) {
+	cfg := &store.Config{Connections: []model.Connection{{ID: "a", Name: "prod"}, {ID: "b", Name: "prod"}, {ID: "c", Name: "dev"}}}
+	if _, err := findConnection(cfg, "prod"); err == nil || !strings.Contains(err.Error(), "a, b") {
+		t.Fatalf("an ambiguous name should list the IDs: %v", err)
+	}
+	if c, err := findConnection(cfg, "b"); err != nil || c.ID != "b" {
+		t.Fatalf("lookup by ID should work: %v %v", c, err)
+	}
+	if c, err := findConnection(cfg, "dev"); err != nil || c.ID != "c" {
+		t.Fatalf("a unique name should resolve: %v %v", c, err)
+	}
+}

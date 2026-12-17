@@ -1,0 +1,130 @@
+// Package policy decides whether kbx-mcp requests are allowed (design doc §9).
+package policy
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/fqix/kbx/internal/model"
+)
+
+// DefaultTools are the tools exposed when no allowlist is set (all read-only).
+var DefaultTools = []string{
+	"kbx_list_connections", "kbx_api_resources", "kbx_get", "kbx_describe",
+	"kbx_events", "kbx_logs", "kbx_top", "kbx_explain",
+}
+
+// DefaultClusterScoped are the cluster-scoped resources readable by default when namespaces are limited.
+var DefaultClusterScoped = []string{"namespaces", "nodes", "storageclasses", "ingressclasses", "customresourcedefinitions"}
+
+// Error codes
+const (
+	CodeDenied   = "KBX_POLICY_DENIED"
+	CodeReadOnly = "KBX_READ_ONLY"
+)
+
+// Error is returned when the policy denies a request.
+type Error struct {
+	Code string
+	Msg  string
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("Error [%s]: %s", e.Code, e.Msg) }
+
+func denied(format string, args ...any) error {
+	return &Error{Code: CodeDenied, Msg: fmt.Sprintf(format, args...)}
+}
+
+// Resource is the resource type a request targets.
+type Resource struct {
+	Resource   string // plural name, e.g. pods
+	Group      string // empty for the core group
+	Namespaced bool
+}
+
+func (r Resource) matches(names []string) bool {
+	full := r.Resource
+	if r.Group != "" {
+		full += "." + r.Group
+	}
+	return slices.Contains(names, r.Resource) || slices.Contains(names, full)
+}
+
+// Policy wraps an MCP permission config.
+type Policy struct {
+	p model.MCPPolicy
+}
+
+// New creates a Policy.
+func New(p model.MCPPolicy) *Policy { return &Policy{p: p} }
+
+// ReadOnly reports global read-only mode (the default).
+func (p *Policy) ReadOnly() bool { return p.p.Mode != model.MCPReadWrite }
+
+// ConnectionReadOnly reports whether MCP access to the connection must be read-only: global read-only, a read-only connection, or production.
+func (p *Policy) ConnectionReadOnly(c *model.Connection) bool {
+	return p.ReadOnly() || p.conn(c.ID).ReadOnly || c.Production
+}
+
+// Tools returns the names of the exposed tools.
+func (p *Policy) Tools() []string {
+	if p.p.AllowedTools == nil {
+		return DefaultTools
+	}
+	return p.p.AllowedTools
+}
+
+// CheckTool checks that the tool is allowlisted.
+func (p *Policy) CheckTool(name string) error {
+	if !slices.Contains(p.Tools(), name) {
+		return denied("tool %s is not enabled", name)
+	}
+	return nil
+}
+
+// ConnectionAllowed reports whether the connection is exposed to MCP.
+func (p *Policy) ConnectionAllowed(id string) bool {
+	return slices.Contains(p.p.AllowedConnections, id)
+}
+
+// CheckConnection checks that the connection is exposed to MCP.
+func (p *Policy) CheckConnection(c *model.Connection) error {
+	if !p.ConnectionAllowed(c.ID) {
+		return denied("connection %s is not exposed to MCP; enable it in kbx under Settings > MCP", c.Name)
+	}
+	return nil
+}
+
+// CheckResource checks a read of a resource type in a namespace (empty namespace means all namespaces).
+func (p *Policy) CheckResource(c *model.Connection, r Resource, namespace string) error {
+	cp := p.conn(c.ID)
+	if r.matches(cp.DeniedResources) {
+		return denied("connection %s may not access resource %s", c.Name, r.Resource)
+	}
+	if len(cp.Namespaces) == 0 {
+		return nil
+	}
+	if !r.Namespaced {
+		allowed := cp.ClusterScoped
+		if allowed == nil {
+			allowed = DefaultClusterScoped
+		}
+		if !r.matches(allowed) {
+			return denied("connection %s is limited to namespaces; cluster-scoped resource %s is not allowed", c.Name, r.Resource)
+		}
+		return nil
+	}
+	if namespace == "" {
+		return denied("connection %s is limited to namespaces; specify one of: %s", c.Name, strings.Join(cp.Namespaces, ", "))
+	}
+	if !slices.Contains(cp.Namespaces, namespace) {
+		return denied("connection %s may not access namespace %s; allowed: %s", c.Name, namespace, strings.Join(cp.Namespaces, ", "))
+	}
+	return nil
+}
+
+// ShowSecretValues reports whether Secret values may be returned (default no).
+func (p *Policy) ShowSecretValues(c *model.Connection) bool { return p.conn(c.ID).ShowSecretValues }
+
+func (p *Policy) conn(id string) model.ConnPolicy { return p.p.Connections[id] }

@@ -1,0 +1,11 @@
+# "Jump host" for integration tests: just openssh-server; on the kind network it can reach the kind cluster.
+FROM docker.io/library/debian:trixie-slim
+# To use a different apt mirror: --build-arg APT_MIRROR=mirrors.ustc.edu.cn
+ARG APT_MIRROR=
+RUN if [ -n "$APT_MIRROR" ]; then sed -i "s|deb.debian.org|$APT_MIRROR|g" /etc/apt/sources.list.d/debian.sources; fi \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends openssh-server \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /run/sshd /root/.ssh /root/.kube \
+ && chmod 700 /root/.ssh
+CMD ["/usr/sbin/sshd", "-D", "-e"]

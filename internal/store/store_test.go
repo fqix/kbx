@@ -1,0 +1,96 @@
+package store
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/kbx/internal/secret"
+)
+
+func newStore(t *testing.T) *Store {
+	t.Helper()
+	c, err := secret.NewCipher(bytes.Repeat([]byte{1}, secret.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(t.TempDir(), c)
+}
+
+func TestConfigRoundTrip(t *testing.T) {
+	s := newStore(t)
+	cfg, err := s.LoadConfig()
+	if err != nil || len(cfg.Connections) != 0 {
+		t.Fatalf("an empty directory should give an empty config: %v", err)
+	}
+	cfg.Connections = append(cfg.Connections, model.Connection{ID: "c1", Name: "dev", Mode: model.ModeDirect})
+	if err := s.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := got.Connection("c1"); !ok || c.Name != "dev" {
+		t.Fatalf("config read back is wrong: %+v", got)
+	}
+	if runtime.GOOS != "windows" {
+		fi, _ := os.Stat(filepath.Join(s.Dir(), configFile))
+		if fi.Mode().Perm() != 0o600 {
+			t.Fatalf("config file mode should be 0600, got %v", fi.Mode().Perm())
+		}
+	}
+	entries, _ := os.ReadDir(s.Dir())
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".tmp-") {
+			t.Fatalf("leftover temp file %s", e.Name())
+		}
+	}
+}
+
+func TestConfigNewerSchema(t *testing.T) {
+	s := newStore(t)
+	if err := os.WriteFile(filepath.Join(s.Dir(), configFile), []byte(`{"schema_version": 99}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LoadConfig(); err == nil {
+		t.Fatal("a config from a newer version should be an error")
+	}
+}
+
+func TestSecrets(t *testing.T) {
+	s := newStore(t)
+	ref := NewSecretRef()
+	if err := s.PutSecret(ref, []byte("tok")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetSecret(ref)
+	if err != nil || string(got) != "tok" {
+		t.Fatalf("read back failed: %q %v", got, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(s.Dir(), secretsFile))
+	if bytes.Contains(raw, []byte("tok")) {
+		t.Fatal("plaintext found in the secrets file")
+	}
+	if err := s.DeleteSecret(ref); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetSecret(ref); !errors.Is(err, ErrSecretNotFound) {
+		t.Fatalf("want ErrSecretNotFound after delete, got %v", err)
+	}
+	if err := s.DeleteSecret(ref); err != nil {
+		t.Fatalf("deleting twice should not be an error: %v", err)
+	}
+}
+
+func TestDefaultDir(t *testing.T) {
+	t.Setenv("KBX_DATA_DIR", "/x/y")
+	if d, _ := DefaultDir(); d != "/x/y" {
+		t.Fatalf("should use KBX_DATA_DIR, got %s", d)
+	}
+}
