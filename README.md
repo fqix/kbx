@@ -1,0 +1,51 @@
+# kbx
+
+A desktop app for Kubernetes connections, in the spirit of [DBX](https://github.com/t8y2/dbx) for databases, with an MCP server (`kbx-mcp`) that gives Claude Code read-only — or, if you allow it, read-write — access to the clusters you choose.
+
+- **Connections**: direct, or through a remote host (`ssh-remote` via your `ssh` config, `tsh-remote` via Teleport). For remote modes, kbx installs a small agent (`kbx-agent`) on the host over the session and talks HTTP/2 to it; nothing listens on the network.
+- **Credentials**: imported from kubeconfig and encrypted with a master key kept in the system keyring, or taken from the kubeconfig on the remote host.
+- **Browsing**: resource tree, live tables, YAML, events and pod logs.
+- **MCP**: per-connection limits (namespaces, denied resources, Secret masking), production connections always read-only.
+
+Design: [docs/design.md](docs/design.md) (Chinese).
+
+## Install
+
+macOS: open `kbx-<version>-macos-universal.dmg` and drag kbx to Applications. Builds without a Developer ID signature are only signed ad hoc, so macOS blocks the first launch: allow it under System Settings → Privacy & Security → Open Anyway.
+
+Windows / Linux: unpack `kbx-<version>-<os>-amd64.zip` / `.tar.gz` and run `kbx` (Linux needs GTK 4 and WebKitGTK 6.0).
+
+Then, in kbx, open **Settings → About → Install kbx-mcp**. It copies `kbx-mcp` to `~/.kbx/bin` and the agent packages to `~/.kbx/agent`, and shows the command that registers it with Claude Code:
+
+```bash
+claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp
+```
+
+Expose connections to MCP under **Settings → MCP access**; none are exposed by default.
+
+## Build from source
+
+Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`); on Linux also `libgtk-4-dev libwebkitgtk-6.0-dev`.
+
+| Task | Command |
+|---|---|
+| Develop with hot reload | `wails3 dev` |
+| Build the app for this machine | `scripts/build-gui.sh [version]` → `dist/kbx` |
+| Package for macOS (universal .app + .dmg) | `scripts/package-macos.sh [version]` → `dist/package/` |
+| Agent packages | `scripts/build-agent.sh [version] [dir]` |
+| Unit tests | `go test ./...` and `cd frontend && npm run typecheck` |
+| Integration tests (kind + podman) | `test/integration/run.sh [kind-cluster]` |
+
+`wails3 dev` and a plain `go build` use your real data directory; set `KBX_DATA_DIR` to try things out elsewhere. Development builds look for agent packages in `KBX_AGENT_DIR` (default `~/.kbx/agent`).
+
+### Signing (macOS)
+
+`scripts/package-macos.sh` signs ad hoc by default. To sign and notarize for distribution:
+
+```bash
+KBX_SIGN_IDENTITY="Developer ID Application: …" KBX_NOTARY_PROFILE=<notarytool profile> scripts/package-macos.sh 1.0.0
+```
+
+## Release
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `kbx-mcp` for all platforms and the `kbx-agent` packages (remote hosts download them from the release, falling back to an upload from kbx), then the desktop app is built on macOS, Windows and Linux with those same files bundled and attached to the (draft) release.

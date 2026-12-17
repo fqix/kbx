@@ -79,6 +79,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("locate kbx executable: %w", err)
 	}
+	bundle := bundleDir(exe)
 	var app *application.App
 	broker := askpass.NewBroker(func(id string, req askpass.Request) {
 		app.Event.Emit(service.EventAskpass, service.AskpassEvent{ID: id, Prompt: req.Prompt, Kind: req.Kind})
@@ -92,10 +93,11 @@ func run() error {
 	core := service.NewCore(service.Options{
 		Store:       st,
 		SecretsErr:  secretsErr,
-		Dist:        loadDist(home, logger),
+		Dist:        loadDist(home, bundle, logger),
 		LauncherEnv: ask.Env(),
 		Version:     version,
 		Home:        home,
+		BundleDir:   bundle,
 		Emit:        func(name string, data any) { app.Event.Emit(name, data) },
 		PickFile: func(title, dir string) (string, error) {
 			return app.Dialog.OpenFile().SetTitle(title).SetDirectory(dir).PromptForSingleSelection()
@@ -134,17 +136,34 @@ func run() error {
 	return app.Run()
 }
 
-// loadDist finds the agent packages for remote modes.
-func loadDist(home string, logger *log.Logger) *remote.Dist {
-	dir := os.Getenv("KBX_AGENT_DIR")
-	if dir == "" {
-		dir = filepath.Join(home, ".kbx", "agent")
+// bundleDir is where a packaged app keeps kbx-mcp and the agent packages:
+// Contents/Resources in a macOS .app, next to the executable elsewhere.
+func bundleDir(exe string) string {
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
 	}
+	dir := filepath.Dir(exe)
+	if filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" {
+		return filepath.Join(filepath.Dir(dir), "Resources")
+	}
+	return dir
+}
+
+// loadDist finds the agent packages for remote modes: KBX_AGENT_DIR, the
+// packages shipped with the app, or ~/.kbx/agent.
+func loadDist(home, bundle string, logger *log.Logger) *remote.Dist {
 	ver := os.Getenv("KBX_AGENT_VERSION")
 	if ver == "" {
 		ver = version
 	}
-	d, err := remote.LoadDist(ver, "", dir)
+	dir := os.Getenv("KBX_AGENT_DIR")
+	if dir == "" {
+		dir = filepath.Join(bundle, "agent")
+		if _, err := os.Stat(dir); err != nil {
+			dir = filepath.Join(home, ".kbx", "agent")
+		}
+	}
+	d, err := remote.LoadDist(ver, remote.ReleaseURLBase(ver), dir)
 	if err != nil {
 		logger.Printf("remote modes unavailable: %v", err)
 		return nil

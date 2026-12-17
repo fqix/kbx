@@ -32,6 +32,7 @@ type Options struct {
 	LauncherEnv []string     // askpass environment for ssh / tsh
 	Version     string
 	Home        string // user home, for ~/.ssh/config and ~/.kbx
+	BundleDir   string // where a packaged app ships kbx-mcp and agent/; development builds usually have neither there
 	Emit        func(name string, data any)
 	PickFile    func(title, dir string) (string, error)
 	// RunCommand runs an external command and returns its stdout (tsh ls,

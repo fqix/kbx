@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -107,19 +106,18 @@ type MCPStatus struct {
 	Command    string `json:"command"`
 	Error      string `json:"error,omitempty"`
 	AppVersion string `json:"app_version"`
+	// CanInstall is true when this app ships kbx-mcp, so Install works.
+	CanInstall bool `json:"can_install"`
 }
 
 // Status checks ~/.kbx/bin/kbx-mcp and the agent packages; it changes nothing.
 func (s *MCPService) Status() MCPStatus {
-	name := "kbx-mcp"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
 	st := MCPStatus{
-		Path:        filepath.Join(s.core.opts.Home, ".kbx", "bin", name),
+		Path:        filepath.Join(s.core.opts.Home, ".kbx", "bin", exeName("kbx-mcp")),
 		AgentDir:    filepath.Join(s.core.opts.Home, ".kbx", "agent"),
 		AgentsFound: s.core.opts.Dist != nil,
 		AppVersion:  s.core.opts.Version,
+		CanInstall:  s.core.bundledMCP() != "",
 	}
 	if s.core.opts.Dist != nil {
 		st.AgentDir = s.core.opts.Dist.Dir

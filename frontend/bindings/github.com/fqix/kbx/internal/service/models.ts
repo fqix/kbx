@@ -145,6 +145,11 @@ export interface MCPStatus {
     "command": string;
     "error"?: string;
     "app_version": string;
+
+    /**
+     * CanInstall is true when this app ships kbx-mcp, so Install works.
+     */
+    "can_install": boolean;
 }
 
 /**

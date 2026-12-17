@@ -287,3 +287,19 @@ users: [{name: u, user: {token: t}}]
 		t.Fatalf("wrong result: %+v", infos)
 	}
 }
+
+func TestReleaseURLBase(t *testing.T) {
+	cases := map[string]string{
+		"0.1.0":       "https://github.com/fqix/kbx/releases/download/v0.1.0",
+		"1.2.3-rc.1":  "https://github.com/fqix/kbx/releases/download/v1.2.3-rc.1",
+		"dev":         "",
+		"it":          "",
+		"v0.1.0":      "",
+		"0.1.0;rm -f": "",
+	}
+	for v, want := range cases {
+		if got := ReleaseURLBase(v); got != want {
+			t.Errorf("ReleaseURLBase(%q) = %q, want %q", v, got, want)
+		}
+	}
+}

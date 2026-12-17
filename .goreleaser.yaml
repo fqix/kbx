@@ -1,0 +1,52 @@
+# Release of the CLI parts: kbx-mcp for every desktop platform and the
+# kbx-agent packages that remote hosts download
+# (https://github.com/fqix/kbx/releases/download/v<version>/kbx-agent-<version>-linux-<arch>.gz,
+# see internal/remote.ReleaseURLBase). The desktop app is built per platform
+# by .github/workflows/release.yml and attached to the same release.
+version: 2
+project_name: kbx
+dist: dist/goreleaser
+
+builds:
+  - id: kbx-mcp
+    main: ./cmd/kbx-mcp
+    binary: kbx-mcp
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+  - id: kbx-agent
+    main: ./cmd/kbx-agent
+    binary: kbx-agent
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+
+archives:
+  - id: kbx-mcp
+    ids: [kbx-mcp]
+    name_template: "kbx-mcp_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+  - id: kbx-agent
+    ids: [kbx-agent]
+    name_template: "kbx-agent-{{ .Version }}-linux-{{ .Arch }}"
+    formats: [gz]
+    files: [none*]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: git
+
+release:
+  github:
+    owner: fqix
+    name: kbx
+  draft: true

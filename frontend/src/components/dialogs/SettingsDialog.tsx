@@ -81,7 +81,7 @@ export function SettingsDialog(props: { section: SettingsSection; onClose: () =>
               ) : section === "tools" ? (
                 <ToolsSection policy={policy} allTools={settings.data.all_tools ?? []} change={change} />
               ) : (
-                <AboutSection status={status.data} />
+                <AboutSection status={status.data} onChanged={() => void status.reload()} />
               )}
             </div>
             {section !== "about" && (
@@ -220,8 +220,23 @@ function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; change: (p
   );
 }
 
-function AboutSection({ status }: { status?: MCPStatus }) {
+function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: () => void }) {
+  const [installing, setInstalling] = useState(false);
+  const [installError, setInstallError] = useState("");
   if (!status) return <p className="text-muted-foreground">Checking…</p>;
+  const needsInstall = !status.installed || !status.version_matches;
+  const install = async () => {
+    setInstalling(true);
+    setInstallError("");
+    try {
+      await MCPService.Install();
+      onChanged();
+    } catch (e) {
+      setInstallError(errorMessage(e));
+    } finally {
+      setInstalling(false);
+    }
+  };
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -238,6 +253,16 @@ function AboutSection({ status }: { status?: MCPStatus }) {
           <code className="selectable font-mono text-xs text-muted-foreground">{status.agent_dir}</code>
         </div>
         {status.error && <Notice kind="warning">{status.error}</Notice>}
+        {status.can_install && needsInstall && (
+          <div className="flex items-center gap-2">
+            <Button size="sm" disabled={installing} onClick={() => void install()}>
+              {status.installed ? "Update kbx-mcp" : "Install kbx-mcp"}
+            </Button>
+            <span className="text-xs text-muted-foreground">Copies kbx-mcp to ~/.kbx/bin and the agent packages to ~/.kbx/agent.</span>
+          </div>
+        )}
+        {!status.can_install && needsInstall && <p className="text-xs text-muted-foreground">This is a development build without a bundled kbx-mcp; build it with scripts/package-macos.sh.</p>}
+        {installError && <Notice kind="error">{installError}</Notice>}
       </div>
       <div className="flex flex-col gap-2">
         <p className="text-sm text-muted-foreground">To use kbx from Claude Code, run this in a terminal (kbx does not change your Claude Code settings itself):</p>

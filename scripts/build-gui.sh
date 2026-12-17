@@ -33,6 +33,9 @@ find frontend/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
 ok 3 "build frontend"
 
 step 4 "go build $OUT"
-go build -tags production -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$OUT" ./cmd/kbx
+LDFLAGS="-s -w -X main.version=$VERSION"
+# Windows: a GUI subsystem binary, so no console window opens next to the app
+[ "$(go env GOOS)" = windows ] && LDFLAGS="$LDFLAGS -H windowsgui"
+go build -tags production -trimpath -ldflags "$LDFLAGS" -o "$OUT" ./cmd/kbx
 ok 4 "go build $OUT ($(( $(wc -c < "$OUT") / 1024 / 1024 ))MB)"
 echo "total $(( $(date +%s) - T0 ))s"

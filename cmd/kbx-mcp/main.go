@@ -82,7 +82,7 @@ func loadDist(logger *log.Logger) *remote.Dist {
 	if ver == "" {
 		ver = version
 	}
-	d, err := remote.LoadDist(ver, "", dir)
+	d, err := remote.LoadDist(ver, remote.ReleaseURLBase(ver), dir)
 	if err != nil {
 		logger.Printf("remote modes unavailable: %v", err)
 		return nil

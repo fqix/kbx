@@ -124,3 +124,15 @@ func remoteCommand(d *Dist, agentArgs ...string) string {
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
+
+var releaseVersionRE = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
+
+// ReleaseURLBase returns where the remote host downloads the agent packages of
+// a released version (GitHub release assets), or "" for development builds,
+// which always upload the agent.
+func ReleaseURLBase(version string) string {
+	if !releaseVersionRE.MatchString(version) {
+		return ""
+	}
+	return "https://github.com/fqix/kbx/releases/download/v" + version
+}

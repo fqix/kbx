@@ -102,6 +102,14 @@ export function WelcomePage(props: {
           <p className="text-sm text-muted-foreground">
             Let Claude Code query the clusters you expose under MCP, read-only and within the limits you set. Register kbx-mcp once:
           </p>
+          {props.mcp && !props.mcp.installed && (
+            <p className="text-xs text-warning">
+              kbx-mcp is not installed yet.{" "}
+              <Button variant="link" size="xs" className="h-auto p-0 text-xs" onClick={props.onSettings}>
+                {props.mcp.can_install ? "Install it from Settings" : "See Settings"}
+              </Button>
+            </p>
+          )}
           {props.mcp && (
             <div className="flex items-center gap-2">
               <code className="selectable min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1 font-mono text-xs">{props.mcp.command}</code>

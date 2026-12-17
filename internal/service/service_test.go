@@ -431,3 +431,47 @@ func TestStreamReuse(t *testing.T) {
 		t.Fatal("StopStream should cancel and forget the stream")
 	}
 }
+
+func TestInstall(t *testing.T) {
+	bundle := t.TempDir()
+	core, _ := newCore(t, func(o *Options) {
+		o.BundleDir = bundle
+		o.RunCommand = func(string, ...string) ([]byte, error) { return []byte("v1\n"), nil }
+	})
+	svc := NewMCPService(core)
+	if st := svc.Status(); st.CanInstall {
+		t.Fatal("without a bundled kbx-mcp, install should not be offered")
+	}
+	if _, err := svc.Install(); err == nil {
+		t.Fatal("install without a bundled kbx-mcp should fail")
+	}
+	os.WriteFile(filepath.Join(bundle, exeName("kbx-mcp")), []byte("new-binary"), 0o755)
+	os.MkdirAll(filepath.Join(bundle, "agent"), 0o755)
+	for _, a := range []string{"amd64", "arm64"} {
+		os.WriteFile(filepath.Join(bundle, "agent", "kbx-agent-v1-linux-"+a+".gz"), []byte(a), 0o644)
+	}
+	home := core.opts.Home
+	oldPkg := filepath.Join(home, ".kbx", "agent", "kbx-agent-v0-linux-amd64.gz")
+	os.MkdirAll(filepath.Dir(oldPkg), 0o755)
+	os.WriteFile(oldPkg, []byte("old"), 0o644)
+
+	st, err := svc.Install()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Installed || !st.CanInstall || st.Version != "v1" {
+		t.Fatalf("status after install: %+v", st)
+	}
+	bin, _ := os.ReadFile(filepath.Join(home, ".kbx", "bin", exeName("kbx-mcp")))
+	fi, _ := os.Stat(filepath.Join(home, ".kbx", "bin", exeName("kbx-mcp")))
+	if string(bin) != "new-binary" || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755) {
+		t.Fatalf("kbx-mcp not installed correctly: %q %v", bin, fi.Mode())
+	}
+	pkgs, _ := filepath.Glob(filepath.Join(home, ".kbx", "agent", "*.gz"))
+	if len(pkgs) != 2 {
+		t.Fatalf("want exactly the 2 current agent packages, got %v", pkgs)
+	}
+	if _, err := os.Stat(oldPkg); !os.IsNotExist(err) {
+		t.Fatal("packages of other versions should be removed")
+	}
+}
