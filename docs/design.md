@@ -1,6 +1,6 @@
 # kbx 设计方案
 
-> 状态：v0.2（2026-12-17），M1–M5 已实现
+> 状态：v0.2（2026-12-17），M1–M6 已实现
 > 一句话：像 dbx 管数据库那样管 Kubernetes 集群——桌面客户端保存连接与加密凭据，可直连，也可仿照 VS Code Remote-SSH 在跳板机上放一个 agent 远程访问集群；附带一个受权限约束的 MCP server，让 AI 按连接名安全地查集群。
 >
 > v0.2 变更：去掉通用隧道链（SOCKS5 / HTTP CONNECT / direct-tcpip 串联），改为 `direct` / `ssh-remote` / `tsh-remote` 三种连接模式；补充跨平台。
@@ -41,8 +41,7 @@
 5. 本地端支持 macOS / Windows / Linux。
 
 **非目标（v1 不做）**
-- GUI 的 exec 终端、port-forward、在线编辑 / 删除资源。
-- MCP 写操作（apply / scale / restart / delete），放到 M6。
+- GUI 的 exec 终端、port-forward（远端模式需要协议升级，agent 不支持，见 §6.3）。
 - 远端 agent 支持 Linux 以外的系统。
 - 多用户、服务端部署、Web 版；导出 kubeconfig 给 kubectl 用。
 
@@ -329,6 +328,23 @@ agent 启动后从 stdin 读取一行 JSON：
 | `kbx_top` | 节点 / Pod 资源用量 | 需要 metrics-server，没有时明确报错 |
 | `kbx_explain` | 字段说明（OpenAPI v3） | `resource` `field_path` |
 
+### 8.2.1 写工具（M6）
+
+默认不开放；在「Settings → Tools」里勾选，并把全局模式改为 read_write 后才生效。只对非生产、未设只读的连接执行，按策略直接执行，不再二次确认；都支持 `dry_run`（服务端 dry-run，不落库）。
+
+| 工具 | 说明 | 关键参数 / 限制 |
+|---|---|---|
+| `kbx_apply` | server-side apply（field manager `kbx-mcp`），多文档；逐个对象检查策略，返回每个对象的 created / configured / unchanged 和 diff（Secret 打码） | `manifest` `namespace` `dry_run` `force_conflicts` |
+| `kbx_scale` | 经 scale 子资源设置副本数 | `resource`（默认 deployments） `name` `replicas` |
+| `kbx_rollout_restart` | 改 pod 模板注解 `kubectl.kubernetes.io/restartedAt`，仅 Deployment / StatefulSet / DaemonSet | `resource` `name` |
+| `kbx_delete` | 按名字删除一个对象，后台级联 | `resource` `name`；不支持选择器批量删除 |
+
+- 只读判断在连接集群之前做：生产 / 只读连接直接返回 `KBX_READ_ONLY`，不会为了拒绝而建立远端会话。
+- 连接限定了 namespace 时，不能写集群级资源（读时默认放行的 namespaces、nodes 等也不能写）。
+- 多文档 apply 中途被拒或失败时，已写入的对象会在错误里列出。
+
+GUI 写操作（M6）：对象页的 Edit（只把与打开时 YAML 的差异作为 JSON merge patch 发出，类似 `kubectl edit`，不会因 status 更新冲突，也保留隐藏的 managedFields / last-applied 注解；先 Preview 看 diff 再 Apply）、Scale、Restart、Delete，资源列表页的 Apply YAML。生产连接在 GUI 里同样只读（远端模式下 agent 本来就拒绝）。Secret 必须先显示值才能编辑，带打码值的 YAML 会被拒绝写回。
+
 ### 8.3 输出净化
 
 - 去掉 `metadata.managedFields` 和 `kubectl.kubernetes.io/last-applied-configuration` 注解。
@@ -464,7 +480,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | M3 GUI 骨架 | 连接（三种模式）、远端选择、askpass、MCP 设置 | 能在 GUI 里导入、测试、开放给 MCP |
 | M4 资源浏览 | 资源树、Table、YAML、事件、日志 | 对 kind 和一个远端模式的集群走查通过 |
 | M5 分发 | 发布流程（agent 构建、sha256、GitHub Release）、`kbx-mcp` 安装、打包 | 新机器按文档能装起来，远端能自动下载 agent |
-| M6 写操作 | MCP：dry-run + diff → apply / scale / restart；GUI：编辑、exec、port-forward | 另出方案 |
+| M6 写操作 | MCP：apply / scale / restart / delete（dry-run + diff）；GUI：编辑、Apply YAML、扩缩容、重启、删除 | 集成测试覆盖 direct / ssh-remote 的写操作和拒绝路径；exec / port-forward 未做 |
 
 ---
 

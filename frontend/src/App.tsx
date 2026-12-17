@@ -156,7 +156,7 @@ export default function App() {
           />
         );
       case "object":
-        return <ObjectPage key={t.id} conn={c} resource={t.resource} kind={t.kindName} namespace={t.namespace} name={t.name} />;
+        return <ObjectPage key={t.id} conn={c} resource={t.resource} kind={t.kindName} namespace={t.namespace} name={t.name} onDeleted={() => closeTab(t.id)} />;
     }
   };
 

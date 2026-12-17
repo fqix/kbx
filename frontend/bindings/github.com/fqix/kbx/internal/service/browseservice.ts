@@ -16,10 +16,33 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * Apply creates or updates the objects in a manifest (server-side apply).
+ * Objects without a namespace go to namespace.
+ */
+export function Apply(connID: string, manifest: string, $namespace: string, dryRun: boolean): $CancellablePromise<$models.Change[] | null> {
+    return $Call.ByID(3307089123, connID, manifest, $namespace, dryRun);
+}
+
+/**
  * Containers lists a pod's containers, init containers first.
  */
 export function Containers(connID: string, $namespace: string, pod: string): $CancellablePromise<$models.ContainerInfo[] | null> {
     return $Call.ByID(3552648041, connID, $namespace, pod);
+}
+
+/**
+ * Delete deletes an object.
+ */
+export function Delete(ref: $models.ObjectRef): $CancellablePromise<$models.Change> {
+    return $Call.ByID(3109317746, ref);
+}
+
+/**
+ * Edit changes an object: original is the YAML the user was shown, edited
+ * their change of it. Only the fields they changed are sent.
+ */
+export function Edit(ref: $models.ObjectRef, original: string, edited: string, dryRun: boolean): $CancellablePromise<$models.Change> {
+    return $Call.ByID(3365061177, ref, original, edited, dryRun);
 }
 
 /**
@@ -57,6 +80,20 @@ export function Namespaces(connID: string): $CancellablePromise<string[] | null>
  */
 export function ResourceTypes(connID: string): $CancellablePromise<$models.ResourceType[] | null> {
     return $Call.ByID(623031890, connID);
+}
+
+/**
+ * Restart rolls a Deployment, StatefulSet or DaemonSet.
+ */
+export function Restart(ref: $models.ObjectRef): $CancellablePromise<$models.Change> {
+    return $Call.ByID(729309044, ref);
+}
+
+/**
+ * Scale sets an object's replicas.
+ */
+export function Scale(ref: $models.ObjectRef, replicas: number, dryRun: boolean): $CancellablePromise<$models.Change> {
+    return $Call.ByID(3557808265, ref, replicas, dryRun);
 }
 
 /**

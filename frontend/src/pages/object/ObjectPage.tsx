@@ -1,8 +1,10 @@
-// One object: YAML, events and, for pods, logs with live follow.
+// One object: YAML (editable), events and, for pods, logs with live follow;
+// scale, restart and delete where they apply.
 import { useEffect, useRef, useState } from "react";
-import { EyeIcon, LoaderCircleIcon, PauseIcon, PlayIcon, RefreshCwIcon } from "lucide-react";
-import { BrowseService, errorMessage, newOpId, onLog, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef } from "@/api";
-import { Notice } from "@/components/common";
+import { EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon } from "lucide-react";
+import { BrowseService, errorMessage, newOpId, onLog, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef } from "@/api";
+import { ChangeList, Notice } from "@/components/common";
+import { ObjectActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,19 +12,55 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { Tip } from "@/components/ui/tooltip";
 import { cn } from "@/utils";
 
-export function ObjectPage(props: { conn: ConnectionView; resource: string; kind: string; namespace: string; name: string }) {
+const SCALABLE = ["Deployment", "StatefulSet", "ReplicaSet", "ReplicationController"];
+const RESTARTABLE = ["Deployment", "StatefulSet", "DaemonSet"];
+const PRODUCTION_TIP = "Production connections are read-only";
+
+export function ObjectPage(props: { conn: ConnectionView; resource: string; kind: string; namespace: string; name: string; onDeleted: () => void }) {
   const ref: ObjectRef = { conn_id: props.conn.id, resource: props.resource, namespace: props.namespace, name: props.name };
   const isPod = props.kind === "Pod";
+  const readOnly = !!props.conn.production;
   const [tab, setTab] = useState("yaml");
+  const [action, setAction] = useState<ObjectAction | null>(null);
+  const [version, setVersion] = useState(0); // bumped after a write, to reload the YAML
+  const actionButton = (a: ObjectAction, label: string, Icon: typeof RotateCwIcon) => (
+    <Tip label={readOnly ? PRODUCTION_TIP : label}>
+      <span>
+        <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setAction(a)}>
+          <Icon /> {label}
+        </Button>
+      </span>
+    </Tip>
+  );
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
         <Badge>{props.kind}</Badge>
         <span className="font-semibold">{props.name}</span>
         {props.namespace && <span className="text-xs text-muted-foreground">in {props.namespace}</span>}
+        <div className="flex-1" />
+        {SCALABLE.includes(props.kind) && actionButton("scale", "Scale", ScalingIcon)}
+        {RESTARTABLE.includes(props.kind) && actionButton("restart", "Restart", RotateCwIcon)}
+        {actionButton("delete", "Delete", Trash2Icon)}
       </div>
+      {action && (
+        <ObjectActionDialog
+          action={action}
+          objRef={ref}
+          kind={props.kind}
+          onClose={() => setAction(null)}
+          onDone={(a) => {
+            if (a === "delete") {
+              setAction(null);
+              props.onDeleted();
+            } else setVersion((v) => v + 1);
+          }}
+        />
+      )}
       <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
         <div className="shrink-0 px-3 pt-2">
           <TabsList>
@@ -32,7 +70,7 @@ export function ObjectPage(props: { conn: ConnectionView; resource: string; kind
           </TabsList>
         </div>
         <TabsContent value="yaml" className="min-h-0">
-          <YamlView objRef={ref} kind={props.kind} />
+          <YamlView objRef={ref} kind={props.kind} readOnly={readOnly} version={version} />
         </TabsContent>
         <TabsContent value="events" className="min-h-0">
           <EventsView objRef={ref} />
@@ -47,11 +85,36 @@ export function ObjectPage(props: { conn: ConnectionView; resource: string; kind
   );
 }
 
-function YamlView({ objRef, kind }: { objRef: ObjectRef; kind: string }) {
+function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind: string; readOnly: boolean; version: number }) {
   const [yaml, setYaml] = useState("");
   const [error, setError] = useState("");
   const [showSecrets, setShowSecrets] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // editing: the YAML being edited and the one it started from
+  const [draft, setDraft] = useState<{ original: string; text: string } | null>(null);
+  const [preview, setPreview] = useState<Change | null>(null);
+  const [saved, setSaved] = useState<Change | null>(null);
+  const [busy, setBusy] = useState(false);
+  const masked = kind === "Secret" && !showSecrets;
+  const edit = async (dryRun: boolean) => {
+    if (!draft) return;
+    setBusy(true);
+    setError("");
+    try {
+      const ch = await BrowseService.Edit(objRef, draft.original, draft.text, dryRun);
+      if (dryRun) setPreview(ch);
+      else {
+        setDraft(null);
+        setPreview(null);
+        setSaved(ch);
+        await load(showSecrets);
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const load = async (show: boolean) => {
     try {
       setYaml(await BrowseService.YAML(objRef, show));
@@ -61,8 +124,52 @@ function YamlView({ objRef, kind }: { objRef: ObjectRef; kind: string }) {
     }
   };
   useEffect(() => {
-    void load(showSecrets);
-  }, [objRef.conn_id, objRef.resource, objRef.namespace, objRef.name, showSecrets]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!draft) void load(showSecrets);
+  }, [objRef.conn_id, objRef.resource, objRef.namespace, objRef.name, showSecrets, version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (draft) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="flex shrink-0 items-center gap-2 px-3 py-2">
+          <span className="text-xs text-muted-foreground">Editing. Only the fields you change are sent; preview shows the result.</span>
+          <div className="flex-1" />
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              setDraft(null);
+              setPreview(null);
+              setError("");
+            }}
+          >
+            Cancel
+          </Button>
+          <Button variant="outline" size="xs" disabled={busy} onClick={() => void edit(true)}>
+            Preview
+          </Button>
+          <Button size="xs" disabled={busy || !preview || preview.action === "unchanged"} onClick={() => void edit(false)}>
+            Apply
+          </Button>
+        </div>
+        {error && <Notice kind="error" className="mx-3 mb-2">{error}</Notice>}
+        <div className="flex min-h-0 flex-1 border-t">
+          <Textarea
+            className="min-h-0 flex-1 resize-none rounded-none border-0 px-4 py-3 leading-relaxed shadow-none focus-visible:ring-0"
+            value={draft.text}
+            onChange={(e) => {
+              setDraft({ ...draft, text: e.target.value });
+              setPreview(null);
+            }}
+          />
+          {preview && (
+            <div className="w-1/2 shrink-0 overflow-auto border-l p-3">
+              {preview.action === "unchanged" ? <p className="text-sm text-muted-foreground">No changes.</p> : <ChangeList changes={[preview]} />}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -70,6 +177,21 @@ function YamlView({ objRef, kind }: { objRef: ObjectRef; kind: string }) {
         <Button variant="ghost" size="xs" onClick={() => void load(showSecrets)}>
           <RefreshCwIcon /> Reload
         </Button>
+        <Tip label={readOnly ? PRODUCTION_TIP : masked ? "Show the values to edit a Secret" : "Edit the YAML"}>
+          <span>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={readOnly || masked || !yaml}
+              onClick={() => {
+                setSaved(null);
+                setDraft({ original: yaml, text: yaml });
+              }}
+            >
+              <PencilIcon /> Edit
+            </Button>
+          </span>
+        </Tip>
         {kind === "Secret" && !showSecrets && (
           <Button variant="ghost" size="xs" onClick={() => setConfirming(true)}>
             <EyeIcon /> Show values
@@ -78,6 +200,11 @@ function YamlView({ objRef, kind }: { objRef: ObjectRef; kind: string }) {
         <span className="text-xs text-muted-foreground">managedFields hidden{kind === "Secret" && !showSecrets ? "; values masked" : ""}</span>
       </div>
       {error && <Notice kind="error" className="mx-3">{error}</Notice>}
+      {saved && (
+        <Notice kind="success" className="mx-3 mb-2">
+          {saved.action === "unchanged" ? "Nothing changed." : "Saved."}
+        </Notice>
+      )}
       <pre className="selectable min-h-0 flex-1 overflow-auto border-t bg-muted/30 px-4 py-3 font-mono text-xs leading-relaxed [font-variant-ligatures:none]">{yaml}</pre>
       {confirming && (
         <Dialog open onOpenChange={(o) => !o && setConfirming(false)}>

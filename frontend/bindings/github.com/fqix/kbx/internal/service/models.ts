@@ -3,6 +3,9 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as kube$0 from "../kube/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as model$0 from "../model/models.js";
 
 /**
@@ -26,6 +29,11 @@ export interface CandidateView {
     "unsupported"?: string;
     "name_taken": boolean;
 }
+
+/**
+ * Change is the effect of a write on one object; see kube.Change.
+ */
+export type Change = kube$0.Change;
 
 /**
  * ChangedEvent says that the list behind a watch changed; the frontend reloads
@@ -125,6 +133,11 @@ export interface MCPSettings {
     "policy": model$0.MCPPolicy;
     "connections": ConnRef[] | null;
     "all_tools": string[] | null;
+
+    /**
+     * the subset of AllTools that changes clusters
+     */
+    "write_tools": string[] | null;
     "default_cluster_scoped": string[] | null;
 }
 

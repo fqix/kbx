@@ -25,6 +25,7 @@ type MCPSettings struct {
 	Policy               model.MCPPolicy `json:"policy"`
 	Connections          []ConnRef       `json:"connections"`
 	AllTools             []string        `json:"all_tools"`
+	WriteTools           []string        `json:"write_tools"` // the subset of AllTools that changes clusters
 	DefaultClusterScoped []string        `json:"default_cluster_scoped"`
 }
 
@@ -43,7 +44,7 @@ func (s *MCPService) Settings() (MCPSettings, error) {
 	if err != nil {
 		return MCPSettings{}, err
 	}
-	out := MCPSettings{Policy: cfg.MCP, AllTools: policy.DefaultTools, DefaultClusterScoped: policy.DefaultClusterScoped}
+	out := MCPSettings{Policy: cfg.MCP, AllTools: policy.AllTools, WriteTools: policy.WriteTools, DefaultClusterScoped: policy.DefaultClusterScoped}
 	for _, c := range cfg.Connections {
 		out.Connections = append(out.Connections, ConnRef{ID: c.ID, Name: c.Name, Env: c.Env, Production: c.Production, Mode: c.Mode})
 	}
@@ -56,7 +57,7 @@ func (s *MCPService) SaveSettings(p model.MCPPolicy) error {
 		return fmt.Errorf("unknown mode %q", p.Mode)
 	}
 	for _, t := range p.AllowedTools {
-		if !slices.Contains(policy.DefaultTools, t) {
+		if !slices.Contains(policy.AllTools, t) {
 			return fmt.Errorf("unknown tool %q", t)
 		}
 	}

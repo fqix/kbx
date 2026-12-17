@@ -12,6 +12,7 @@ export {
 export type {
   AskpassEvent,
   CandidateView,
+  Change,
   ContainerInfo,
   EventView,
   LogOptions,

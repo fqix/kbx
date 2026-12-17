@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -95,13 +96,22 @@ func (s *Server) MCPServer(version string) (*mcp.Server, error) {
 	for _, t := range policy.New(cfg.MCP).Tools() {
 		enabled[t] = true
 	}
+	instructions := "Read-only access to the Kubernetes clusters configured in kbx. "
+	for _, t := range policy.WriteTools {
+		if enabled[t] {
+			instructions = "Access to the Kubernetes clusters configured in kbx. Write tools are enabled, but only connections " +
+				"marked READ-ONLY = no in kbx_list_connections accept writes; preview a change with dry_run when the effect is not obvious. "
+			break
+		}
+	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "kbx", Version: version}, &mcp.ServerOptions{
-		Instructions: "Read-only access to the Kubernetes clusters configured in kbx. " +
+		Instructions: instructions +
 			"Start with kbx_list_connections; pass its connection name to the other tools. " +
 			"Use kbx_api_resources to find resource names and kbx_explain for field meanings instead of guessing. " +
 			"Results are capped; when a result says it is incomplete, narrow the query.",
 	})
 	registerTools(srv, s, enabled)
+	registerWriteTools(srv, s, enabled)
 	return srv, nil
 }
 
@@ -127,6 +137,10 @@ func (s *Server) begin(ctx context.Context, tool, connName string, timeoutSecs i
 	}
 	if err := pol.CheckConnection(conn); err != nil {
 		return nil, nil, err
+	}
+	// refuse writes to read-only connections before contacting the cluster
+	if slices.Contains(policy.WriteTools, tool) && pol.ConnectionReadOnly(conn) {
+		return nil, nil, pol.CheckWrite(conn, policy.Resource{}, "")
 	}
 	s.mu.Lock()
 	s.pol = pol

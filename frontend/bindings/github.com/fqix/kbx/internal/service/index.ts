@@ -17,6 +17,7 @@ export {
 export type {
     AskpassEvent,
     CandidateView,
+    Change,
     ChangedEvent,
     ConnRef,
     ConnectionView,

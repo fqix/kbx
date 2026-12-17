@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,6 +90,38 @@ func TestToolList(t *testing.T) {
 	res, _ = connect(t, cfg).ListTools(context.Background(), nil)
 	if len(res.Tools) != 1 || res.Tools[0].Name != "kbx_list_connections" {
 		t.Fatalf("only allowlisted tools should be registered: %+v", res.Tools)
+	}
+
+	cfg = testConfig()
+	cfg.MCP.AllowedTools = policy.AllTools
+	res, _ = connect(t, cfg).ListTools(context.Background(), nil)
+	if len(res.Tools) != len(policy.AllTools) {
+		t.Fatalf("want all %d tools, got %d", len(policy.AllTools), len(res.Tools))
+	}
+	for _, tl := range res.Tools {
+		if slices.Contains(policy.WriteTools, tl.Name) && (tl.Annotations == nil || tl.Annotations.ReadOnlyHint || tl.Annotations.DestructiveHint == nil) {
+			t.Errorf("%s should be annotated as a write tool", tl.Name)
+		}
+	}
+}
+
+func TestWriteDenied(t *testing.T) {
+	cfg := testConfig()
+	cfg.MCP.AllowedTools = policy.AllTools
+	cm := map[string]any{"connection": "dev", "manifest": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n"}
+	// global read-only (the default mode): refused before any cluster call
+	if out, isErr := callText(t, connect(t, cfg), "kbx_apply", cm); !isErr || !strings.Contains(out, policy.CodeReadOnly) || !strings.Contains(out, "read-only") {
+		t.Fatalf("read-only mode should refuse writes: %s", out)
+	}
+	cfg.MCP.Mode = model.MCPReadWrite
+	cs := connect(t, cfg)
+	// production stays read-only, and is refused without contacting the (unreachable) host
+	out, isErr := callText(t, cs, "kbx_delete", map[string]any{"connection": "prod", "resource": "pods", "name": "x"})
+	if !isErr || !strings.Contains(out, policy.CodeReadOnly) || !strings.Contains(out, "production") {
+		t.Fatalf("production should refuse writes: %s", out)
+	}
+	if out, isErr := callText(t, cs, "kbx_scale", map[string]any{"connection": "dev", "name": "x"}); !isErr || !strings.Contains(out, "replicas") {
+		t.Fatalf("scale without replicas should fail: %s", out)
 	}
 }
 

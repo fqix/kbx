@@ -1,8 +1,9 @@
 // A resource type as a live table: namespace and label filters, refreshed by a watch.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LoaderCircleIcon, RadioIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
+import { FilePlus2Icon, LoaderCircleIcon, RadioIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
 import { BrowseService, errorMessage, newOpId, onChanged, type ConnectionView, type TableView } from "@/api";
 import { Notice } from "@/components/common";
+import { ApplyDialog } from "@/components/dialogs/ApplyDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,6 +31,7 @@ export function ResourceListPage(props: {
   const [watchGen, setWatchGen] = useState(0); // bumped to start a new watch after the server ended one
   const [nsError, setNsError] = useState("");
   const [nsInput, setNsInput] = useState(conn.default_namespace ?? "");
+  const [applying, setApplying] = useState(false);
   const request = useRef(0); // ignores responses of superseded requests
   const namespace = props.namespaced && ns !== ALL ? ns : "";
 
@@ -131,6 +133,14 @@ export function ResourceListPage(props: {
           <input className="w-36 bg-transparent text-sm outline-none" placeholder="Filter by name" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
         <div className="flex-1" />
+        <Tip label={conn.production ? "Production connections are read-only" : "Create or update objects from YAML"}>
+          <span>
+            <Button variant="ghost" size="xs" disabled={!!conn.production} onClick={() => setApplying(true)}>
+              <FilePlus2Icon /> Apply YAML
+            </Button>
+          </span>
+        </Tip>
+        {applying && <ApplyDialog conn={conn} namespace={namespace} onClose={() => setApplying(false)} />}
         {live && (
           <Tip label="Updates live through a watch">
             <span className="flex items-center gap-1 text-xs text-success">

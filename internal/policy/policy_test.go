@@ -89,3 +89,45 @@ func TestCheckResource(t *testing.T) {
 		t.Fatalf("should be allowed without a namespace limit: %v", err)
 	}
 }
+
+func TestCheckWrite(t *testing.T) {
+	pods := Resource{Resource: "pods", Namespaced: true}
+	nodes := Resource{Resource: "nodes"}
+	rw := model.MCPPolicy{Mode: model.MCPReadWrite, Connections: map[string]model.ConnPolicy{
+		"ro":      {ReadOnly: true},
+		"limited": {Namespaces: []string{"team"}, DeniedResources: []string{"secrets"}},
+	}}
+	code := func(err error) string {
+		var pe *Error
+		if errors.As(err, &pe) {
+			return pe.Code
+		}
+		return ""
+	}
+	cases := []struct {
+		pol  model.MCPPolicy
+		conn *model.Connection
+		r    Resource
+		ns   string
+		want string // "" for allowed
+	}{
+		{model.MCPPolicy{}, &model.Connection{ID: "rw"}, pods, "a", CodeReadOnly},
+		{rw, &model.Connection{ID: "rw"}, pods, "a", ""},
+		{rw, &model.Connection{ID: "rw"}, nodes, "", ""},
+		{rw, &model.Connection{ID: "ro"}, pods, "a", CodeReadOnly},
+		{rw, &model.Connection{ID: "prod", Production: true}, pods, "a", CodeReadOnly},
+		{rw, &model.Connection{ID: "limited"}, pods, "team", ""},
+		{rw, &model.Connection{ID: "limited"}, pods, "other", CodeDenied},
+		{rw, &model.Connection{ID: "limited"}, nodes, "", CodeDenied}, // readable by default, not writable
+		{rw, &model.Connection{ID: "limited"}, Resource{Resource: "secrets", Namespaced: true}, "team", CodeDenied},
+	}
+	for i, tc := range cases {
+		err := New(tc.pol).CheckWrite(tc.conn, tc.r, tc.ns)
+		if code(err) != tc.want || (tc.want == "" && err != nil) {
+			t.Errorf("case %d (%s %s/%s): got %v, want %q", i, tc.conn.ID, tc.ns, tc.r.Resource, err, tc.want)
+		}
+	}
+	if !strings.Contains(New(rw).CheckWrite(&model.Connection{ID: "prod", Name: "p", Production: true}, pods, "a").Error(), "production") {
+		t.Error("the error should say why")
+	}
+}

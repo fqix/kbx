@@ -15,6 +15,13 @@ var DefaultTools = []string{
 	"kbx_events", "kbx_logs", "kbx_top", "kbx_explain",
 }
 
+// WriteTools change the cluster. They are never enabled by default, and work
+// only on connections that are not read-only (see ConnectionReadOnly).
+var WriteTools = []string{"kbx_apply", "kbx_scale", "kbx_rollout_restart", "kbx_delete"}
+
+// AllTools are all tools kbx-mcp knows.
+var AllTools = append(slices.Clone(DefaultTools), WriteTools...)
+
 // DefaultClusterScoped are the cluster-scoped resources readable by default when namespaces are limited.
 var DefaultClusterScoped = []string{"namespaces", "nodes", "storageclasses", "ingressclasses", "customresourcedefinitions"}
 
@@ -122,6 +129,26 @@ func (p *Policy) CheckResource(c *model.Connection, r Resource, namespace string
 		return denied("connection %s may not access namespace %s; allowed: %s", c.Name, namespace, strings.Join(cp.Namespaces, ", "))
 	}
 	return nil
+}
+
+// CheckWrite checks a write to a resource type in a namespace: the connection
+// must not be read-only, a connection limited to namespaces may not write
+// cluster-scoped resources, and the read limits apply too.
+func (p *Policy) CheckWrite(c *model.Connection, r Resource, namespace string) error {
+	if p.ConnectionReadOnly(c) {
+		why := "MCP access is read-only (Settings > MCP access > mode)"
+		switch {
+		case c.Production:
+			why = "it is marked production, which is always read-only"
+		case p.conn(c.ID).ReadOnly:
+			why = "it is set to read-only under Settings > MCP access"
+		}
+		return &Error{Code: CodeReadOnly, Msg: fmt.Sprintf("connection %s does not allow writes: %s", c.Name, why)}
+	}
+	if !r.Namespaced && len(p.conn(c.ID).Namespaces) > 0 {
+		return denied("connection %s is limited to namespaces; writing cluster-scoped resource %s is not allowed", c.Name, r.Resource)
+	}
+	return p.CheckResource(c, r, namespace)
 }
 
 // ShowSecretValues reports whether Secret values may be returned (default no).

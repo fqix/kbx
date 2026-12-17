@@ -100,7 +100,7 @@ export function WelcomePage(props: {
             <BotIcon className="size-4 text-muted-foreground" /> AI Agent Integration
           </div>
           <p className="text-sm text-muted-foreground">
-            Let Claude Code query the clusters you expose under MCP, read-only and within the limits you set. Register kbx-mcp once:
+            Let Claude Code query the clusters you expose under MCP, within the limits you set (read-only unless you allow writes). Register kbx-mcp once:
           </p>
           {props.mcp && !props.mcp.installed && (
             <p className="text-xs text-warning">

@@ -25,8 +25,8 @@ func (s staticConfig) LoadConfig() (*store.Config, error) { return s.cfg, nil }
 
 // mcpSession starts kbx-mcp's server in memory against the kind cluster with
 // a direct connection, an ssh-remote connection, a namespace-limited one and
-// one that is not exposed.
-func mcpSession(t *testing.T) *mcp.ClientSession {
+// one that is not exposed. mods may change the config before the server starts.
+func mcpSession(t *testing.T, mods ...func(*store.Config)) *mcp.ClientSession {
 	t.Helper()
 	dist, err := remote.LoadDist("it", "", env(t, "KBX_IT_AGENT_DIR"))
 	if err != nil {
@@ -62,6 +62,9 @@ func mcpSession(t *testing.T) *mcp.ClientSession {
 				"l": {Namespaces: []string{"kube-system"}, DeniedResources: []string{"configmaps"}},
 			},
 		},
+	}
+	for _, m := range mods {
+		m(cfg)
 	}
 	s := mcpserver.New(mcpserver.Options{Config: staticConfig{cfg}, Secrets: secrets, Dist: dist})
 	t.Cleanup(s.Close)

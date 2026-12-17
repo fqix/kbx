@@ -3,6 +3,7 @@ import { ReactNode } from "react";
 import { AlertCircleIcon, CheckCircle2Icon, LoaderCircleIcon, ServerIcon, ShieldCheckIcon, TerminalSquareIcon, TriangleAlertIcon } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/utils";
+import type { Change } from "@/api";
 import type { Mode } from "@/types";
 
 /** A labelled form row with an optional hint below the control. */
@@ -90,5 +91,46 @@ export function SuggestInput(props: { id: string; value: string; options: string
         ))}
       </datalist>
     </>
+  );
+}
+
+/** A unified diff with added and removed lines colored. */
+export function DiffView(props: { diff: string; className?: string }) {
+  return (
+    <pre className={cn("selectable overflow-auto rounded-md border bg-muted/30 py-2 font-mono text-xs leading-relaxed [font-variant-ligatures:none]", props.className)}>
+      {props.diff.split("\n").map((line, i) => (
+        <div
+          key={i}
+          className={cn(
+            "px-3",
+            line.startsWith("+") && "bg-success/10 text-success",
+            line.startsWith("-") && "bg-destructive/10 text-destructive",
+            line.startsWith("@@") && "text-muted-foreground",
+          )}
+        >
+          {line || " "}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
+/** What a write did (or would do, in a dry run) to each object. */
+export function ChangeList(props: { changes: Change[] }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {props.changes.map((c, i) => (
+        <div key={i} className="flex flex-col gap-1">
+          <div className="text-sm">
+            <span className="font-medium">
+              {c.kind}/{c.name}
+            </span>
+            {c.namespace && <span className="text-muted-foreground"> in {c.namespace}</span>}
+            <span className="text-muted-foreground">: {c.action}{c.dry_run ? " (preview)" : ""}</span>
+          </div>
+          {c.diff && <DiffView diff={c.diff} className="max-h-72" />}
+        </div>
+      ))}
+    </div>
   );
 }

@@ -4,6 +4,7 @@ package sanitize
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -77,4 +78,20 @@ func Truncate(s, hint string) string {
 	}
 	return s[:cut] + fmt.Sprintf("\n... (output truncated at %d KiB of %d KiB — the result is incomplete; %s)",
 		cut/1024, len(s)/1024, hint)
+}
+
+var maskedRE = regexp.MustCompile(`^\*\*\*\(\d+ bytes\)$`)
+
+// HasMaskedValues reports whether a Secret still holds values masked by
+// Object, which must never be written back.
+func HasMaskedValues(obj map[string]any) bool {
+	for _, field := range []string{"data", "stringData"} {
+		data, _ := obj[field].(map[string]any)
+		for _, v := range data {
+			if s, ok := v.(string); ok && maskedRE.MatchString(s) {
+				return true
+			}
+		}
+	}
+	return false
 }

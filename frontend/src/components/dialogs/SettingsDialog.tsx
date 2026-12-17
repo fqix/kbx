@@ -79,7 +79,7 @@ export function SettingsDialog(props: { section: SettingsSection; onClose: () =>
               ) : section === "mcp" ? (
                 <AccessSection policy={policy} settings={settings.data} change={change} />
               ) : section === "tools" ? (
-                <ToolsSection policy={policy} allTools={settings.data.all_tools ?? []} change={change} />
+                <ToolsSection policy={policy} allTools={settings.data.all_tools ?? []} writeTools={settings.data.write_tools ?? []} change={change} />
               ) : (
                 <AboutSection status={status.data} onChanged={() => void status.reload()} />
               )}
@@ -118,7 +118,7 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
         <div className="mt-2 grid grid-cols-2 gap-2">
           {[
             { v: "read_only", t: "Read-only", d: "Recommended. Every tool is read-only." },
-            { v: "read_write", t: "Read-write", d: "Reserved for future write tools. Production and read-only connections stay read-only." },
+            { v: "read_write", t: "Read-write", d: "Lets the write tools you enable under Tools change clusters. Production and read-only connections stay read-only." },
           ].map((o) => {
             const active = (policy.mode || "read_only") === o.v;
             return (
@@ -192,12 +192,27 @@ function ListInput(props: { value?: string[] | null; placeholder: string; onChan
   );
 }
 
-function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; change: (p: Partial<MCPPolicy>) => void }) {
+function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools: string[]; change: (p: Partial<MCPPolicy>) => void }) {
   const tools = props.policy.allowed_tools ?? null;
+  const readTools = props.allTools.filter((t) => !props.writeTools.includes(t));
   const toggle = (t: string, on: boolean) => {
-    const cur = tools ?? [...props.allTools];
+    const cur = tools ?? [...readTools];
     props.change({ allowed_tools: on ? [...cur, t] : cur.filter((x) => x !== t) });
   };
+  const writeEnabled = (tools ?? []).some((t) => props.writeTools.includes(t));
+  const group = (title: string, list: string[]) => (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-xs font-medium text-muted-foreground">{title}</h4>
+      <div className="grid grid-cols-2 gap-2">
+        {list.map((t) => (
+          <Label key={t} className="rounded-md border px-3 py-2 font-mono text-xs font-normal">
+            <Checkbox disabled={tools === null} checked={tools === null ? readTools.includes(t) : tools.includes(t)} onCheckedChange={(v) => toggle(t, v === true)} />
+            {t}
+          </Label>
+        ))}
+      </div>
+    </div>
+  );
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -205,17 +220,14 @@ function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; change: (p
         <p className="text-xs text-muted-foreground">Tools that are switched off are not offered to MCP clients at all.</p>
       </div>
       <Label className="font-normal">
-        <Switch checked={tools === null} onCheckedChange={(v) => props.change({ allowed_tools: v ? null : [...props.allTools] })} />
+        <Switch checked={tools === null} onCheckedChange={(v) => props.change({ allowed_tools: v ? null : [...readTools] })} />
         Default tool set (all read-only tools)
       </Label>
-      <div className="grid grid-cols-2 gap-2">
-        {props.allTools.map((t) => (
-          <Label key={t} className="rounded-md border px-3 py-2 font-mono text-xs font-normal">
-            <Checkbox disabled={tools === null} checked={tools === null || tools.includes(t)} onCheckedChange={(v) => toggle(t, v === true)} />
-            {t}
-          </Label>
-        ))}
-      </div>
+      {group("Read", readTools)}
+      {group("Write: change clusters, on connections that are not read-only", props.writeTools)}
+      {writeEnabled && (props.policy.mode || "read_only") !== "read_write" && (
+        <Notice kind="warning">Write tools are enabled but the access mode is read-only, so every write is refused. Switch to read-write under MCP access.</Notice>
+      )}
     </div>
   );
 }
