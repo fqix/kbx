@@ -1,0 +1,41 @@
+# Wails project config, read by `wails3 dev` (see dev_mode below).
+# kbx builds with its own scripts instead of the Wails Taskfiles, because the
+# app's main package is ./cmd/kbx and the frontend lives in ./frontend.
+version: '3'
+
+info:
+  productName: "kbx"
+  productIdentifier: "io.github.fqix.kbx"
+  description: "Kubernetes connections and MCP access"
+  version: "0.0.1"
+
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - frontend # Vite reloads the frontend itself
+      - bin
+      - dist
+      - test
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+    git_ignore: true
+  executes:
+    # rebuild the Go side (bindings + binary) on every Go change
+    - cmd: scripts/dev.sh build
+      type: blocking
+    # Vite dev server on $WAILS_VITE_PORT; the app proxies to it via FRONTEND_DEVSERVER_URL
+    - cmd: scripts/dev.sh frontend
+      type: background
+    - cmd: scripts/dev.sh run
+      type: primary
+      exit_policy: shutdown

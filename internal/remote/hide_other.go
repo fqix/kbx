@@ -4,4 +4,5 @@ package remote
 
 import "os/exec"
 
-func hideWindow(*exec.Cmd) {}
+// HideWindow keeps a GUI-started command from opening a console window (Windows only).
+func HideWindow(*exec.Cmd) {}

@@ -1,0 +1,168 @@
+package service
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+
+	"github.com/fqix/kbx/internal/askpass"
+	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/kbx/internal/policy"
+	"github.com/fqix/kbx/internal/store"
+)
+
+// MCPService reads and writes the kbx-mcp permissions.
+type MCPService struct{ core *Core }
+
+// NewMCPService creates an MCPService.
+func NewMCPService(c *Core) *MCPService { return &MCPService{core: c} }
+
+// MCPSettings is the MCP page's data.
+type MCPSettings struct {
+	Policy               model.MCPPolicy `json:"policy"`
+	Connections          []ConnRef       `json:"connections"`
+	AllTools             []string        `json:"all_tools"`
+	DefaultClusterScoped []string        `json:"default_cluster_scoped"`
+}
+
+// ConnRef identifies a connection on the MCP page.
+type ConnRef struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Env        string `json:"env"`
+	Production bool   `json:"production"`
+	Mode       string `json:"mode"`
+}
+
+// Settings returns the current policy and the connections it can refer to.
+func (s *MCPService) Settings() (MCPSettings, error) {
+	cfg, err := s.core.load()
+	if err != nil {
+		return MCPSettings{}, err
+	}
+	out := MCPSettings{Policy: cfg.MCP, AllTools: policy.DefaultTools, DefaultClusterScoped: policy.DefaultClusterScoped}
+	for _, c := range cfg.Connections {
+		out.Connections = append(out.Connections, ConnRef{ID: c.ID, Name: c.Name, Env: c.Env, Production: c.Production, Mode: c.Mode})
+	}
+	return out, nil
+}
+
+// SaveSettings validates and stores the policy.
+func (s *MCPService) SaveSettings(p model.MCPPolicy) error {
+	if p.Mode != "" && p.Mode != model.MCPReadOnly && p.Mode != model.MCPReadWrite {
+		return fmt.Errorf("unknown mode %q", p.Mode)
+	}
+	for _, t := range p.AllowedTools {
+		if !slices.Contains(policy.DefaultTools, t) {
+			return fmt.Errorf("unknown tool %q", t)
+		}
+	}
+	for id, cp := range p.Connections {
+		cp.Namespaces = cleanList(cp.Namespaces)
+		cp.DeniedResources = cleanList(cp.DeniedResources)
+		if cp.ClusterScoped != nil {
+			cp.ClusterScoped = cleanList(cp.ClusterScoped)
+		}
+		p.Connections[id] = cp
+	}
+	return s.core.update(func(cfg *store.Config) error {
+		for _, id := range p.AllowedConnections {
+			if findIndex(cfg, id) < 0 {
+				return fmt.Errorf("unknown connection %q", id)
+			}
+		}
+		for id := range p.Connections {
+			if findIndex(cfg, id) < 0 {
+				delete(p.Connections, id)
+			}
+		}
+		cfg.MCP = p
+		return nil
+	})
+}
+
+func cleanList(in []string) []string {
+	var out []string
+	for _, s := range in {
+		if s = strings.TrimSpace(s); s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// MCPStatus describes the local kbx-mcp installation.
+type MCPStatus struct {
+	Path           string `json:"path"`
+	Installed      bool   `json:"installed"`
+	Version        string `json:"version,omitempty"`
+	VersionMatches bool   `json:"version_matches"`
+	AgentDir       string `json:"agent_dir"`
+	AgentsFound    bool   `json:"agents_found"`
+	// Command registers kbx-mcp with Claude Code; the user runs it.
+	Command    string `json:"command"`
+	Error      string `json:"error,omitempty"`
+	AppVersion string `json:"app_version"`
+}
+
+// Status checks ~/.kbx/bin/kbx-mcp and the agent packages; it changes nothing.
+func (s *MCPService) Status() MCPStatus {
+	name := "kbx-mcp"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	st := MCPStatus{
+		Path:        filepath.Join(s.core.opts.Home, ".kbx", "bin", name),
+		AgentDir:    filepath.Join(s.core.opts.Home, ".kbx", "agent"),
+		AgentsFound: s.core.opts.Dist != nil,
+		AppVersion:  s.core.opts.Version,
+	}
+	if s.core.opts.Dist != nil {
+		st.AgentDir = s.core.opts.Dist.Dir
+	}
+	st.Command = fmt.Sprintf("claude mcp add --scope user kbx -- %s", quoteArg(st.Path))
+	if _, err := os.Stat(st.Path); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			st.Error = err.Error()
+		}
+		return st
+	}
+	st.Installed = true
+	out, err := s.core.run(st.Path, "version")
+	if err != nil {
+		st.Error = "kbx-mcp version failed: " + err.Error()
+		return st
+	}
+	st.Version = strings.TrimSpace(string(out))
+	st.VersionMatches = st.Version == s.core.opts.Version
+	return st
+}
+
+func quoteArg(s string) string {
+	if strings.ContainsAny(s, " \t'\"") {
+		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	}
+	return s
+}
+
+// AskpassService receives the user's answers to ssh prompts.
+type AskpassService struct{ broker *askpass.Broker }
+
+// NewAskpassService creates an AskpassService.
+func NewAskpassService(b *askpass.Broker) *AskpassService { return &AskpassService{broker: b} }
+
+// AskpassEvent is emitted when ssh asks something.
+type AskpassEvent struct {
+	ID     string `json:"id"`
+	Prompt string `json:"prompt"`
+	Kind   string `json:"kind"`
+}
+
+// Answer answers a pending prompt; ok=false cancels it.
+func (s *AskpassService) Answer(id, answer string, ok bool) error {
+	return s.broker.Answer(id, answer, ok)
+}

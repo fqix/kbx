@@ -157,6 +157,7 @@ type Options struct {
 	Interactive   bool                         // true for the GUI, false for kbx-mcp
 	ReadOnly      func(*model.Connection) bool // connections it returns true for are read-only at the agent; nil means only production connections are
 	PreferMCPAuth bool                         // use MCPAuth instead of Auth when a connection has one (kbx-mcp)
+	LauncherEnv   []string                     // extra environment for ssh / tsh, e.g. askpass (GUI)
 	Progress      func(key, step string)
 }
 
@@ -216,7 +217,7 @@ func (f *Factory) Update(cfg *store.Config) {
 	for i := range cfg.Connections {
 		c := &cfg.Connections[i]
 		live[c.ID] = true
-		if l, err := remote.NewLauncher(c, f.opts.Interactive); err == nil {
+		if l, err := remote.NewLauncher(c, f.opts.Interactive, f.opts.LauncherEnv); err == nil {
 			hosts[l.Key()] = true
 		}
 	}
@@ -280,7 +281,7 @@ func (f *Factory) remoteTransport(c *model.Connection) (*remote.Client, string, 
 	if f.opts.Dist == nil {
 		return nil, "", errors.New("no agent packages configured; remote modes are unavailable")
 	}
-	l, err := remote.NewLauncher(c, f.opts.Interactive)
+	l, err := remote.NewLauncher(c, f.opts.Interactive, f.opts.LauncherEnv)
 	if err != nil {
 		return nil, "", err
 	}
@@ -291,7 +292,7 @@ func (f *Factory) remoteTransport(c *model.Connection) (*remote.Client, string, 
 		if !other.IsRemote() {
 			continue
 		}
-		ol, err := remote.NewLauncher(other, f.opts.Interactive)
+		ol, err := remote.NewLauncher(other, f.opts.Interactive, f.opts.LauncherEnv)
 		if err != nil || ol.Key() != key {
 			continue
 		}

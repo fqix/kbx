@@ -113,7 +113,7 @@ const (
 type MCPPolicy struct {
 	Mode               string                `json:"mode,omitempty"`                // empty means read_only
 	AllowedConnections []string              `json:"allowed_connections,omitempty"` // empty: none exposed
-	AllowedTools       []string              `json:"allowed_tools,omitempty"`       // nil: the default read-only tools
+	AllowedTools       []string              `json:"allowed_tools"`                 // nil (null): the default read-only tools; [] disables all
 	Connections        map[string]ConnPolicy `json:"connections,omitempty"`         // keyed by connection ID
 }
 

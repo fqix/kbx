@@ -94,3 +94,19 @@ func TestDefaultDir(t *testing.T) {
 		t.Fatalf("should use KBX_DATA_DIR, got %s", d)
 	}
 }
+
+func TestEmptyToolListSurvives(t *testing.T) {
+	s := newStore(t)
+	cfg := &Config{MCP: model.MCPPolicy{AllowedTools: []string{}}}
+	if err := s.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.LoadConfig()
+	if got.MCP.AllowedTools == nil || len(got.MCP.AllowedTools) != 0 {
+		t.Fatal("an empty tool list (all tools disabled) must not turn into the default set")
+	}
+	_ = s.SaveConfig(&Config{})
+	if got, _ := s.LoadConfig(); got.MCP.AllowedTools != nil {
+		t.Fatal("an unset tool list should stay nil")
+	}
+}

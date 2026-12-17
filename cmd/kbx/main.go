@@ -1,0 +1,160 @@
+// kbx is the desktop app: it manages cluster connections and the kbx-mcp
+// permissions.
+//
+// When ssh runs this binary as SSH_ASKPASS, it acts as the askpass client
+// instead and forwards the prompt to the running GUI (see internal/askpass).
+//
+// Environment:
+//
+//	KBX_DATA_DIR       kbx data directory (default: os.UserConfigDir()/kbx)
+//	KBX_AGENT_DIR      directory of kbx-agent packages for remote modes (default: ~/.kbx/agent)
+//	KBX_AGENT_VERSION  agent version to deploy (default: the kbx version)
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/fqix/kbx"
+	"github.com/fqix/kbx/internal/askpass"
+	"github.com/fqix/kbx/internal/remote"
+	"github.com/fqix/kbx/internal/secret"
+	"github.com/fqix/kbx/internal/service"
+	"github.com/fqix/kbx/internal/store"
+)
+
+var version = "dev"
+
+func init() {
+	// Registered so the binding generator emits typed events for the frontend.
+	application.RegisterEvent[service.ProgressEvent](service.EventProgress)
+	application.RegisterEvent[service.AskpassEvent](service.EventAskpass)
+}
+
+func main() {
+	if askpass.ClientMode() {
+		os.Exit(askpass.RunClient(os.Args[1:], os.Stdout, os.Stderr))
+	}
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	logger := log.New(os.Stderr, "kbx: ", log.LstdFlags)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	dir, err := store.DefaultDir()
+	if err != nil {
+		return err
+	}
+
+	// The GUI creates the master key on first start; if the keyring is
+	// unavailable the app still runs, without kbx-held credentials.
+	var st *store.Store
+	key, secretsErr := secret.LoadOrCreateMasterKey(secret.SystemKeyStore())
+	if secretsErr == nil {
+		c, err := secret.NewCipher(key)
+		if err != nil {
+			return err
+		}
+		st = store.New(dir, c)
+	} else {
+		logger.Printf("credentials unavailable: %v", secretsErr)
+		st = store.New(dir, nil)
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("locate kbx executable: %w", err)
+	}
+	var app *application.App
+	broker := askpass.NewBroker(func(id string, req askpass.Request) {
+		app.Event.Emit(service.EventAskpass, service.AskpassEvent{ID: id, Prompt: req.Prompt, Kind: req.Kind})
+	})
+	ask, err := askpass.NewServer(exe, broker.Handle)
+	if err != nil {
+		return err
+	}
+	defer ask.Close()
+
+	core := service.NewCore(service.Options{
+		Store:       st,
+		SecretsErr:  secretsErr,
+		Dist:        loadDist(home, logger),
+		LauncherEnv: ask.Env(),
+		Version:     version,
+		Home:        home,
+		Emit:        func(name string, data any) { app.Event.Emit(name, data) },
+		PickFile: func(title, dir string) (string, error) {
+			return app.Dialog.OpenFile().SetTitle(title).SetDirectory(dir).PromptForSingleSelection()
+		},
+		RunCommand: runCommand,
+	})
+
+	app = application.New(application.Options{
+		Name:        "kbx",
+		Description: "Kubernetes connections and MCP access",
+		Services: []application.Service{
+			application.NewService(service.NewConnectionService(core)),
+			application.NewService(service.NewRemoteService(core)),
+			application.NewService(service.NewMCPService(core)),
+			application.NewService(service.NewAskpassService(broker)),
+		},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(kbx.FrontendAssets())},
+		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+	})
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:     "kbx",
+		Width:     1200,
+		Height:    780,
+		MinWidth:  900,
+		MinHeight: 600,
+		URL:       "/",
+		// macOS: hide the title bar; the app toolbar takes its place (as in DBX)
+		Mac: application.MacWindow{
+			TitleBar:                application.MacTitleBarHiddenInset,
+			InvisibleTitleBarHeight: 40,
+		},
+	})
+	return app.Run()
+}
+
+// loadDist finds the agent packages for remote modes.
+func loadDist(home string, logger *log.Logger) *remote.Dist {
+	dir := os.Getenv("KBX_AGENT_DIR")
+	if dir == "" {
+		dir = filepath.Join(home, ".kbx", "agent")
+	}
+	ver := os.Getenv("KBX_AGENT_VERSION")
+	if ver == "" {
+		ver = version
+	}
+	d, err := remote.LoadDist(ver, "", dir)
+	if err != nil {
+		logger.Printf("remote modes unavailable: %v", err)
+		return nil
+	}
+	return d
+}
+
+func runCommand(name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	remote.HideWindow(cmd)
+	out, err := cmd.Output()
+	if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
+		return out, fmt.Errorf("%w: %s", err, ee.Stderr)
+	}
+	return out, err
+}

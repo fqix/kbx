@@ -1,0 +1,424 @@
+// Create / edit a connection: Basic, Access, Cluster and MCP tabs, with a
+// draft connection test in the footer (DBX connection dialog layout).
+import { useState } from "react";
+import { LoaderCircleIcon, PlugZapIcon } from "lucide-react";
+import {
+  ConnectionService,
+  RemoteService,
+  errorMessage,
+  type AuthConfig,
+  type ClusterAccess,
+  type Connection,
+  type ConnectionView,
+  type ContextInfo,
+  type TestResult,
+} from "@/api";
+import { Field, Notice, ProgressSteps, SuggestInput } from "@/components/common";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { useLoad, useProgressOp } from "@/hooks";
+import { AUTH_LABELS, MODES, MODE_LABELS, type AuthType, type Mode } from "@/types";
+import { base64ToText, joinList, splitArgs, splitList, textToBase64 } from "@/utils";
+
+interface Secrets {
+  token: string;
+  clientKey: string;
+  mcpToken: string;
+  mcpClientKey: string;
+}
+
+const emptyCluster = (): ClusterAccess => ({ server: "", auth: { type: "token" } });
+
+// Fills in the sub-objects a mode needs so the form can bind to them.
+function normalize(c: Connection): Connection {
+  const n: Connection = { ...c };
+  if (n.mode === "ssh-remote") n.ssh = n.ssh ?? { host: "" };
+  if (n.mode === "tsh-remote") n.tsh = n.tsh ?? { node: "" };
+  if (n.mode !== "direct") n.remote = n.remote ?? { cred_source: "remote_kubeconfig" };
+  if (n.mode === "direct" || n.remote?.cred_source === "kbx") n.cluster = n.cluster ?? emptyCluster();
+  return n;
+}
+
+export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () => void; onSaved: (id: string) => void }) {
+  const editing = !!props.initial;
+  const view = props.initial;
+  const [conn, setConn] = useState<Connection>(() => normalize(props.initial ?? { id: "", name: "", mode: "direct", cluster: emptyCluster() }));
+  const [secrets, setSecrets] = useState<Secrets>({ token: "", clientKey: "", mcpToken: "", mcpClientKey: "" });
+  const [tab, setTab] = useState("basic");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [contexts, setContexts] = useState<ContextInfo[]>([]);
+  const [tshNodes, setTshNodes] = useState<string[]>([]);
+  const [testResult, setTestResult] = useState<TestResult | null>(null);
+  const ctxOp = useProgressOp();
+  const testOp = useProgressOp();
+  const sshHosts = useLoad(() => RemoteService.SSHHosts());
+
+  const set = (patch: Partial<Connection>) => setConn((c) => normalize({ ...c, ...patch }));
+  const setCluster = (patch: Partial<ClusterAccess>) => setConn((c) => ({ ...c, cluster: { ...(c.cluster ?? emptyCluster()), ...patch } }));
+  const setAuth = (patch: Partial<AuthConfig>) =>
+    setConn((c) => {
+      const cl = c.cluster ?? emptyCluster();
+      return { ...c, cluster: { ...cl, auth: { ...cl.auth, ...patch } } };
+    });
+  const setMCPAuth = (patch: Partial<AuthConfig> | null) =>
+    setConn((c) => ({ ...c, mcp_auth: patch === null ? null : { ...(c.mcp_auth ?? { type: "token" }), ...patch } }));
+
+  const mode = conn.mode as Mode;
+  const usesCluster = mode === "direct" || conn.remote?.cred_source === "kbx";
+  const cluster = conn.cluster ?? emptyCluster();
+  const input = () => ({ connection: conn, token: secrets.token, client_key: secrets.clientKey, mcp_token: secrets.mcpToken, mcp_client_key: secrets.mcpClientKey });
+  const keepHint = (stored: boolean | undefined) => (stored ? "Stored. Leave empty to keep it." : undefined);
+
+  const loadContexts = async () => {
+    setError("");
+    try {
+      setContexts((await ctxOp.run("contexts", (op) => RemoteService.RemoteContexts(op, conn, conn.remote?.kubeconfig_path ?? ""))) ?? []);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const loadTshNodes = async () => {
+    setError("");
+    try {
+      setTshNodes(((await RemoteService.TshNodes(conn.tsh?.proxy ?? "", conn.tsh?.cluster ?? "")) ?? []).map((n) => n.hostname));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const test = async () => {
+    setTestResult(null);
+    try {
+      setTestResult(await testOp.run("draft", (op) => ConnectionService.TestDraft(op, input())));
+    } catch (e) {
+      setTestResult({ ok: false, error: errorMessage(e), seconds: 0 });
+    }
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      props.onSaved(await ConnectionService.Save(input()));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && props.onClose()}>
+      <DialogContent className="h-[640px] sm:max-w-[760px]" onInteractOutside={(e) => e.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle>{editing ? `Edit ${view!.name}` : "New Connection"}</DialogTitle>
+        </DialogHeader>
+
+        <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
+          <TabsList>
+            <TabsTrigger value="basic">Basic</TabsTrigger>
+            <TabsTrigger value="access">Access</TabsTrigger>
+            {usesCluster && <TabsTrigger value="cluster">Cluster &amp; TLS</TabsTrigger>}
+            {usesCluster && <TabsTrigger value="mcp">MCP credentials</TabsTrigger>}
+          </TabsList>
+
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            <TabsContent value="basic" className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Name">
+                  <Input value={conn.name} autoFocus onChange={(e) => set({ name: e.target.value })} />
+                </Field>
+                <Field label="Environment" hint="Groups connections in the sidebar, e.g. dev, staging, prod.">
+                  <SuggestInput id="envs" value={conn.env ?? ""} options={["dev", "test", "staging", "prod"]} onChange={(v) => set({ env: v })} />
+                </Field>
+              </div>
+              <Field label="Connection mode">
+                <div className="grid grid-cols-3 gap-2">
+                  {MODES.map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => set({ mode: m })}
+                      className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${m === mode ? "border-primary bg-accent" : "hover:bg-accent/50"}`}
+                    >
+                      <div className="font-medium">{MODE_LABELS[m]}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {m === "direct" ? "Reach the API server from here" : m === "ssh-remote" ? "Through an SSH host, via kbx-agent" : "Through a Teleport node, via kbx-agent"}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Default namespace">
+                  <Input value={conn.default_namespace ?? ""} placeholder="default" onChange={(e) => set({ default_namespace: e.target.value })} />
+                </Field>
+                <div className="flex items-end pb-2">
+                  <Label className="font-normal">
+                    <Switch checked={!!conn.production} onCheckedChange={(v) => set({ production: v })} />
+                    Production — always read-only for kbx-mcp and the agent
+                  </Label>
+                </div>
+              </div>
+              <Field label="Note" hint="Shown to MCP clients; do not put secrets here.">
+                <Input value={conn.note ?? ""} onChange={(e) => set({ note: e.target.value })} />
+              </Field>
+            </TabsContent>
+
+            <TabsContent value="access" className="flex flex-col gap-4">
+              {mode === "direct" && <Notice kind="info">Direct mode connects to the API server from this computer. Set it up under Cluster &amp; TLS.</Notice>}
+
+              {mode === "ssh-remote" && (
+                <div className="grid grid-cols-2 gap-4">
+                  <Field label="SSH host" hint="A Host alias from ~/.ssh/config, or user@host. ProxyJump, ControlMaster and the agent from your ssh config apply.">
+                    <SuggestInput id="ssh-hosts" value={conn.ssh?.host ?? ""} options={sshHosts.data ?? []} onChange={(v) => set({ ssh: { ...conn.ssh!, host: v } })} />
+                  </Field>
+                  <Field label="Port" hint="Empty: from ssh config.">
+                    <Input inputMode="numeric" value={conn.ssh?.port || ""} onChange={(e) => set({ ssh: { ...conn.ssh!, port: Number(e.target.value) || 0 } })} />
+                  </Field>
+                  <Field label="Extra ssh arguments" hint="e.g. -J bastion" className="col-span-2">
+                    <Input value={(conn.ssh?.extra_args ?? []).join(" ")} onChange={(e) => set({ ssh: { ...conn.ssh!, extra_args: splitArgs(e.target.value) } })} />
+                  </Field>
+                </div>
+              )}
+
+              {mode === "tsh-remote" && (
+                <div className="grid grid-cols-2 gap-4">
+                  <Field label="Node" hint="Listing nodes needs a valid tsh login.">
+                    <div className="flex gap-2">
+                      <SuggestInput id="tsh-nodes" value={conn.tsh?.node ?? ""} options={tshNodes} onChange={(v) => set({ tsh: { ...conn.tsh!, node: v } })} />
+                      <Button variant="outline" onClick={() => void loadTshNodes()}>
+                        List
+                      </Button>
+                    </div>
+                  </Field>
+                  <Field label="Login">
+                    <Input value={conn.tsh?.login ?? ""} onChange={(e) => set({ tsh: { ...conn.tsh!, login: e.target.value } })} />
+                  </Field>
+                  <Field label="Proxy" hint="Empty: the current tsh profile.">
+                    <Input value={conn.tsh?.proxy ?? ""} onChange={(e) => set({ tsh: { ...conn.tsh!, proxy: e.target.value } })} />
+                  </Field>
+                  <Field label="Leaf cluster">
+                    <Input value={conn.tsh?.cluster ?? ""} onChange={(e) => set({ tsh: { ...conn.tsh!, cluster: e.target.value } })} />
+                  </Field>
+                </div>
+              )}
+
+              {mode !== "direct" && (
+                <>
+                  <Field label="Cluster credentials">
+                    <Tabs value={conn.remote?.cred_source ?? "remote_kubeconfig"} onValueChange={(v) => set({ remote: { ...conn.remote!, cred_source: v } })}>
+                      <TabsList className="w-full">
+                        <TabsTrigger value="remote_kubeconfig">Kubeconfig on the remote host</TabsTrigger>
+                        <TabsTrigger value="kbx">Kept by kbx</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  </Field>
+                  {conn.remote?.cred_source === "remote_kubeconfig" ? (
+                    <div className="grid grid-cols-2 gap-4">
+                      <Field label="Remote kubeconfig" hint="Empty: $KUBECONFIG or ~/.kube/config on the remote host.">
+                        <Input value={conn.remote?.kubeconfig_path ?? ""} onChange={(e) => set({ remote: { ...conn.remote!, kubeconfig_path: e.target.value } })} />
+                      </Field>
+                      <Field label="Context" hint="Empty: the remote current-context.">
+                        <div className="flex gap-2">
+                          <SuggestInput id="remote-contexts" value={conn.remote?.context ?? ""} options={contexts.map((c) => c.name)} onChange={(v) => set({ remote: { ...conn.remote!, context: v } })} />
+                          <Button variant="outline" disabled={ctxOp.running} onClick={() => void loadContexts()}>
+                            {ctxOp.running && <LoaderCircleIcon className="animate-spin" />} Load
+                          </Button>
+                        </div>
+                      </Field>
+                      <div className="col-span-2">
+                        <ProgressSteps steps={ctxOp.steps} running={ctxOp.running} />
+                        {contexts.length > 0 && (
+                          <ul className="mt-2 space-y-1 text-xs">
+                            {contexts.map((c) => (
+                              <li key={c.name} className="flex gap-2">
+                                <span className="font-medium">{c.name}</span>
+                                {c.current && <span className="text-muted-foreground">(current)</span>}
+                                <span className="truncate font-mono text-muted-foreground">{c.server}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <Notice kind="info">kbx passes the credentials from the Cluster &amp; TLS tab to the agent in memory; they are never written on the remote host.</Notice>
+                  )}
+                </>
+              )}
+            </TabsContent>
+
+            {usesCluster && (
+              <TabsContent value="cluster" className="flex flex-col gap-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <Field label="API server">
+                    <Input value={cluster.server} placeholder="https://host:6443" onChange={(e) => setCluster({ server: e.target.value })} />
+                  </Field>
+                  <Field label="TLS server name" hint="Only when it differs from the server host.">
+                    <Input value={cluster.tls_server_name ?? ""} onChange={(e) => setCluster({ tls_server_name: e.target.value })} />
+                  </Field>
+                </div>
+                <Field label="CA certificate (PEM)">
+                  <Textarea rows={3} value={base64ToText(cluster.ca_data)} onChange={(e) => setCluster({ ca_data: textToBase64(e.target.value) })} />
+                </Field>
+                <Label className="font-normal">
+                  <Checkbox checked={!!cluster.insecure_skip_tls} onCheckedChange={(v) => setCluster({ insecure_skip_tls: v === true })} />
+                  Skip TLS verification (unsafe)
+                </Label>
+                {mode === "direct" && (
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field label="Proxy URL" hint="http://, https:// or socks5://">
+                      <Input value={cluster.proxy_url ?? ""} onChange={(e) => setCluster({ proxy_url: e.target.value })} />
+                    </Field>
+                    <div className="flex items-end pb-2">
+                      <Label className="font-normal">
+                        <Checkbox checked={!!cluster.use_env_proxy} onCheckedChange={(v) => setCluster({ use_env_proxy: v === true })} />
+                        Use HTTPS_PROXY from the environment
+                      </Label>
+                    </div>
+                  </div>
+                )}
+                <Field label="Authentication">
+                  <Select value={cluster.auth.type} onValueChange={(v) => setAuth({ type: v })}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(mode === "direct" ? (["token", "client_cert", "exec"] as AuthType[]) : (["token", "client_cert"] as AuthType[])).map((t) => (
+                        <SelectItem key={t} value={t}>
+                          {AUTH_LABELS[t]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <AuthFields
+                  auth={cluster.auth}
+                  onChange={setAuth}
+                  token={secrets.token}
+                  clientKey={secrets.clientKey}
+                  onSecrets={(token, clientKey) => setSecrets((s) => ({ ...s, token, clientKey }))}
+                  tokenHint={keepHint(view?.has_token)}
+                  keyHint={keepHint(view?.has_key)}
+                />
+              </TabsContent>
+            )}
+
+            {usesCluster && (
+              <TabsContent value="mcp" className="flex flex-col gap-4">
+                <Notice kind="info">Give kbx-mcp its own, narrower credentials (e.g. a read-only ServiceAccount token). RBAC is the hard limit; kbx's MCP permissions only filter what goes through kbx.</Notice>
+                <Label className="font-normal">
+                  <Switch checked={!!conn.mcp_auth} onCheckedChange={(v) => setMCPAuth(v ? { type: "token" } : null)} />
+                  Use separate credentials for kbx-mcp
+                </Label>
+                {conn.mcp_auth && (
+                  <>
+                    <Field label="kbx-mcp authentication">
+                      <Select value={conn.mcp_auth.type} onValueChange={(v) => setMCPAuth({ type: v })}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="token">{AUTH_LABELS.token}</SelectItem>
+                          <SelectItem value="client_cert">{AUTH_LABELS.client_cert}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    <AuthFields
+                      auth={conn.mcp_auth}
+                      onChange={(p) => setMCPAuth(p)}
+                      token={secrets.mcpToken}
+                      clientKey={secrets.mcpClientKey}
+                      onSecrets={(mcpToken, mcpClientKey) => setSecrets((s) => ({ ...s, mcpToken, mcpClientKey }))}
+                      tokenHint={keepHint(view?.has_mcp_token)}
+                      keyHint={keepHint(view?.has_mcp_key)}
+                    />
+                  </>
+                )}
+              </TabsContent>
+            )}
+          </div>
+        </Tabs>
+
+        {(testOp.running || testOp.steps.length > 0 || testResult) && (
+          <div className="flex flex-col gap-2 rounded-md border p-3">
+            <ProgressSteps steps={testOp.steps} running={testOp.running} />
+            {testResult?.ok && <Notice kind="success">Connected: Kubernetes {testResult.version} ({testResult.platform})</Notice>}
+            {testResult && !testResult.ok && (
+              <Notice kind="error">
+                <pre className="selectable max-h-24 overflow-auto font-mono text-xs whitespace-pre-wrap">{testResult.error}</pre>
+              </Notice>
+            )}
+          </div>
+        )}
+        {error && <Notice kind="error">{error}</Notice>}
+
+        <DialogFooter>
+          <Button variant="outline" className="mr-auto" disabled={testOp.running} onClick={() => void test()}>
+            {testOp.running ? <LoaderCircleIcon className="animate-spin" /> : <PlugZapIcon />} Test Connection
+          </Button>
+          <Button variant="outline" onClick={props.onClose}>
+            Cancel
+          </Button>
+          <Button disabled={saving} onClick={() => void save()}>
+            {saving ? "Saving…" : "Save"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AuthFields(props: {
+  auth: AuthConfig;
+  onChange: (p: Partial<AuthConfig>) => void;
+  token: string;
+  clientKey: string;
+  onSecrets: (token: string, clientKey: string) => void;
+  tokenHint?: string;
+  keyHint?: string;
+}) {
+  const { auth } = props;
+  if (auth.type === "token") {
+    return (
+      <Field label="Token" hint={props.tokenHint}>
+        <Input type="password" value={props.token} onChange={(e) => props.onSecrets(e.target.value, props.clientKey)} />
+      </Field>
+    );
+  }
+  if (auth.type === "client_cert") {
+    return (
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Client certificate (PEM)">
+          <Textarea rows={4} value={base64ToText(auth.cert_data)} onChange={(e) => props.onChange({ cert_data: textToBase64(e.target.value) })} />
+        </Field>
+        <Field label="Client key (PEM)" hint={props.keyHint}>
+          <Textarea rows={4} style={{ WebkitTextSecurity: "disc" } as React.CSSProperties} value={props.clientKey} onChange={(e) => props.onSecrets(props.token, e.target.value)} />
+        </Field>
+      </div>
+    );
+  }
+  const exec = auth.exec ?? { command: "", api_version: "client.authentication.k8s.io/v1" };
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      <Field label="Command" hint="e.g. tsh, kubelogin, aws">
+        <Input value={exec.command} onChange={(e) => props.onChange({ exec: { ...exec, command: e.target.value } })} />
+      </Field>
+      <Field label="Arguments" hint="Separated by commas.">
+        <Input value={joinList(exec.args)} onChange={(e) => props.onChange({ exec: { ...exec, args: splitList(e.target.value) } })} />
+      </Field>
+      <Field label="API version" className="col-span-2">
+        <Input value={exec.api_version} onChange={(e) => props.onChange({ exec: { ...exec, api_version: e.target.value } })} />
+      </Field>
+    </div>
+  );
+}

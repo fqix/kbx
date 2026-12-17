@@ -11,7 +11,8 @@ IMAGE=localhost/kbx-it-sshd:latest
 NAME=kbx-it-sshd
 cd "$(dirname "$0")/../.."
 WORK=$(mktemp -d)
-TOTAL=6
+TOTAL=7
+SSH_PASSWORD=kbx-it-pass # throwaway password for the test container only
 T0=$(date +%s)
 
 step() { STEP_START=$(date +%s); echo "[$1/$TOTAL] ⏳ $2 ..."; }
@@ -45,7 +46,11 @@ if ! podman image exists "$IMAGE"; then
 fi
 ok 3 "sshd image ready"
 
-step 4 "start sshd container (kind network, 127.0.0.1:$SSH_PORT)"
+step 4 "build kbx (askpass client)"
+scripts/build-gui.sh it "$WORK/kbx" | sed 's/^/    /'
+ok 4 "build kbx"
+
+step 5 "start sshd container (kind network, 127.0.0.1:$SSH_PORT)"
 ssh-keygen -q -t ed25519 -N "" -f "$WORK/id" -C kbx-it
 kind get kubeconfig --internal --name "$CLUSTER" > "$WORK/kubeconfig-internal"
 kind get kubeconfig --name "$CLUSTER" > "$WORK/kubeconfig-host"
@@ -54,23 +59,27 @@ podman run -d --name "$NAME" --network kind -p "127.0.0.1:$SSH_PORT:22" "$IMAGE"
 podman cp "$WORK/id.pub" "$NAME:/root/.ssh/authorized_keys"
 podman cp "$WORK/kubeconfig-internal" "$NAME:/root/.kube/config"
 podman exec "$NAME" sh -c 'chown -R root:root /root/.ssh /root/.kube && chmod 600 /root/.ssh/authorized_keys /root/.kube/config'
+# password login too, for the askpass test
+podman exec "$NAME" sh -c "echo root:$SSH_PASSWORD | chpasswd && printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/kbx-it.conf && kill -HUP 1"
 for i in $(seq 1 30); do
   ssh -F /dev/null -i "$WORK/id" -o IdentitiesOnly=yes -o UserKnownHostsFile="$WORK/known_hosts" \
     -o StrictHostKeyChecking=accept-new -o BatchMode=yes -p "$SSH_PORT" root@127.0.0.1 true 2>/dev/null && break
-  [ "$i" = 30 ] && { echo "[4/$TOTAL] ❌ sshd not ready"; podman logs --tail 20 "$NAME"; exit 1; }
+  [ "$i" = 30 ] && { echo "[5/$TOTAL] ❌ sshd not ready"; podman logs --tail 20 "$NAME"; exit 1; }
   sleep 1
 done
-ok 4 "sshd container ready"
+ok 5 "sshd container ready"
 
-step 5 "prepare token and CA for the kbx credential source"
+step 6 "prepare token and CA for the kbx credential source"
 kubectl --context "$CTX" -n default create token default --duration=1h > "$WORK/token"
 kubectl --kubeconfig "$WORK/kubeconfig-internal" config view --raw --minify \
   -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > "$WORK/ca.crt"
 SERVER_INTERNAL=$(kubectl --kubeconfig "$WORK/kubeconfig-internal" config view --minify -o jsonpath='{.clusters[0].cluster.server}')
-ok 5 "token and CA ready (in-cluster address $SERVER_INTERNAL)"
+ok 6 "token and CA ready (in-cluster address $SERVER_INTERNAL)"
 
-step 6 "go test -tags integration"
+step 7 "go test -tags integration"
 KBX_IT_SSH_PORT=$SSH_PORT \
+KBX_IT_SSH_PASSWORD="$SSH_PASSWORD" \
+KBX_IT_KBX_BIN="$WORK/kbx" \
 KBX_IT_SSH_KEY="$WORK/id" \
 KBX_IT_KNOWN_HOSTS="$WORK/known_hosts" \
 KBX_IT_AGENT_DIR="$WORK/agent" \
@@ -82,6 +91,6 @@ KBX_IT_HOST_KUBECONFIG="$WORK/kubeconfig-host" \
 KBX_IT_HOST_CONTEXT="$CTX" \
   go test -tags integration -count=1 -v ./test/integration/ 2>&1 | sed 's/^/    /' || true
 rc=${PIPESTATUS[0]}
-if [ "$rc" = 0 ]; then ok 6 "integration tests passed"; else echo "[6/$TOTAL] ❌ integration tests failed"; fi
+if [ "$rc" = 0 ]; then ok 7 "integration tests passed"; else echo "[7/$TOTAL] ❌ integration tests failed"; fi
 echo "total $(( $(date +%s) - T0 ))s"
 exit "$rc"

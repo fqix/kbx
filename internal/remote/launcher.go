@@ -23,18 +23,19 @@ type Launcher interface {
 }
 
 // NewLauncher creates the Launcher for the connection mode. With interactive=false all prompts are disabled (kbx-mcp).
-func NewLauncher(c *model.Connection, interactive bool) (Launcher, error) {
+// env is added to the environment of ssh / tsh, e.g. the GUI's askpass settings.
+func NewLauncher(c *model.Connection, interactive bool, env []string) (Launcher, error) {
 	switch c.Mode {
 	case model.ModeSSHRemote:
 		if c.SSH == nil || c.SSH.Host == "" {
 			return nil, errors.New("ssh-remote connection has no host")
 		}
-		return &SSHLauncher{Target: *c.SSH, Interactive: interactive}, nil
+		return &SSHLauncher{Target: *c.SSH, Interactive: interactive, Env: env}, nil
 	case model.ModeTshRemote:
 		if c.Tsh == nil || c.Tsh.Node == "" {
 			return nil, errors.New("tsh-remote connection has no node")
 		}
-		return &TshLauncher{Target: *c.Tsh, Interactive: interactive}, nil
+		return &TshLauncher{Target: *c.Tsh, Interactive: interactive, Env: env}, nil
 	default:
 		return nil, fmt.Errorf("connection mode %q is not a remote mode", c.Mode)
 	}
@@ -127,6 +128,6 @@ func newCmd(bin string, args, env []string) *exec.Cmd {
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
-	hideWindow(cmd)
+	HideWindow(cmd)
 	return cmd
 }
