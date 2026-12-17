@@ -14,6 +14,16 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 export const KbxAskpass = "kbx:askpass";
 
 /**
+ * Name of the custom event "kbx:changed".
+ */
+export const KbxChanged = "kbx:changed";
+
+/**
+ * Name of the custom event "kbx:log".
+ */
+export const KbxLog = "kbx:log";
+
+/**
  * Name of the custom event "kbx:progress".
  */
 export const KbxProgress = "kbx:progress";

@@ -2,7 +2,7 @@ package mcpserver
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -18,12 +18,11 @@ import (
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
+	"github.com/fqix/kbx/internal/kube"
 	"github.com/fqix/kbx/internal/model"
 	"github.com/fqix/kbx/internal/policy"
 	"github.com/fqix/kbx/internal/sanitize"
 )
-
-const tableAccept = "application/json;as=Table;v=v1;g=meta.k8s.io, application/json"
 
 func registerTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
@@ -98,7 +97,7 @@ func (s *Server) listConnections(_ context.Context, _ *mcp.CallToolRequest, _ li
 		if !pol.ConnectionAllowed(c.ID) {
 			continue
 		}
-		rows = append(rows, []string{c.Name, c.Mode, via(c), dash(c.Env), yesNo(c.Production), yesNo(pol.ConnectionReadOnly(c)), dash(c.DefaultNamespace), oneLine(c.Note, 120)})
+		rows = append(rows, []string{c.Name, c.Mode, via(c), dash(c.Env), yesNo(c.Production), yesNo(pol.ConnectionReadOnly(c)), dash(c.DefaultNamespace), kube.OneLine(c.Note, 120)})
 	}
 	if len(rows) == 0 {
 		return text("No connections are exposed to MCP. Enable them in kbx under Settings > MCP.")
@@ -200,7 +199,7 @@ func (s *Server) get(ctx context.Context, _ *mcp.CallToolRequest, in getInput) (
 	if in.Name != "" && r.Namespaced && ns == "" {
 		return fail(fmt.Errorf("getting %s by name needs a namespace", r.GVR.Resource))
 	}
-	if err := c.pol.CheckResource(c.conn, r.policyResource(), ns); err != nil {
+	if err := c.pol.CheckResource(c.conn, policyResource(r), ns); err != nil {
 		return fail(err)
 	}
 	limit := clampLimit(in.Limit)
@@ -238,24 +237,12 @@ func (c *call) namespace(r resolved, ns string, all bool) string {
 }
 
 func (c *call) getTable(r resolved, ns string, in getInput, limit int) (string, error) {
-	req := c.cl.Kube.Discovery().RESTClient().Get().AbsPath(r.apiPath(ns, in.Name)).
-		SetHeader("Accept", tableAccept).Param("includeObject", "Metadata")
-	if in.Name == "" {
-		req = req.Param("limit", fmt.Sprint(limit))
-		if in.LabelSelector != "" {
-			req = req.Param("labelSelector", in.LabelSelector)
-		}
-		if in.FieldSelector != "" {
-			req = req.Param("fieldSelector", in.FieldSelector)
-		}
-	}
-	raw, err := req.Do(c.ctx).Raw()
+	tbl, err := kube.FetchTable(c.ctx, c.cl, r, ns, in.Name, kube.ListOptions{Limit: limit, LabelSelector: in.LabelSelector, FieldSelector: in.FieldSelector})
 	if err != nil {
+		if errors.Is(err, kube.ErrNoTable) {
+			return "", fmt.Errorf("%w; use output=yaml", err)
+		}
 		return "", err
-	}
-	var tbl metav1.Table
-	if err := json.Unmarshal(raw, &tbl); err != nil || tbl.Kind != "Table" {
-		return "", fmt.Errorf("the server did not return a table for %s; use output=yaml", r.GVR.Resource)
 	}
 	if len(tbl.Rows) == 0 {
 		return fmt.Sprintf("No %s found%s.", r.GVR.Resource, inNamespace(r, ns)), nil
@@ -276,11 +263,12 @@ func (c *call) getTable(r resolved, ns string, in getInput, limit int) (string, 
 	for _, row := range tbl.Rows {
 		var cells []string
 		if withNS {
-			cells = append(cells, rowNamespace(row))
+			rowNS, _ := kube.RowMeta(row)
+			cells = append(cells, rowNS)
 		}
 		for _, i := range cols {
 			if i < len(row.Cells) {
-				cells = append(cells, cell(row.Cells[i]))
+				cells = append(cells, kube.Cell(row.Cells[i], 200))
 			}
 		}
 		rows = append(rows, cells)
@@ -354,7 +342,7 @@ func (s *Server) describe(ctx context.Context, _ *mcp.CallToolRequest, in descri
 		return fail(err)
 	}
 	ns := c.namespace(r, in.Namespace, false)
-	if err := c.pol.CheckResource(c.conn, r.policyResource(), ns); err != nil {
+	if err := c.pol.CheckResource(c.conn, policyResource(r), ns); err != nil {
 		return fail(err)
 	}
 	obj, err := c.resourceClient(r, ns).Get(c.ctx, in.Name, metav1.GetOptions{})
@@ -407,7 +395,7 @@ func (s *Server) events(ctx context.Context, _ *mcp.CallToolRequest, in eventsIn
 	evRes := resolved{Namespaced: true}
 	evRes.GVR.Resource = "events"
 	ns := c.namespace(evRes, in.Namespace, in.AllNamespaces)
-	if err := c.pol.CheckResource(c.conn, evRes.policyResource(), ns); err != nil {
+	if err := c.pol.CheckResource(c.conn, policyResource(evRes), ns); err != nil {
 		return fail(err)
 	}
 	var cutoff time.Time
@@ -468,7 +456,7 @@ func renderEvents(items []corev1.Event, withNS bool, limit int) string {
 			count = e.Series.Count
 		}
 		row = append(row, age(eventTime(e)), e.Type, e.Reason,
-			strings.ToLower(e.InvolvedObject.Kind)+"/"+e.InvolvedObject.Name, fmt.Sprint(max(count, 1)), oneLine(e.Message, 300))
+			strings.ToLower(e.InvolvedObject.Kind)+"/"+e.InvolvedObject.Name, fmt.Sprint(max(count, 1)), kube.OneLine(e.Message, 300))
 		rows = append(rows, row)
 	}
 	out := renderTable(headers, rows)
@@ -615,7 +603,7 @@ func (s *Server) top(ctx context.Context, _ *mcp.CallToolRequest, in topInput) (
 		podRes := resolved{Namespaced: true}
 		podRes.GVR.Resource = "pods"
 		ns := c.namespace(podRes, in.Namespace, in.AllNamespaces)
-		if err := c.pol.CheckResource(c.conn, podRes.policyResource(), ns); err != nil {
+		if err := c.pol.CheckResource(c.conn, policyResource(podRes), ns); err != nil {
 			return fail(err)
 		}
 		list, err := m.PodMetricses(ns).List(c.ctx, opts)
@@ -679,38 +667,6 @@ func inNamespace(r resolved, ns string) string {
 	return ""
 }
 
-func rowNamespace(row metav1.TableRow) string {
-	var m struct {
-		Metadata struct {
-			Namespace string `json:"namespace"`
-		} `json:"metadata"`
-	}
-	if len(row.Object.Raw) > 0 && json.Unmarshal(row.Object.Raw, &m) == nil {
-		return m.Metadata.Namespace
-	}
-	return ""
-}
-
-func cell(v any) string {
-	switch t := v.(type) {
-	case nil:
-		return "<none>"
-	case string:
-		if t == "" {
-			return "<none>"
-		}
-		return oneLine(t, 200)
-	case float64:
-		if t == float64(int64(t)) {
-			return fmt.Sprint(int64(t))
-		}
-		return fmt.Sprint(t)
-	default:
-		b, _ := json.Marshal(t)
-		return oneLine(string(b), 200)
-	}
-}
-
 func toYAML(v any) (string, error) {
 	b, err := yaml.Marshal(v)
 	if err != nil {
@@ -724,14 +680,6 @@ func age(t time.Time) string {
 		return "<unknown>"
 	}
 	return duration.HumanDuration(time.Since(t))
-}
-
-func oneLine(s string, max int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len([]rune(s)) > max {
-		return string([]rune(s)[:max]) + "..."
-	}
-	return s
 }
 
 func dash(s string) string {

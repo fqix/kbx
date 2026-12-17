@@ -13,6 +13,8 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "kbx:askpass": service$0.AskpassEvent;
+            "kbx:changed": service$0.ChangedEvent;
+            "kbx:log": service$0.LogEvent;
             "kbx:progress": service$0.ProgressEvent;
         }
     }

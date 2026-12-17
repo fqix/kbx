@@ -8,13 +8,15 @@ import {
   ChevronsLeftIcon,
   EllipsisIcon,
   FolderIcon,
+  LoaderCircleIcon,
+  TableIcon,
   PencilIcon,
   PlugZapIcon,
   RefreshCwIcon,
   SearchIcon,
   Trash2Icon,
 } from "lucide-react";
-import type { ConnectionView } from "@/api";
+import type { ConnectionView, ResourceType } from "@/api";
 import { ModeIcon, StatusDot } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +26,13 @@ import type { ConnStatus } from "@/types";
 import { cn, groupBy } from "@/utils";
 
 const NO_ENV = "No environment";
+
+/** Resource types of a connection as loaded for the tree. */
+export interface TypesState {
+  loading: boolean;
+  error?: string;
+  items?: ResourceType[];
+}
 
 export function AppSidebar(props: {
   connections: ConnectionView[];
@@ -36,9 +45,35 @@ export function AppSidebar(props: {
   onImport: () => void;
   onRefresh: () => void;
   onCollapse: () => void;
+  types: Record<string, TypesState>;
+  onExpand: (c: ConnectionView) => void;
+  onOpenResource: (c: ConnectionView, rt: ResourceType) => void;
 }) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set()); // connection IDs
+  const [openCats, setOpenCats] = useState<Set<string>>(new Set()); // connID/category
+
+  const toggleConn = (c: ConnectionView) => {
+    const open = !expanded.has(c.id);
+    setExpanded((s) => {
+      const n = new Set(s);
+      if (open) n.add(c.id);
+      else n.delete(c.id);
+      return n;
+    });
+    if (open) {
+      if (!props.types[c.id]?.items) props.onExpand(c);
+      setOpenCats((s) => new Set(s).add(`${c.id}/Workloads`));
+    }
+  };
+  const toggleCat = (key: string) =>
+    setOpenCats((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -62,7 +97,14 @@ export function AppSidebar(props: {
         </Button>
         <div className="flex-1" />
         <Tip label="Collapse all">
-          <Button variant="ghost" size="icon-sm" onClick={() => setCollapsed(new Set(groups.map(([g]) => g)))}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => {
+              setCollapsed(new Set(groups.map(([g]) => g)));
+              setExpanded(new Set());
+            }}
+          >
             <ChevronsDownUpIcon />
           </Button>
         </Tip>
@@ -95,46 +137,105 @@ export function AppSidebar(props: {
                 <span className="truncate font-medium">{env}</span>
               </button>
               {open &&
-                items.map((c) => (
-                  <div
-                    key={c.id}
-                    className={cn(
-                      "group flex h-7 cursor-default items-center gap-1.5 rounded-md pr-1 pl-7 hover:bg-sidebar-accent",
-                      props.selectedId === c.id && "bg-sidebar-accent",
-                    )}
-                    onClick={() => props.onSelect(c.id)}
-                    onDoubleClick={() => props.onTest(c)}
-                  >
-                    <ModeIcon mode={c.mode} className="size-3.5" />
-                    <span className="truncate">{c.name}</span>
-                    {c.production && (
-                      <Badge variant="destructive" className="px-1 py-0 text-[10px]">
-                        prod
-                      </Badge>
-                    )}
-                    <div className="flex-1" />
-                    <StatusDot status={props.statuses[c.id]?.state} />
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon-sm" className="size-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100" onClick={(e) => e.stopPropagation()}>
-                          <EllipsisIcon />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        <DropdownMenuItem onSelect={() => props.onTest(c)}>
-                          <PlugZapIcon /> Test connection
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => props.onEdit(c)}>
-                          <PencilIcon /> Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => props.onDelete(c)}>
-                          <Trash2Icon /> Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                ))}
+                items.map((c) => {
+                  const connOpen = expanded.has(c.id);
+                  const ts = props.types[c.id];
+                  return (
+                    <div key={c.id}>
+                      <div
+                        className={cn(
+                          "group flex h-7 cursor-default items-center gap-1 rounded-md pr-1 pl-4 hover:bg-sidebar-accent",
+                          props.selectedId === c.id && "bg-sidebar-accent",
+                        )}
+                        onClick={() => props.onSelect(c.id)}
+                        onDoubleClick={() => toggleConn(c)}
+                      >
+                        <button
+                          className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleConn(c);
+                          }}
+                          aria-label={connOpen ? "Collapse" : "Expand"}
+                        >
+                          {connOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
+                        </button>
+                        <ModeIcon mode={c.mode} className="size-3.5" />
+                        <span className="truncate">{c.name}</span>
+                        {c.production && (
+                          <Badge variant="destructive" className="px-1 py-0 text-[10px]">
+                            prod
+                          </Badge>
+                        )}
+                        <div className="flex-1" />
+                        <StatusDot status={props.statuses[c.id]?.state} />
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon-sm" className="size-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100" onClick={(e) => e.stopPropagation()}>
+                              <EllipsisIcon />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start">
+                            <DropdownMenuItem onSelect={() => props.onTest(c)}>
+                              <PlugZapIcon /> Test connection
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => props.onEdit(c)}>
+                              <PencilIcon /> Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => props.onExpand(c)}>
+                              <RefreshCwIcon /> Reload resource types
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onSelect={() => props.onDelete(c)}>
+                              <Trash2Icon /> Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                      {connOpen && (
+                        <div className="pl-6">
+                          {ts?.loading && (
+                            <div className="flex h-7 items-center gap-1.5 pl-3 text-xs text-muted-foreground">
+                              <LoaderCircleIcon className="size-3 animate-spin" /> connecting…
+                            </div>
+                          )}
+                          {ts?.error && (
+                            <div className="px-3 py-1 text-xs break-words text-destructive" title={ts.error}>
+                              {ts.error.length > 160 ? ts.error.slice(0, 160) + "…" : ts.error}
+                            </div>
+                          )}
+                          {ts?.items &&
+                            groupBy(ts.items, (rt) => rt.category).map(([cat, rts]) => {
+                              const key = `${c.id}/${cat}`;
+                              const catOpen = openCats.has(key);
+                              return (
+                                <div key={cat}>
+                                  <button className="flex h-6 w-full items-center gap-1 rounded-md pl-1 text-left text-xs text-muted-foreground hover:bg-sidebar-accent" onClick={() => toggleCat(key)}>
+                                    {catOpen ? <ChevronDownIcon className="size-3" /> : <ChevronRightIcon className="size-3" />}
+                                    {cat}
+                                    <span className="ml-auto pr-2 text-[10px]">{rts.length}</span>
+                                  </button>
+                                  {catOpen &&
+                                    rts.map((rt) => (
+                                      <button
+                                        key={rt.resource}
+                                        className="flex h-6 w-full items-center gap-1.5 rounded-md pl-5 text-left text-[13px] hover:bg-sidebar-accent"
+                                        onClick={() => props.onOpenResource(c, rt)}
+                                        title={`${rt.kind}${rt.group ? ` (${rt.group}/${rt.version})` : ` (${rt.version})`}`}
+                                      >
+                                        <TableIcon className="size-3 text-muted-foreground" />
+                                        <span className="truncate">{rt.name}</span>
+                                        {rt.group && cat === "Custom Resources" && <span className="truncate text-[10px] text-muted-foreground">{rt.group}</span>}
+                                      </button>
+                                    ))}
+                                </div>
+                              );
+                            })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
             </div>
           );
         })}

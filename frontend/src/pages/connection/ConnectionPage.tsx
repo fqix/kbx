@@ -93,7 +93,7 @@ export function ConnectionPage(props: {
         </CardContent>
       </Card>
 
-      <Notice kind="info">Resource browsing (namespaces, workloads, YAML, logs) arrives in the next milestone.</Notice>
+      <Notice kind="info">Expand the connection in the sidebar to browse its resources.</Notice>
     </div>
   );
 }

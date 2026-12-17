@@ -1,6 +1,6 @@
 # kbx 设计方案
 
-> 状态：v0.2（2026-12-17），M1、M2、M3 已实现
+> 状态：v0.2（2026-12-17），M1–M4 已实现
 > 一句话：像 dbx 管数据库那样管 Kubernetes 集群——桌面客户端保存连接与加密凭据，可直连，也可仿照 VS Code Remote-SSH 在跳板机上放一个 agent 远程访问集群；附带一个受权限约束的 MCP server，让 AI 按连接名安全地查集群。
 >
 > v0.2 变更：去掉通用隧道链（SOCKS5 / HTTP CONNECT / direct-tcpip 串联），改为 `direct` / `ssh-remote` / `tsh-remote` 三种连接模式；补充跨平台。
@@ -387,6 +387,8 @@ namespace / 资源类型命中限制 ──▶ DENIED
 技术：Wails v3（2026-10-26 发布 v3.0.0，当前 Latest 为 v3.1.0）+ React + TS + Vite；界面布局与风格复刻 DBX（Apache-2.0）：shadcn/ui 同款技术栈（Tailwind v4、Radix、lucide-react、Geist 字体、neutral 配色），只借鉴布局和视觉，不拷贝 DBX 代码与品牌元素。
 
 布局（M3 实现）：顶部工具栏（macOS 上与标题栏合一）→ 左侧按环境分组的连接树（搜索、状态点、悬停菜单）→ 中间为欢迎页（统计、Quick Start、Shortcuts、MCP 注册命令）或连接详情页 → 底部状态栏。连接对话框为 Basic / Access / Cluster & TLS / MCP credentials 标签页，底部 Test Connection 可测试未保存的草稿；MCP 权限在设置对话框里。
+
+资源浏览（M4 实现）：侧栏展开连接后按 Workloads / Network / Config / Storage / Access / Cluster / Other / Custom Resources 分类列出可 list 的资源类型；点类型在主区以标签页打开服务端 Table（namespace 选择、label selector、按名过滤，watch 实时刷新，单次最多 2000 行）；点行打开对象标签页：YAML（隐藏 managedFields，Secret 默认打码、二次确认后显示）、事件、Pod 日志（容器切换、previous、实时跟随，每 100ms 批量推送）。GUI 与 kbx-mcp 共用 `internal/kube` 的资源解析与 Table 请求。
 
 开发：`wails3 dev` 读取 `build/config.yml` 的 `dev_mode`，经 `scripts/dev.sh` 生成绑定、构建 `bin/kbx`、启动 Vite；正式构建用 `scripts/build-gui.sh`（带 `production` 标签）。
 

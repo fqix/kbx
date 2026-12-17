@@ -36,6 +36,8 @@ func init() {
 	// Registered so the binding generator emits typed events for the frontend.
 	application.RegisterEvent[service.ProgressEvent](service.EventProgress)
 	application.RegisterEvent[service.AskpassEvent](service.EventAskpass)
+	application.RegisterEvent[service.ChangedEvent](service.EventChanged)
+	application.RegisterEvent[service.LogEvent](service.EventLog)
 }
 
 func main() {
@@ -101,12 +103,15 @@ func run() error {
 		RunCommand: runCommand,
 	})
 
+	browse := service.NewBrowseService(core)
+
 	app = application.New(application.Options{
 		Name:        "kbx",
 		Description: "Kubernetes connections and MCP access",
 		Services: []application.Service{
 			application.NewService(service.NewConnectionService(core)),
 			application.NewService(service.NewRemoteService(core)),
+			application.NewService(browse),
 			application.NewService(service.NewMCPService(core)),
 			application.NewService(service.NewAskpassService(broker)),
 		},

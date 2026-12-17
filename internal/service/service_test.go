@@ -405,3 +405,29 @@ func TestSaveFailureKeepsOldSecret(t *testing.T) {
 		t.Fatalf("the old token must survive a failed save: %q %v", got, err)
 	}
 }
+
+func TestBuiltinGroup(t *testing.T) {
+	for g, want := range map[string]bool{"": true, "apps": true, "batch": true, "networking.k8s.io": true, "rbac.authorization.k8s.io": true, "cert-manager.io": false, "example.com": false} {
+		if builtinGroup(g) != want {
+			t.Errorf("builtinGroup(%q) = %v", g, !want)
+		}
+	}
+}
+
+func TestStreamReuse(t *testing.T) {
+	core, _ := newCore(t, nil)
+	b := NewBrowseService(core)
+	first := b.startStream("w")
+	second := b.startStream("w")
+	if first.ctx.Err() == nil {
+		t.Fatal("starting a stream with the same ID should cancel the earlier one")
+	}
+	b.endStream("w", first) // the old goroutine finishing must not touch the new stream
+	if second.ctx.Err() != nil || b.streams["w"] != second {
+		t.Fatal("the newer stream must survive the old one's cleanup")
+	}
+	b.StopStream("w")
+	if second.ctx.Err() == nil || len(b.streams) != 0 {
+		t.Fatal("StopStream should cancel and forget the stream")
+	}
+}

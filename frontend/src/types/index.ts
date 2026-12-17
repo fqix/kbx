@@ -24,3 +24,9 @@ export interface ConnStatus {
   state: "ok" | "error" | "testing";
   result?: TestResult;
 }
+
+/** A tab in the main area (DBX-style editor tabs). */
+export type Tab =
+  | { id: string; kind: "connection"; connId: string }
+  | { id: string; kind: "list"; connId: string; resource: string; title: string; namespaced: boolean }
+  | { id: string; kind: "object"; connId: string; resource: string; kindName: string; namespace: string; name: string };

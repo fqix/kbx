@@ -1,23 +1,27 @@
-// App shell in the DBX layout: toolbar on top, connection tree on the left,
-// welcome dashboard or connection page in the middle, status bar at the bottom.
+// App shell in the DBX layout: toolbar on top, connection and resource tree on
+// the left, tabs (connection, resource list, object) or the welcome dashboard
+// in the middle, status bar at the bottom.
 import { useCallback, useEffect, useState } from "react";
 import { ChevronsRightIcon } from "lucide-react";
-import { ConnectionService, MCPService, errorMessage, type ConnectionView } from "@/api";
+import { BrowseService, ConnectionService, MCPService, errorMessage, type ConnectionView, type ResourceType } from "@/api";
 import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
 import { ConfirmDeleteDialog } from "@/components/dialogs/ConfirmDeleteDialog";
 import { ConnectionDialog } from "@/components/dialogs/ConnectionDialog";
 import { ImportDialog } from "@/components/dialogs/ImportDialog";
 import { SettingsDialog, type SettingsSection } from "@/components/dialogs/SettingsDialog";
-import { AppSidebar } from "@/components/layout/AppSidebar";
+import { AppSidebar, type TypesState } from "@/components/layout/AppSidebar";
+import { AppTabBar } from "@/components/layout/AppTabBar";
 import { AppToolbar } from "@/components/layout/AppToolbar";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useLoad, useProgressOp, useTheme } from "@/hooks";
 import { ConnectionPage } from "@/pages/connection/ConnectionPage";
+import { ObjectPage } from "@/pages/object/ObjectPage";
+import { ResourceListPage } from "@/pages/resource/ResourceListPage";
 import { WelcomePage } from "@/pages/welcome/WelcomePage";
-import type { ConnStatus } from "@/types";
+import type { ConnStatus, Tab } from "@/types";
 
 type DialogState =
   | { kind: "connection"; conn?: ConnectionView }
@@ -33,6 +37,9 @@ export default function App() {
   const mcp = useLoad(() => MCPService.Status());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [statuses, setStatuses] = useState<Record<string, ConnStatus>>({});
+  const [types, setTypes] = useState<Record<string, TypesState>>({});
+  const [tabs, setTabs] = useState<Tab[]>([]);
+  const [activeTab, setActiveTab] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [error, setError] = useState("");
@@ -41,19 +48,57 @@ export default function App() {
   const [lastTestedId, setLastTestedId] = useState<string | null>(null); // owner of testOp.steps
 
   const conns = list.data ?? [];
-  const selected = conns.find((c) => c.id === selectedId);
+  const connById = (id: string) => conns.find((c) => c.id === id);
+  const active = tabs.find((t) => t.id === activeTab) ?? null;
+  const selected = active ? connById(active.connId) : connById(selectedId ?? "");
+
   const reload = useCallback(() => {
     void list.reload();
     void mcp.reload();
   }, [list, mcp]);
 
-  // forget the selection when the connection disappears
+  // drop selection and tabs of connections that are gone
   useEffect(() => {
-    if (selectedId && list.data && !list.data.some((c) => c.id === selectedId)) setSelectedId(null);
+    if (!list.data) return;
+    const ids = new Set(list.data.map((c) => c.id));
+    if (selectedId && !ids.has(selectedId)) setSelectedId(null);
+    setTabs((ts) => (ts.some((t) => !ids.has(t.connId)) ? ts.filter((t) => ids.has(t.connId)) : ts));
   }, [list.data, selectedId]);
+  useEffect(() => {
+    if (activeTab && !tabs.some((t) => t.id === activeTab)) setActiveTab(tabs.length ? tabs[tabs.length - 1].id : null);
+  }, [tabs, activeTab]);
+
+  const openTab = (t: Tab) => {
+    setTabs((ts) => (ts.some((x) => x.id === t.id) ? ts : [...ts, t]));
+    setActiveTab(t.id);
+    setSelectedId(t.connId);
+  };
+  const closeTab = (id: string) => {
+    setTabs((ts) => {
+      const i = ts.findIndex((t) => t.id === id);
+      const next = ts.filter((t) => t.id !== id);
+      if (id === activeTab) setActiveTab(next.length ? next[Math.min(i, next.length - 1)].id : null);
+      return next;
+    });
+  };
+
+  const loadTypes = async (c: ConnectionView) => {
+    setTypes((s) => ({ ...s, [c.id]: { loading: true } }));
+    try {
+      const items = (await BrowseService.ResourceTypes(c.id)) ?? [];
+      setTypes((s) => ({ ...s, [c.id]: { loading: false, items } }));
+      setStatuses((s) => (s[c.id]?.state === "testing" ? s : { ...s, [c.id]: { state: "ok", result: s[c.id]?.result } }));
+    } catch (e) {
+      setTypes((s) => ({ ...s, [c.id]: { loading: false, error: errorMessage(e) } }));
+      setStatuses((s) => ({ ...s, [c.id]: { state: "error", result: { ok: false, error: errorMessage(e), seconds: 0 } } }));
+    }
+  };
+
+  const openResource = (c: ConnectionView, rt: ResourceType) =>
+    openTab({ id: `list:${c.id}:${rt.resource}`, kind: "list", connId: c.id, resource: rt.resource, title: rt.name, namespaced: rt.namespaced });
 
   const runTest = async (c: ConnectionView) => {
-    setSelectedId(c.id);
+    openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id });
     setTestingId(c.id);
     setLastTestedId(c.id);
     setStatuses((s) => ({ ...s, [c.id]: { state: "testing" } }));
@@ -79,6 +124,42 @@ export default function App() {
 
   const openSettings = (section: SettingsSection) => setDialog({ kind: "settings", section });
 
+  const renderTab = (t: Tab) => {
+    const c = connById(t.connId);
+    if (!c) return null;
+    switch (t.kind) {
+      case "connection":
+        return (
+          <div className="h-full overflow-y-auto">
+            <ConnectionPage
+              conn={c}
+              status={statuses[c.id]}
+              steps={lastTestedId === c.id ? testOp.steps : []}
+              testing={testingId === c.id}
+              onTest={() => void runTest(c)}
+              onEdit={() => setDialog({ kind: "connection", conn: c })}
+              onDelete={() => setDialog({ kind: "delete", conn: c })}
+            />
+          </div>
+        );
+      case "list":
+        return (
+          <ResourceListPage
+            key={t.id}
+            conn={c}
+            resource={t.resource}
+            title={t.title}
+            namespaced={t.namespaced}
+            onOpen={(ns, name, kind) =>
+              openTab({ id: `obj:${c.id}:${t.resource}:${ns}/${name}`, kind: "object", connId: c.id, resource: t.resource, kindName: kind, namespace: ns, name })
+            }
+          />
+        );
+      case "object":
+        return <ObjectPage key={t.id} conn={c} resource={t.resource} kind={t.kindName} namespace={t.namespace} name={t.name} />;
+    }
+  };
+
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex h-full flex-col">
@@ -96,14 +177,17 @@ export default function App() {
             <AppSidebar
               connections={conns}
               statuses={statuses}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
+              selectedId={selected?.id ?? null}
+              onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
               onTest={(c) => void runTest(c)}
               onEdit={(c) => setDialog({ kind: "connection", conn: c })}
               onDelete={(c) => setDialog({ kind: "delete", conn: c })}
               onImport={() => setDialog({ kind: "import" })}
               onRefresh={reload}
               onCollapse={() => setSidebarOpen(false)}
+              types={types}
+              onExpand={(c) => void loadTypes(c)}
+              onOpenResource={openResource}
             />
           ) : (
             <div className="border-r p-1">
@@ -112,9 +196,9 @@ export default function App() {
               </Button>
             </div>
           )}
-          <main className="min-w-0 flex-1 overflow-y-auto">
+          <main className="flex min-w-0 flex-1 flex-col">
             {(secrets.data && !secrets.data.available) || error || list.error ? (
-              <div className="mx-auto flex max-w-[960px] flex-col gap-2 px-8 pt-6">
+              <div className="flex flex-col gap-2 px-4 pt-3">
                 {secrets.data && !secrets.data.available && (
                   <Notice kind="warning">Credentials kept by kbx are unavailable: {secrets.data.error}. Remote kubeconfigs and exec plugins still work.</Notice>
                 )}
@@ -122,28 +206,25 @@ export default function App() {
                 {error && <Notice kind="error">{error}</Notice>}
               </div>
             ) : null}
-            {selected ? (
-              <ConnectionPage
-                conn={selected}
-                status={statuses[selected.id]}
-                steps={lastTestedId === selected.id ? testOp.steps : []}
-                testing={testingId === selected.id}
-                onTest={() => void runTest(selected)}
-                onEdit={() => setDialog({ kind: "connection", conn: selected })}
-                onDelete={() => setDialog({ kind: "delete", conn: selected })}
-              />
-            ) : (
-              <WelcomePage
-                connections={conns}
-                statuses={statuses}
-                mcp={mcp.data}
-                onOpen={setSelectedId}
-                onNewConnection={() => setDialog({ kind: "connection" })}
-                onImport={() => setDialog({ kind: "import" })}
-                onMCP={() => openSettings("mcp")}
-                onSettings={() => openSettings("about")}
-              />
-            )}
+            <AppTabBar tabs={tabs} activeId={activeTab} connections={conns} onActivate={setActiveTab} onClose={closeTab} />
+            <div className="min-h-0 flex-1">
+              {active ? (
+                renderTab(active)
+              ) : (
+                <div className="h-full overflow-y-auto">
+                  <WelcomePage
+                    connections={conns}
+                    statuses={statuses}
+                    mcp={mcp.data}
+                    onOpen={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
+                    onNewConnection={() => setDialog({ kind: "connection" })}
+                    onImport={() => setDialog({ kind: "import" })}
+                    onMCP={() => openSettings("mcp")}
+                    onSettings={() => openSettings("about")}
+                  />
+                </div>
+              )}
+            </div>
           </main>
         </div>
         <StatusBar selected={selected} />
@@ -155,7 +236,12 @@ export default function App() {
           onClose={() => setDialog(null)}
           onSaved={(id) => {
             setDialog(null);
-            setSelectedId(id);
+            setTypes((s) => {
+              const n = { ...s };
+              delete n[id]; // settings may have changed: reload types on next expand
+              return n;
+            });
+            openTab({ id: `conn:${id}`, kind: "connection", connId: id });
             reload();
           }}
         />

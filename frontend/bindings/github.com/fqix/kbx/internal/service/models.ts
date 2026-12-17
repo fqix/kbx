@@ -28,6 +28,16 @@ export interface CandidateView {
 }
 
 /**
+ * ChangedEvent says that the list behind a watch changed; the frontend reloads
+ * it. Ended means the server closed the watch (timeout, dropped session): the
+ * frontend reloads and starts a new one.
+ */
+export interface ChangedEvent {
+    "watch": string;
+    "ended"?: boolean;
+}
+
+/**
  * ConnRef identifies a connection on the MCP page.
  */
 export interface ConnRef {
@@ -67,6 +77,48 @@ export interface ConnectionView {
 }
 
 /**
+ * ContainerInfo is a container of a pod.
+ */
+export interface ContainerInfo {
+    "name": string;
+    "init": boolean;
+}
+
+/**
+ * EventView is one event of an object.
+ */
+export interface EventView {
+    "type": string;
+    "reason": string;
+    "message": string;
+    "count": number;
+    "age": string;
+    "source": string;
+}
+
+/**
+ * LogEvent carries new lines of a followed log, or its end.
+ */
+export interface LogEvent {
+    "stream": string;
+    "text"?: string;
+    "done"?: boolean;
+    "error"?: string;
+}
+
+/**
+ * LogOptions selects which log lines to show.
+ */
+export interface LogOptions {
+    "conn_id": string;
+    "namespace": string;
+    "pod": string;
+    "container": string;
+    "previous": boolean;
+    "tail": number;
+}
+
+/**
  * MCPSettings is the MCP page's data.
  */
 export interface MCPSettings {
@@ -96,6 +148,16 @@ export interface MCPStatus {
 }
 
 /**
+ * ObjectRef names one object.
+ */
+export interface ObjectRef {
+    "conn_id": string;
+    "resource": string;
+    "namespace": string;
+    "name": string;
+}
+
+/**
  * ProgressEvent reports a step of a long operation, such as a connection test.
  */
 export interface ProgressEvent {
@@ -104,6 +166,27 @@ export interface ProgressEvent {
      */
     "op": string;
     "step": string;
+}
+
+/**
+ * ResourceType is an entry of the sidebar's resource tree.
+ */
+export interface ResourceType {
+    /**
+     * plural, e.g. deployments
+     */
+    "name": string;
+
+    /**
+     * name to pass back, e.g. deployments.v1.apps
+     */
+    "resource": string;
+    "kind": string;
+    "group": string;
+    "version": string;
+    "namespaced": boolean;
+    "short_names": string[] | null;
+    "category": string;
 }
 
 /**
@@ -124,6 +207,30 @@ export interface SaveInput {
 export interface SecretsStatus {
     "available": boolean;
     "error"?: string;
+}
+
+/**
+ * TableRow is one object in a TableView.
+ */
+export interface TableRow {
+    "namespace": string;
+    "name": string;
+    "cells": string[] | null;
+}
+
+/**
+ * TableView is a resource list as the server's table columns.
+ */
+export interface TableView {
+    "columns": string[] | null;
+    "rows": TableRow[] | null;
+    "namespaced": boolean;
+    "kind": string;
+
+    /**
+     * the limit was reached
+     */
+    "more": boolean;
 }
 
 /**

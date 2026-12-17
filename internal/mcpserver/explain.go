@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/fqix/kbx/internal/kube"
 	"github.com/fqix/kbx/internal/sanitize"
 )
 
@@ -219,7 +220,7 @@ func firstSentence(s string) string {
 	if i := strings.Index(s, ". "); i > 0 {
 		s = s[:i+1]
 	}
-	return oneLine(s, 160)
+	return kube.OneLine(s, 160)
 }
 
 func indent(s, prefix string) string {
