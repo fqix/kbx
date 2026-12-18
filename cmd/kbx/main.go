@@ -95,7 +95,9 @@ func run() error {
 	}
 	bundle := bundleDir(exe)
 	var app *application.App
+	var win *mainWindow
 	broker := askpass.NewBroker(func(id string, req askpass.Request) {
+		win.showIfHidden()
 		app.Event.Emit(service.EventAskpass, service.AskpassEvent{ID: id, Prompt: req.Prompt, Kind: req.Kind})
 	})
 	ask, err := askpass.NewServer(exe, broker.Handle)
@@ -155,9 +157,19 @@ func run() error {
 		},
 		Icon:   appIcon,
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(kbx.FrontendAssets())},
-		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		// closing the window hides it in the tray (see setupTray)
+		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
+		SingleInstance: singleInstance(dir, func(started string) {
+			if win == nil { // still starting, and about to show
+				return
+			}
+			win.show()
+			if started != version {
+				app.Dialog.Info().SetTitle("Restart kbx to update").SetMessage(otherVersionMessage(started)).Show()
+			}
+		}),
 	})
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	win = setupTray(app, app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "kbx",
 		Width:     1200,
 		Height:    780,
@@ -169,7 +181,7 @@ func run() error {
 			TitleBar:                application.MacTitleBarHiddenInset,
 			InvisibleTitleBarHeight: 40,
 		},
-	})
+	}))
 	service.CheckPendingUpdate(updSvc, dir)
 	setupUpdates(app, updSvc, bundle, logger)
 	return app.Run()

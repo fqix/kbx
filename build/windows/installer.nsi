@@ -43,6 +43,26 @@ VIAddVersionKey "LegalCopyright" "kbx authors"
 LangString WrongArch ${LANG_ENGLISH} "This installer is for Windows on ARM. Download the amd64 installer for this computer."
 LangString WrongArch ${LANG_SIMPCHINESE} "这个安装包只适用于 ARM 版 Windows，请下载 amd64 版安装包。"
 
+LangString Running ${LANG_ENGLISH} "kbx is running. Quit it from its icon in the notification area, then click Retry."
+LangString Running ${LANG_SIMPCHINESE} "kbx 正在运行。请从通知区域的 kbx 图标退出，然后点击“重试”。"
+
+; Closing the kbx window only hides it, so kbx may well be running. Windows
+; refuses to open the file of a running program for writing.
+!macro WaitForExit
+  ${If} ${FileExists} "$INSTDIR\kbx.exe"
+    ${Do}
+      ClearErrors
+      FileOpen $0 "$INSTDIR\kbx.exe" a
+      ${IfNot} ${Errors}
+        FileClose $0
+        ${ExitDo}
+      ${EndIf}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(Running)" /SD IDCANCEL IDRETRY +2
+      Abort
+    ${Loop}
+  ${EndIf}
+!macroend
+
 Function .onInit
   !if "${ARCH}" == "arm64"
     ${IfNot} ${IsNativeARM64}
@@ -53,6 +73,7 @@ Function .onInit
 FunctionEnd
 
 Section "kbx"
+  !insertmacro WaitForExit
   SetOutPath "$INSTDIR"
   ; agent packages carry the version in their names: drop the old ones
   ; (only kbx's own files, in case the chosen folder already had an agent folder)
@@ -82,6 +103,7 @@ SectionEnd
 ; Settings and connections live in kbx's data folder, not here: uninstalling
 ; keeps them, like the kbx-mcp copy installed under ~/.kbx.
 Section "Uninstall"
+  !insertmacro WaitForExit
   Delete "$INSTDIR\kbx.exe"
   Delete "$INSTDIR\kbx-mcp.exe"
   Delete "$INSTDIR\uninstall.exe"

@@ -12,7 +12,7 @@
 - **终端**：进入（或 attach 到）容器的 Shell、节点上的 root Shell、Pod 和 Service 的端口转发，以及一个本地终端，其中的 `kubectl` 和 `helm` 经 kbx 访问该连接——经 `ssh-remote`、`tsh-remote` 主机的连接同样可用，磁盘上不落凭据。
 - **Helm**：从集群读取 release 的 values、清单、历史版本和版本间 diff；调用本机的 `helm` 升级、回滚、卸载，以及从你的仓库安装。
 - **更新**：kbx 每天检查新版本，经你确认后原地更新自身；更新包带签名（ed25519），替换任何文件之前都会先校验。
-- **其他**：命令面板（Cmd/Ctrl+K）、kubeconfig 文件自动同步、配色主题，以及可为你自己的资源添加面板、动作和命令的插件（[docs/plugins.md](docs/plugins.md)，示例见 `examples/plugins`）。
+- **其他**：系统托盘图标（关闭窗口后 kbx 和端口转发继续运行，从托盘退出）、命令面板（Cmd/Ctrl+K）、kubeconfig 文件自动同步、配色主题，以及可为你自己的资源添加面板、动作和命令的插件（[docs/plugins.md](docs/plugins.md)，示例见 `examples/plugins`）。
 - **MCP**：提供列出、获取、describe、跟随事件和日志、查看用量和历史指标、读取 Helm release 的工具，经你允许还可以 apply、扩缩容、重启和删除；每个连接可单独设限（namespace、禁止访问的资源、Secret 打码），生产连接永远只读。
 
 生产连接在所有地方都是只读的：应用界面、远端 agent、本地代理以及 kbx-mcp。

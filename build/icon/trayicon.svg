@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- kbx menu bar icon for macOS: the boxes of appicon.svg as a template
+       image. Only the alpha channel counts; macOS picks the color. -->
+  <g transform="translate(512 512) scale(2) translate(-512 -503)">
+    <path d="M412 300 L512 358 L412 416 L312 358 Z" fill-opacity="0.45"/>
+    <path d="M312 358 L412 416 L412 532 L312 474 Z"/>
+    <path d="M412 416 L512 358 L512 474 L412 532 Z" fill-opacity="0.7"/>
+    <path d="M612 300 L712 358 L612 416 L512 358 Z" fill-opacity="0.45"/>
+    <path d="M512 358 L612 416 L612 532 L512 474 Z"/>
+    <path d="M612 416 L712 358 L712 474 L612 532 Z" fill-opacity="0.7"/>
+    <path d="M512 474 L612 532 L512 590 L412 532 Z" fill-opacity="0.45"/>
+    <path d="M412 532 L512 590 L512 706 L412 648 Z"/>
+    <path d="M512 590 L612 532 L612 648 L512 706 Z" fill-opacity="0.7"/>
+  </g>
+</svg>

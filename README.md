@@ -12,7 +12,7 @@ A desktop app for Kubernetes connections, in the spirit of [DBX](https://github.
 - **Terminals**: a shell in (or attached to) a container, a root shell on a node, port forwards to pods and services, and a local terminal whose `kubectl` and `helm` reach the connection through kbx — also through `ssh-remote` and `tsh-remote` hosts, without credentials on disk.
 - **Helm**: releases with values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install from your repositories with the `helm` on your computer.
 - **Updates**: kbx checks for new versions daily and updates itself in place after you confirm; updates are signed (ed25519) and checked before anything is replaced.
-- **Also**: a command palette (Cmd/Ctrl+K), kubeconfig files kept in sync, color themes, and plugins that add panels, actions and commands for your own resources ([docs/plugins.md](docs/plugins.md), example in `examples/plugins`).
+- **Also**: a tray icon (closing the window keeps kbx and its port forwards running; quit from the tray), a command palette (Cmd/Ctrl+K), kubeconfig files kept in sync, color themes, and plugins that add panels, actions and commands for your own resources ([docs/plugins.md](docs/plugins.md), example in `examples/plugins`).
 - **MCP**: tools to list, get, describe, follow events and logs, check usage and metrics history, read Helm releases, and — if you allow it — apply, scale, restart and delete; per-connection limits (namespaces, denied resources, Secret masking), production connections always read-only.
 
 Production connections are read-only everywhere: in the GUI, at the remote agent, through the local proxy and for kbx-mcp.

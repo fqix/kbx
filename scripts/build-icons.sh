@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Regenerate the app icons from build/icon/appicon.svg (macOS tile) and
-# build/icon/appicon-full.svg (large tile, for Windows, Linux and the web).
+# Regenerate the app icons from build/icon/appicon.svg (macOS tile),
+# build/icon/appicon-full.svg (large tile, for Windows, Linux and the web) and
+# build/icon/trayicon.svg (macOS menu bar).
 # The outputs are committed, so builds don't need this; run it after editing the SVGs.
 # Usage: scripts/build-icons.sh
 # Requires: macOS (sips, iconutil), Google Chrome (to render the SVGs; override with CHROME=...), wails3.
@@ -16,7 +17,7 @@ step() { STEP_START=$(date +%s); echo "[$1/$TOTAL] ⏳ $2 ..."; }
 ok()   { echo "[$1/$TOTAL] ✅ $2  $(( $(date +%s) - STEP_START ))s"; }
 
 step 1 "render SVGs to 1024 px PNGs"
-for f in appicon appicon-full; do
+for f in appicon appicon-full trayicon; do
   url=$(python3 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve().as_uri())' "build/icon/$f.svg")
   "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 \
     --default-background-color=00000000 --window-size=1024,1024 --user-data-dir="$TMP/chrome-$f" \
@@ -49,10 +50,12 @@ for arch in amd64 arm64; do
 done
 ok 3 "cmd/kbx/rsrc_windows_{amd64,arm64}.syso"
 
-step 4 "window icon PNGs and website icon"
+step 4 "window and tray icon PNGs, website icon"
 sips -z 512 512 "$TMP/appicon-full.png" --out cmd/kbx/appicon.png >/dev/null
 sips -z 512 512 "$TMP/appicon.png" --out cmd/kbx/appicon-macos.png >/dev/null
+sips -z 64 64 "$TMP/appicon-full.png" --out cmd/kbx/trayicon.png >/dev/null
+sips -z 44 44 "$TMP/trayicon.png" --out cmd/kbx/trayicon-macos.png >/dev/null # 22 pt @2x
 cp build/icon/appicon-full.svg site/icon.svg
-ok 4 "cmd/kbx/appicon.png, appicon-macos.png and site/icon.svg"
+ok 4 "cmd/kbx/{appicon,trayicon}.png, {appicon,trayicon}-macos.png and site/icon.svg"
 
 echo "total $(( $(date +%s) - T0 ))s"
