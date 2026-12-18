@@ -13,8 +13,6 @@ export function describeTarget(c: ConnectionView): string {
   switch (c.mode) {
     case "ssh-remote":
       return `ssh ${c.ssh?.host ?? ""} → ${ctx ?? ""}`;
-    case "tsh-remote":
-      return `tsh ${c.tsh?.node ?? ""} → ${ctx ?? ""}`;
     default:
       return c.cluster?.server ?? "";
   }
@@ -25,8 +23,6 @@ export function maskedTarget(c: ConnectionView): string {
   switch (c.mode) {
     case "ssh-remote":
       return `ssh ${maskHost(c.ssh?.host ?? "")}`;
-    case "tsh-remote":
-      return `tsh ${maskHost(c.tsh?.node ?? "")}`;
     default:
       return maskHost(c.cluster?.server ?? "");
   }

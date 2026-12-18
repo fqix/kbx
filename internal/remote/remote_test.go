@@ -39,18 +39,6 @@ func TestSSHArgs(t *testing.T) {
 	}
 }
 
-func TestTshArgs(t *testing.T) {
-	l := &TshLauncher{Target: model.TshTarget{Node: "node-1", Login: "root", Proxy: "tp.corp:443", Cluster: "leaf"}}
-	want := []string{"ssh", "--no-tty", "--no-relogin", "--proxy", "tp.corp:443", "--cluster", "leaf", "--login", "root", "node-1", "CMD"}
-	if got := l.Args("CMD"); !reflect.DeepEqual(got, want) {
-		t.Fatalf("wrong args:\n%v\n%v", got, want)
-	}
-	l.Interactive = true
-	if got := l.Args("CMD"); got[2] == "--no-relogin" {
-		t.Fatal("interactive mode should not pass --no-relogin")
-	}
-}
-
 func TestBootstrapScriptCharset(t *testing.T) {
 	if strings.ContainsAny(bootstrapScript, `'\`) {
 		t.Fatal("the bootstrap script body must not contain single quotes or backslashes")

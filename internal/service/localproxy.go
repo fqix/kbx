@@ -38,8 +38,8 @@ import (
 // a certificate made for this kbx process (client-go sends credentials only
 // over TLS), answering only requests with its random token. The kubeconfig handed to the tools holds
 // that token, never the real credentials, and lives only while kbx runs.
-// Requests go through the connection's own clients, so direct, ssh-remote
-// and tsh-remote connections all work; production connections are read-only
+// Requests go through the connection's own clients, so every
+// connection mode works; production connections are read-only
 // here as everywhere. Over a remote agent, protocol upgrades (kubectl exec,
 // port-forward) cannot pass and are refused with an explanation.
 

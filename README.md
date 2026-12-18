@@ -4,7 +4,7 @@
 
 # kbx
 
-**A Kubernetes desktop app for clusters behind SSH bastions and Teleport, with an MCP server that gives AI agents only the access you allow.**
+**A Kubernetes desktop app for clusters behind SSH bastions, with an MCP server that gives AI agents only the access you allow.**
 
 [![CI](https://github.com/fqix/kbx/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/kbx/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -19,7 +19,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx
 
 ## Why kbx
 
-- **Reaches clusters only a bastion can reach.** kbx goes through the SSH or Teleport host you already use. Nothing new listens on the network, and the kubeconfig can stay on that host.
+- **Reaches clusters only a bastion can reach.** kbx goes through the SSH host you already use. Nothing new listens on the network, and the kubeconfig can stay on that host.
 - **Safe to point at production.** Mark a connection as production and it is read-only everywhere: in the app, at the remote agent, in kbx's terminals and for AI agents.
 - **AI agents on your terms.** Claude Code, Codex, Copilot and other MCP clients see only the connections you expose, read-only unless you turn on write tools.
 - **Ask about your clusters in the app.** The AI chat uses the Claude Code, Codex, Antigravity CLI or opencode already on your computer, an Anthropic API key, or your own OpenAI-compatible model. It sees only the connections you expose to it, starts in a read-only plan mode, and in execute mode shows you a preview of every change to confirm. Several chats can run at once, and you can attach files and screenshots.
@@ -84,7 +84,7 @@ Or download a package from the [releases page](https://github.com/fqix/kbx/relea
 
 ## Quick start
 
-1. Click **Import kubeconfig** and pick the contexts you want, or **New Connection** to go through an SSH or Teleport host.
+1. Click **Import kubeconfig** and pick the contexts you want, or **New Connection** to go through an SSH host.
 2. Expand the connection in the sidebar to browse the cluster. Press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> to jump anywhere.
 3. Mark production clusters as **Production** in the connection's settings, so that nothing can change them from kbx.
 
@@ -115,12 +115,12 @@ flowchart LR
     gui["kbx"]
     ai["AI agent"] --> mcp["kbx-mcp"]
   end
-  subgraph remote["SSH or Teleport host"]
+  subgraph remote["SSH host"]
     agent["kbx-agent"]
   end
   api[("Kubernetes API")]
-  gui -- "ssh / tsh" --> agent
-  mcp -- "ssh / tsh" --> agent
+  gui -- "ssh" --> agent
+  mcp -- "ssh" --> agent
   agent --> api
   gui -- "direct" --> api
   mcp -- "direct" --> api
@@ -130,9 +130,8 @@ flowchart LR
 |---|---|---|
 | `direct` | kbx talks to the API server | Imported from a kubeconfig |
 | `ssh-remote` | Through a host in your `~/.ssh/config`, with your keys and jump hosts | The kubeconfig on that host, or an imported one |
-| `tsh-remote` | Through a Teleport node, with `tsh ssh` | The kubeconfig on that node, or an imported one |
 
-In the remote modes kbx starts a small agent, `kbx-agent`, on the host over your own session and speaks HTTP/2 to it over that session's standard input and output.
+In `ssh-remote` mode kbx starts a small agent, `kbx-agent`, on the host over your own session and speaks HTTP/2 to it over that session's standard input and output.
 
 ## Security model
 
@@ -153,7 +152,7 @@ Plugins add details panels, actions and commands for your own resources. A plugi
 
 ## Project status
 
-kbx is at an early stage and has no release yet; settings and the plugin protocol can still change. `direct` and `ssh-remote` connections are covered by integration tests against a real cluster. `tsh-remote`, and the app on Windows and Linux, have been used less, so reports are especially welcome.
+kbx is at an early stage and has no release yet; settings and the plugin protocol can still change. All connection modes are covered by integration tests against a real cluster. The app on Windows and Linux has been used less, so reports are especially welcome.
 
 ## Contributing
 

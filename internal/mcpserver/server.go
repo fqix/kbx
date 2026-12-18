@@ -28,8 +28,6 @@ import (
 // Error codes beyond those in package policy (design doc §8.4).
 const (
 	CodeSSHFailed       = "KBX_SSH_FAILED"
-	CodeTshLogin        = "KBX_TSH_LOGIN_REQUIRED"
-	CodeTshFailed       = "KBX_TSH_FAILED"
 	CodeAgentInstall    = "KBX_AGENT_INSTALL_FAILED"
 	CodeKeyringAccess   = "KBX_KEYRING_ACCESS_FAILED"
 	CodeClusterError    = "KBX_CLUSTER_ERROR"
@@ -53,7 +51,7 @@ type Options struct {
 	Logger  *log.Logger
 	Client  policy.Client // who uses the tools; the zero value means MCP clients
 
-	// Set when the tools run inside the GUI, where ssh and tsh can ask the user.
+	// Set when the tools run inside the GUI, where ssh can ask the user.
 	Interactive bool
 	LauncherEnv []string
 }
@@ -225,13 +223,8 @@ func mapError(err error) error {
 	}
 	if se, ok := errors.AsType[*remote.SessionError](err); ok {
 		code := CodeSSHFailed
-		switch {
-		case strings.HasPrefix(se.Stage, "install agent"):
+		if strings.HasPrefix(se.Stage, "install agent") {
 			code = CodeAgentInstall
-		case se.Kind == "tsh" && tshLoginExpired(se.Stderr):
-			code = CodeTshLogin
-		case se.Kind == "tsh":
-			code = CodeTshFailed
 		}
 		return coded(code, se.Error())
 	}
@@ -250,19 +243,6 @@ func mapError(err error) error {
 		return coded(CodeClusterError, fmt.Sprintf("%s (%d %s)", s.Message, s.Code, s.Reason))
 	}
 	return coded(CodeClusterError, err.Error())
-}
-
-// tshLoginExpired guesses from tsh stderr whether the login has expired. It
-// matches only tsh's own wording, so that e.g. an expired server certificate
-// is not mistaken for it; not verified against every Teleport version.
-func tshLoginExpired(stderr string) bool {
-	s := strings.ToLower(stderr)
-	for _, m := range []string{"active profile expired", "session has expired", "not logged in", "--relogin"} {
-		if strings.Contains(s, m) {
-			return true
-		}
-	}
-	return false
 }
 
 func coded(code, msg string) error { return &policy.Error{Code: code, Msg: msg} }

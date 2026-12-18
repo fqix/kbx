@@ -87,7 +87,6 @@ export type {
     TableView,
     TermEvent,
     TestResult,
-    TshNode,
     UpdateBytes,
     UpdateEvent,
     UpdateInfo,

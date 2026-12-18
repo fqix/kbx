@@ -46,7 +46,6 @@ const emptyCluster = (): ClusterAccess => ({ server: "", auth: { type: "token" }
 function normalize(c: Connection): Connection {
   const n: Connection = { ...c };
   if (n.mode === "ssh-remote") n.ssh = n.ssh ?? { host: "" };
-  if (n.mode === "tsh-remote") n.tsh = n.tsh ?? { node: "" };
   if (n.mode !== "direct") n.remote = n.remote ?? { cred_source: "remote_kubeconfig" };
   if (n.mode === "direct" || n.remote?.cred_source === "kbx") n.cluster = n.cluster ?? emptyCluster();
   return n;
@@ -65,7 +64,6 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [contexts, setContexts] = useState<ContextInfo[]>([]);
-  const [tshNodes, setTshNodes] = useState<string[]>([]);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const ctxOp = useProgressOp();
   const testOp = useProgressOp();
@@ -127,15 +125,6 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
     setError("");
     try {
       setContexts((await ctxOp.run("contexts", (op) => RemoteService.RemoteContexts(op, conn, conn.remote?.kubeconfig_path ?? ""))) ?? []);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-
-  const loadTshNodes = async () => {
-    setError("");
-    try {
-      setTshNodes(((await RemoteService.TshNodes(conn.tsh?.proxy ?? "", conn.tsh?.cluster ?? "")) ?? []).map((n) => n.hostname));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -213,7 +202,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                 </Field>
               </div>
               <Field label={t("connection.dialog.mode")}>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {MODES.map((m) => (
                     <button
                       key={m}
@@ -222,7 +211,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                     >
                       <div className="font-medium">{MODE_LABELS[m]}</div>
                       <div className="text-xs text-muted-foreground">
-                        {m === "direct" ? t("connection.modes.directHint") : m === "ssh-remote" ? t("connection.modes.sshHint") : t("connection.modes.teleportHint")}
+                        {m === "direct" ? t("connection.modes.directHint") : t("connection.modes.sshHint")}
                       </div>
                     </button>
                   ))}
@@ -274,28 +263,6 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                   </Field>
                   <Field label={t("connection.dialog.sshArgs")} hint={t("connection.dialog.sshArgsHint")} className="col-span-2">
                     <Input value={(conn.ssh?.extra_args ?? []).join(" ")} onChange={(e) => set({ ssh: { ...conn.ssh!, extra_args: splitArgs(e.target.value) } })} />
-                  </Field>
-                </div>
-              )}
-
-              {mode === "tsh-remote" && (
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label={t("connection.dialog.node")} hint={t("connection.dialog.nodeHint")}>
-                    <div className="flex gap-2">
-                      <SuggestInput id="tsh-nodes" value={conn.tsh?.node ?? ""} options={tshNodes} onChange={(v) => set({ tsh: { ...conn.tsh!, node: v } })} />
-                      <Button variant="outline" onClick={() => void loadTshNodes()}>
-                        {t("connection.dialog.list")}
-                      </Button>
-                    </div>
-                  </Field>
-                  <Field label={t("connection.dialog.login")}>
-                    <Input value={conn.tsh?.login ?? ""} onChange={(e) => set({ tsh: { ...conn.tsh!, login: e.target.value } })} />
-                  </Field>
-                  <Field label={t("connection.dialog.proxy")} hint={t("connection.dialog.proxyHint")}>
-                    <Input value={conn.tsh?.proxy ?? ""} onChange={(e) => set({ tsh: { ...conn.tsh!, proxy: e.target.value } })} />
-                  </Field>
-                  <Field label={t("connection.dialog.leafCluster")}>
-                    <Input value={conn.tsh?.cluster ?? ""} onChange={(e) => set({ tsh: { ...conn.tsh!, cluster: e.target.value } })} />
                   </Field>
                 </div>
               )}

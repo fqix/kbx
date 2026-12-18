@@ -18,6 +18,5 @@ export type {
     RemoteKube,
     SSHTarget,
     SecretRef,
-    SyncSource,
-    TshTarget
+    SyncSource
 } from "./models.js";

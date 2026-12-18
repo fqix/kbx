@@ -17,12 +17,11 @@ func fullConnection() model.Connection {
 			Server: "https://k8s.example:6443", CAData: []byte("CA-PEM"), TLSServerName: "k8s", ProxyURL: "socks5://127.0.0.1:1080",
 			Auth: model.AuthConfig{
 				Type: model.AuthClientCert, CertData: []byte("CERT-PEM"), TokenRef: "ref-token", KeyRef: "ref-key",
-				Exec: &model.ExecConfig{Command: "tsh", Args: []string{"kube"}, Env: []model.EnvVar{{Name: "A", Value: "b"}}, APIVersion: "v1"},
+				Exec: &model.ExecConfig{Command: "kubelogin", Args: []string{"kube"}, Env: []model.EnvVar{{Name: "A", Value: "b"}}, APIVersion: "v1"},
 			},
 		},
 		MCPAuth:    &model.AuthConfig{Type: model.AuthToken, TokenRef: "ref-mcp-token", KeyRef: "ref-mcp-key"},
 		SSH:        &model.SSHTarget{Host: "bastion", Port: 2222, ExtraArgs: []string{"-J", "jump"}},
-		Tsh:        &model.TshTarget{Node: "n1"},
 		Remote:     &model.RemoteKube{CredSource: model.CredKbx},
 		Prometheus: &model.PrometheusConfig{Service: "monitoring/prometheus:web"},
 		Synced:     &model.SyncSource{Path: "/kube/config", Context: "a", Hash: "ref-hash"},

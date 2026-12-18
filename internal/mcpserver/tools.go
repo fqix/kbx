@@ -110,11 +110,6 @@ func via(c *model.Connection) string {
 	switch {
 	case c.Mode == model.ModeSSHRemote && c.SSH != nil:
 		return "ssh " + c.SSH.Host
-	case c.Mode == model.ModeTshRemote && c.Tsh != nil:
-		if c.Tsh.Cluster != "" {
-			return "tsh " + c.Tsh.Node + "@" + c.Tsh.Cluster
-		}
-		return "tsh " + c.Tsh.Node
 	default:
 		return "-"
 	}

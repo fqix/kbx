@@ -22,9 +22,9 @@ import (
 // Progress receives bootstrap progress messages.
 type Progress func(step string)
 
-// SessionError is a session setup or runtime error, with the tail of ssh / tsh stderr.
+// SessionError is a session setup or runtime error, with the tail of ssh's stderr.
 type SessionError struct {
-	Kind   string // ssh | tsh
+	Kind   string // the launcher's
 	Stage  string
 	Err    error
 	Stderr string

@@ -29,7 +29,7 @@ type Options struct {
 	Store       *store.Store // must have a cipher unless SecretsErr is set
 	SecretsErr  error        // why secrets are unavailable (e.g. keyring locked)
 	Dist        *remote.Dist // nil: remote modes cannot be tested
-	LauncherEnv []string     // askpass environment for ssh / tsh
+	LauncherEnv []string     // askpass environment for ssh
 	Version     string
 	Home        string // user home, for ~/.ssh/config and ~/.kbx
 	BundleDir   string // where a packaged app ships kbx-mcp and agent/; development builds usually have neither there
@@ -37,8 +37,8 @@ type Options struct {
 	PickFile    func(title, dir string) (string, error)
 	SaveFile    func(title, name string) (string, error) // asks where to save; "" when cancelled
 	PickFolder  func(title string) (string, error)       // "" when cancelled
-	// RunCommand runs an external command and returns its stdout (tsh ls,
-	// kbx-mcp version); replaced in tests.
+	// RunCommand runs an external command and returns its stdout
+	// (kbx-mcp version); replaced in tests.
 	RunCommand func(name string, args ...string) ([]byte, error)
 }
 

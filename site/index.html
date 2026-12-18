@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n="meta.title">kbx: Kubernetes behind your bastions, with an MCP server for AI agents</title>
-<meta name="description" data-i18n-content="meta.desc" content="kbx is a desktop app for Kubernetes clusters, direct or through SSH and Teleport hosts, with an MCP server that gives Claude Code, Codex, Cursor and other AI agents only the access you choose.">
+<meta name="description" data-i18n-content="meta.desc" content="kbx is a desktop app for Kubernetes clusters, direct or through SSH hosts, with an MCP server that gives Claude Code, Codex, Cursor and other AI agents only the access you choose.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root {
@@ -156,8 +156,8 @@ footer a { color: var(--muted); }
 <div class="hero">
   <div class="wrap">
     <span class="eyebrow" data-i18n="hero.eyebrow">Kubernetes desktop app + MCP server</span>
-    <h1 data-i18n="hero.title">Your clusters behind bastions and Teleport, in one window. AI agents too, on your terms.</h1>
-    <p class="lead" data-i18n="hero.lead">kbx reaches clusters directly or through the SSH and Teleport hosts you already use, without copying credentials around. Its MCP server lets Claude Code, Codex, Cursor and other AI agents look at the same clusters, read-only unless you say otherwise.</p>
+    <h1 data-i18n="hero.title">Your clusters behind bastions, in one window. AI agents too, on your terms.</h1>
+    <p class="lead" data-i18n="hero.lead">kbx reaches clusters directly or through the SSH hosts you already use, without copying credentials around. Its MCP server lets Claude Code, Codex, Cursor and other AI agents look at the same clusters, read-only unless you say otherwise.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/fqix/kbx/releases/latest" data-i18n="hero.download">Download</a>
       <a class="btn" href="https://github.com/fqix/kbx" data-i18n="hero.github">View on GitHub</a>
@@ -175,18 +175,17 @@ footer a { color: var(--muted); }
     <div class="sec-head">
       <div class="kicker" data-i18n="remote.kicker">Remote clusters</div>
       <h2 data-i18n="remote.title">Clusters only a bastion can reach work like any other.</h2>
-      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host or a Teleport node. kbx goes through that host for you: it starts a small agent there over your own session and talks to the API server through it. Nothing new listens on the network.</p>
+      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host. kbx goes through that host for you: it starts a small agent there over your own session and talks to the API server through it. Nothing new listens on the network.</p>
     </div>
     <div class="modes">
       <div class="mode"><b>ssh-remote</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.host">host from ~/.ssh/config</span><span class="arrow">── kbx-agent ──▶</span><span class="node">API server</span></div></div>
-      <div class="mode"><b>tsh-remote</b><div class="flow"><span class="node">kbx</span><span class="arrow">── tsh ssh ──▶</span><span class="node" data-i18n="remote.flow.node">Teleport node</span><span class="arrow">── kbx-agent ──▶</span><span class="node">API server</span></div></div>
       <div class="mode"><b>direct</b><div class="flow"><span class="node">kbx</span><span class="arrow">── HTTPS ──▶</span><span class="node">API server</span></div></div>
     </div>
     <div class="grid">
       <div class="card">
         <h3 data-i18n="remote.c1.t">Uses what you already have</h3>
         <ul>
-          <li data-i18n="remote.c1.1">The system <code>ssh</code> with your config, keys and jump hosts, or <code>tsh</code>.</li>
+          <li data-i18n="remote.c1.1">The system <code>ssh</code> with your config, keys and jump hosts.</li>
           <li data-i18n="remote.c1.2">Password, OTP and host-key prompts show up as dialogs.</li>
         </ul>
       </div>
@@ -213,7 +212,7 @@ footer a { color: var(--muted); }
     <div class="sec-head">
       <div class="kicker">kbx-mcp</div>
       <h2 data-i18n="mcp.title">Let your AI agent debug your clusters, only as far as you allow.</h2>
-      <p data-i18n="mcp.lead">kbx ships an MCP server for Claude Code, Codex, Cursor, VS Code, GitHub Copilot CLI, Gemini CLI, opencode, Qwen Code and other MCP clients. They use the connections you saved in kbx, including the ones behind SSH and Teleport hosts, with the limits you set for each.</p>
+      <p data-i18n="mcp.lead">kbx ships an MCP server for Claude Code, Codex, Cursor, VS Code, GitHub Copilot CLI, Gemini CLI, opencode, Qwen Code and other MCP clients. They use the connections you saved in kbx, including the ones behind SSH hosts, with the limits you set for each.</p>
     </div>
     <div class="two">
       <div class="stack">
@@ -264,7 +263,7 @@ footer a { color: var(--muted); }
     </div>
     <div class="layers">
       <div class="layer"><div class="n">01</div><h3 data-i18n="safety.1.t">The app</h3><p data-i18n="safety.1.p">Edits, deletes, drains, shells and port forwards are off.</p></div>
-      <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">The remote agent</h3><p data-i18n="safety.2.p">On SSH and Teleport hosts, the agent itself rejects changes.</p></div>
+      <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">The remote agent</h3><p data-i18n="safety.2.p">On SSH hosts, the agent itself rejects changes.</p></div>
       <div class="layer"><div class="n">03</div><h3 data-i18n="safety.3.t">Your terminal</h3><p data-i18n="safety.3.p"><code>kubectl</code> and <code>helm</code> in kbx terminals get the same filter.</p></div>
       <div class="layer"><div class="n">04</div><h3 data-i18n="safety.4.t">AI agents</h3><p data-i18n="safety.4.p">Write tools refuse before contacting the cluster.</p></div>
     </div>
@@ -355,7 +354,6 @@ footer a { color: var(--muted); }
         <thead><tr><th></th><th>kbx</th><th>Lens</th><th>Freelens</th></tr></thead>
         <tbody>
           <tr><td data-i18n="cmp.r.ssh">Clusters behind an SSH bastion</td><td class="y" data-i18n="cmp.kbx.ssh">Built in, through your ssh config</td><td class="n" data-i18n="cmp.lens.ssh">Not documented (direct or HTTP proxy)</td><td class="n" data-i18n="cmp.fl.ssh">Not built in (HTTP / SOCKS proxy setting)</td></tr>
-          <tr><td data-i18n="cmp.r.tsh">Teleport nodes</td><td class="y" data-i18n="cmp.kbx.tsh">Built in, through tsh</td><td class="n" data-i18n="cmp.lens.tsh">Not documented</td><td class="n" data-i18n="cmp.fl.tsh">Not built in</td></tr>
           <tr><td data-i18n="cmp.r.ro">Read-only production connections</td><td class="y" data-i18n="cmp.kbx.ro">Yes, enforced in the app, agent, terminal and MCP</td><td class="n" data-i18n="cmp.lens.ro">Not documented; use read-only RBAC</td><td class="n" data-i18n="cmp.fl.ro">Not found</td></tr>
           <tr><td data-i18n="cmp.r.mcp">MCP server for AI agents</td><td class="y" data-i18n="cmp.kbx.mcp">Included; read-only by default, limits per connection</td><td class="p" data-i18n="cmp.lens.mcp">Paid plans</td><td class="p" data-i18n="cmp.fl.mcp">Community extensions</td></tr>
           <tr><td data-i18n="cmp.r.acct">Account required</td><td class="y" data-i18n="cmp.no1">No</td><td class="p" data-i18n="cmp.lens.acct">Yes, a Lens ID</td><td class="y" data-i18n="cmp.no2">No</td></tr>
@@ -393,7 +391,7 @@ footer a { color: var(--muted); }
       </div></div>
       <div class="step"><div>
         <h3 data-i18n="inst.2.t">Add your clusters</h3>
-        <p data-i18n="inst.2.p">Import a kubeconfig, keep kubeconfig files in sync, or add a connection through an SSH or Teleport host.</p>
+        <p data-i18n="inst.2.p">Import a kubeconfig, keep kubeconfig files in sync, or add a connection through an SSH host.</p>
       </div></div>
       <div class="step"><div>
         <h3 data-i18n="inst.3.t">Connect your AI agent (optional)</h3>

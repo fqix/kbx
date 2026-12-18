@@ -146,10 +146,9 @@ func TestSaveValidation(t *testing.T) {
 		"name is required":     {Mode: model.ModeDirect},
 		"already exists":       {Name: "r", Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "x"}, Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig}},
 		"ssh host is required": {Name: "a", Mode: model.ModeSSHRemote, Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig}},
-		"tsh node is required": {Name: "a", Mode: model.ModeTshRemote, Tsh: &model.TshTarget{}, Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig}},
 		"cluster server":       {Name: "a", Mode: model.ModeDirect},
 		"only supported in direct": {Name: "a", Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "x"}, Remote: &model.RemoteKube{CredSource: model.CredKbx},
-			Cluster: &model.ClusterAccess{Server: "https://a", Auth: model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "tsh"}}}},
+			Cluster: &model.ClusterAccess{Server: "https://a", Auth: model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "kubelogin"}}}},
 		"unknown mode": {Name: "a", Mode: "telnet"},
 	}
 	for want, c := range cases {
@@ -169,7 +168,7 @@ func TestSecretsUnavailable(t *testing.T) {
 		t.Fatalf("storing a token should fail: %v", err)
 	}
 	exec := direct("exec", model.AuthExec)
-	exec.Cluster.Auth.Exec = &model.ExecConfig{Command: "tsh", APIVersion: "client.authentication.k8s.io/v1"}
+	exec.Cluster.Auth.Exec = &model.ExecConfig{Command: "kubelogin", APIVersion: "client.authentication.k8s.io/v1"}
 	if _, err := svc.Save(SaveInput{Connection: exec}); err != nil {
 		t.Fatalf("connections without secrets should still work: %v", err)
 	}
@@ -335,17 +334,6 @@ Host *
 	empty, _ := newCore(t, nil)
 	if hosts, err := NewRemoteService(empty).SSHHosts(); err != nil || len(hosts) != 0 {
 		t.Fatalf("a missing config is not an error: %v %v", hosts, err)
-	}
-}
-
-func TestParseTshNodes(t *testing.T) {
-	nodes, err := parseTshNodes([]byte(`[{"kind":"node","metadata":{"name":"uuid-2"},"spec":{"hostname":"web-1"}},
-		{"kind":"node","metadata":{"name":"uuid-1"},"spec":{"hostname":"db-1"}}]`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(nodes) != 2 || nodes[0].Hostname != "db-1" || nodes[0].Name != "uuid-1" {
-		t.Fatalf("got %+v", nodes)
 	}
 }
 

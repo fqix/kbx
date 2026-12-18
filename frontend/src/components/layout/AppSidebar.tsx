@@ -115,7 +115,7 @@ export function AppSidebar(props: {
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const items = props.connections.filter((c) => !q || [c.name, c.alias, c.env, c.note, c.ssh?.host, c.tsh?.node, c.cluster?.server].some((s) => s?.toLowerCase().includes(q)));
+    const items = props.connections.filter((c) => !q || [c.name, c.alias, c.env, c.note, c.ssh?.host, c.cluster?.server].some((s) => s?.toLowerCase().includes(q)));
     const used = groupBy(items, (c) => c.env || DEFAULT_ENV);
     const empty = q ? [] : props.environments.filter((e) => !used.some(([env]) => env === e));
     return [...used, ...empty.map((e): [string, ConnectionView[]] => [e, []])];

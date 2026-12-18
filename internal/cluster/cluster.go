@@ -159,7 +159,7 @@ type Options struct {
 	Interactive   bool                         // true for the GUI, false for kbx-mcp
 	ReadOnly      func(*model.Connection) bool // connections it returns true for are read-only at the agent; nil means only production connections are
 	PreferMCPAuth bool                         // use MCPAuth instead of Auth when a connection has one (kbx-mcp)
-	LauncherEnv   []string                     // extra environment for ssh / tsh, e.g. askpass (GUI)
+	LauncherEnv   []string                     // extra environment for ssh, e.g. askpass (GUI)
 	Progress      func(key, step string)
 }
 

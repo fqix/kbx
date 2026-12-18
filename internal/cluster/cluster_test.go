@@ -72,7 +72,7 @@ func TestDirectConfigProxy(t *testing.T) {
 func TestExecInteractiveMode(t *testing.T) {
 	c := model.Connection{Name: "x", Mode: model.ModeDirect, Cluster: &model.ClusterAccess{
 		Server: "https://a",
-		Auth:   model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "tsh", APIVersion: "client.authentication.k8s.io/v1", InteractiveMode: "Always"}},
+		Auth:   model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "kubelogin", APIVersion: "client.authentication.k8s.io/v1", InteractiveMode: "Always"}},
 	}}
 	rc, _ := DirectConfig(&c, nil, false)
 	if rc.ExecProvider.InteractiveMode != "Never" {

@@ -4,7 +4,7 @@
 
 # kbx
 
-**管理 Kubernetes 集群的桌面应用，可访问 SSH 堡垒机和 Teleport 后面的集群；自带 MCP server，AI agent 只能拿到你允许的权限。**
+**管理 Kubernetes 集群的桌面应用，可访问 SSH 堡垒机后面的集群；自带 MCP server，AI agent 只能拿到你允许的权限。**
 
 [![CI](https://github.com/fqix/kbx/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/kbx/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -19,7 +19,7 @@
 
 ## 为什么用 kbx
 
-- **能访问只有堡垒机才能到达的集群。** kbx 经过你已经在用的 SSH 或 Teleport 主机，不新开监听端口，kubeconfig 可以一直留在那台主机上。
+- **能访问只有堡垒机才能到达的集群。** kbx 经过你已经在用的 SSH 主机，不新开监听端口，kubeconfig 可以一直留在那台主机上。
 - **连生产环境也放心。** 连接标为生产后，在所有地方都是只读的：应用界面、远端 agent、kbx 的终端，以及 AI agent。
 - **AI agent 能做什么由你定。** Claude Code、Codex、Copilot 等 MCP 客户端只能看到你开放的连接；除非你打开写工具，否则只读。
 - **在应用里直接问集群的问题。** AI 对话可以用你本机已有的 Claude Code、Codex、Antigravity CLI 或 opencode，也可以用 Anthropic API key 或自建的 OpenAI 兼容模型。它只能看到你开放给它的连接，默认是只读的计划模式；切到执行模式后，每次修改都会先给你看预览，确认了才执行。可以同时进行多个对话，也可以添加文件和截图。
@@ -84,7 +84,7 @@ irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
 
 ## 快速开始
 
-1. 点 **Import kubeconfig**（导入 kubeconfig）选择要用的 context；要经过 SSH 或 Teleport 主机，就点 **New Connection**（新建连接）。
+1. 点 **Import kubeconfig**（导入 kubeconfig）选择要用的 context；要经过 SSH 主机，就点 **New Connection**（新建连接）。
 2. 在侧栏展开连接，开始浏览集群。按 <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> 可以跳到任何地方。
 3. 在连接设置里把生产集群标为 **Production**（生产），这样就无法从 kbx 修改它。
 
@@ -115,12 +115,12 @@ flowchart LR
     gui["kbx"]
     ai["AI agent"] --> mcp["kbx-mcp"]
   end
-  subgraph remote["SSH 或 Teleport 主机"]
+  subgraph remote["SSH 主机"]
     agent["kbx-agent"]
   end
   api[("Kubernetes API")]
-  gui -- "ssh / tsh" --> agent
-  mcp -- "ssh / tsh" --> agent
+  gui -- "ssh" --> agent
+  mcp -- "ssh" --> agent
   agent --> api
   gui -- "直连" --> api
   mcp -- "直连" --> api
@@ -130,9 +130,8 @@ flowchart LR
 |---|---|---|
 | `direct` | kbx 直接访问 API server | 从 kubeconfig 导入 |
 | `ssh-remote` | 经 `~/.ssh/config` 里的主机，沿用你的密钥和跳板机 | 该主机上的 kubeconfig，或导入的凭据 |
-| `tsh-remote` | 经 Teleport 节点，使用 `tsh ssh` | 该节点上的 kubeconfig，或导入的凭据 |
 
-远端模式下，kbx 通过你自己的会话在主机上启动一个小程序 `kbx-agent`，并在该会话的标准输入输出上用 HTTP/2 与它通信。
+`ssh-remote` 模式下，kbx 通过你自己的会话在主机上启动一个小程序 `kbx-agent`，并在该会话的标准输入输出上用 HTTP/2 与它通信。
 
 ## 安全模型
 
@@ -153,7 +152,7 @@ Kubernetes RBAC 仍是最后一道防线：以上限制只管得住经过 kbx �
 
 ## 项目状态
 
-kbx 还处于早期阶段，尚未发布版本，设置项和插件协议都可能变化。`direct` 和 `ssh-remote` 连接有针对真实集群的集成测试；`tsh-remote`，以及 Windows 和 Linux 上的应用用得还不多，特别欢迎反馈。
+kbx 还处于早期阶段，尚未发布版本，设置项和插件协议都可能变化。所有连接方式都有针对真实集群的集成测试；Windows 和 Linux 上的应用用得还不多，特别欢迎反馈。
 
 ## 参与贡献
 

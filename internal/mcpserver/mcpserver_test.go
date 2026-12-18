@@ -174,9 +174,6 @@ func TestMapError(t *testing.T) {
 	}{
 		{&remote.SessionError{Kind: "ssh", Stage: "setup", Err: errors.New("x")}, CodeSSHFailed},
 		{&remote.SessionError{Kind: "ssh", Stage: "install agent", Err: errors.New("x")}, CodeAgentInstall},
-		{&remote.SessionError{Kind: "tsh", Stage: "setup", Err: errors.New("x"), Stderr: "ERROR: Your session has expired"}, CodeTshLogin},
-		{&remote.SessionError{Kind: "tsh", Stage: "setup", Err: errors.New("x"), Stderr: "node not found"}, CodeTshFailed},
-		{&remote.SessionError{Kind: "tsh", Stage: "setup", Err: errors.New("x"), Stderr: "x509: certificate has expired"}, CodeTshFailed},
 		{secret.ErrKeyringAccess, CodeKeyringAccess},
 		{&apierrors.StatusError{ErrStatus: metav1.Status{Reason: "KbxReadOnly", Message: "read-only connection", Code: 403}}, policy.CodeReadOnly},
 		{apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "x", errors.New("rbac")), CodeClusterError},

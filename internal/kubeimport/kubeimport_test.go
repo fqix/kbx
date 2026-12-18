@@ -43,7 +43,7 @@ users:
   user:
     exec:
       apiVersion: client.authentication.k8s.io/v1
-      command: tsh
+      command: kubelogin
       args: [kube, credentials]
       env: [{name: A, value: b}]
       interactiveMode: Never
@@ -102,7 +102,7 @@ func TestParseFile(t *testing.T) {
 
 	ex := byName["exec"]
 	e := ex.Connection.Cluster.Auth.Exec
-	if e == nil || e.Command != "tsh" || e.InteractiveMode != "Never" || len(e.Env) != 1 || !ex.Connection.Cluster.InsecureSkipTLS || len(ex.Warnings) == 0 {
+	if e == nil || e.Command != "kubelogin" || e.InteractiveMode != "Never" || len(e.Env) != 1 || !ex.Connection.Cluster.InsecureSkipTLS || len(ex.Warnings) == 0 {
 		t.Fatalf("wrong exec config: %+v %+v", ex, e)
 	}
 

@@ -552,7 +552,6 @@ export interface ConnectionView {
      */
     "mcp_auth"?: model$0.AuthConfig | null;
     "ssh"?: model$0.SSHTarget | null;
-    "tsh"?: model$0.TshTarget | null;
     "remote"?: model$0.RemoteKube | null;
 
     /**
@@ -1140,14 +1139,6 @@ export interface TestResult {
     "platform"?: string;
     "error"?: string;
     "seconds": number;
-}
-
-/**
- * TshNode is a node listed by `tsh ls`.
- */
-export interface TshNode {
-    "name": string;
-    "hostname": string;
 }
 
 /**

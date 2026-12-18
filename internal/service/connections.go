@@ -199,19 +199,11 @@ func validate(c *model.Connection) error {
 	needCluster := false
 	switch c.Mode {
 	case model.ModeDirect:
-		c.SSH, c.Tsh, c.Remote = nil, nil, nil
+		c.SSH, c.Remote = nil, nil
 		needCluster = true
-	case model.ModeSSHRemote, model.ModeTshRemote:
-		if c.Mode == model.ModeSSHRemote {
-			c.Tsh = nil
-			if c.SSH == nil || strings.TrimSpace(c.SSH.Host) == "" {
-				return errors.New("ssh host is required")
-			}
-		} else {
-			c.SSH = nil
-			if c.Tsh == nil || strings.TrimSpace(c.Tsh.Node) == "" {
-				return errors.New("tsh node is required")
-			}
+	case model.ModeSSHRemote:
+		if c.SSH == nil || strings.TrimSpace(c.SSH.Host) == "" {
+			return errors.New("ssh host is required")
 		}
 		if c.Remote == nil {
 			return errors.New("remote cluster settings are required")

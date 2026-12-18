@@ -95,9 +95,9 @@ func (s *ConnectionService) ParseSource(text string, base model.Connection) (Sav
 	}
 	// the form can only show values it knows
 	switch src.Mode {
-	case model.ModeDirect, model.ModeSSHRemote, model.ModeTshRemote:
+	case model.ModeDirect, model.ModeSSHRemote:
 	default:
-		return SaveInput{}, fmt.Errorf("unknown mode %q; use direct, ssh-remote or tsh-remote", src.Mode)
+		return SaveInput{}, fmt.Errorf("unknown mode %q; use direct or ssh-remote", src.Mode)
 	}
 	if r := src.Remote; r != nil && r.CredSource != model.CredRemoteKubeconfig && r.CredSource != model.CredKbx {
 		return SaveInput{}, fmt.Errorf("unknown remote.cred_source %q; use remote_kubeconfig or kbx", r.CredSource)

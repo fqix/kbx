@@ -1,4 +1,4 @@
-// kbx-agent runs on the remote host and is started by kbx over an ssh / tsh session.
+// kbx-agent runs on the remote host and is started by kbx over an ssh session.
 //
 //	kbx-agent serve --stdio            serve an h2c proxy on stdin/stdout
 //	kbx-agent contexts [--kubeconfig]  list contexts in the remote kubeconfig

@@ -70,7 +70,6 @@ export type {
   SyncResult,
   TermEvent,
   TestResult,
-  TshNode,
   Usage,
   UsageList,
   UpdateStatus,
@@ -91,7 +90,6 @@ export type {
   MCPPolicy,
   RemoteKube,
   SSHTarget,
-  TshTarget,
 } from "../../bindings/github.com/fqix/kbx/internal/model";
 export type { Model as ChatModel } from "../../bindings/github.com/fqix/kbx/internal/chat";
 export type { ContextInfo } from "../../bindings/github.com/fqix/kbx/internal/agent";

@@ -1,4 +1,4 @@
-// Package remote is the local side of the remote modes: it starts kbx-agent over ssh / tsh
+// Package remote is the local side of the remote modes: it starts kbx-agent over ssh
 // and runs HTTP/2 over the session's stdin/stdout.
 package remote
 
@@ -18,12 +18,12 @@ type Launcher interface {
 	Command(remoteCmd string) *exec.Cmd
 	// Key identifies the session: connections with the same Key share one session and agent.
 	Key() string
-	// Kind is "ssh" or "tsh", for error messages.
+	// Kind is "ssh", for error messages.
 	Kind() string
 }
 
 // NewLauncher creates the Launcher for the connection mode. With interactive=false all prompts are disabled (kbx-mcp).
-// env is added to the environment of ssh / tsh, e.g. the GUI's askpass settings.
+// env is added to the environment of ssh, e.g. the GUI's askpass settings.
 func NewLauncher(c *model.Connection, interactive bool, env []string) (Launcher, error) {
 	switch c.Mode {
 	case model.ModeSSHRemote:
@@ -31,11 +31,6 @@ func NewLauncher(c *model.Connection, interactive bool, env []string) (Launcher,
 			return nil, errors.New("ssh-remote connection has no host")
 		}
 		return &SSHLauncher{Target: *c.SSH, Interactive: interactive, Env: env}, nil
-	case model.ModeTshRemote:
-		if c.Tsh == nil || c.Tsh.Node == "" {
-			return nil, errors.New("tsh-remote connection has no node")
-		}
-		return &TshLauncher{Target: *c.Tsh, Interactive: interactive, Env: env}, nil
 	default:
 		return nil, fmt.Errorf("connection mode %q is not a remote mode", c.Mode)
 	}
@@ -82,46 +77,6 @@ func (l *SSHLauncher) Key() string {
 }
 
 func (l *SSHLauncher) Kind() string { return "ssh" }
-
-// TshLauncher runs Teleport's tsh ssh with the current tsh login.
-type TshLauncher struct {
-	Target      model.TshTarget
-	Interactive bool
-	Binary      string // default "tsh"
-	Env         []string
-}
-
-// Args returns the tsh arguments (without the program name).
-func (l *TshLauncher) Args(remoteCmd string) []string {
-	args := []string{"ssh", "--no-tty"}
-	if !l.Interactive {
-		args = append(args, "--no-relogin")
-	}
-	if l.Target.Proxy != "" {
-		args = append(args, "--proxy", l.Target.Proxy)
-	}
-	if l.Target.Cluster != "" {
-		args = append(args, "--cluster", l.Target.Cluster)
-	}
-	if l.Target.Login != "" {
-		args = append(args, "--login", l.Target.Login)
-	}
-	return append(args, l.Target.Node, remoteCmd)
-}
-
-func (l *TshLauncher) Command(remoteCmd string) *exec.Cmd {
-	bin := l.Binary
-	if bin == "" {
-		bin = "tsh"
-	}
-	return newCmd(bin, l.Args(remoteCmd), l.Env)
-}
-
-func (l *TshLauncher) Key() string {
-	return fmt.Sprintf("tsh:%s/%s/%s@%s", l.Target.Proxy, l.Target.Cluster, l.Target.Login, l.Target.Node)
-}
-
-func (l *TshLauncher) Kind() string { return "tsh" }
 
 func newCmd(bin string, args, env []string) *exec.Cmd {
 	cmd := exec.Command(bin, args...)

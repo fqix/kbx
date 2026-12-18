@@ -35,7 +35,7 @@ export function WelcomePage(props: {
 }) {
   const t = useT();
   const conns = props.connections;
-  const remoteHosts = new Set(conns.filter((c) => c.mode !== "direct").map((c) => c.ssh?.host ?? c.tsh?.node)).size;
+  const remoteHosts = new Set(conns.filter((c) => c.mode !== "direct").map((c) => c.ssh?.host)).size;
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5 px-8 py-10">
       <div className="grid grid-cols-3 gap-4">

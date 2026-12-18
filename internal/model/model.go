@@ -7,7 +7,6 @@ import "slices"
 const (
 	ModeDirect    = "direct"
 	ModeSSHRemote = "ssh-remote"
-	ModeTshRemote = "tsh-remote"
 )
 
 // Auth types
@@ -40,7 +39,6 @@ type Connection struct {
 	Cluster *ClusterAccess `json:"cluster,omitempty"`
 	MCPAuth *AuthConfig    `json:"mcp_auth,omitempty"` // optional: credentials for kbx-mcp only (e.g. a read-only ServiceAccount)
 	SSH     *SSHTarget     `json:"ssh,omitempty"`
-	Tsh     *TshTarget     `json:"tsh,omitempty"`
 	Remote  *RemoteKube    `json:"remote,omitempty"`
 
 	Prometheus *PrometheusConfig `json:"prometheus,omitempty"` // where the cluster's Prometheus is; nil looks for it
@@ -121,14 +119,6 @@ type SSHTarget struct {
 	ExtraArgs []string `json:"extra_args,omitempty"`
 }
 
-// TshTarget is the Teleport node for tsh-remote mode.
-type TshTarget struct {
-	Node    string `json:"node"`
-	Login   string `json:"login,omitempty"`
-	Proxy   string `json:"proxy,omitempty"`
-	Cluster string `json:"cluster,omitempty"`
-}
-
 // RemoteKube describes the credentials the remote agent uses to reach the cluster.
 type RemoteKube struct {
 	CredSource     string `json:"cred_source"`
@@ -138,7 +128,7 @@ type RemoteKube struct {
 
 // IsRemote reports whether the connection goes through a remote agent.
 func (c *Connection) IsRemote() bool {
-	return c.Mode == ModeSSHRemote || c.Mode == ModeTshRemote
+	return c.Mode == ModeSSHRemote
 }
 
 // Kinds of model service the AI chat can use, besides the agent CLIs (see chat.Agents)

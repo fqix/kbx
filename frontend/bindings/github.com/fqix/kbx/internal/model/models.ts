@@ -228,7 +228,6 @@ export interface Connection {
      */
     "mcp_auth"?: AuthConfig | null;
     "ssh"?: SSHTarget | null;
-    "tsh"?: TshTarget | null;
     "remote"?: RemoteKube | null;
 
     /**
@@ -350,14 +349,4 @@ export interface SyncSource {
      * of the context's settings, to notice changes
      */
     "hash": string;
-}
-
-/**
- * TshTarget is the Teleport node for tsh-remote mode.
- */
-export interface TshTarget {
-    "node": string;
-    "login"?: string;
-    "proxy"?: string;
-    "cluster"?: string;
 }
