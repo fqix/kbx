@@ -15,7 +15,7 @@ A desktop app for Kubernetes connections, in the spirit of [DBX](https://github.
 
 Production connections are read-only everywhere: in the GUI, at the remote agent, through the local proxy and for kbx-mcp.
 
-Design: [docs/design.md](docs/design.md) (Chinese).
+Website: <https://fqix.github.io/kbx> (source in `site/`). Design: [docs/design.md](docs/design.md) (Chinese).
 
 ## Install
 

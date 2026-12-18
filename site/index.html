@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="meta.title">kbx: Kubernetes behind your bastions, with an MCP server for Claude Code</title>
+<meta name="description" data-i18n-content="meta.desc" content="kbx is a desktop app for Kubernetes clusters, direct or through SSH and Teleport hosts, with an MCP server that gives Claude Code only the access you choose.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171717'/%3E%3Ctext x='16' y='22' font-family='ui-monospace,Menlo,monospace' font-size='15' font-weight='700' fill='%23fafafa' text-anchor='middle'%3Ekb%3C/text%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #ffffff; --fg: #171717; --muted: #737373; --subtle: #f5f5f5; --border: #e5e5e5; --card: #ffffff;
+  --accent: #171717; --accent-fg: #fafafa; --ok: #16a34a; --warn: #b45309; --bad: #dc2626; --code-bg: #f5f5f5;
+  --radius: 10px;
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0a0a0a; --fg: #ededed; --muted: #a1a1a1; --subtle: #171717; --border: #262626; --card: #111111;
+    --accent: #ededed; --accent-fg: #0a0a0a; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --code-bg: #171717; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+code, pre { font-family: var(--mono); font-size: 0.875em; }
+code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 5px; padding: 0.1em 0.35em; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; margin: 0; }
+pre code { background: none; border: 0; padding: 0; font-size: 1em; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+header.top .wrap { display: flex; align-items: center; height: 56px; gap: 20px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
+.logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; font: 700 12px var(--mono); }
+nav { display: flex; gap: 18px; margin-left: auto; font-size: 14px; align-items: center; }
+nav a { text-decoration: none; color: var(--muted); white-space: nowrap; }
+nav a:hover { color: var(--fg); }
+.lang { border: 1px solid var(--border); background: none; color: var(--fg); border-radius: 6px; font: 13px var(--font); padding: 3px 10px; cursor: pointer; }
+@media (max-width: 820px) { nav a.opt { display: none; } }
+
+.btn { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 8px; font-size: 14px; font-weight: 500; text-decoration: none; border: 1px solid var(--border); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn:hover { opacity: 0.88; }
+
+.hero { padding: 72px 0 24px; text-align: center; }
+.eyebrow { display: inline-block; font-size: 13px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px; margin-bottom: 20px; }
+h1 { font-size: clamp(32px, 5.2vw, 54px); line-height: 1.1; letter-spacing: -0.035em; margin: 0 auto 18px; max-width: 900px; }
+.lead { font-size: 18px; color: var(--muted); max-width: 700px; margin: 0 auto 28px; }
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.platforms { margin-top: 14px; font-size: 13px; color: var(--muted); }
+
+.shot { margin: 0; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--subtle); }
+.shot figcaption { color: var(--muted); font-size: 13.5px; margin-top: 10px; }
+.hero .shot { max-width: 1060px; margin: 48px auto 0; }
+.hero .shot img { box-shadow: 0 30px 80px -30px rgba(0,0,0,0.35); }
+.hero .shot figcaption { text-align: center; }
+
+section { padding: 80px 0; border-top: 1px solid var(--border); }
+.sec-head { max-width: 740px; margin-bottom: 36px; }
+.kicker { font: 500 13px var(--mono); color: var(--muted); margin-bottom: 8px; }
+h2 { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.18; letter-spacing: -0.025em; margin: 0 0 12px; }
+.sec-head p { color: var(--muted); margin: 0; font-size: 17px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+.card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 20px 22px 18px; }
+.card h3 { margin: 0 0 8px; font-size: 16.5px; letter-spacing: -0.01em; }
+.card ul { margin: 0; padding-left: 18px; font-size: 14.5px; }
+.card li { margin: 4px 0; }
+.card li::marker { color: var(--muted); }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
+.stack { display: grid; gap: 16px; }
+.note { color: var(--muted); font-size: 14px; margin-top: 16px; }
+
+/* connection modes */
+.modes { display: grid; gap: 12px; margin-bottom: 16px; }
+.mode { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 16px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 18px; background: var(--card); }
+.mode b { font-family: var(--mono); font-size: 14px; }
+.flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.node { border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; background: var(--subtle); white-space: nowrap; }
+.arrow { color: var(--muted); font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+@media (max-width: 640px) { .mode { grid-template-columns: minmax(0, 1fr); } }
+
+/* MCP */
+.scroll-x { overflow-x: auto; }
+table.tools { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.tools td, table.tools th { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.tools th { color: var(--muted); font-weight: 500; }
+table.tools td:first-child { font-family: var(--mono); font-size: 13px; }
+.pill { display: inline-block; font-size: 11px; border-radius: 999px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); color: var(--warn); margin-left: 6px; font-family: var(--font); }
+.chat { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 18px; font-size: 14px; }
+.chat .u { background: var(--subtle); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.chat .call { font-family: var(--mono); font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--border); padding: 2px 0 2px 10px; margin: 6px 0; overflow-wrap: anywhere; }
+.chat .a { margin-top: 10px; }
+
+/* safety */
+.layers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.layer { padding: 18px 20px; border-right: 1px solid var(--border); background: var(--card); }
+.layer:last-child { border-right: 0; }
+.layer .n { font: 600 12px var(--mono); color: var(--muted); }
+.layer h3 { margin: 6px 0 6px; font-size: 15.5px; }
+.layer p { margin: 0; color: var(--muted); font-size: 14px; }
+
+/* gallery */
+.gallery { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-bottom: 36px; }
+@media (max-width: 760px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
+
+/* comparison */
+table.cmp { width: 100%; border-collapse: collapse; font-size: 14.5px; min-width: 640px; }
+table.cmp th, table.cmp td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.cmp thead th { font-weight: 600; border-bottom: 2px solid var(--border); }
+table.cmp td:first-child { font-weight: 500; width: 26%; }
+table.cmp td:nth-child(2) { background: color-mix(in srgb, var(--subtle) 70%, transparent); }
+.y { color: var(--ok); } .p { color: var(--warn); } .n { color: var(--muted); }
+
+/* install */
+.steps { counter-reset: s; display: grid; gap: 18px; }
+.step { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; }
+.step::before { counter-increment: s; content: counter(s); width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); display: grid; place-items: center; font: 600 13px var(--mono); }
+.step h3 { margin: 3px 0 6px; font-size: 16px; }
+.step p, .step li { color: var(--muted); font-size: 14.5px; }
+.step p { margin: 0 0 10px; }
+.step ul { margin: 0 0 10px; padding-left: 18px; }
+
+footer { border-top: 1px solid var(--border); padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space-between; }
+footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><span class="logo">kb</span>kbx</a>
+    <nav>
+      <a class="opt" href="#remote" data-i18n="nav.remote">Remote clusters</a>
+      <a class="opt" href="#mcp" data-i18n="nav.mcp">Claude Code</a>
+      <a class="opt" href="#features" data-i18n="nav.features">Features</a>
+      <a class="opt" href="#compare" data-i18n="nav.compare">Compare</a>
+      <a href="#install" data-i18n="nav.install">Install</a>
+      <a href="https://github.com/fqix/kbx">GitHub</a>
+      <button class="lang" id="lang" type="button" aria-label="Language">中文</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <span class="eyebrow" data-i18n="hero.eyebrow">Kubernetes desktop app + MCP server</span>
+    <h1 data-i18n="hero.title">Your clusters behind bastions and Teleport, in one window. Claude Code too, on your terms.</h1>
+    <p class="lead" data-i18n="hero.lead">kbx reaches clusters directly or through the SSH and Teleport hosts you already use, without copying credentials around. Its MCP server lets Claude Code look at the same clusters, read-only unless you say otherwise.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/fqix/kbx/releases/latest" data-i18n="hero.download">Download</a>
+      <a class="btn" href="https://github.com/fqix/kbx" data-i18n="hero.github">View on GitHub</a>
+    </div>
+    <div class="platforms" data-i18n="hero.platforms">macOS (Apple silicon and Intel) · Windows · Linux</div>
+    <figure class="shot">
+      <img src="img/overview.png" width="1800" height="1129" data-i18n-alt="shot.overview.alt" alt="kbx cluster overview: nodes, CPU and memory, workloads by status, and a CPU chart from Prometheus">
+      <figcaption data-i18n="shot.overview.cap">Cluster overview: live usage from metrics-server, history from the cluster's Prometheus.</figcaption>
+    </figure>
+  </div>
+</div>
+
+<section id="remote">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="kicker" data-i18n="remote.kicker">Remote clusters</div>
+      <h2 data-i18n="remote.title">Clusters only a bastion can reach work like any other.</h2>
+      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host or a Teleport node. kbx goes through that host for you: it starts a small agent there over your own session and talks to the API server through it. Nothing new listens on the network.</p>
+    </div>
+    <div class="modes">
+      <div class="mode"><b>ssh-remote</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.host">host from ~/.ssh/config</span><span class="arrow">── kbx-agent ──▶</span><span class="node">API server</span></div></div>
+      <div class="mode"><b>tsh-remote</b><div class="flow"><span class="node">kbx</span><span class="arrow">── tsh ssh ──▶</span><span class="node" data-i18n="remote.flow.node">Teleport node</span><span class="arrow">── kbx-agent ──▶</span><span class="node">API server</span></div></div>
+      <div class="mode"><b>direct</b><div class="flow"><span class="node">kbx</span><span class="arrow">── HTTPS ──▶</span><span class="node">API server</span></div></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3 data-i18n="remote.c1.t">Uses what you already have</h3>
+        <ul>
+          <li data-i18n="remote.c1.1">The system <code>ssh</code> with your config, keys and jump hosts, or <code>tsh</code>.</li>
+          <li data-i18n="remote.c1.2">Password, OTP and host-key prompts show up as dialogs.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="remote.c2.t">Credentials stay put</h3>
+        <ul>
+          <li data-i18n="remote.c2.1">Use the kubeconfig that's already on the remote host.</li>
+          <li data-i18n="remote.c2.2">Or import one; it's encrypted with a key kept in your system keyring.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="remote.c3.t">Everything works remotely</h3>
+        <ul>
+          <li data-i18n="remote.c3.1">Browsing, logs, shells, port forwards, Helm and metrics.</li>
+          <li data-i18n="remote.c3.2">Even your own <code>kubectl</code> and <code>helm</code>, in a terminal kbx opens.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="mcp">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="kicker">kbx-mcp</div>
+      <h2 data-i18n="mcp.title">Let Claude Code debug your clusters, only as far as you allow.</h2>
+      <p data-i18n="mcp.lead">kbx ships an MCP server. Claude Code uses the connections you saved in kbx, including the ones behind SSH and Teleport hosts, with the limits you set for each.</p>
+    </div>
+    <div class="two">
+      <div class="stack">
+        <div class="chat">
+          <div class="u" data-i18n="mcp.chat.q">Why is checkout failing in the shop namespace?</div>
+          <div class="call">kbx_get pods -n shop</div>
+          <div class="call">kbx_logs checkout-5d99f97ff6-5cb9q</div>
+          <div class="call">kbx_describe deployment/checkout</div>
+          <div class="a" data-i18n="mcp.chat.a">The container exits at startup with “PAYMENTS_URL is not set”, and the Deployment doesn't set that variable. Add it to the container's env and the Pods will start.</div>
+        </div>
+        <div class="card">
+          <h3 data-i18n="mcp.ctl.t">You decide what it can do</h3>
+          <ul>
+            <li data-i18n="mcp.ctl.1">No connection is shared until you turn it on.</li>
+            <li data-i18n="mcp.ctl.2">Read-only by default; write tools are turned on one by one.</li>
+            <li data-i18n="mcp.ctl.3">Limit each connection to some namespaces, block resource types, mask Secret values.</li>
+            <li data-i18n="mcp.ctl.4">Production connections are always read-only.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="stack">
+        <figure class="shot">
+          <img src="img/mcp.png" width="1200" height="835" loading="lazy" data-i18n-alt="shot.mcp.alt" alt="MCP access settings: read-only mode, and per-connection namespaces and denied resources">
+          <figcaption data-i18n="shot.mcp.cap">Choose which connections Claude Code may use, and how far.</figcaption>
+        </figure>
+        <div class="scroll-x">
+          <table class="tools">
+            <tr><th data-i18n="mcp.th.tool">Tool</th><th data-i18n="mcp.th.what">What it does</th></tr>
+            <tr><td>kbx_get / kbx_describe</td><td data-i18n="mcp.t.get">List objects, or read one with its events</td></tr>
+            <tr><td>kbx_events / kbx_logs</td><td data-i18n="mcp.t.logs">Recent events and container logs</td></tr>
+            <tr><td>kbx_top / kbx_metrics</td><td data-i18n="mcp.t.metrics">Current usage, and history from Prometheus</td></tr>
+            <tr><td>kbx_helm_releases</td><td data-i18n="mcp.t.helm">Helm releases and their history</td></tr>
+            <tr><td>kbx_api_resources / kbx_explain</td><td data-i18n="mcp.t.explain">Find resource types and field docs</td></tr>
+            <tr><td>kbx_apply / kbx_scale<span class="pill" data-i18n="mcp.write">write</span></td><td data-i18n="mcp.t.apply">Apply manifests with a diff, change replicas</td></tr>
+            <tr><td>kbx_rollout_restart / kbx_delete<span class="pill" data-i18n="mcp.write2">write</span></td><td data-i18n="mcp.t.restart">Restart a workload, delete one object</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="safety">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="kicker" data-i18n="safety.kicker">Safety</div>
+      <h2 data-i18n="safety.title">Mark a connection as production, and every path refuses changes.</h2>
+    </div>
+    <div class="layers">
+      <div class="layer"><div class="n">01</div><h3 data-i18n="safety.1.t">The app</h3><p data-i18n="safety.1.p">Edits, deletes, drains, shells and port forwards are off.</p></div>
+      <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">The remote agent</h3><p data-i18n="safety.2.p">On SSH and Teleport hosts, the agent itself rejects changes.</p></div>
+      <div class="layer"><div class="n">03</div><h3 data-i18n="safety.3.t">Your terminal</h3><p data-i18n="safety.3.p"><code>kubectl</code> and <code>helm</code> in kbx terminals get the same filter.</p></div>
+      <div class="layer"><div class="n">04</div><h3 data-i18n="safety.4.t">Claude Code</h3><p data-i18n="safety.4.p">Write tools refuse before contacting the cluster.</p></div>
+    </div>
+    <p class="note" data-i18n="safety.note">Kubernetes RBAC is still the final guard: for connections you share with Claude Code, you can give kbx-mcp its own read-only credentials.</p>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="kicker" data-i18n="feat.kicker">Features</div>
+      <h2 data-i18n="feat.title">Everything else you'd open a terminal for.</h2>
+    </div>
+    <div class="gallery">
+      <figure class="shot">
+        <img src="img/pods-drawer.png" width="1800" height="1129" loading="lazy" data-i18n-alt="shot.pods.alt" alt="Pod list with a details drawer showing status, usage, node and conditions">
+        <figcaption data-i18n="shot.pods.cap">Live lists, and a details drawer for every kind.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/logs.png" width="1800" height="1129" loading="lazy" data-i18n-alt="shot.logs.alt" alt="Following a pod's logs with timestamps">
+        <figcaption data-i18n="shot.logs.cap">Follow logs from one container or all of them, search them, save them.</figcaption>
+      </figure>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3 data-i18n="feat.browse.t">Browse and inspect</h3>
+        <ul>
+          <li data-i18n="feat.browse.1">Every resource type, custom resources included; types you can't list are folded away.</li>
+          <li data-i18n="feat.browse.2">Sorting, label filters, several namespaces at once, batch delete.</li>
+          <li data-i18n="feat.browse.3">Details for each kind, related objects, YAML and events; Secrets stay masked until you ask.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="feat.change.t">Change things safely</h3>
+        <ul>
+          <li data-i18n="feat.change.1">Edit YAML with a diff preview, or apply from templates.</li>
+          <li data-i18n="feat.change.2">Scale, restart, delete; cordon and drain Nodes, respecting disruption budgets.</li>
+          <li data-i18n="feat.change.3">Run a CronJob now, suspend or resume it.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="feat.term.t">Shells and port forwards</h3>
+        <ul>
+          <li data-i18n="feat.term.1">A shell in any container, or a root shell on a Node.</li>
+          <li data-i18n="feat.term.2">Forward ports from Pods and Services to your computer.</li>
+          <li data-i18n="feat.term.3">A local terminal where <code>kubectl</code> and <code>helm</code> already point at the cluster, with no real credentials on disk.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="feat.helm.t">Helm</h3>
+        <ul>
+          <li data-i18n="feat.helm.1">Releases with values, resources, history and diffs between revisions, read straight from the cluster.</li>
+          <li data-i18n="feat.helm.2">Upgrade, roll back, uninstall, and install from your repositories with the <code>helm</code> on your computer.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="feat.metrics.t">Usage and metrics</h3>
+        <ul>
+          <li data-i18n="feat.metrics.1">Requests and limits against capacity, workloads by status, recent warnings.</li>
+          <li data-i18n="feat.metrics.2">CPU, memory and network charts from the Prometheus already in your cluster, found automatically.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="feat.more.t">Make it yours</h3>
+        <ul>
+          <li data-i18n="feat.more.1">Command palette (<code>⌘K</code> / <code>Ctrl+K</code>), and kubeconfig files kept in sync.</li>
+          <li data-i18n="feat.more.2">Eight color themes, including Nord, Dracula, Solarized and Tokyo Night.</li>
+          <li data-i18n="feat.more.3">Plugins add panels, actions and commands for your own resources, with only the permissions you approve. <a href="https://github.com/fqix/kbx/blob/main/docs/plugins.md">Plugin guide</a></li>
+        </ul>
+      </div>
+    </div>
+    <figure class="shot" style="margin-top:36px">
+      <img src="img/helm.png" width="1800" height="1129" loading="lazy" data-i18n-alt="shot.helm.alt" alt="Helm release details: status, chart, sources and the resources it installed">
+      <figcaption data-i18n="shot.helm.cap">Helm releases are read from the cluster; changes go through your local helm.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="kicker" data-i18n="cmp.kicker">Compare</div>
+      <h2 data-i18n="cmp.title">How kbx compares with Lens and Freelens</h2>
+      <p data-i18n="cmp.lead">All three browse clusters, show metrics, manage Helm and open shells. They differ in how they reach clusters, how they protect production, and how AI tools get access.</p>
+    </div>
+    <div class="scroll-x">
+      <table class="cmp">
+        <thead><tr><th></th><th>kbx</th><th>Lens</th><th>Freelens</th></tr></thead>
+        <tbody>
+          <tr><td data-i18n="cmp.r.ssh">Clusters behind an SSH bastion</td><td class="y" data-i18n="cmp.kbx.ssh">Built in, through your ssh config</td><td class="n" data-i18n="cmp.lens.ssh">Not documented (direct or HTTP proxy)</td><td class="n" data-i18n="cmp.fl.ssh">Not built in (HTTP / SOCKS proxy setting)</td></tr>
+          <tr><td data-i18n="cmp.r.tsh">Teleport nodes</td><td class="y" data-i18n="cmp.kbx.tsh">Built in, through tsh</td><td class="n" data-i18n="cmp.lens.tsh">Not documented</td><td class="n" data-i18n="cmp.fl.tsh">Not built in</td></tr>
+          <tr><td data-i18n="cmp.r.ro">Read-only production connections</td><td class="y" data-i18n="cmp.kbx.ro">Yes, enforced in the app, agent, terminal and MCP</td><td class="n" data-i18n="cmp.lens.ro">Not documented; use read-only RBAC</td><td class="n" data-i18n="cmp.fl.ro">Not found</td></tr>
+          <tr><td data-i18n="cmp.r.mcp">MCP server for AI agents</td><td class="y" data-i18n="cmp.kbx.mcp">Included; read-only by default, limits per connection</td><td class="p" data-i18n="cmp.lens.mcp">Paid plans</td><td class="p" data-i18n="cmp.fl.mcp">Community extensions</td></tr>
+          <tr><td data-i18n="cmp.r.acct">Account required</td><td class="y" data-i18n="cmp.no1">No</td><td class="p" data-i18n="cmp.lens.acct">Yes, a Lens ID</td><td class="y" data-i18n="cmp.no2">No</td></tr>
+          <tr><td data-i18n="cmp.r.ext">Extensions</td><td class="y" data-i18n="cmp.kbx.ext">Plugins, with permissions you approve</td><td class="p" data-i18n="cmp.lens.ext">Paid plans</td><td class="y" data-i18n="cmp.yes0">Yes</td></tr>
+          <tr><td data-i18n="cmp.r.prom">Prometheus charts</td><td class="y" data-i18n="cmp.kbx.prom">Finds the cluster's Prometheus</td><td class="y" data-i18n="cmp.lens.prom">Auto-detected, or install Lens Metrics</td><td class="y" data-i18n="cmp.fl.prom">Auto-detected</td></tr>
+          <tr><td data-i18n="cmp.r.helm">Helm releases and changes</td><td class="y" data-i18n="cmp.yes1">Yes</td><td class="y" data-i18n="cmp.yes2">Yes</td><td class="y" data-i18n="cmp.yes3">Yes</td></tr>
+          <tr><td data-i18n="cmp.r.shell">Shells, port forwards, local terminal</td><td class="y" data-i18n="cmp.yes4">Yes</td><td class="y" data-i18n="cmp.yes5">Yes</td><td class="y" data-i18n="cmp.yes6">Yes</td></tr>
+          <tr><td data-i18n="cmp.r.os">macOS, Windows, Linux</td><td class="y" data-i18n="cmp.yes7">Yes</td><td class="y" data-i18n="cmp.yes8">Yes</td><td class="y" data-i18n="cmp.yes9">Yes</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" data-i18n="cmp.note">Based on each project's public documentation as of December 2026: <a href="https://lenshq.io/pricing">Lens pricing</a>, <a href="https://docs.lenshq.io/faq/technical-faq/">Lens technical FAQ</a>, <a href="https://docs.lenshq.io/k8slens/premium-features/">Lens premium features</a>, <a href="https://github.com/freelensapp/freelens">Freelens</a>. “Not documented” means we found no mention of it, not that it can't be done. Lens is a trademark of Mirantis; Freelens belongs to its authors.</p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="kicker" data-i18n="inst.kicker">Install</div>
+      <h2 data-i18n="inst.title">Get started.</h2>
+    </div>
+    <div class="steps">
+      <div class="step"><div>
+        <h3 data-i18n="inst.1.t">Download kbx</h3>
+        <ul>
+          <li data-i18n="inst.1.mac"><b>macOS:</b> open the <code>.dmg</code> and drag kbx to Applications. If macOS blocks the first launch, allow it under System Settings → Privacy &amp; Security → Open Anyway.</li>
+          <li data-i18n="inst.1.other"><b>Windows / Linux:</b> unpack the archive and run <code>kbx</code>. Linux needs GTK 4 and WebKitGTK 6.0.</li>
+        </ul>
+      </div></div>
+      <div class="step"><div>
+        <h3 data-i18n="inst.2.t">Add your clusters</h3>
+        <p data-i18n="inst.2.p">Import a kubeconfig, keep kubeconfig files in sync, or add a connection through an SSH or Teleport host.</p>
+      </div></div>
+      <div class="step"><div>
+        <h3 data-i18n="inst.3.t">Connect Claude Code (optional)</h3>
+        <p data-i18n="inst.3.p">In kbx, open Settings → About → Install kbx-mcp, then register it:</p>
+        <pre><code>claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp</code></pre>
+        <p style="margin-top:10px" data-i18n="inst.3.p2">Then turn on the connections it may use under Settings → MCP access. None are shared by default.</p>
+      </div></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span data-i18n="foot.built">kbx. Built with Go, client-go, Wails and React.</span>
+    <span><a href="https://github.com/fqix/kbx">GitHub</a> · <a href="https://github.com/fqix/kbx/releases" data-i18n="foot.releases">Releases</a> · <a href="https://github.com/fqix/kbx/blob/main/docs/design.md" data-i18n="foot.design">Design notes (Chinese)</a></span>
+  </div>
+</footer>
+
+<script src="i18n.js"></script>
+</body>
+</html>
