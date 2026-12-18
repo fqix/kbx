@@ -102,6 +102,23 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" "$name-setup.exe" "$name.zip" "$name-update.zip" \
             "dist/package/kbx-mcp-$VERSION-windows-${{ matrix.arch }}.exe"
 
+  # SHA256SUMS of the app packages, which scripts/install.sh and install.ps1
+  # check their downloads against.
+  checksums:
+    needs: gui
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: write and upload SHA256SUMS
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          mkdir rel && cd rel
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p "kbx-$VERSION-*"
+          sha256sum kbx-"$VERSION"-* > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload --clobber "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" SHA256SUMS
+
   # The manifest in-app updates read: every update archive and every file kbx
   # installs next to its executable, signed with the release key. kbx finds it
   # at releases/latest/download/kbx-update.json once the draft is published.

@@ -53,6 +53,22 @@
 > [!NOTE]
 > 目前还没有发布版本。在[发布页](https://github.com/fqix/kbx/releases)出现第一个版本之前，请[从源码构建](CONTRIBUTING.md#build-from-source)。
 
+一条命令安装最新版本：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.sh | sh
+```
+
+Windows 上在 PowerShell 里运行：
+
+```powershell
+irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
+```
+
+脚本先按发布的 `SHA256SUMS` 核对下载的文件，再安装：macOS 把 `KBX.app` 装进 `/Applications`；Linux 用 apt、dnf、yum 或 zypper 安装 `.deb` 或 `.rpm`（会要求 sudo），都没有时把 `.tar.gz` 解压到 `~/.local/share/kbx` 并链接为 `~/.local/bin/kbx`；Windows 运行安装包，按当前用户安装。要装指定版本，设置 `KBX_INSTALL_VERSION`，例如 `curl -fsSL … | KBX_INSTALL_VERSION=v1.0.0 sh`；其他选项见 [`scripts/install.sh`](scripts/install.sh) 和 [`scripts/install.ps1`](scripts/install.ps1) 开头的说明。
+
+也可以到[发布页](https://github.com/fqix/kbx/releases)下载安装包：
+
 | 平台 | 文件 | 方法 |
 |---|---|---|
 | macOS（Apple 芯片、Intel） | `kbx-<version>-macos-universal.dmg` | 打开后把 kbx 拖进「应用程序」 |
@@ -61,7 +77,7 @@
 | Fedora 等（amd64、arm64） | `kbx-<version>-linux-<arch>.rpm` | `sudo dnf install ./kbx-….rpm` |
 | 其他 Linux（amd64、arm64） | `kbx-<version>-linux-<arch>.tar.gz` | 解压后运行 `kbx`；需要 GTK 4 和 WebKitGTK 6.0 |
 
-- **macOS** 会拦截没有 Developer ID 签名的构建首次打开：到「系统设置 → 隐私与安全性 → 仍要打开」放行。
+- **macOS** 会拦截下载的、没有 Developer ID 签名的构建首次打开：到「系统设置 → 隐私与安全性 → 仍要打开」放行。用安装脚本安装不需要这一步。
 - **更新**：kbx 每天检查一次，经你确认后更新自身；deb 和 rpm 包则用包管理器更新。
 
 ## 快速开始

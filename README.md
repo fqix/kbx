@@ -53,6 +53,22 @@ How it compares with Lens and Freelens: see the [website](https://fqix.github.io
 > [!NOTE]
 > No release has been published yet. Until the first one is on the [releases page](https://github.com/fqix/kbx/releases), [build kbx from source](CONTRIBUTING.md#build-from-source).
 
+Install the latest release with one command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
+```
+
+The script checks the download against the release's `SHA256SUMS`, then installs it: on macOS `KBX.app` into `/Applications`; on Linux the `.deb` or `.rpm` with apt, dnf, yum or zypper (asking for sudo), or else the `.tar.gz` into `~/.local/share/kbx`, linked as `~/.local/bin/kbx`; on Windows the installer, for your user. To install a given release, set `KBX_INSTALL_VERSION`, for example `curl -fsSL … | KBX_INSTALL_VERSION=v1.0.0 sh`; the other options are at the top of [`scripts/install.sh`](scripts/install.sh) and [`scripts/install.ps1`](scripts/install.ps1).
+
+Or download a package from the [releases page](https://github.com/fqix/kbx/releases):
+
 | Platform | File | How |
 |---|---|---|
 | macOS (Apple silicon, Intel) | `kbx-<version>-macos-universal.dmg` | Open it and drag kbx to Applications |
@@ -61,7 +77,7 @@ How it compares with Lens and Freelens: see the [website](https://fqix.github.io
 | Fedora and others (amd64, arm64) | `kbx-<version>-linux-<arch>.rpm` | `sudo dnf install ./kbx-….rpm` |
 | Other Linux (amd64, arm64) | `kbx-<version>-linux-<arch>.tar.gz` | Unpack and run `kbx`; needs GTK 4 and WebKitGTK 6.0 |
 
-- **macOS** blocks the first launch of builds without a Developer ID signature: allow it under System Settings → Privacy & Security → Open Anyway.
+- **macOS** blocks the first launch of a downloaded build without a Developer ID signature: allow it under System Settings → Privacy & Security → Open Anyway. The install script needs no such step.
 - **Updates**: kbx checks daily and updates itself after you confirm. The deb and rpm packages are updated with your package manager instead.
 
 ## Quick start

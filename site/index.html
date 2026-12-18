@@ -128,6 +128,7 @@ table.cmp td:nth-child(2) { background: color-mix(in srgb, var(--subtle) 70%, tr
 .step p, .step li { color: var(--muted); font-size: 14.5px; }
 .step p { margin: 0 0 10px; }
 .step ul { margin: 0 0 10px; padding-left: 18px; }
+.step pre { margin: 0 0 10px; }
 
 footer { border-top: 1px solid var(--border); padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
 footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space-between; }
@@ -378,7 +379,12 @@ footer a { color: var(--muted); }
     </div>
     <div class="steps">
       <div class="step"><div>
-        <h3 data-i18n="inst.1.t">Download kbx</h3>
+        <h3 data-i18n="inst.1.t">Install kbx</h3>
+        <p data-i18n="inst.1.p">Install the latest release with one command. It checks the download against the release's checksums.</p>
+        <pre><code>curl -fsSL https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.sh | sh</code></pre>
+        <p data-i18n="inst.1.ps">On Windows, in PowerShell:</p>
+        <pre><code>irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex</code></pre>
+        <p data-i18n="inst.1.manual">Or download a package from the <a href="https://github.com/fqix/kbx/releases">releases page</a>:</p>
         <ul>
           <li data-i18n="inst.1.mac"><b>macOS:</b> open the <code>.dmg</code> and drag kbx to Applications. If macOS blocks the first launch, allow it under System Settings → Privacy &amp; Security → Open Anyway.</li>
           <li data-i18n="inst.1.win"><b>Windows:</b> run the <code>-setup.exe</code> installer for your architecture (amd64 or arm64). It installs for your user and needs no administrator rights.</li>
