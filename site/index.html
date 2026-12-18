@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-i18n="meta.title">kbx: Kubernetes behind your bastions, with an MCP server for Claude Code</title>
-<meta name="description" data-i18n-content="meta.desc" content="kbx is a desktop app for Kubernetes clusters, direct or through SSH and Teleport hosts, with an MCP server that gives Claude Code only the access you choose.">
+<title data-i18n="meta.title">kbx: Kubernetes behind your bastions, with an MCP server for AI agents</title>
+<meta name="description" data-i18n-content="meta.desc" content="kbx is a desktop app for Kubernetes clusters, direct or through SSH and Teleport hosts, with an MCP server that gives Claude Code, Codex, Cursor and other AI agents only the access you choose.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root {
@@ -87,6 +87,13 @@ table.tools { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.tools td, table.tools th { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 table.tools th { color: var(--muted); font-weight: 500; }
 table.tools td:first-child { font-family: var(--mono); font-size: 13px; }
+table.agents td { white-space: nowrap; }
+table.agents td:first-child { font-family: inherit; font-size: inherit; font-weight: 500; width: 1%; padding-right: 28px; }
+@media (max-width: 640px) {
+  table.agents td { display: block; white-space: normal; }
+  table.agents td:first-child { width: auto; border-bottom: 0; padding-bottom: 0; }
+  table.agents code { overflow-wrap: anywhere; }
+}
 .pill { display: inline-block; font-size: 11px; border-radius: 999px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); color: var(--warn); margin-left: 6px; font-family: var(--font); }
 .chat { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 18px; font-size: 14px; }
 .chat .u { background: var(--subtle); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
@@ -134,7 +141,7 @@ footer a { color: var(--muted); }
     <a class="brand" href="#"><img class="logo" src="icon.svg" width="28" height="28" alt="">kbx</a>
     <nav>
       <a class="opt" href="#remote" data-i18n="nav.remote">Remote clusters</a>
-      <a class="opt" href="#mcp" data-i18n="nav.mcp">Claude Code</a>
+      <a class="opt" href="#mcp" data-i18n="nav.mcp">AI agents</a>
       <a class="opt" href="#features" data-i18n="nav.features">Features</a>
       <a class="opt" href="#compare" data-i18n="nav.compare">Compare</a>
       <a href="#install" data-i18n="nav.install">Install</a>
@@ -148,8 +155,8 @@ footer a { color: var(--muted); }
 <div class="hero">
   <div class="wrap">
     <span class="eyebrow" data-i18n="hero.eyebrow">Kubernetes desktop app + MCP server</span>
-    <h1 data-i18n="hero.title">Your clusters behind bastions and Teleport, in one window. Claude Code too, on your terms.</h1>
-    <p class="lead" data-i18n="hero.lead">kbx reaches clusters directly or through the SSH and Teleport hosts you already use, without copying credentials around. Its MCP server lets Claude Code look at the same clusters, read-only unless you say otherwise.</p>
+    <h1 data-i18n="hero.title">Your clusters behind bastions and Teleport, in one window. AI agents too, on your terms.</h1>
+    <p class="lead" data-i18n="hero.lead">kbx reaches clusters directly or through the SSH and Teleport hosts you already use, without copying credentials around. Its MCP server lets Claude Code, Codex, Cursor and other AI agents look at the same clusters, read-only unless you say otherwise.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/fqix/kbx/releases/latest" data-i18n="hero.download">Download</a>
       <a class="btn" href="https://github.com/fqix/kbx" data-i18n="hero.github">View on GitHub</a>
@@ -204,8 +211,8 @@ footer a { color: var(--muted); }
   <div class="wrap">
     <div class="sec-head">
       <div class="kicker">kbx-mcp</div>
-      <h2 data-i18n="mcp.title">Let Claude Code debug your clusters, only as far as you allow.</h2>
-      <p data-i18n="mcp.lead">kbx ships an MCP server. Claude Code uses the connections you saved in kbx, including the ones behind SSH and Teleport hosts, with the limits you set for each.</p>
+      <h2 data-i18n="mcp.title">Let your AI agent debug your clusters, only as far as you allow.</h2>
+      <p data-i18n="mcp.lead">kbx ships an MCP server for Claude Code, Codex, Cursor, VS Code, GitHub Copilot CLI, Gemini CLI, opencode, Qwen Code and other MCP clients. They use the connections you saved in kbx, including the ones behind SSH and Teleport hosts, with the limits you set for each.</p>
     </div>
     <div class="two">
       <div class="stack">
@@ -229,7 +236,7 @@ footer a { color: var(--muted); }
       <div class="stack">
         <figure class="shot">
           <img src="img/mcp.png" width="1200" height="835" loading="lazy" data-i18n-alt="shot.mcp.alt" alt="MCP access settings: read-only mode, and per-connection namespaces and denied resources">
-          <figcaption data-i18n="shot.mcp.cap">Choose which connections Claude Code may use, and how far.</figcaption>
+          <figcaption data-i18n="shot.mcp.cap">Choose which connections AI agents may use, and how far.</figcaption>
         </figure>
         <div class="scroll-x">
           <table class="tools">
@@ -258,9 +265,9 @@ footer a { color: var(--muted); }
       <div class="layer"><div class="n">01</div><h3 data-i18n="safety.1.t">The app</h3><p data-i18n="safety.1.p">Edits, deletes, drains, shells and port forwards are off.</p></div>
       <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">The remote agent</h3><p data-i18n="safety.2.p">On SSH and Teleport hosts, the agent itself rejects changes.</p></div>
       <div class="layer"><div class="n">03</div><h3 data-i18n="safety.3.t">Your terminal</h3><p data-i18n="safety.3.p"><code>kubectl</code> and <code>helm</code> in kbx terminals get the same filter.</p></div>
-      <div class="layer"><div class="n">04</div><h3 data-i18n="safety.4.t">Claude Code</h3><p data-i18n="safety.4.p">Write tools refuse before contacting the cluster.</p></div>
+      <div class="layer"><div class="n">04</div><h3 data-i18n="safety.4.t">AI agents</h3><p data-i18n="safety.4.p">Write tools refuse before contacting the cluster.</p></div>
     </div>
-    <p class="note" data-i18n="safety.note">Kubernetes RBAC is still the final guard: for connections you share with Claude Code, you can give kbx-mcp its own read-only credentials.</p>
+    <p class="note" data-i18n="safety.note">Kubernetes RBAC is still the final guard: for connections you share with AI agents, you can give kbx-mcp its own read-only credentials.</p>
   </div>
 </section>
 
@@ -383,9 +390,19 @@ footer a { color: var(--muted); }
         <p data-i18n="inst.2.p">Import a kubeconfig, keep kubeconfig files in sync, or add a connection through an SSH or Teleport host.</p>
       </div></div>
       <div class="step"><div>
-        <h3 data-i18n="inst.3.t">Connect Claude Code (optional)</h3>
-        <p data-i18n="inst.3.p">In kbx, open Settings → About → Install kbx-mcp, then register it:</p>
-        <pre><code>claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp</code></pre>
+        <h3 data-i18n="inst.3.t">Connect your AI agent (optional)</h3>
+        <p data-i18n="inst.3.p">In kbx, open Settings → About → Install kbx-mcp, then register it with the agent you use. On Windows, copy the command from kbx instead, as it needs the full path:</p>
+        <div class="scroll-x">
+          <table class="tools agents">
+            <tr><td>Claude Code</td><td><code>claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp</code></td></tr>
+            <tr><td>Codex</td><td><code>codex mcp add kbx -- ~/.kbx/bin/kbx-mcp</code></td></tr>
+            <tr><td>GitHub Copilot CLI</td><td><code>copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp</code></td></tr>
+            <tr><td>Gemini CLI</td><td><code>gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp</code></td></tr>
+            <tr><td>opencode</td><td><code>opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp</code></td></tr>
+            <tr><td>Qwen Code</td><td><code>qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp</code></td></tr>
+            <tr><td data-i18n="inst.3.others">VS Code, Cursor, others</td><td data-i18n="inst.3.copy">Copy the command or JSON config from kbx</td></tr>
+          </table>
+        </div>
         <p style="margin-top:10px" data-i18n="inst.3.p2">Then turn on the connections it may use under Settings → MCP access. None are shared by default.</p>
       </div></div>
     </div>
