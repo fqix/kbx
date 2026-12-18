@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Package kbx for macOS: a universal kbx.app (with kbx-mcp and the agent
-# packages inside) and a .dmg.
+# packages inside), a .dmg, and the zipped .app that in-app updates install.
 #
 # Usage: scripts/package-macos.sh [version, default dev]
 # Environment:
@@ -15,7 +15,7 @@ OUT=dist/package
 APP=$OUT/kbx.app
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-TOTAL=7
+TOTAL=8
 T0=$(date +%s)
 export MACOSX_DEPLOYMENT_TARGET=13.0 CGO_CFLAGS="-mmacosx-version-min=13.0" CGO_LDFLAGS="-mmacosx-version-min=13.0"
 
@@ -107,8 +107,20 @@ if [ -n "${KBX_NOTARY_PROFILE:-}" ] && [ -n "${KBX_SIGN_IDENTITY:-}" ]; then
   codesign --force --timestamp -s "$KBX_SIGN_IDENTITY" "$DMG"
   xcrun notarytool submit "$DMG" --keychain-profile "$KBX_NOTARY_PROFILE" --wait
   xcrun stapler staple "$DMG"
+  xcrun stapler staple "$APP" # notarizing the dmg covered the app inside it
 fi
 ok 7 "dmg: $DMG ($(( $(wc -c < "$DMG") / 1024 / 1024 ))MB)"
+
+step 8 "update archive"
+# In-app updates replace kbx.app with the one in this zip. Extended attributes
+# must stay out: ditto would store them as ._ files, which unpack as extra
+# files in the bundle and break its signature.
+UPD=$OUT/kbx-$VERSION-macos-universal.app.zip
+rm -f "$UPD"
+ditto -c -k --norsrc --noextattr --noacl --keepParent "$APP" "$UPD"
+if unzip -Z1 "$UPD" | grep -qE '(^|/)\._'; then echo "❌ $UPD contains AppleDouble files"; exit 1; fi
+ok 8 "update archive: $UPD"
 echo "total $(( $(date +%s) - T0 ))s"
 echo "📄 $APP"
 echo "📄 $DMG"
+echo "📄 $UPD"

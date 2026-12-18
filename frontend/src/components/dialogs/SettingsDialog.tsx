@@ -5,6 +5,7 @@ import { BotIcon, CopyIcon, FolderOpenIcon, InfoIcon, PuzzleIcon, RefreshCwIcon,
 import { Clipboard } from "@wailsio/runtime";
 import { AppService, MCPService, PluginService, errorMessage, type PluginView, type ConnPolicy, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
 import { Field, Notice } from "@/components/common";
+import { UpdatesPanel } from "@/components/common/Updates";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -259,8 +260,9 @@ function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: ()
   };
   return (
     <div className="flex flex-col gap-4">
-      <div>
+      <div className="flex flex-col gap-2">
         <h3 className="font-semibold">kbx {status.app_version}</h3>
+        <UpdatesPanel />
       </div>
       <div className="flex flex-col gap-2 text-sm">
         <div className="flex items-center gap-2">

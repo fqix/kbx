@@ -1,6 +1,7 @@
 // Top toolbar; on macOS it doubles as the title bar (DBX layout).
 import { System } from "@wailsio/runtime";
 import { BotIcon, ChevronDownIcon, FileDownIcon, MoonIcon, PlusIcon, SettingsIcon, SunIcon } from "lucide-react";
+import { UpdateBadge } from "@/components/common/Updates";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
@@ -42,6 +43,7 @@ export function AppToolbar(props: {
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="flex-1" />
+      <UpdateBadge onClick={props.onSettings} />
       <Tip label={props.dark ? "Light theme" : "Dark theme"}>
         <Button variant="ghost" size="icon-sm" onClick={props.onToggleTheme}>
           {props.dark ? <SunIcon /> : <MoonIcon />}

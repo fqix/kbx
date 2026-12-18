@@ -15,6 +15,11 @@ export interface AppSettings {
      */
     "kubeconfig_sync"?: string[] | null;
     "plugins"?: { [_ in string]?: PluginState } | null;
+
+    /**
+     * no daily check for new versions
+     */
+    "update_check_off"?: boolean;
 }
 
 /**

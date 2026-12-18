@@ -1,0 +1,412 @@
+package service
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/updater"
+
+	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/kbx/internal/update"
+)
+
+// EventUpdate carries UpdateStatus whenever it changes (a check finished, a
+// download progressed).
+const EventUpdate = "kbx:update"
+
+// UpdateEvent is emitted with EventUpdate.
+type UpdateEvent struct {
+	Status UpdateStatus `json:"status"`
+}
+
+// Updater is the part of Wails' updater kbx drives; tests replace it.
+type Updater interface {
+	Check(ctx context.Context) (*updater.Release, error)
+	DownloadAndInstall(ctx context.Context) error
+	Restart(ctx context.Context) error
+}
+
+// UpdateStatus is what the GUI shows about updates.
+type UpdateStatus struct {
+	Enabled     bool         `json:"enabled"`
+	Disabled    string       `json:"disabled,omitempty"` // why updates are off in this build
+	Current     string       `json:"current"`
+	AutoCheck   bool         `json:"auto_check"`
+	Checking    bool         `json:"checking"`
+	LastChecked string       `json:"last_checked,omitempty"` // RFC 3339
+	Available   *UpdateInfo  `json:"available,omitempty"`
+	Installing  bool         `json:"installing"`
+	Stage       string       `json:"stage,omitempty"` // download, files, restart
+	Progress    *UpdateBytes `json:"progress,omitempty"`
+	Error       string       `json:"error,omitempty"`
+	// Failed says the last update did not install (the old version was
+	// started again); unlike Error a later check does not clear it.
+	Failed string `json:"failed,omitempty"`
+}
+
+// UpdateInfo describes a newer release.
+type UpdateInfo struct {
+	Version     string `json:"version"`
+	Name        string `json:"name,omitempty"`
+	Notes       string `json:"notes,omitempty"`
+	PublishedAt string `json:"published_at,omitempty"`
+}
+
+// UpdateBytes is how much of the update has been downloaded.
+type UpdateBytes struct {
+	Written int64 `json:"written"`
+	Total   int64 `json:"total"`
+}
+
+// UpdateService checks for new versions of kbx and installs them in place:
+// the Wails updater swaps the app (or executable) and restarts it; on Linux
+// and Windows kbx first installs the agent packages and kbx-mcp that sit
+// next to the executable.
+type UpdateService struct {
+	core  *Core
+	every time.Duration // time between automatic checks
+
+	mu       sync.Mutex
+	upd      Updater
+	pub      ed25519.PublicKey
+	disabled string
+	release  *updater.Release
+	status   UpdateStatus
+	client   *http.Client
+	platform string
+	arch     string
+	pending  string // file recording an update in progress across the restart; "" when unknown
+	auto     bool   // check automatically (cached: progress events read the status often)
+}
+
+// NewUpdateService creates an UpdateService; AttachUpdater turns it on.
+func NewUpdateService(c *Core) *UpdateService {
+	cfg, err := c.load()
+	return &UpdateService{
+		auto:     err == nil && !cfg.App.UpdateCheckOff,
+		core:     c,
+		every:    24 * time.Hour,
+		disabled: "the updater is not set up",
+		client:   &http.Client{Timeout: 10 * time.Minute},
+		platform: runtime.GOOS,
+		arch:     runtime.GOARCH,
+	}
+}
+
+// AttachUpdater gives s the configured updater and the release signing key,
+// or the reason updates are off (upd nil). A function, not a method, so it is
+// not bound to the frontend.
+func AttachUpdater(s *UpdateService, upd Updater, pub ed25519.PublicKey, disabled string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.upd, s.pub, s.disabled = upd, pub, disabled
+	if upd != nil {
+		s.disabled = ""
+	}
+}
+
+// Status returns the update state.
+func (s *UpdateService) Status() UpdateStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.statusLocked()
+}
+
+func (s *UpdateService) statusLocked() UpdateStatus {
+	st := s.status
+	st.Enabled = s.upd != nil
+	st.Disabled = s.disabled
+	st.Current = s.core.opts.Version
+	st.AutoCheck = s.auto
+	return st
+}
+
+// SetAutoCheck turns the daily check on or off.
+func (s *UpdateService) SetAutoCheck(on bool) error {
+	err := s.core.update(func(cfg *store.Config) error {
+		cfg.App.UpdateCheckOff = !on
+		return nil
+	})
+	if err == nil {
+		s.mu.Lock()
+		s.auto = on
+		s.mu.Unlock()
+	}
+	s.emit()
+	return err
+}
+
+func (s *UpdateService) emit() {
+	s.core.opts.Emit(EventUpdate, UpdateEvent{Status: s.Status()})
+}
+
+// Check asks the release feed whether a newer kbx exists.
+func (s *UpdateService) Check() (UpdateStatus, error) {
+	s.mu.Lock()
+	upd := s.upd
+	if upd == nil {
+		st := s.statusLocked()
+		s.mu.Unlock()
+		return st, errors.New("updates are off: " + s.disabled)
+	}
+	if s.status.Checking || s.status.Installing {
+		st := s.statusLocked()
+		s.mu.Unlock()
+		return st, nil
+	}
+	s.status.Checking = true
+	s.status.Error = ""
+	s.mu.Unlock()
+	s.emit()
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	rel, err := upd.Check(ctx)
+	if err != nil && strings.Contains(err.Error(), "has no artifact for") {
+		// releases ship no update for this platform (e.g. a self-built
+		// arm64 Linux kbx): nothing to install, not an error to show daily
+		rel, err = nil, nil
+	}
+
+	s.mu.Lock()
+	s.status.Checking = false
+	s.status.LastChecked = time.Now().UTC().Format(time.RFC3339)
+	if err != nil {
+		s.status.Error = "check for updates: " + err.Error()
+	} else {
+		s.release = rel
+		s.status.Available = nil
+		if rel != nil {
+			s.status.Available = &UpdateInfo{Version: rel.Version, Name: rel.Name, Notes: rel.Notes}
+			if !rel.PublishedAt.IsZero() {
+				s.status.Available.PublishedAt = rel.PublishedAt.UTC().Format(time.RFC3339)
+			}
+		}
+	}
+	st := s.statusLocked()
+	s.mu.Unlock()
+	s.emit()
+	if err != nil {
+		return st, errors.New(st.Error)
+	}
+	return st, nil
+}
+
+// Install downloads the update found by Check, verifies it, installs the
+// files kbx keeps next to its executable (Linux, Windows) and restarts into
+// the new version. kbx quits on success.
+func (s *UpdateService) Install() error {
+	s.mu.Lock()
+	upd, rel, pub := s.upd, s.release, s.pub
+	switch {
+	case upd == nil:
+		s.mu.Unlock()
+		return errors.New("updates are off: " + s.disabled)
+	case rel == nil:
+		s.mu.Unlock()
+		return errors.New("no update to install; check for updates first")
+	case s.status.Installing:
+		s.mu.Unlock()
+		return errors.New("an update is already being installed")
+	}
+	s.status.Installing = true
+	s.status.Error = ""
+	s.status.Progress = nil
+	s.status.Stage = "download"
+	s.mu.Unlock()
+	s.emit()
+
+	err := s.install(upd, rel, pub)
+
+	s.mu.Lock()
+	if err != nil {
+		s.status.Installing = false
+		s.status.Stage = ""
+		s.status.Error = err.Error()
+	}
+	s.mu.Unlock()
+	s.emit()
+	return err
+}
+
+func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.PublicKey) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	// The swap renames the app over itself: find out now, while kbx is still
+	// running, whether that can work here (not on a read-only disk image).
+	if err := checkWritable(filepath.Dir(installTarget(exe))); err != nil {
+		return fmt.Errorf("kbx cannot update itself where it is (%w); move it to a folder you can write to, such as Applications, or download the new version", err)
+	}
+	files, err := update.FilesFrom(rel.Metadata, s.platform, s.arch)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	if err := upd.DownloadAndInstall(ctx); err != nil {
+		return fmt.Errorf("download update: %w", err)
+	}
+	// If a later step fails, the staged update stays in the updater's
+	// staging folder until the next DownloadAndInstall replaces it; the
+	// updater offers no way to drop it earlier.
+	if s.platform != "darwin" && len(files) > 0 {
+		s.setStage("files")
+		if err := update.InstallFiles(ctx, s.client, files, s.core.opts.BundleDir, pub); err != nil {
+			return fmt.Errorf("update agent packages and kbx-mcp: %w", err)
+		}
+	}
+	s.setStage("restart")
+	s.writePending(rel.Version)
+	if err := upd.Restart(ctx); err != nil {
+		s.clearPending()
+		return fmt.Errorf("restart into the new version: %w", err)
+	}
+	return nil
+}
+
+// pendingUpdate is written before kbx restarts into an update. The updater
+// swaps the app after kbx has quit and, if the new version fails its checks,
+// puts the old one back and starts it: the next start reads this to tell the
+// user the update did not happen.
+type pendingUpdate struct {
+	To  string `json:"to"`
+	Log string `json:"log"` // the updater's log of the swap
+}
+
+func (s *UpdateService) writePending(version string) {
+	if s.pending == "" {
+		return
+	}
+	// the updater names its log after the process it replaces
+	b, _ := json.Marshal(pendingUpdate{To: version, Log: filepath.Join(os.TempDir(), fmt.Sprintf("wails-update-%d.log", os.Getpid()))})
+	_ = os.WriteFile(s.pending, b, 0o600) // without it only the notice after a failed swap is lost
+}
+
+func (s *UpdateService) clearPending() {
+	if s.pending != "" {
+		_ = os.Remove(s.pending)
+	}
+}
+
+// CheckPendingUpdate records where the pending-update note lives (in kbx's
+// data directory) and, if the last update did not install, says so in the
+// status. A function, not a method, so it is not bound to the frontend.
+func CheckPendingUpdate(s *UpdateService, dataDir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pending = filepath.Join(dataDir, "update-pending.json")
+	b, err := os.ReadFile(s.pending)
+	if err != nil {
+		return
+	}
+	_ = os.Remove(s.pending)
+	var p pendingUpdate
+	if json.Unmarshal(b, &p) != nil || p.To == "" || p.To == s.core.opts.Version {
+		return
+	}
+	s.status.Failed = fmt.Sprintf("The update to kbx %s was not installed and kbx %s was started again. The updater's log is %s.", p.To, s.core.opts.Version, p.Log)
+}
+
+func (s *UpdateService) setStage(stage string) {
+	s.mu.Lock()
+	s.status.Stage = stage
+	s.mu.Unlock()
+	s.emit()
+}
+
+// UpdateProgress records download progress the updater reports (a function,
+// not a method, so it is not bound to the frontend).
+func UpdateProgress(s *UpdateService, p updater.Progress) {
+	s.mu.Lock()
+	if !s.status.Installing {
+		s.mu.Unlock()
+		return
+	}
+	s.status.Progress = &UpdateBytes{Written: p.Written, Total: p.Total}
+	s.mu.Unlock()
+	s.emit()
+}
+
+// installTarget is what the updater replaces: the .app bundle on macOS, the
+// executable elsewhere.
+func installTarget(exe string) string {
+	dir := filepath.Dir(exe)
+	if filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" && strings.HasSuffix(filepath.Dir(filepath.Dir(dir)), ".app") {
+		return filepath.Dir(filepath.Dir(dir))
+	}
+	return exe
+}
+
+func checkWritable(dir string) error {
+	f, err := os.CreateTemp(dir, ".kbx-update-check-*")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	f.Close()
+	return os.Remove(name)
+}
+
+// RunUpdateChecks checks for updates shortly after start and then once per
+// interval while automatic checks are on. It returns when ctx ends.
+func RunUpdateChecks(ctx context.Context, s *UpdateService) {
+	delay := 15 * time.Second
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		delay = s.every
+		if st := s.Status(); st.Enabled && st.AutoCheck {
+			_, _ = s.Check() // the error is in the status the GUI shows
+		}
+	}
+}
+
+// RefreshInstalledMCP brings ~/.kbx/bin/kbx-mcp and ~/.kbx/agent up to this
+// version after an update, if kbx-mcp was installed and differs. A failure
+// (kbx-mcp running on Windows) is left for the About page to show.
+func RefreshInstalledMCP(m *MCPService) error {
+	st := m.Status()
+	if !st.Installed || st.VersionMatches || !st.CanInstall {
+		return nil
+	}
+	_, err := m.Install()
+	return err
+}
+
+// CleanOldAgentPackages removes agent packages of other versions from the
+// directory next to the executable once this version's are there (Linux and
+// Windows updates add the new ones beside the old). Not on macOS, where the
+// packages live in the signed app bundle and an update replaces them all.
+func CleanOldAgentPackages(goos, bundleDir, version string) {
+	if goos == "darwin" {
+		return
+	}
+	dir := filepath.Join(bundleDir, "agent")
+	own, _ := filepath.Glob(filepath.Join(dir, "kbx-agent-"+version+"-linux-*.gz"))
+	if len(own) == 0 {
+		return
+	}
+	all, _ := filepath.Glob(filepath.Join(dir, "kbx-agent-*-linux-*.gz"))
+	for _, p := range all {
+		if !strings.HasPrefix(filepath.Base(p), "kbx-agent-"+version+"-linux-") {
+			_ = os.Remove(p) // a leftover package is harmless
+		}
+	}
+}

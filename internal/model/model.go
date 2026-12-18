@@ -64,6 +64,7 @@ type AppSettings struct {
 	NodeShellImage string                 `json:"node_shell_image,omitempty"` // empty uses DefaultNodeShellImage
 	KubeconfigSync []string               `json:"kubeconfig_sync,omitempty"`  // kubeconfig files or folders whose contexts become connections
 	Plugins        map[string]PluginState `json:"plugins,omitempty"`
+	UpdateCheckOff bool                   `json:"update_check_off,omitempty"` // no daily check for new versions
 }
 
 // PluginState is what the user decided about an installed plugin.

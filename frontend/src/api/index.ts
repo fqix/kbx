@@ -10,6 +10,7 @@ export {
   MCPService,
   PluginService,
   RemoteService,
+  UpdateService,
 } from "../../bindings/github.com/fqix/kbx/internal/service";
 export type {
   AppSettingsView,
@@ -56,6 +57,7 @@ export type {
   TshNode,
   Usage,
   UsageList,
+  UpdateStatus,
   UsageValue,
   WarningEvent,
   WorkloadStats,
@@ -76,8 +78,8 @@ export type { ContextInfo } from "../../bindings/github.com/fqix/kbx/internal/ag
 export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/kbx/internal/helm";
 export type { Series as MetricSeries } from "../../bindings/github.com/fqix/kbx/internal/prom";
 
-import { KbxAskpass, KbxChanged, KbxConnections, KbxForwards, KbxLog, KbxPluginProgress, KbxProgress, KbxTerm } from "../../bindings/events";
-import type { AskpassEvent, LogEvent, TermEvent } from "../../bindings/github.com/fqix/kbx/internal/service";
+import { KbxAskpass, KbxChanged, KbxConnections, KbxForwards, KbxLog, KbxPluginProgress, KbxProgress, KbxTerm, KbxUpdate } from "../../bindings/events";
+import type { AskpassEvent, LogEvent, TermEvent, UpdateStatus } from "../../bindings/github.com/fqix/kbx/internal/service";
 
 /** Subscribes to progress steps of one operation; returns the unsubscribe function. */
 export function onProgress(op: string, cb: (step: string) => void): () => void {
@@ -120,6 +122,11 @@ export function onConnections(cb: () => void): () => void {
 /** Subscribes to the progress lines plugins report. */
 export function onPluginProgress(cb: (plugin: string, text: string) => void): () => void {
   return Events.On(KbxPluginProgress, (ev) => cb(ev.data.plugin, ev.data.text));
+}
+
+/** Subscribes to changes of the update status. */
+export function onUpdate(cb: (s: UpdateStatus) => void): () => void {
+  return Events.On(KbxUpdate, (ev) => cb(ev.data.status));
 }
 
 /** Subscribes to changes of the port forward list. */

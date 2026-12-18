@@ -18,9 +18,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/updater"
+	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 
 	"github.com/fqix/kbx"
 	"github.com/fqix/kbx/internal/askpass"
@@ -28,6 +32,7 @@ import (
 	"github.com/fqix/kbx/internal/secret"
 	"github.com/fqix/kbx/internal/service"
 	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/kbx/internal/update"
 )
 
 var version = "dev"
@@ -42,9 +47,13 @@ func init() {
 	application.RegisterEvent[service.ForwardsEvent](service.EventForwards)
 	application.RegisterEvent[service.ConnectionsEvent](service.EventConnections)
 	application.RegisterEvent[service.PluginProgressEvent](service.EventPluginProgress)
+	application.RegisterEvent[service.UpdateEvent](service.EventUpdate)
 }
 
 func main() {
+	// An update restarts kbx through a helper copy of this executable; it
+	// must swap the app before anything else runs (no keyring access).
+	updater.HandleHelperMode()
 	if askpass.ClientMode() {
 		os.Exit(askpass.RunClient(os.Args[1:], os.Stdout, os.Stderr))
 	}
@@ -117,7 +126,18 @@ func run() error {
 
 	browse := service.NewBrowseService(core)
 	appSvc := service.NewAppService(core)
+	mcpSvc := service.NewMCPService(core)
+	updSvc := service.NewUpdateService(core)
 	go service.RunKubeconfigSync(context.Background(), appSvc)
+	go func() {
+		// after an update: bring the installed kbx-mcp and agent packages along
+		if os.Getenv("KBX_AGENT_VERSION") == "" { // packages of another version were asked for
+			service.CleanOldAgentPackages(runtime.GOOS, bundle, version)
+		}
+		if err := service.RefreshInstalledMCP(mcpSvc); err != nil {
+			logger.Printf("update kbx-mcp: %v", err)
+		}
+	}()
 
 	app = application.New(application.Options{
 		Name:        "kbx",
@@ -126,10 +146,11 @@ func run() error {
 			application.NewService(service.NewConnectionService(core)),
 			application.NewService(service.NewRemoteService(core)),
 			application.NewService(browse),
-			application.NewService(service.NewMCPService(core)),
+			application.NewService(mcpSvc),
 			application.NewService(appSvc),
 			application.NewService(service.NewPluginService(core, browse)),
 			application.NewService(service.NewAskpassService(broker)),
+			application.NewService(updSvc),
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(kbx.FrontendAssets())},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
@@ -147,8 +168,48 @@ func run() error {
 			InvisibleTitleBarHeight: 40,
 		},
 	})
+	service.CheckPendingUpdate(updSvc, dir)
+	setupUpdates(app, updSvc, logger)
 	return app.Run()
 }
+
+// setupUpdates configures the Wails updater with the signed release feed.
+// Development builds and builds without a signing key do not update.
+func setupUpdates(app *application.App, svc *service.UpdateService, logger *log.Logger) {
+	pub := update.PublicKey()
+	switch {
+	case !releaseVersionRE.MatchString(version):
+		service.AttachUpdater(svc, nil, nil, "development build")
+		return
+	case pub == nil:
+		service.AttachUpdater(svc, nil, nil, "this build has no update signing key")
+		return
+	}
+	feed, err := endpoint.New(endpoint.Config{URL: update.DefaultURL})
+	if err == nil {
+		err = app.Updater.Init(updater.Config{
+			CurrentVersion: version,
+			Providers:      []updater.Provider{feed},
+			PublicKey:      pub,
+			Window:         updater.WindowNone,
+		})
+	}
+	if err != nil {
+		logger.Printf("updates unavailable: %v", err)
+		service.AttachUpdater(svc, nil, nil, err.Error())
+		return
+	}
+	service.AttachUpdater(svc, app.Updater, pub, "")
+	app.Event.On(updater.EventDownloadProgress, func(e *application.CustomEvent) {
+		if p, ok := e.Data.(updater.Progress); ok {
+			service.UpdateProgress(svc, p)
+		}
+	})
+	go service.RunUpdateChecks(context.Background(), svc)
+}
+
+// releaseVersionRE matches the versions releases are tagged with.
+var releaseVersionRE = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
 
 // bundleDir is where a packaged app keeps kbx-mcp and the agent packages:
 // Contents/Resources in a macOS .app, next to the executable elsewhere.

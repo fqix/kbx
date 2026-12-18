@@ -447,6 +447,16 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 发布：GoReleaser（`.goreleaser.yaml`）发布各平台 kbx-mcp 与 `kbx-agent-<ver>-linux-<arch>.gz`；`release.yml` 再在三平台构建 GUI，内置同一份 agent 包（远端下载与本地校验的 sha256 一致）。发布版的远端下载地址为 `https://github.com/fqix/kbx/releases/download/v<ver>`（`remote.ReleaseURLBase`），开发版不下载、直接上传。
 - CI：`ci.yml` 跑 Go 测试、三平台交叉编译 kbx-mcp / agent，并在 macOS / Windows / Linux 上构建 GUI。仓库尚未创建，工作流只做了 actionlint 与本地 GoReleaser 快照验证。
 
+应用内更新（M11）：
+- 基于 Wails v3.1 自带的 `pkg/updater`（下载、校验、经辅助进程替换并重启、失败回滚），kbx 只补发布清单、签名和附带文件，不引入新的直接依赖。
+- 更新源：最新正式 release 的 `kbx-update.json`（`releases/latest/download/`，草稿和预发布不会被看到）。格式是 Wails 的 update manifest（schema 1），由 `scripts/update-manifest` 生成。
+- 签名：每个更新包和附带文件都带 SHA-256 和对该摘要的 ed25519 签名。公钥编译进 kbx（`internal/update/update_key.pub`），私钥只在 Actions secret `KBX_UPDATE_SIGNING_KEY` 里。配置了公钥后，没有签名的清单一律拒绝；没有公钥的构建和开发版不开放更新。
+- 更新包：macOS 是 `kbx-<ver>-macos-universal.app.zip`（`ditto --norsrc --noextattr`，否则 `._` 文件会破坏包签名），替换整个 .app，Resources 里的 kbx-mcp 和 agent 包随之更新；Linux 和 Windows 是只含可执行文件的 `-update.tar.gz` / `.zip`。
+- 附带文件：Linux 和 Windows 上 agent 包和 kbx-mcp 放在可执行文件旁边，updater 不会替换它们。所以清单的 `metadata.files` 列出这些文件（路径限定为 `kbx-mcp[.exe]` 和 `agent/kbx-agent-*-linux-<arch>.gz`），kbx 在重启前逐个校验签名后放到位。新版本启动时清理其他版本的 agent 包；`~/.kbx/bin/kbx-mcp` 已安装且版本不一致时自动重新安装。
+- 时机：启动 15 秒后检查一次，之后每 24 小时检查一次，设置 → About 可以关闭。发现新版本只提示（工具栏按钮、About 页显示更新说明），用户点「Update and restart」后才下载、安装并重启。
+- 失败处理：替换前先确认安装目录可写（例如从只读的 dmg 里直接运行时会提示先移到 Applications）。新版本校验或启动失败时 updater 会还原旧版本，kbx 用重启前写下的 `update-pending.json` 在下次启动时提示「未安装」，并给出 updater 的日志路径。
+- macOS 用 ad-hoc 签名时，每个版本的代码签名都不同，更新后第一次读取钥匙串里的主密钥，系统可能会再问一次密码。用 Developer ID 签名则不会。
+
 开发：`wails3 dev` 读取 `build/config.yml` 的 `dev_mode`，经 `scripts/dev.sh` 生成绑定、构建 `bin/kbx`、启动 Vite；正式构建用 `scripts/build-gui.sh`（带 `production` 标签）。
 
 | 页面 | 内容 |
@@ -524,6 +534,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | M9 对齐 Lens | 节点 cordon / drain / shell、attach、CronJob 触发与暂停、日志增强、按权限隐藏、命令面板、资源模板、kubeconfig 同步、Prometheus 曲线、本地认证代理 + Helm 写操作（helm 命令）、本地 kubectl 终端、配色主题 | 集成测试覆盖 direct / ssh-remote；GUI 未走查 |
 | M10 插件与收尾 | 插件系统（方案 A，GUI）、示例插件、kbx-mcp 的 `kbx_helm_releases` / `kbx_metrics`、Helm / Prometheus 读取逻辑抽成 `internal/helm`、`internal/prom` 供 GUI 和 MCP 共用 | 单元测试含插件协议全流程；集成测试在装了 metrics-server 和 Prometheus 的 kind 上覆盖插件、MCP 新工具、实时用量和历史曲线；另在临时 1.29 双节点集群上测 SPDY 回退和 drain |
 | M8 完善 | 其余资源详情、列表交互（排序 / 多 namespace / 右键菜单 / 批量删除）、metrics-server 实时用量、exec 终端与 port-forward（agent 协议 v2）、Helm release 只读浏览 | 集成测试覆盖 direct / ssh-remote 的 exec、port-forward、用量、Helm；GUI 未走查 |
+| M11 应用内更新 | Wails updater + 签名清单、发布流程生成更新包和 `kbx-update.json`、Linux / Windows 附带文件、About 页与工具栏提示 | 单元测试覆盖签名、防篡改、换钥、附带文件；用最小程序在 macOS（.app.zip）和 Linux 容器（tar.gz）上实测替换并重启；kbx 本体的 GUI 升级和 Windows 未实测 |
 
 ---
 

@@ -43,6 +43,11 @@ export interface AppSettingsView {
      */
     "kubeconfig_sync"?: string[] | null;
     "plugins"?: { [_ in string]?: model$0.PluginState } | null;
+
+    /**
+     * no daily check for new versions
+     */
+    "update_check_off"?: boolean;
     "default_node_shell_image": string;
 }
 
@@ -692,6 +697,66 @@ export interface TestResult {
 export interface TshNode {
     "name": string;
     "hostname": string;
+}
+
+/**
+ * UpdateBytes is how much of the update has been downloaded.
+ */
+export interface UpdateBytes {
+    "written": number;
+    "total": number;
+}
+
+/**
+ * UpdateEvent is emitted with EventUpdate.
+ */
+export interface UpdateEvent {
+    "status": UpdateStatus;
+}
+
+/**
+ * UpdateInfo describes a newer release.
+ */
+export interface UpdateInfo {
+    "version": string;
+    "name"?: string;
+    "notes"?: string;
+    "published_at"?: string;
+}
+
+/**
+ * UpdateStatus is what the GUI shows about updates.
+ */
+export interface UpdateStatus {
+    "enabled": boolean;
+
+    /**
+     * why updates are off in this build
+     */
+    "disabled"?: string;
+    "current": string;
+    "auto_check": boolean;
+    "checking": boolean;
+
+    /**
+     * RFC 3339
+     */
+    "last_checked"?: string;
+    "available"?: UpdateInfo | null;
+    "installing": boolean;
+
+    /**
+     * download, files, restart
+     */
+    "stage"?: string;
+    "progress"?: UpdateBytes | null;
+    "error"?: string;
+
+    /**
+     * Failed says the last update did not install (the old version was
+     * started again); unlike Error a later check does not clear it.
+     */
+    "failed"?: string;
 }
 
 /**

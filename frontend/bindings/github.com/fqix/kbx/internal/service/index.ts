@@ -8,6 +8,7 @@ import * as ConnectionService from "./connectionservice.js";
 import * as MCPService from "./mcpservice.js";
 import * as PluginService from "./pluginservice.js";
 import * as RemoteService from "./remoteservice.js";
+import * as UpdateService from "./updateservice.js";
 export {
     AppService,
     AskpassService,
@@ -15,7 +16,8 @@ export {
     ConnectionService,
     MCPService,
     PluginService,
-    RemoteService
+    RemoteService,
+    UpdateService
 };
 
 export type {
@@ -68,6 +70,10 @@ export type {
     TermEvent,
     TestResult,
     TshNode,
+    UpdateBytes,
+    UpdateEvent,
+    UpdateInfo,
+    UpdateStatus,
     Usage,
     UsageList,
     UsageValue,

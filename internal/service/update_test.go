@@ -1,0 +1,231 @@
+package service
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/wailsapp/wails/v3/pkg/updater"
+
+	"github.com/fqix/kbx/internal/update"
+)
+
+// fakeUpdater records what UpdateService asks of the Wails updater.
+type fakeUpdater struct {
+	rel      *updater.Release
+	checkErr error
+	dlErr    error
+	calls    []string
+}
+
+func (f *fakeUpdater) Check(context.Context) (*updater.Release, error) {
+	f.calls = append(f.calls, "check")
+	return f.rel, f.checkErr
+}
+
+func (f *fakeUpdater) DownloadAndInstall(context.Context) error {
+	f.calls = append(f.calls, "download")
+	return f.dlErr
+}
+
+func (f *fakeUpdater) Restart(context.Context) error {
+	f.calls = append(f.calls, "restart")
+	return nil
+}
+
+func TestUpdateDisabled(t *testing.T) {
+	c, _ := newCore(t, nil)
+	s := NewUpdateService(c)
+	AttachUpdater(s, nil, nil, "development build")
+	st := s.Status()
+	if st.Enabled || st.Disabled != "development build" || !st.AutoCheck {
+		t.Fatalf("Status = %+v", st)
+	}
+	if _, err := s.Check(); err == nil {
+		t.Error("Check worked with updates off")
+	}
+	if err := s.Install(); err == nil {
+		t.Error("Install worked with updates off")
+	}
+}
+
+func TestUpdateAutoCheckSetting(t *testing.T) {
+	c, _ := newCore(t, nil)
+	s := NewUpdateService(c)
+	if err := s.SetAutoCheck(false); err != nil {
+		t.Fatal(err)
+	}
+	if s.Status().AutoCheck {
+		t.Error("auto check still on")
+	}
+	// the General page saves the whole settings object; the switch survives it
+	app := NewAppService(c)
+	v, _ := app.Settings()
+	if err := app.SaveSettings(v.AppSettings); err != nil {
+		t.Fatal(err)
+	}
+	if s.Status().AutoCheck {
+		t.Error("saving other settings turned auto check back on")
+	}
+}
+
+func TestUpdateCheckAndInstall(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	mcp := []byte("kbx-mcp 1.1.0")
+	digest, sig, size, err := update.Sign(priv, strings.NewReader(string(mcp)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(mcp) }))
+	defer srv.Close()
+
+	bundle := t.TempDir()
+	var events int
+	c, _ := newCore(t, func(o *Options) {
+		o.Version = "1.0.0"
+		o.BundleDir = bundle
+		o.Emit = func(name string, _ any) {
+			if name == EventUpdate {
+				events++
+			}
+		}
+	})
+	s := NewUpdateService(c)
+	s.platform, s.arch = "linux", "amd64"
+
+	// nothing newer
+	fu := &fakeUpdater{}
+	AttachUpdater(s, fu, pub, "")
+	st, err := s.Check()
+	if err != nil || st.Available != nil || st.LastChecked == "" || st.Checking {
+		t.Fatalf("Check = %+v, %v", st, err)
+	}
+	if err := s.Install(); err == nil {
+		t.Error("Install without an update worked")
+	}
+
+	// a failing feed shows its error
+	fu.checkErr = errors.New("offline")
+	if st, err := s.Check(); err == nil || !strings.Contains(st.Error, "offline") {
+		t.Fatalf("Check with a failing feed = %+v, %v", st, err)
+	}
+	// a release without a package for this platform is no update, not an error
+	fu.checkErr = errors.New("endpoint: manifest 1.1.0 has no artifact for linux/arm64")
+	if st, err := s.Check(); err != nil || st.Error != "" || st.Available != nil {
+		t.Fatalf("Check without a package for this platform = %+v, %v", st, err)
+	}
+
+	fu.checkErr = nil
+	fu.rel = &updater.Release{Version: "1.1.0", Notes: "what's new", Metadata: map[string]any{"files": []any{
+		map[string]any{"path": "kbx-mcp", "platform": "linux", "arch": "amd64", "url": srv.URL + "/kbx-mcp", "size": size, "digest": digest, "signature": sig},
+		map[string]any{"path": "kbx-mcp.exe", "platform": "windows", "url": srv.URL + "/x", "digest": digest, "signature": sig},
+	}}}
+	st, err = s.Check()
+	if err != nil || st.Available == nil || st.Available.Version != "1.1.0" || st.Available.Notes != "what's new" {
+		t.Fatalf("Check = %+v, %v", st, err)
+	}
+
+	// a failed download leaves kbx as it was
+	fu.dlErr = errors.New("disk full")
+	fu.calls = nil
+	if err := s.Install(); err == nil || s.Status().Installing {
+		t.Fatalf("Install with a failing download: %v, %+v", err, s.Status())
+	}
+	if strings.Join(fu.calls, ",") != "download" {
+		t.Errorf("calls = %v", fu.calls)
+	}
+
+	fu.dlErr = nil
+	fu.calls = nil
+	if err := s.Install(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(fu.calls, ",") != "download,restart" {
+		t.Errorf("calls = %v", fu.calls)
+	}
+	if got, err := os.ReadFile(filepath.Join(bundle, "kbx-mcp")); err != nil || string(got) != string(mcp) {
+		t.Errorf("kbx-mcp next to the executable = %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(bundle, "kbx-mcp.exe")); err == nil {
+		t.Error("the Windows file was installed on Linux")
+	}
+	if st := s.Status(); !st.Installing || st.Stage != "restart" {
+		t.Errorf("Status after Install = %+v", st)
+	}
+	if events == 0 {
+		t.Error("no update events")
+	}
+}
+
+func TestCleanOldAgentPackages(t *testing.T) {
+	dir := t.TempDir()
+	agent := filepath.Join(dir, "agent")
+	_ = os.MkdirAll(agent, 0o755)
+	for _, n := range []string{"kbx-agent-1.0.0-linux-amd64.gz", "kbx-agent-1.0.0-linux-arm64.gz"} {
+		_ = os.WriteFile(filepath.Join(agent, n), nil, 0o644)
+	}
+	// this version's packages are not there yet: keep the old ones
+	CleanOldAgentPackages("linux", dir, "1.1.0")
+	if m, _ := filepath.Glob(filepath.Join(agent, "*.gz")); len(m) != 2 {
+		t.Fatalf("packages = %v", m)
+	}
+	_ = os.WriteFile(filepath.Join(agent, "kbx-agent-1.1.0-linux-amd64.gz"), nil, 0o644)
+	// never inside the signed macOS bundle
+	CleanOldAgentPackages("darwin", dir, "1.1.0")
+	if m, _ := filepath.Glob(filepath.Join(agent, "*.gz")); len(m) != 3 {
+		t.Fatalf("packages after darwin = %v", m)
+	}
+	CleanOldAgentPackages("linux", dir, "1.1.0")
+	if m, _ := filepath.Glob(filepath.Join(agent, "*.gz")); len(m) != 1 || filepath.Base(m[0]) != "kbx-agent-1.1.0-linux-amd64.gz" {
+		t.Fatalf("packages = %v", m)
+	}
+}
+
+func TestInstallTarget(t *testing.T) {
+	for exe, want := range map[string]string{
+		"/Applications/kbx.app/Contents/MacOS/kbx": "/Applications/kbx.app",
+		"/opt/kbx/kbx":   "/opt/kbx/kbx",
+		`C:\kbx\kbx.exe`: `C:\kbx\kbx.exe`,
+	} {
+		if got := installTarget(filepath.FromSlash(exe)); got != filepath.FromSlash(want) {
+			t.Errorf("installTarget(%s) = %s", exe, got)
+		}
+	}
+}
+
+func TestPendingUpdate(t *testing.T) {
+	dir := t.TempDir()
+	c, _ := newCore(t, func(o *Options) { o.Version = "1.0.0" })
+	s := NewUpdateService(c)
+	CheckPendingUpdate(s, dir)
+	s.writePending("1.1.0")
+	// the swap failed: the old version starts again
+	s2 := NewUpdateService(c)
+	CheckPendingUpdate(s2, dir)
+	if e := s2.Status().Failed; !strings.Contains(e, "kbx 1.1.0 was not installed") || !strings.Contains(e, "wails-update-") {
+		t.Fatalf("Failed = %q", e)
+	}
+	// a later (automatic) check keeps the notice
+	AttachUpdater(s2, &fakeUpdater{}, nil, "")
+	if _, err := s2.Check(); err != nil || s2.Status().Failed == "" {
+		t.Errorf("after a check: Failed = %q, %v", s2.Status().Failed, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "update-pending.json")); err == nil {
+		t.Error("the note was not removed")
+	}
+	// the swap worked: the new version starts
+	s2.writePending("1.1.0")
+	c3, _ := newCore(t, func(o *Options) { o.Version = "1.1.0" })
+	s3 := NewUpdateService(c3)
+	CheckPendingUpdate(s3, dir)
+	if e := s3.Status().Failed; e != "" {
+		t.Errorf("Failed after a good update = %q", e)
+	}
+}

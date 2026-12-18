@@ -67,7 +67,8 @@ jobs:
           done
           lipo -create -output rel/kbx-mcp rel/mcp-amd64/kbx-mcp rel/mcp-arm64/kbx-mcp
           KBX_AGENT_PKG_DIR=rel/agent KBX_MCP_BIN=rel/kbx-mcp scripts/package-macos.sh "$VERSION"
-          gh release upload "$GITHUB_REF_NAME" "dist/package/kbx-$VERSION-macos-universal.dmg"
+          gh release upload "$GITHUB_REF_NAME" "dist/package/kbx-$VERSION-macos-universal.dmg" \
+            "dist/package/kbx-$VERSION-macos-universal.app.zip"
       - name: Linux / Windows app
         if: runner.os != 'macOS'
         run: |
@@ -80,9 +81,47 @@ jobs:
           if [ "$os" = windows ]; then
             7z e -y -o"$pkg" "rel/kbx-mcp_${VERSION}_windows_amd64.zip" kbx-mcp.exe >/dev/null
             (cd dist && 7z a "kbx-$VERSION-$os-amd64.zip" "kbx-$VERSION-$os-amd64" >/dev/null)
-            gh release upload "$GITHUB_REF_NAME" "dist/kbx-$VERSION-$os-amd64.zip"
+            # in-app updates: the executable alone, and kbx-mcp to put next to it
+            (cd "$pkg" && 7z a "../kbx-$VERSION-$os-amd64-update.zip" kbx.exe >/dev/null)
+            cp "$pkg/kbx-mcp.exe" "dist/kbx-mcp-$VERSION-$os-amd64.exe"
+            gh release upload "$GITHUB_REF_NAME" "dist/kbx-$VERSION-$os-amd64.zip" \
+              "dist/kbx-$VERSION-$os-amd64-update.zip" "dist/kbx-mcp-$VERSION-$os-amd64.exe"
           else
             tar -xzf "rel/kbx-mcp_${VERSION}_linux_amd64.tar.gz" -C "$pkg" kbx-mcp
             tar -czf "dist/kbx-$VERSION-$os-amd64.tar.gz" -C dist "kbx-$VERSION-$os-amd64"
-            gh release upload "$GITHUB_REF_NAME" "dist/kbx-$VERSION-$os-amd64.tar.gz"
+            # in-app updates: the executable alone, and kbx-mcp to put next to it
+            tar -czf "dist/kbx-$VERSION-$os-amd64-update.tar.gz" -C "$pkg" kbx
+            cp "$pkg/kbx-mcp" "dist/kbx-mcp-$VERSION-$os-amd64"
+            gh release upload "$GITHUB_REF_NAME" "dist/kbx-$VERSION-$os-amd64.tar.gz" \
+              "dist/kbx-$VERSION-$os-amd64-update.tar.gz" "dist/kbx-mcp-$VERSION-$os-amd64"
           fi
+
+  # The manifest in-app updates read: every update archive and every file kbx
+  # installs next to its executable, signed with the release key. kbx finds it
+  # at releases/latest/download/kbx-update.json once the draft is published.
+  update-manifest:
+    needs: gui
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      KBX_UPDATE_SIGNING_KEY: ${{ secrets.KBX_UPDATE_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: sign and upload kbx-update.json
+        run: |
+          if [ -z "$KBX_UPDATE_SIGNING_KEY" ]; then
+            echo "::warning::KBX_UPDATE_SIGNING_KEY is not set: no update manifest, installed apps will not see this release"
+            exit 0
+          fi
+          VERSION=${GITHUB_REF_NAME#v}
+          mkdir -p rel
+          gh release download "$GITHUB_REF_NAME" -D rel \
+            -p "kbx-$VERSION-*-update.*" -p "kbx-$VERSION-macos-universal.app.zip" \
+            -p "kbx-mcp-$VERSION-*" -p "kbx-agent-$VERSION-linux-*.gz"
+          gh release view "$GITHUB_REF_NAME" --json body -q .body > notes.md
+          go run ./scripts/update-manifest manifest -version "$VERSION" -dir rel -notes notes.md \
+            -url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" -out kbx-update.json
+          gh release upload "$GITHUB_REF_NAME" kbx-update.json
