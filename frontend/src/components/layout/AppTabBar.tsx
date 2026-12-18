@@ -1,9 +1,10 @@
 // Tabs above the main area, like DBX's editor tab bar.
-import { LayoutDashboardIcon, PackageIcon, ServerIcon, TableIcon, XIcon } from "lucide-react";
+import { LayoutDashboardIcon, PackageIcon, ServerIcon, XIcon } from "lucide-react";
 import type { ConnectionView } from "@/api";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import type { Tab } from "@/types";
 import { cn } from "@/utils";
+import { resourceIconOf } from "@/utils/resourceIcons";
 
 export function tabTitle(t: Tab, conns: ConnectionView[]): string {
   const conn = conns.find((c) => c.id === t.connId)?.name ?? "?";
@@ -27,7 +28,7 @@ export function AppTabBar(props: { tabs: Tab[]; activeId: string | null; connect
     <div className="flex h-9 shrink-0 items-end gap-px overflow-x-auto border-b bg-sidebar px-1">
       {props.tabs.map((t, idx) => {
         const active = t.id === props.activeId;
-        const Icon = t.kind === "connection" ? ServerIcon : t.kind === "list" ? TableIcon : t.kind === "helm" ? PackageIcon : LayoutDashboardIcon;
+        const Icon = t.kind === "connection" ? ServerIcon : t.kind === "list" ? resourceIconOf(t.resource) : t.kind === "helm" ? PackageIcon : LayoutDashboardIcon;
         const conn = props.connections.find((c) => c.id === t.connId);
         const others = ids((x) => x.id !== t.id);
         const right = ids((_, i) => i > idx);

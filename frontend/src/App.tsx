@@ -2,7 +2,7 @@
 // the left, tabs (connection, overview, resource list, Helm releases) or the welcome dashboard
 // in the middle with the terminal panel below, status bar at the bottom.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BotIcon, ChevronsRightIcon, FileInputIcon, LayoutDashboardIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon, TableIcon } from "lucide-react";
+import { BotIcon, ChevronsRightIcon, FileInputIcon, LayoutDashboardIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
 import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
 import { Browser } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
@@ -27,6 +27,7 @@ import { OverviewPage } from "@/pages/overview/OverviewPage";
 import { ResourceListPage } from "@/pages/resource/ResourceListPage";
 import { WelcomePage } from "@/pages/welcome/WelcomePage";
 import type { ConnStatus, Tab } from "@/types";
+import { resourceIcon } from "@/utils/resourceIcons";
 
 const PANEL_MAX_KEY = "kbx.terminal.maximized";
 
@@ -264,7 +265,8 @@ export default function App() {
       );
       for (const rt of types[c.id]?.items ?? []) {
         if (!rt.allowed) continue;
-        out.push({ id: `rt:${c.id}:${rt.resource}`, label: rt.name, hint: `${rt.kind} in ${c.name}`, group: "Resource", icon: <TableIcon />, run: () => openResource(c, rt) });
+        const Icon = resourceIcon(rt.name, rt.group);
+        out.push({ id: `rt:${c.id}:${rt.resource}`, label: rt.name, hint: `${rt.kind} in ${c.name}`, group: "Resource", icon: <Icon />, run: () => openResource(c, rt) });
       }
     }
     return out;

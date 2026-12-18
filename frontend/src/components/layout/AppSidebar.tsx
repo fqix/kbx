@@ -11,7 +11,6 @@ import {
   LayoutDashboardIcon,
   LoaderCircleIcon,
   PackageIcon,
-  TableIcon,
   PencilIcon,
   PlugZapIcon,
   RefreshCwIcon,
@@ -27,6 +26,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Tip } from "@/components/ui/tooltip";
 import type { ConnStatus } from "@/types";
 import { cn, groupBy } from "@/utils";
+import { categoryIcon, resourceIcon } from "@/utils/resourceIcons";
 
 const NO_ENV = "No environment";
 
@@ -239,26 +239,31 @@ export function AppSidebar(props: {
                             ).map(([cat, rts]) => {
                               const key = `${c.id}/${cat}`;
                               const catOpen = openCats.has(key);
+                              const CatIcon = categoryIcon(cat);
                               return (
                                 <div key={cat}>
                                   <button className="flex h-6 w-full items-center gap-1 rounded-md pl-1 text-left text-xs text-muted-foreground hover:bg-sidebar-accent" onClick={() => toggleCat(key)}>
                                     {catOpen ? <ChevronDownIcon className="size-3" /> : <ChevronRightIcon className="size-3" />}
+                                    <CatIcon className="size-3.5" />
                                     {cat}
                                     <span className="ml-auto pr-2 text-[10px]">{rts.length}</span>
                                   </button>
                                   {catOpen &&
-                                    rts.map((rt) => (
-                                      <button
-                                        key={rt.resource}
-                                        className="flex h-6 w-full items-center gap-1.5 rounded-md pl-5 text-left text-[13px] hover:bg-sidebar-accent"
-                                        onClick={() => props.onOpenResource(c, rt)}
-                                        title={`${rt.kind}${rt.group ? ` (${rt.group}/${rt.version})` : ` (${rt.version})`}`}
-                                      >
-                                        <TableIcon className="size-3 text-muted-foreground" />
-                                        <span className="truncate">{rt.name}</span>
-                                        {rt.group && cat === "Custom Resources" && <span className="truncate text-[10px] text-muted-foreground">{rt.group}</span>}
-                                      </button>
-                                    ))}
+                                    rts.map((rt) => {
+                                      const Icon = resourceIcon(rt.name, rt.group);
+                                      return (
+                                        <button
+                                          key={rt.resource}
+                                          className="flex h-6 w-full items-center gap-1.5 rounded-md pl-5 text-left text-[13px] hover:bg-sidebar-accent"
+                                          onClick={() => props.onOpenResource(c, rt)}
+                                          title={`${rt.kind}${rt.group ? ` (${rt.group}/${rt.version})` : ` (${rt.version})`}`}
+                                        >
+                                          <Icon className="size-3.5 text-muted-foreground" />
+                                          <span className="truncate">{rt.name}</span>
+                                          {rt.group && cat === "Custom Resources" && <span className="truncate text-[10px] text-muted-foreground">{rt.group}</span>}
+                                        </button>
+                                      );
+                                    })}
                                 </div>
                               );
                             })}
