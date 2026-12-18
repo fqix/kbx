@@ -51,9 +51,6 @@ How it compares with Lens and Freelens: see the [website](https://fqix.github.io
 
 ## Install
 
-> [!NOTE]
-> No release has been published yet. Until the first one is on the [releases page](https://github.com/fqix/kbx/releases), [build kbx from source](CONTRIBUTING.md#build-from-source).
-
 Install the latest release with one command:
 
 ```bash
@@ -152,7 +149,7 @@ Plugins add details panels, actions and commands for your own resources. A plugi
 
 ## Project status
 
-kbx is at an early stage and has no release yet; settings and the plugin protocol can still change. All connection modes are covered by integration tests against a real cluster. The app on Windows and Linux has been used less, so reports are especially welcome.
+kbx is at an early stage; settings and the plugin protocol can still change. All connection modes are covered by integration tests against a real cluster. The app on Windows and Linux has been used less, so reports are especially welcome.
 
 ## Contributing
 
