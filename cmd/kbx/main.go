@@ -143,7 +143,7 @@ func run() error {
 	}()
 
 	app = application.New(application.Options{
-		Name:        "kbx",
+		Name:        "KBX",
 		Description: "Kubernetes connections and MCP access",
 		Services: []application.Service{
 			application.NewService(service.NewConnectionService(core)),
@@ -165,12 +165,12 @@ func run() error {
 			}
 			win.show()
 			if started != version {
-				app.Dialog.Info().SetTitle("Restart kbx to update").SetMessage(otherVersionMessage(started)).Show()
+				app.Dialog.Info().SetTitle("Restart KBX to update").SetMessage(otherVersionMessage(started)).Show()
 			}
 		}),
 	})
 	win = setupTray(app, app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "kbx",
+		Title:     "KBX",
 		Width:     1200,
 		Height:    780,
 		MinWidth:  900,

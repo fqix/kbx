@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package kbx for macOS: a universal kbx.app (with kbx-mcp and the agent
+# Package kbx for macOS: a universal KBX.app (with kbx-mcp and the agent
 # packages inside), a .dmg, and the zipped .app that in-app updates install.
 #
 # Usage: scripts/package-macos.sh [version, default dev]
@@ -12,7 +12,7 @@ set -euo pipefail
 VERSION=${1:-dev}
 cd "$(dirname "$0")/.."
 OUT=dist/package
-APP=$OUT/kbx.app
+APP=$OUT/KBX.app # the Dock and Finder show the file name
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 TOTAL=8
@@ -59,7 +59,7 @@ done
 lipo -create -output "$WORK/kbx" "$WORK/kbx.arm64" "$WORK/kbx.amd64"
 ok 4 "kbx (universal)"
 
-step 5 "assemble kbx.app"
+step 5 "assemble KBX.app"
 rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/agent"
 cp "$WORK/kbx" "$APP/Contents/MacOS/kbx"
 cp "$WORK/kbx-mcp" "$APP/Contents/Resources/kbx-mcp"
@@ -72,8 +72,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>kbx</string>
-  <key>CFBundleDisplayName</key><string>kbx</string>
+  <key>CFBundleName</key><string>KBX</string>
+  <key>CFBundleDisplayName</key><string>KBX</string>
   <key>CFBundleIdentifier</key><string>io.github.fqix.kbx</string>
   <key>CFBundleExecutable</key><string>kbx</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -85,7 +85,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
-ok 5 "assemble kbx.app"
+ok 5 "assemble KBX.app"
 
 step 6 "sign"
 if [ -n "${KBX_SIGN_IDENTITY:-}" ]; then
@@ -104,7 +104,7 @@ step 7 "dmg"
 DMG=$OUT/kbx-$VERSION-macos-universal.dmg
 rm -f "$DMG"
 mkdir -p "$WORK/dmg" && cp -R "$APP" "$WORK/dmg/" && ln -s /Applications "$WORK/dmg/Applications"
-hdiutil create -volname "kbx $VERSION" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG" >/dev/null
+hdiutil create -volname "KBX $VERSION" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG" >/dev/null
 if [ -n "${KBX_NOTARY_PROFILE:-}" ] && [ -n "${KBX_SIGN_IDENTITY:-}" ]; then
   codesign --force --timestamp -s "$KBX_SIGN_IDENTITY" "$DMG"
   xcrun notarytool submit "$DMG" --keychain-profile "$KBX_NOTARY_PROFILE" --wait
@@ -114,7 +114,7 @@ fi
 ok 7 "dmg: $DMG ($(( $(wc -c < "$DMG") / 1024 / 1024 ))MB)"
 
 step 8 "update archive"
-# In-app updates replace kbx.app with the one in this zip. Extended attributes
+# In-app updates replace the installed app with the one in this zip. Extended attributes
 # must stay out: ditto would store them as ._ files, which unpack as extra
 # files in the bundle and break its signature.
 UPD=$OUT/kbx-$VERSION-macos-universal.app.zip

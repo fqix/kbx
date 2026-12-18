@@ -8,7 +8,7 @@ kbx is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP serve
 
 | Task | Command |
 |---|---|
-| Dev with hot reload | `wails3 dev` (uses `build/config.yml` → `scripts/dev.sh`; builds `bin/kbx` without the `production` tag) |
+| Dev with hot reload | `wails3 dev` (uses `build/config.yml` → `scripts/dev.sh`; builds `bin/KBX` without the `production` tag) |
 | Build the GUI | `scripts/build-gui.sh [version] [out]` → `dist/kbx` |
 | Regenerate frontend bindings | `wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/kbx` |
 | Go unit tests (as CI) | `go vet ./internal/... ./cmd/kbx-mcp ./cmd/kbx-agent && go test -race ./internal/...` |

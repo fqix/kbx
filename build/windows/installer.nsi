@@ -13,7 +13,7 @@ Unicode true
 
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\kbx"
 
-Name "kbx"
+Name "KBX"
 OutFile "${OUTFILE}"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\kbx"
@@ -25,10 +25,10 @@ SetCompressor /SOLID lzma
 !endif
 
 VIProductVersion "${VIVERSION}"
-VIAddVersionKey "ProductName" "kbx"
+VIAddVersionKey "ProductName" "KBX"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "FileDescription" "kbx installer"
+VIAddVersionKey "FileDescription" "KBX installer"
 VIAddVersionKey "LegalCopyright" "kbx authors"
 
 !define MUI_FINISHPAGE_RUN "$INSTDIR\kbx.exe"
@@ -43,8 +43,8 @@ VIAddVersionKey "LegalCopyright" "kbx authors"
 LangString WrongArch ${LANG_ENGLISH} "This installer is for Windows on ARM. Download the amd64 installer for this computer."
 LangString WrongArch ${LANG_SIMPCHINESE} "这个安装包只适用于 ARM 版 Windows，请下载 amd64 版安装包。"
 
-LangString Running ${LANG_ENGLISH} "kbx is running. Quit it from its icon in the notification area, then click Retry."
-LangString Running ${LANG_SIMPCHINESE} "kbx 正在运行。请从通知区域的 kbx 图标退出，然后点击“重试”。"
+LangString Running ${LANG_ENGLISH} "KBX is running. Quit it from its icon in the notification area, then click Retry."
+LangString Running ${LANG_SIMPCHINESE} "KBX 正在运行。请从通知区域的 KBX 图标退出，然后点击“重试”。"
 
 ; Closing the kbx window only hides it, so kbx may well be running. Windows
 ; refuses to open the file of a running program for writing.
@@ -72,7 +72,7 @@ Function .onInit
   !endif
 FunctionEnd
 
-Section "kbx"
+Section "KBX"
   !insertmacro WaitForExit
   SetOutPath "$INSTDIR"
   ; agent packages carry the version in their names: drop the old ones
@@ -85,9 +85,11 @@ Section "kbx"
   SetOutPath "$INSTDIR"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\kbx.lnk" "$INSTDIR\kbx.exe"
+  ; Windows ignores case: overwriting an older kbx.lnk would keep its name
+  Delete "$SMPROGRAMS\KBX.lnk"
+  CreateShortcut "$SMPROGRAMS\KBX.lnk" "$INSTDIR\kbx.exe"
 
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "kbx"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "KBX"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "kbx"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\kbx.exe"
@@ -110,6 +112,6 @@ Section "Uninstall"
   Delete "$INSTDIR\agent\kbx-agent-*.gz"
   RMDir "$INSTDIR\agent"
   RMDir "$INSTDIR"
-  Delete "$SMPROGRAMS\kbx.lnk"
+  Delete "$SMPROGRAMS\KBX.lnk"
   DeleteRegKey HKCU "${UNINST_KEY}"
 SectionEnd

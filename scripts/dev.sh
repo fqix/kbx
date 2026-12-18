@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Helper for `wails3 dev` (see build/config.yml). Not meant to be run by hand.
-#   scripts/dev.sh build     generate bindings and build bin/kbx (dev build, no `production` tag)
+#   scripts/dev.sh build     generate bindings and build bin/KBX (dev build, no `production` tag)
 #   scripts/dev.sh frontend  run the Vite dev server
-#   scripts/dev.sh run       run bin/kbx
+#   scripts/dev.sh run       run bin/KBX
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # macOS: deployment target 13.0, the minimum Go supports since 1.25 (silences ld "built for newer macOS" warnings)
@@ -13,13 +13,15 @@ case "${1:-}" in
   build)
     wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/kbx
     [ -d frontend/node_modules ] || (cd frontend && npm ci --no-audit --no-fund)
-    go build -buildvcs=false -gcflags=all="-l" -o bin/kbx ./cmd/kbx
+    # the Dock shows the file name; where case is ignored, an old bin/kbx would keep its name
+    ls bin 2>/dev/null | grep -qx KBX || rm -f bin/kbx
+    go build -buildvcs=false -gcflags=all="-l" -o bin/KBX ./cmd/kbx
     ;;
   frontend)
     exec npm --prefix frontend run dev
     ;;
   run)
-    exec bin/kbx
+    exec bin/KBX
     ;;
   *)
     echo "usage: scripts/dev.sh build|frontend|run" >&2

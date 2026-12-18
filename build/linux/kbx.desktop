@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=kbx
+Name=KBX
 Comment=Kubernetes connections and MCP access
 Exec=kbx
 Icon=kbx

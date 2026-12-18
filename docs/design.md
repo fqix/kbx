@@ -13,7 +13,7 @@
 
 | 用途 | 名称 |
 |---|---|
-| 桌面应用 | `kbx`（macOS 下为 `kbx.app`） |
+| 桌面应用 | `kbx`（macOS 下为 `KBX.app`；界面上的应用名是 KBX） |
 | MCP server | `kbx-mcp`，安装到 `~/.kbx/bin/kbx-mcp`（Windows 加 `.exe`） |
 | 远端 agent | `kbx-agent`，安装到远端 `~/.kbx-agent/<版本>/kbx-agent` |
 | MCP 工具前缀 | `kbx_`（如 `kbx_get`、`kbx_logs`） |
@@ -49,7 +49,7 @@
 ## 2. 总体架构
 
 ```
-┌──────────────────── kbx.app（Wails v3）────────────────────┐   ┌──── kbx-mcp（stdio）────┐
+┌──────────────────── KBX.app（Wails v3）────────────────────┐   ┌──── kbx-mcp（stdio）────┐
 │ React + TS 前端 ⇄ Go service                               │   │ 工具 → 策略 → 净化       │
 └──────────────────────────────┬─────────────────────────────┘   └────────────┬───────────┘
                                └──────────── 共用 internal/* ─────────────────┘
@@ -433,7 +433,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 日志：全部容器（每行前缀 `[容器名]`）、时间戳、自动折行开关（默认开，记在 localStorage）、搜索（只显示匹配行并高亮）、保存完整日志到文件（系统保存对话框，不只是当前视图）。
 - 按权限隐藏：ResourceTypes 发一次 SelfSubjectRulesReview（连接的默认 namespace，没有就用 default；ClusterRoleBinding 的规则在任何 namespace 都生效），本地匹配每个类型的 list 权限；没权限的类型在侧栏折叠，可展开。审查失败或结果不完整（某些授权器列不出规则）时视为有权限。逐个类型发 SelfSubjectAccessReview 会被 client-go 默认 5 QPS 限流，85 个类型要十几秒，所以不用。
 - 侧栏菜单对齐 Lens（`frontend/src/utils/sidebarMenu.ts`）：连接展开后依次为 Cluster（概览页）、Nodes、Workloads（Overview / Pods / Deployments / Daemon Sets / Stateful Sets / Replica Sets / Replication Controllers / Jobs / Cron Jobs）、Config、Network、Storage、Namespaces、Events、Helm（Charts / Releases）、Access Control、Custom Resources（Definitions，其余 CRD 按 API group 分子目录）；顺序和显示名固定，连接没有的类型不显示。Lens 菜单里没有的内置类型（EndpointSlices、CSI、APIServices、VolumeAttachments、FlowSchemas 等）不在侧栏出现，只能从命令面板打开。内置 API group 用明确清单判断，`gateway.networking.k8s.io`、`snapshot.storage.k8s.io` 这类 `*.k8s.io` 的 CRD 归入 Custom Resources。
-- 系统托盘（`cmd/kbx/tray*.go`）：菜单只有 Open kbx 和 Quit kbx；macOS 点图标弹菜单，Windows / Linux 左键直接打开窗口、右键弹菜单。关闭窗口（含 Cmd+W）只是隐藏到托盘，端口转发、终端和 kubeconfig 同步继续运行；真正退出用托盘的 Quit 或 Cmd+Q。macOS 点 Dock 图标也能重新打开，全屏时先退出全屏再隐藏。隐藏期间 ssh / tsh 要密码、OTP 时自动把窗口显示出来。Linux 桌面没有托盘服务（D-Bus 上没有 `org.kde.StatusNotifierWatcher`，例如没装扩展的 GNOME）时，关窗仍直接退出，否则窗口找不回来。Windows / Linux 上按数据目录只运行一个实例，再次启动会显示已有窗口，版本不同（刚用包管理器升级过）时提示先退出旧版；开发版不限制。Windows 的安装和卸载程序发现 kbx 还在运行时，会要求先从托盘退出。
+- 系统托盘（`cmd/kbx/tray*.go`）：菜单只有 Open KBX 和 Quit KBX；macOS 点图标弹菜单，Windows / Linux 左键直接打开窗口、右键弹菜单。关闭窗口（含 Cmd+W）只是隐藏到托盘，端口转发、终端和 kubeconfig 同步继续运行；真正退出用托盘的 Quit 或 Cmd+Q。macOS 点 Dock 图标也能重新打开，全屏时先退出全屏再隐藏。隐藏期间 ssh / tsh 要密码、OTP 时自动把窗口显示出来。Linux 桌面没有托盘服务（D-Bus 上没有 `org.kde.StatusNotifierWatcher`，例如没装扩展的 GNOME）时，关窗仍直接退出，否则窗口找不回来。Windows / Linux 上按数据目录只运行一个实例，再次启动会显示已有窗口，版本不同（刚用包管理器升级过）时提示先退出旧版；开发版不限制。Windows 的安装和卸载程序发现 kbx 还在运行时，会要求先从托盘退出。
 - 命令面板：Cmd/Ctrl+K，搜索连接、概览、Helm、终端、资源类型和应用命令（子序列模糊匹配）。
 - 文本选择：界面默认不可选，只有输入框和带 `selectable` 类的只读文本（日志、ConfigMap / Secret 的值、Helm notes、diff、详情字段、报错等）可选。Cmd/Ctrl+A 由 `App.tsx` 统一接管：只选中最后点进去的那块 `selectable` 文本，没点进任何一块时什么都不选；输入框、Monaco 编辑器、xterm 终端保留各自的全选。右键菜单用 Wails 默认行为：开发版（debug）始终显示 WebView 菜单，正式构建只在选中文本和输入框上显示系统菜单。
 - 资源模板：Apply YAML 可从 Deployment、Service、Ingress、ConfigMap、Secret、Job、CronJob、PVC、Namespace、ServiceAccount+Role+Binding、HPA 模板开始。
@@ -445,7 +445,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 主题：Light、Dark（样式表自带配色）以及 Nord、Dracula、Solarized Light / Dark、GitHub Dark、Tokyo Night。主题覆盖 CSS 变量（背景、文字、边框、侧栏、主色、状态色），并给终端和日志视图提供背景、前景和 16 色 ANSI 配色；图表用 CSS 变量所以跟着变。设置 → General 里用色块预览选择，命令面板也能切换，立即生效并记住；工具栏按钮仍是亮 / 暗快速切换。
 
 分发（M5 实现）：
-- macOS：`scripts/package-macos.sh` 生成通用二进制（arm64 + x86_64）的 kbx.app 与 dmg，`Contents/Resources` 内置 kbx-mcp 与 agent 包；默认 ad-hoc 签名，设置 `KBX_SIGN_IDENTITY` / `KBX_NOTARY_PROFILE` 时走 Developer ID 签名与公证。
+- macOS：`scripts/package-macos.sh` 生成通用二进制（arm64 + x86_64）的 KBX.app 与 dmg，`Contents/Resources` 内置 kbx-mcp 与 agent 包；默认 ad-hoc 签名，设置 `KBX_SIGN_IDENTITY` / `KBX_NOTARY_PROFILE` 时走 Developer ID 签名与公证。
 - GUI「设置 → About → Install kbx-mcp」把内置的 kbx-mcp 复制到 `~/.kbx/bin`、agent 包复制到 `~/.kbx/agent`（临时文件 + 改名，清理旧版本的包）；注册到 AI agent 的方法只展示，由用户执行：可选 Claude Code、Codex、VS Code、GitHub Copilot CLI、Gemini CLI、opencode、Qwen Code（给一条命令，用户级生效；Windows 上 VS Code 改给 `mcp.json` 的内容，因为 PowerShell 和 cmd 对 JSON 的引号规则不同），Cursor 和其他 agent（给 `mcpServers` JSON）；列表在 `internal/service/mcpclients.go`，欢迎页和设置页共用。
 - Windows：`scripts/package-windows.sh` 交叉编译 amd64 / arm64（Wails 在 Windows 上不需要 cgo），每个架构出 NSIS 安装包（`-setup.exe`）、zip、更新包和单独的 kbx-mcp。安装包按用户安装到 `%LOCALAPPDATA%\Programs\kbx`，不需要管理员，目录可写，应用内更新照常工作；建开始菜单快捷方式，在「应用和功能」里登记卸载项（HKCU），卸载不删数据目录和 `~/.kbx`。arm64 安装包在非 ARM 的 Windows 上拒绝安装。NSIS 在 Linux 上直接用 `makensis`，其他系统在 podman 的 Ubuntu 容器里跑（Homebrew 的 makensis 3.13 在当前 macOS 上一启动就崩溃）。
 - Linux：`scripts/package-linux.sh` 出 deb、rpm（`wails3 tool package`，即 nfpm）、tar.gz、更新包和单独的 kbx-mcp。GUI 需要 cgo（GTK 4、WebKitGTK 6.0）：同架构的 Linux 上直接编译，否则在 podman 的 Ubuntu 24.04 容器里编译（与 CI 同一 glibc 基线），异架构靠模拟，很慢。deb / rpm 装到 `/opt/kbx`（`/usr/bin/kbx` 是链接，带 .desktop 和图标），依赖分别写 `libgtk-4-1 libwebkitgtk-6.0-4` 和 `gtk4 webkitgtk6.0`（Fedora 的包名）。包里的 `/opt/kbx/packaged-by` 标记由包管理器安装，kbx 读到它就关闭应用内更新，提示用包管理器升级。
@@ -462,7 +462,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 失败处理：替换前先确认安装目录可写（例如从只读的 dmg 里直接运行时会提示先移到 Applications）。新版本校验或启动失败时 updater 会还原旧版本，kbx 用重启前写下的 `update-pending.json` 在下次启动时提示「未安装」，并给出 updater 的日志路径。
 - macOS 用 ad-hoc 签名时，每个版本的代码签名都不同，更新后第一次读取钥匙串里的主密钥，系统可能会再问一次密码。用 Developer ID 签名则不会。
 
-开发：`wails3 dev` 读取 `build/config.yml` 的 `dev_mode`，经 `scripts/dev.sh` 生成绑定、构建 `bin/kbx`、启动 Vite；正式构建用 `scripts/build-gui.sh`（带 `production` 标签）。
+开发：`wails3 dev` 读取 `build/config.yml` 的 `dev_mode`，经 `scripts/dev.sh` 生成绑定、构建 `bin/KBX`、启动 Vite；正式构建用 `scripts/build-gui.sh`（带 `production` 标签）。
 
 | 页面 | 内容 |
 |---|---|

@@ -23,12 +23,12 @@ type mainWindow struct {
 func setupTray(app *application.App, win *application.WebviewWindow) *mainWindow {
 	m := &mainWindow{win: win}
 	menu := app.NewMenu()
-	menu.Add("Open kbx").OnClick(func(*application.Context) { m.show() })
+	menu.Add("Open KBX").OnClick(func(*application.Context) { m.show() })
 	menu.AddSeparator()
-	menu.Add("Quit kbx").OnClick(func(*application.Context) { app.Quit() })
+	menu.Add("Quit KBX").OnClick(func(*application.Context) { app.Quit() })
 
 	tray := app.SystemTray.New()
-	tray.SetTooltip("kbx")
+	tray.SetTooltip("KBX")
 	tray.SetMenu(menu)
 	setTrayIcon(tray)
 	if runtime.GOOS != "darwin" {
@@ -98,7 +98,7 @@ func singleInstance(dir string, onStart func(started string)) *application.Singl
 }
 
 func otherVersionMessage(started string) string {
-	return fmt.Sprintf("kbx %s is still running. To use kbx %s, quit kbx from its tray icon and start it again.", version, started)
+	return fmt.Sprintf("KBX %s is still running. To use KBX %s, quit KBX from its tray icon and start it again.", version, started)
 }
 
 // instanceID names the instance that uses a data directory. It is also a D-Bus
