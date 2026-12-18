@@ -13,6 +13,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as kube$0 from "../kube/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -190,6 +194,16 @@ export function HelmUpgrade(r: $models.HelmUpgradeRequest): $CancellablePromise<
  */
 export function List(connID: string, resource: string, $namespace: string, labelSelector: string): $CancellablePromise<$models.TableView> {
     return $Call.ByID(4178489849, connID, resource, $namespace, labelSelector);
+}
+
+/**
+ * ManifestSchema returns, as JSON, a JSON Schema for manifests of the given
+ * types, built from the connection's OpenAPI v3 documents: the YAML editor
+ * uses it for completion, hover and validation. Types the cluster doesn't
+ * publish are left out.
+ */
+export function ManifestSchema(connID: string, types: kube$0.TypeRef[] | null): $CancellablePromise<string> {
+    return $Call.ByID(957837159, connID, types);
 }
 
 /**

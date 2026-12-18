@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { YamlEditor } from "@/components/common/YamlEditor";
 import { TEMPLATES } from "@/utils/templates";
 
 export function ApplyDialog(props: { conn: ConnectionView; namespace: string; onClose: () => void }) {
@@ -71,12 +71,13 @@ export function ApplyDialog(props: { conn: ConnectionView; namespace: string; on
               </Select>
             </div>
             <Field label="Manifest" hint="YAML or JSON; separate several objects with ---.">
-              <Textarea
-                rows={14}
+              <YamlEditor
+                className="h-72 rounded-md border"
                 value={manifest}
+                connId={props.conn.id}
                 placeholder={"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\ndata:\n  key: value"}
-                onChange={(e) => {
-                  setManifest(e.target.value);
+                onChange={(text) => {
+                  setManifest(text);
                   setPreview(null);
                 }}
               />

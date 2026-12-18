@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
+import { YamlEditor } from "@/components/common/YamlEditor";
 import { Tip } from "@/components/ui/tooltip";
 import { cn } from "@/utils";
 import { groupOfResource, targetKey, type ObjectTarget } from "@/utils/k8s";
@@ -352,11 +352,12 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
         </div>
         {error && <Notice kind="error" className="mx-3 mb-2">{error}</Notice>}
         <div className="flex min-h-0 flex-1 border-t">
-          <Textarea
-            className="min-h-0 flex-1 resize-none rounded-none border-0 px-4 py-3 leading-relaxed shadow-none focus-visible:ring-0"
+          <YamlEditor
+            className="flex-1"
             value={draft.text}
-            onChange={(e) => {
-              setDraft({ ...draft, text: e.target.value });
+            connId={objRef.conn_id}
+            onChange={(text) => {
+              setDraft((d) => d && { ...d, text });
               setPreview(null);
             }}
           />
@@ -404,7 +405,7 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
           {saved.action === "unchanged" ? "Nothing changed." : "Saved."}
         </Notice>
       )}
-      <pre className="selectable min-h-0 flex-1 overflow-auto border-t bg-muted/30 px-4 py-3 font-mono text-xs leading-relaxed [font-variant-ligatures:none]">{yaml}</pre>
+      <YamlEditor className="flex-1 border-t" value={yaml} connId={objRef.conn_id} />
       {confirming && (
         <Dialog open onOpenChange={(o) => !o && setConfirming(false)}>
           <DialogContent showClose={false}>

@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+import { YamlEditor } from "@/components/common/YamlEditor";
 
 function Output({ text }: { text: string }) {
   if (!text) return null;
@@ -176,7 +176,7 @@ export function UpgradeDialog(props: {
               </Label>
             )}
             <Field label="Values" hint={props.install ? "The chart's defaults; change what you need." : "The release's values; they replace the current ones."}>
-              <Textarea rows={12} className="font-mono text-xs" value={values} onChange={(e) => setValues(e.target.value)} />
+              <YamlEditor className="h-64 rounded-md border" value={values} onChange={setValues} />
             </Field>
           </div>
         )}

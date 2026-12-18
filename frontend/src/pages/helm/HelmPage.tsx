@@ -17,6 +17,7 @@ import { DrawerShell, ObjectDrawer, PRODUCTION_TIP } from "@/pages/object/Object
 import { ChartsView, HelmConfirmDialog, ReposView, UpgradeDialog } from "./HelmActions";
 import { MiniTable, Mono, Rows, Section, Status } from "@/pages/object/details/parts";
 import { NamespacePicker } from "@/pages/resource/ResourceListPage";
+import { YamlEditor } from "@/components/common/YamlEditor";
 import { cn } from "@/utils";
 import { age, timeWithAge, type ObjectTarget } from "@/utils/k8s";
 
@@ -354,7 +355,7 @@ function ReleaseBody(props: {
                 )}
                 <span className="text-xs text-muted-foreground">{showSecrets ? "Secret values shown" : "Secret values masked"}</span>
               </div>
-              <pre className="selectable min-h-0 flex-1 overflow-auto border-t bg-muted/30 px-4 py-3 font-mono text-xs leading-relaxed [font-variant-ligatures:none]">{d.manifest}</pre>
+              <YamlEditor className="flex-1 border-t" value={d.manifest} connId={conn.id} />
             </div>
           </TabsContent>
           <TabsContent value="history" className="min-h-0 overflow-y-auto">
@@ -411,9 +412,11 @@ function ValuesView({ values, defaults }: { values: string; defaults: string }) 
           Chart defaults
         </Button>
       </div>
-      <pre className="selectable min-h-0 flex-1 overflow-auto border-t bg-muted/30 px-4 py-3 font-mono text-xs leading-relaxed [font-variant-ligatures:none]">
-        {text || <span className="text-muted-foreground">{which === "user" ? "No values were given; the chart defaults apply." : "The chart has no default values."}</span>}
-      </pre>
+      {text ? (
+        <YamlEditor className="flex-1 border-t" value={text} />
+      ) : (
+        <p className="border-t px-4 py-3 text-xs text-muted-foreground">{which === "user" ? "No values were given; the chart defaults apply." : "The chart has no default values."}</p>
+      )}
     </div>
   );
 }

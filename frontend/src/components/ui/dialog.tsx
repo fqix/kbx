@@ -9,6 +9,8 @@ function DialogContent({
   className,
   children,
   showClose = true,
+  onInteractOutside,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { showClose?: boolean }) {
   return (
@@ -20,6 +22,16 @@ function DialogContent({
           "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-lg border bg-background p-5 shadow-lg outline-none sm:max-w-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
           className,
         )}
+        onInteractOutside={(e) => {
+          // a YAML editor's hover or suggestion list lives outside the dialog (YamlEditor)
+          if (e.target instanceof Element && e.target.closest(".kbx-monaco-overflow")) e.preventDefault();
+          onInteractOutside?.(e);
+        }}
+        onEscapeKeyDown={(e) => {
+          // Escape closes an open suggestion list or hover first, not the dialog
+          if (document.querySelector(".kbx-monaco-overflow .suggest-widget.visible, .kbx-monaco-overflow .monaco-hover:not(.hidden)")) e.preventDefault();
+          onEscapeKeyDown?.(e);
+        }}
         {...props}
       >
         {children}

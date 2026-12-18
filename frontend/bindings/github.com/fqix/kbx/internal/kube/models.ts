@@ -16,3 +16,11 @@ export interface Change {
     "dry_run": boolean;
     "diff"?: string;
 }
+
+/**
+ * TypeRef names an object type the way a manifest does.
+ */
+export interface TypeRef {
+    "apiVersion": string;
+    "kind": string;
+}
