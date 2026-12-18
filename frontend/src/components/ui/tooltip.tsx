@@ -12,8 +12,8 @@ function Tip({ label, children, side = "bottom" }: { label: string; children: Re
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
           side={side}
-          sideOffset={4}
-          className={cn("z-50 rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground animate-in fade-in-0 zoom-in-95")}
+          sideOffset={5}
+          className={cn("z-50 rounded-md border border-border/85 bg-popover/95 px-2.5 py-1 text-xs font-medium text-popover-foreground shadow-md backdrop-blur-md animate-in fade-in-0 zoom-in-95")}
         >
           {label}
         </TooltipPrimitive.Content>

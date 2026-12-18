@@ -18,17 +18,17 @@ export function Field(props: { label: string; hint?: ReactNode; children: ReactN
   );
 }
 
-/** Inline message bar, like DBX's ErrorBanner. */
+/** Inline message bar with subtle tinted border. */
 export function Notice(props: { kind: "error" | "warning" | "success" | "info"; children: ReactNode; className?: string }) {
   const Icon = { error: AlertCircleIcon, warning: TriangleAlertIcon, success: CheckCircle2Icon, info: AlertCircleIcon }[props.kind];
   return (
     <div
       className={cn(
-        "flex items-start gap-2 rounded-md border px-3 py-2 text-sm",
-        props.kind === "error" && "border-destructive/30 bg-destructive/5 text-destructive",
-        props.kind === "warning" && "border-warning/30 bg-warning/5 text-warning",
-        props.kind === "success" && "border-success/30 bg-success/5 text-success",
-        props.kind === "info" && "bg-muted/50 text-muted-foreground",
+        "flex items-start gap-2.5 rounded-lg border px-3 py-2 text-[13px]",
+        props.kind === "error" && "border-destructive/25 bg-destructive/8 text-destructive",
+        props.kind === "warning" && "border-warning/25 bg-warning/8 text-warning",
+        props.kind === "success" && "border-success/25 bg-success/8 text-success",
+        props.kind === "info" && "border-border/70 bg-muted/45 text-muted-foreground",
         props.className,
       )}
     >
@@ -52,7 +52,7 @@ export function ProgressSteps(props: { steps: string[]; running: boolean }) {
       ))}
       {props.running && (
         <li className="flex items-center gap-2">
-          <LoaderCircleIcon className="size-3.5 animate-spin" />
+          <LoaderCircleIcon className="size-3.5 animate-spin text-primary" />
           {t("common.working")}
         </li>
       )}
@@ -66,11 +66,20 @@ export function ModeIcon({ mode, className }: { mode: string; className?: string
   return <Icon className={cn("size-4 text-muted-foreground", className)} />;
 }
 
-/** Connection status dot: green after a successful test, red after a failed one. */
+/** Connection status dot: glowing emerald after a successful test, coral after a failed one. */
 export function StatusDot({ status }: { status?: "ok" | "error" | "testing" }) {
   if (!status) return null;
-  if (status === "testing") return <LoaderCircleIcon className="size-3 animate-spin text-muted-foreground" />;
-  return <span className={cn("inline-block size-2 rounded-full", status === "ok" ? "bg-success" : "bg-destructive")} />;
+  if (status === "testing") return <LoaderCircleIcon className="size-3 animate-spin text-primary" />;
+  return (
+    <span
+      className={cn(
+        "inline-block size-2 shrink-0 rounded-full",
+        status === "ok"
+          ? "bg-success shadow-[0_0_6px_color-mix(in_oklab,var(--success)_65%,transparent)]"
+          : "bg-destructive shadow-[0_0_6px_color-mix(in_oklab,var(--destructive)_65%,transparent)]",
+      )}
+    />
+  );
 }
 
 /** A text input with suggestions; free text is allowed. */
@@ -83,7 +92,7 @@ export function SuggestInput(props: { id: string; value: string; options: string
         placeholder={props.placeholder}
         onChange={(e) => props.onChange(e.target.value)}
         className={cn(
-          "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          "h-8.5 w-full rounded-lg border border-input/90 bg-background/60 px-3 text-[13px] shadow-2xs transition-[color,border-color,box-shadow] outline-none placeholder:text-muted-foreground/80 focus-visible:border-primary/60 focus-visible:ring-[3px] focus-visible:ring-primary/18",
           props.className,
         )}
       />

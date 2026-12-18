@@ -33,12 +33,12 @@ export function BatchDeleteDialog(props: { kind: string; refs: ObjectRef[]; onCl
 
   return (
     <Dialog open onOpenChange={(o) => !o && !running && props.onClose()}>
-      <DialogContent className="max-w-xl" showClose={false}>
+      <DialogContent className="sm:max-w-xl" showClose={false}>
         <DialogHeader>
           <DialogTitle>{t("resource.batchDelete.title", { count: props.refs.length, kind: props.kind })}</DialogTitle>
           <DialogDescription>{t("resource.batchDelete.description")}</DialogDescription>
         </DialogHeader>
-        <ul className="max-h-72 overflow-y-auto rounded-md border text-sm">
+        <ul className="max-h-72 overflow-y-auto rounded-lg border border-border/85 text-[13px]">
           {props.refs.map((r, i) => {
             const res = results[i];
             return (

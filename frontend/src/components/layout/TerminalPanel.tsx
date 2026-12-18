@@ -93,15 +93,25 @@ export function TerminalPanel(props: {
 
   const full = props.open && props.maximized;
   const readOnly = !!props.newFor && isReadOnly(props.newFor);
+  // Hide the empty dock strip when closed with zero sessions; toolbar & status bar toggle it open.
+  if (!props.open && props.entries.length === 0) return null;
   return (
     <div
       ref={panel}
-      className={cn("relative flex flex-col overflow-hidden border-t bg-background", full ? "min-h-0 flex-1" : "max-h-[calc(100%-6rem)] shrink-0")}
+      className={cn(
+        "relative flex flex-col overflow-hidden border-t border-border/80 bg-background",
+        full ? "min-h-0 flex-1" : "max-h-[calc(100%-6rem)] shrink-0",
+      )}
       style={props.open && !full ? { height } : undefined}
     >
-      {props.open && !full && <div className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-row-resize" onPointerDown={startResize} />}
-      <div className={cn("flex h-8 shrink-0 items-center gap-px bg-sidebar px-1", props.open && "border-b")}>
-        <div className="flex min-w-0 flex-1 items-center gap-px overflow-x-auto">
+      {props.open && !full && (
+        <div
+          className="absolute inset-x-0 top-0 z-10 h-1 cursor-row-resize transition-colors hover:bg-primary/40"
+          onPointerDown={startResize}
+        />
+      )}
+      <div className={cn("flex h-8.5 shrink-0 items-center gap-1 bg-muted/35 px-1.5", props.open && "border-b border-border/75")}>
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {props.entries.map((entry) => {
             const conn = connById(entry.connId);
             const active = entry.id === props.activeId;
@@ -112,15 +122,20 @@ export function TerminalPanel(props: {
                 onClick={() => props.onActivate(entry.id)}
                 onAuxClick={(e) => e.button === 1 && props.onClose(entry.id)}
                 className={cn(
-                  "group flex h-7 max-w-[260px] min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md px-2 text-xs",
-                  active ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:bg-sidebar-accent",
-                  conn?.production && "border-t-2 border-t-destructive",
+                  "group flex h-6.5 max-w-[260px] min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-lg px-2 text-xs transition-all",
+                  active
+                    ? "bg-background font-medium text-foreground shadow-2xs ring-1 ring-border/85"
+                    : "text-muted-foreground hover:bg-accent/65 hover:text-foreground",
                 )}
               >
-                <Icon className="size-3.5 shrink-0" />
+                {conn?.production && <span className="size-1.5 shrink-0 rounded-full bg-destructive" />}
+                <Icon className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
                 <span className="truncate">{entryTitle(entry, conn ? connLabel(conn) : "?")}</span>
                 <button
-                  className={cn("rounded-sm p-0.5 hover:bg-accent", active ? "opacity-70" : "opacity-0 group-hover:opacity-70")}
+                  className={cn(
+                    "rounded-md p-0.5 text-muted-foreground transition-opacity hover:bg-foreground/10 hover:text-foreground",
+                    active ? "opacity-75" : "opacity-0 group-hover:opacity-75",
+                  )}
                   onClick={(e) => {
                     e.stopPropagation();
                     props.onClose(entry.id);

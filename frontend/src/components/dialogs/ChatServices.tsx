@@ -52,7 +52,7 @@ export function ChatServices(props: { view: ChatSettingsView; editing: string | 
           const on = c.id === view.active;
           const detail = c.agent ? c.found || t("chat.settings.agentMissing") : [c.model, c.base_url].filter(Boolean).join(" · ") || (c.ready ? "" : t("chat.settings.incomplete"));
           return (
-            <div key={c.id} className={cn("flex items-center gap-1 pr-2", on && "bg-accent/50")}>
+            <div key={c.id} className={cn("flex items-center gap-1 pr-2 transition-colors", on ? "bg-primary/[0.06]" : "hover:bg-muted/30")}>
               <button role="radio" aria-checked={on} disabled={!c.ready} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left disabled:opacity-50" onClick={() => !on && void use(c)}>
                 <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border", on && "border-primary bg-primary text-primary-foreground")}>{on && <CheckIcon className="size-3" />}</span>
                 <span className="min-w-0 flex-1">

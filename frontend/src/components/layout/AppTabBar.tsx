@@ -1,5 +1,6 @@
-// Tabs above the main area, like DBX's editor tab bar.
-import { LayoutDashboardIcon, PackageIcon, ServerIcon, XIcon } from "lucide-react";
+// Workspace tabs rendered inline inside the unified top chrome.
+import { useEffect, useRef } from "react";
+import { LayoutDashboardIcon, LayoutGridIcon, PackageIcon, ServerIcon, XIcon } from "lucide-react";
 import type { ConnectionView } from "@/api";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { t, useT } from "@/i18n";
@@ -24,15 +25,46 @@ export function tabTitle(tab: Tab, conns: ConnectionView[]): string {
 }
 
 // onClose closes the given tabs; anchor is the tab the action came from.
-export function AppTabBar(props: { tabs: Tab[]; activeId: string | null; connections: ConnectionView[]; onActivate: (id: string) => void; onClose: (ids: string[], anchor?: string) => void }) {
+export function AppTabBar(props: {
+  tabs: Tab[];
+  activeId: string | null;
+  connections: ConnectionView[];
+  onActivate: (id: string) => void;
+  onClose: (ids: string[], anchor?: string) => void;
+}) {
   useT();
-  if (props.tabs.length === 0) return null;
+  const strip = useRef<HTMLDivElement>(null);
+  // keep the active tab in view when it changes, and when the strip gets narrower
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const reveal = () => el.querySelector("[role=tab][aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    reveal();
+    const ro = new ResizeObserver(reveal);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [props.activeId, props.tabs.length]);
+  if (props.tabs.length === 0) {
+    return (
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+        <LayoutGridIcon className="size-3.5 text-primary/80" />
+        <span className="truncate">{t("shell.toolbar.workspace")}</span>
+      </div>
+    );
+  }
   const ids = (keep: (tab: Tab, i: number) => boolean) => props.tabs.filter((tab, i) => keep(tab, i)).map((tab) => tab.id);
   return (
-    <div className="flex h-9 shrink-0 items-end gap-px overflow-x-auto border-b bg-sidebar px-1">
+    <div ref={strip} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1">
       {props.tabs.map((tab, idx) => {
         const active = tab.id === props.activeId;
-        const Icon = tab.kind === "connection" ? ServerIcon : tab.kind === "list" ? resourceIconOf(tab.resource) : tab.kind === "helm" ? PackageIcon : LayoutDashboardIcon;
+        const Icon =
+          tab.kind === "connection"
+            ? ServerIcon
+            : tab.kind === "list"
+              ? resourceIconOf(tab.resource)
+              : tab.kind === "helm"
+                ? PackageIcon
+                : LayoutDashboardIcon;
         const conn = props.connections.find((c) => c.id === tab.connId);
         const others = ids((x) => x.id !== tab.id);
         const right = ids((_, i) => i > idx);
@@ -41,18 +73,29 @@ export function AppTabBar(props: { tabs: Tab[]; activeId: string | null; connect
           <ContextMenu key={tab.id}>
             <ContextMenuTrigger asChild>
               <div
+                role="tab"
+                aria-selected={active}
                 onClick={() => props.onActivate(tab.id)}
                 onAuxClick={(e) => e.button === 1 && props.onClose([tab.id])}
                 className={cn(
-                  "group flex h-8 max-w-[240px] min-w-0 cursor-default items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-xs",
-                  active ? "bg-background text-foreground" : "border-transparent text-muted-foreground hover:bg-sidebar-accent",
-                  conn?.production && "border-t-2 border-t-destructive",
+                  "group relative flex h-7 max-w-[230px] min-w-[140px] cursor-default items-center gap-1.5 rounded-lg px-2.5 text-xs transition-all",
+                  active
+                    ? "bg-secondary/95 font-medium text-foreground shadow-2xs ring-1 ring-border/85"
+                    : "text-muted-foreground hover:bg-accent/65 hover:text-foreground",
                 )}
               >
-                <Icon className="size-3.5 shrink-0" />
-                <span className="truncate">{tabTitle(tab, props.connections)}</span>
+                {conn?.production && (
+                  <span className="size-1.5 shrink-0 rounded-full bg-destructive" title={t("shell.sidebar.prod")} />
+                )}
+                <Icon className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground/80")} />
+                <span className="min-w-0 flex-1 truncate" title={tabTitle(tab, props.connections)}>
+                  {tabTitle(tab, props.connections)}
+                </span>
                 <button
-                  className={cn("rounded-sm p-0.5 hover:bg-accent", active ? "opacity-70" : "opacity-0 group-hover:opacity-70")}
+                  className={cn(
+                    "ml-0.5 shrink-0 rounded-md p-0.5 text-muted-foreground transition-opacity hover:bg-foreground/10 hover:text-foreground",
+                    active ? "opacity-75" : "opacity-0 group-hover:opacity-75",
+                  )}
                   onClick={(e) => {
                     e.stopPropagation();
                     props.onClose([tab.id]);
@@ -71,7 +114,9 @@ export function AppTabBar(props: { tabs: Tab[]; activeId: string | null; connect
               <ContextMenuItem disabled={right.length === 0} onSelect={() => props.onClose(right, tab.id)}>
                 {t("shell.tabs.closeRight")}
               </ContextMenuItem>
-              <ContextMenuItem onSelect={() => props.onClose(sameConn, tab.id)}>{t("shell.tabs.closeOfConn", { name: conn ? connLabel(conn) : t("shell.tabs.thisConnection") })}</ContextMenuItem>
+              <ContextMenuItem onSelect={() => props.onClose(sameConn, tab.id)}>
+                {t("shell.tabs.closeOfConn", { name: conn ? connLabel(conn) : t("shell.tabs.thisConnection") })}
+              </ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem onSelect={() => props.onClose(ids(() => true))}>{t("shell.tabs.closeAll")}</ContextMenuItem>
             </ContextMenuContent>

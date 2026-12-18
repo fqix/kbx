@@ -84,7 +84,7 @@ export function ApplyDialog(props: { conn: ConnectionView; namespace: string; on
 
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t("resource.apply.title", { name: connLabel(props.conn) })}</DialogTitle>
           <DialogDescription>{t("resource.apply.description")}</DialogDescription>
@@ -99,7 +99,7 @@ export function ApplyDialog(props: { conn: ConnectionView; namespace: string; on
             <TemplatePicker onPick={setManifest} />
             <Field label={t("resource.apply.manifest")} hint={t("resource.apply.manifestHint")}>
               <YamlEditor
-                className="h-72 rounded-md border"
+                className="h-72 rounded-lg border border-border/85"
                 value={manifest}
                 connId={props.conn.id}
                 placeholder={MANIFEST_PLACEHOLDER}

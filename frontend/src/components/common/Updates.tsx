@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tip } from "@/components/ui/tooltip";
-import { t, useT } from "@/i18n";
+import { dateLocale, t, useT } from "@/i18n";
 
 /** The update status, kept current by the backend's update events. */
 export function useUpdateStatus(): UpdateStatus | null {
@@ -77,7 +77,7 @@ export function ago(iso?: string): string {
   if (min < 1) return t("common.justNow");
   if (min < 60) return t("common.minutesAgo", { n: min });
   const h = Math.round(min / 60);
-  return h < 24 ? t("common.hoursAgo", { n: h }) : new Date(iso).toLocaleString();
+  return h < 24 ? t("common.hoursAgo", { n: h }) : new Date(iso).toLocaleString(dateLocale());
 }
 
 /** The Updates part of Settings → About. */

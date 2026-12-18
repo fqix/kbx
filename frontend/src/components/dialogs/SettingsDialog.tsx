@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/hooks";
 import { useI18n, useT, type LangSetting, type MessageKey } from "@/i18n";
 import { THEMES, type Theme } from "@/styles/themes";
@@ -67,15 +68,20 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
 
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
-      <DialogContent className="h-[620px] gap-0 p-0 sm:max-w-[880px]">
+      <DialogContent className="h-[640px] gap-0 overflow-hidden p-0 sm:max-w-[900px]">
         <div className="flex min-h-0 flex-1">
-          <nav className="flex w-48 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-2 pt-4">
-            <DialogTitle className="px-2 pb-3 text-sm">{t("common.settings")}</DialogTitle>
+          <nav className="flex w-52 shrink-0 flex-col gap-0.5 border-r border-border/75 bg-sidebar p-2.5 pt-4">
+            <DialogTitle className="px-2.5 pb-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t("common.settings")}</DialogTitle>
             {SECTIONS.map((s) => (
               <button
                 key={s.id}
                 onClick={() => setSection(s.id)}
-                className={cn("flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sidebar-accent [&_svg]:size-4 [&_svg]:text-muted-foreground", section === s.id && "bg-sidebar-accent font-medium")}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors [&_svg]:size-4",
+                  section === s.id
+                    ? "bg-primary/12 font-medium text-primary [&_svg]:text-primary"
+                    : "text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-foreground [&_svg]:text-muted-foreground",
+                )}
               >
                 {s.icon}
                 {t(s.label)}
@@ -138,7 +144,15 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
           ].map((o) => {
             const active = (policy.mode || "read_only") === o.v;
             return (
-              <button key={o.v} onClick={() => change({ mode: o.v })} className={cn("rounded-lg border px-3 py-2 text-left", active ? "border-primary bg-accent" : "hover:bg-accent/50")}>
+              <button
+                key={o.v}
+                type="button"
+                onClick={() => change({ mode: o.v })}
+                className={cn(
+                  "rounded-lg border px-3.5 py-2.5 text-left transition-all",
+                  active ? "border-primary bg-primary/8 ring-1 ring-primary/20" : "border-border/85 hover:border-border hover:bg-accent/50",
+                )}
+              >
                 <div className="text-sm font-medium">{o.t}</div>
                 <div className="text-xs text-muted-foreground">{o.d}</div>
               </button>
@@ -317,7 +331,7 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
       <div>
         <h3 className="font-semibold">{t("settings.general.theme")}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.themeHint")}</p>
-        <div className="mt-2 grid grid-cols-4 gap-2">
+        <div className="mt-2.5 grid grid-cols-5 gap-2">
           {THEMES.map((th) => (
             <ThemeSwatch key={th.id} theme={th} selected={th.id === theme.id} onSelect={() => onTheme(th.id)} />
           ))}
@@ -326,8 +340,8 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
       <div>
         <h3 className="font-semibold">{t("settings.general.sync")}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.syncHint")}</p>
-        <textarea
-          className="mt-2 h-24 w-full rounded-md border bg-transparent px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        <Textarea
+          className="mt-2 h-24"
           placeholder={"~/.kube/config\n~/.kube/clusters"}
           value={paths}
           onChange={(e) => {
@@ -380,13 +394,20 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
 
 /** A theme as a small preview: sidebar, background, text and accent colors. */
 function ThemeSwatch({ theme, selected, onSelect }: { theme: Theme; selected: boolean; onSelect: () => void }) {
-  // the stylesheet's own light and dark palettes, for the two themes without one
+  // the stylesheet's own Linear-inspired light and dark palettes, for the two themes without one
   const p = theme.palette ?? (theme.dark
-    ? { background: "#0a0a0a", sidebar: "#171717", foreground: "#fafafa", mutedForeground: "#a3a3a3", primary: "#e5e5e5", border: "#262626", success: "#22c55e", info: "#60a5fa" }
-    : { background: "#ffffff", sidebar: "#fafafa", foreground: "#0a0a0a", mutedForeground: "#737373", primary: "#171717", border: "#e5e5e5", success: "#16a34a", info: "#2563eb" });
+    ? { background: "#10121a", sidebar: "#0a0b10", foreground: "#f1f3f9", mutedForeground: "#8b92a8", primary: "#6366f1", border: "#222636", success: "#34d399", info: "#60a5fa" }
+    : { background: "#fcfcfd", sidebar: "#f3f4f8", foreground: "#171a26", mutedForeground: "#62667a", primary: "#4f46e5", border: "#e2e4ec", success: "#05773b", info: "#0267c7" });
   return (
-    <button onClick={onSelect} className={cn("overflow-hidden rounded-lg border-2 text-left transition-colors", selected ? "border-ring" : "border-transparent hover:border-border")}>
-      <div className="flex h-14" style={{ background: p.background }}>
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cn(
+        "overflow-hidden rounded-lg border text-left transition-all",
+        selected ? "border-primary ring-2 ring-primary/25" : "border-border/80 hover:border-primary/40",
+      )}
+    >
+      <div className="flex h-13" style={{ background: p.background }}>
         <div className="w-4 border-r" style={{ background: p.sidebar, borderColor: p.border }} />
         <div className="flex flex-1 flex-col justify-center gap-1 px-2">
           <div className="h-1.5 w-3/4 rounded" style={{ background: p.foreground }} />
@@ -398,7 +419,7 @@ function ThemeSwatch({ theme, selected, onSelect }: { theme: Theme; selected: bo
           </div>
         </div>
       </div>
-      <div className="px-2 py-1 text-xs">{theme.name}</div>
+      <div className="truncate bg-card px-2 py-1 text-[11.5px] font-medium">{theme.name}</div>
     </button>
   );
 }

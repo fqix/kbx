@@ -124,7 +124,7 @@ export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onD
   };
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && props.onClose()}>
-      <DialogContent showClose={false} className="max-w-xl">
+      <DialogContent showClose={false} className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t("object.drain.title", { name: objRef.name })}</DialogTitle>
           <DialogDescription>{t("object.drain.desc")}</DialogDescription>

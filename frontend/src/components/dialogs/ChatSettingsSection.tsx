@@ -136,7 +136,7 @@ export function ChatSettingsSection({ onSaved }: { onSaved: () => void }) {
           })
         }
       />
-      <div className="sticky -bottom-6 -mx-6 -mb-6 flex items-center gap-2 border-t bg-background px-6 py-3">
+      <div className="sticky -bottom-6 -mx-6 -mb-6 flex items-center gap-2 border-t border-border/75 bg-card/95 px-6 py-3 backdrop-blur-md">
         {error && <Notice kind="error" className="flex-1 py-1">{error}</Notice>}
         {saved && !error && <span className="flex-1 text-xs text-success">{t("common.saved")}</span>}
         {!saved && !error && <span className="flex-1 text-xs text-muted-foreground">{dirty ? t("settings.unsaved") : ""}</span>}

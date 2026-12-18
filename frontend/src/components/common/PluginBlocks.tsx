@@ -5,7 +5,7 @@ import { Fragment, type ReactNode } from "react";
 import { Line, LineChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import { Markdown } from "@/components/common/Markdown";
 import { Badge } from "@/components/ui/badge";
-import { t, useT } from "@/i18n";
+import { dateLocale, t, useT } from "@/i18n";
 import type { ObjectTarget } from "@/utils/k8s";
 
 type Block = Record<string, any>;
@@ -63,9 +63,9 @@ function renderBlock(b: Block, onOpen: (t: ObjectTarget) => void): ReactNode {
             {((b.rows ?? []) as unknown[][]).map((r, i) => {
               const link = links[i];
               return (
-                <tr key={i} className={`border-t border-border/60 ${link ? "cursor-default hover:bg-accent/60" : ""}`} onClick={() => link?.name && onOpen(link)}>
+                <tr key={i} className={`border-t border-border/55 ${link ? "cursor-default transition-colors hover:bg-primary/[0.045]" : ""}`} onClick={() => link?.name && onOpen(link)}>
                   {r.map((c, j) => (
-                    <td key={j} className={`selectable py-1 pr-3 break-words ${j === 0 && link ? "text-info" : ""}`}>
+                    <td key={j} className={`selectable py-1.5 pr-3 break-words ${j === 0 && link ? "font-medium text-primary" : ""}`}>
                       {str(c)}
                     </td>
                   ))}
@@ -85,9 +85,9 @@ function renderBlock(b: Block, onOpen: (t: ObjectTarget) => void): ReactNode {
           {b.title && <div className="mb-1 text-xs font-medium">{str(b.title)}</div>}
           <ResponsiveContainer width="100%" height={110}>
             <LineChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
-              <XAxis dataKey="ts" tickFormatter={(ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} stroke="var(--border)" minTickGap={40} />
+              <XAxis dataKey="ts" tickFormatter={(ts: number) => new Date(ts * 1000).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" })} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} stroke="var(--border)" minTickGap={40} />
               <YAxis tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} width={48} stroke="var(--border)" />
-              <ChartTooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", fontSize: 12 }} labelFormatter={(ts) => new Date(Number(ts) * 1000).toLocaleString()} />
+              <ChartTooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, boxShadow: "0 8px 24px rgb(0 0 0 / 0.14)", fontSize: 12 }} labelFormatter={(ts) => new Date(Number(ts) * 1000).toLocaleString(dateLocale())} />
               <Line type="monotone" dataKey="v" stroke="var(--info)" dot={false} strokeWidth={1.5} isAnimationActive={false} name={str(b.unit) || "value"} />
             </LineChart>
           </ResponsiveContainer>

@@ -106,7 +106,11 @@ export function ChatComposer(props: {
           </div>
         )}
         <ComposerPrimitive.Root
-          className={cn("flex flex-col gap-1 rounded-md border p-1.5 focus-within:border-ring", props.execute && "border-warning/60", dropping && "border-dashed border-info bg-info/5")}
+          className={cn(
+            "flex flex-col gap-1.5 rounded-xl border border-border/85 bg-card/85 p-2 shadow-2xs transition-all focus-within:border-primary/55 focus-within:ring-[3px] focus-within:ring-primary/15",
+            props.execute && "border-warning/60 focus-within:border-warning focus-within:ring-warning/15",
+            dropping && "border-dashed border-info bg-info/5",
+          )}
           onSubmit={(e) => {
             e.preventDefault(); // in place of assistant-ui's own sending
             void submit();

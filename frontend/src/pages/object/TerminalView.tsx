@@ -13,6 +13,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useT } from "@/i18n";
 import { currentTheme, THEME_EVENT, type Theme } from "@/styles/themes";
 
+// Nerd Font fallbacks appended after --font-mono so Powerline / Oh-My-Zsh /
+// Starship prompt glyphs render when any Nerd Font is installed on the host.
+const NERD_FONT_FALLBACK =
+  ', "Symbols Nerd Font Mono", "Symbols Nerd Font", "MesloLGS NF", "MesloLGS Nerd Font Mono", "JetBrainsMono Nerd Font", "JetBrainsMono NF", "FiraCode Nerd Font", "Hack Nerd Font", "CaskaydiaCove Nerd Font", "SauceCodePro Nerd Font", "Maple Mono NF", monospace';
+
+// Matches xterm.js OSC 4 / 10 / 11 / 12 RGB query responses, which otherwise
+// arrive across async WebView IPC after a shell's short startup poll times out
+// and get echoed onto the interactive prompt (e.g. "11;rgb:fcfc/fcfc/fdfd").
+const OSC_COLOR_REPLY_RE = /\x1b\](?:4;\d+|10|11|12);rgb:[0-9a-fA-F/]+(?:\x07|\x1b\\)/g;
+
+function isColorQuery(data: string): boolean {
+  const t = data.trim();
+  return t === "?" || t.endsWith(";?");
+}
+
 function decode(b64: string): Uint8Array {
   const bin = atob(b64);
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
@@ -38,13 +53,20 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
     const el = host.current;
     if (!el) return;
     const style = getComputedStyle(document.documentElement);
+    const baseFont = style.getPropertyValue("--font-mono").trim() || "ui-monospace, Menlo";
     const term = new Terminal({
       cursorBlink: true,
-      fontFamily: style.getPropertyValue("--font-mono") || "monospace",
-      fontSize: 12,
+      fontFamily: `${baseFont}${NERD_FONT_FALLBACK}`,
+      fontSize: 12.5,
+      lineHeight: 1.2,
       scrollback: 5000,
       theme: currentTheme().terminal,
     });
+    // Intercept OSC 4/10/11/12 color queries ("?") before xterm.js emits delayed
+    // RGB replies over IPC; non-query OSC color setters still pass through (false).
+    const oscDisposables = [4, 10, 11, 12].map((code) =>
+      term.parser.registerOscHandler(code, (data) => isColorQuery(data)),
+    );
     const recolor = (e: Event) => {
       term.options.theme = (e as CustomEvent<Theme>).detail.terminal;
     };
@@ -61,6 +83,11 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
     setError("");
     let live = false;
     let disposed = false;
+    const sendInput = (raw: string) => {
+      if (!live) return;
+      const cleaned = raw.replace(OSC_COLOR_REPLY_RE, "");
+      if (cleaned) void BrowseService.ExecInput(stream, cleaned).catch(() => {});
+    };
     const off = onTerm(stream, (e) => {
       if (e.data) term.write(decode(e.data));
       if (e.done) {
@@ -96,7 +123,7 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
           term.write(`\x1b[31m${errorMessage(e)}\x1b[0m\r\n`);
         });
     });
-    const input = term.onData((d) => live && void BrowseService.ExecInput(stream, d).catch(() => {}));
+    const input = term.onData(sendInput);
     const resized = term.onResize(({ cols, rows }) => live && void BrowseService.ExecResize(stream, cols, rows).catch(() => {}));
     const ro = new ResizeObserver(refit);
     ro.observe(el);
@@ -105,6 +132,7 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
       clearTimeout(begin);
       window.removeEventListener(THEME_EVENT, recolor);
       ro.disconnect();
+      oscDisposables.forEach((d) => d.dispose());
       input.dispose();
       resized.dispose();
       off();
@@ -119,15 +147,15 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-3 px-3 py-2">
+      <div className="flex h-8 shrink-0 items-center gap-2.5 border-b border-border/70 bg-muted/15 px-3">
         {props.toolbar}
-        <Button variant="ghost" size="xs" onClick={() => setSession((n) => n + 1)}>
-          <RotateCcwIcon /> {state === "ended" ? t("object.terminal.reconnect") : t("object.terminal.restart")}
+        <Button variant="ghost" size="xs" className="h-6 px-2 text-xs" onClick={() => setSession((n) => n + 1)}>
+          <RotateCcwIcon className="size-3" /> {state === "ended" ? t("object.terminal.reconnect") : t("object.terminal.restart")}
         </Button>
-        <span className="text-xs text-muted-foreground">{state === "connecting" ? t("object.terminal.connecting") : state === "open" ? props.hint : t("object.terminal.ended")}</span>
+        <span className="truncate text-xs text-muted-foreground">{state === "connecting" ? t("object.terminal.connecting") : state === "open" ? props.hint : t("object.terminal.ended")}</span>
       </div>
-      {error && state === "ended" && <Notice kind="error" className="mx-3 mb-2">{error}</Notice>}
-      <div className="min-h-0 flex-1 border-t bg-terminal p-1">
+      {error && state === "ended" && <Notice kind="error" className="mx-3 my-2">{error}</Notice>}
+      <div className="min-h-0 flex-1 bg-terminal px-2 py-1">
         <div ref={host} className="h-full w-full" />
       </div>
     </div>
@@ -167,7 +195,7 @@ export function TerminalView({ conn, namespace, pod, reopen }: { conn: Connectio
       toolbar={
         <>
           <Select value={container} onValueChange={setContainer}>
-            <SelectTrigger className="h-8 w-48">
+            <SelectTrigger className="h-6 w-48 rounded-md py-0 text-xs">
               <SelectValue placeholder={t("object.logs.container")} />
             </SelectTrigger>
             <SelectContent>
@@ -179,7 +207,7 @@ export function TerminalView({ conn, namespace, pod, reopen }: { conn: Connectio
             </SelectContent>
           </Select>
           <Select value={mode} onValueChange={(v) => setMode(v as "shell" | "attach")}>
-            <SelectTrigger className="h-8 w-28">
+            <SelectTrigger className="h-6 w-28 rounded-md py-0 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

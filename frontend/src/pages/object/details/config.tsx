@@ -2,7 +2,7 @@
 // stay masked), autoscalers, quotas, limit ranges, disruption budgets and
 // priority classes.
 import { useState, type ReactNode } from "react";
-import { t, useT } from "@/i18n";
+import { dateLocale, t, useT } from "@/i18n";
 import { kindResource } from "@/utils/k8s";
 import { labelSelectorText } from "./network";
 import { Conditions, list, MiniTable, Mono, ObjectLink, Rows, Section, type DetailProps, type K8sObject } from "./parts";
@@ -120,7 +120,7 @@ export function HPADetails({ obj, onOpen }: DetailProps) {
               t("details.shared.replicas"),
               t("details.hpa.replicasText", { current: st.currentReplicas ?? 0, desired: st.desiredReplicas ?? 0, min: spec.minReplicas ?? 1, max: spec.maxReplicas }),
             ],
-            [t("details.hpa.lastScaled"), st.lastScaleTime && new Date(st.lastScaleTime).toLocaleString()],
+            [t("details.hpa.lastScaled"), st.lastScaleTime && new Date(st.lastScaleTime).toLocaleString(dateLocale())],
           ]}
         />
       </Section>

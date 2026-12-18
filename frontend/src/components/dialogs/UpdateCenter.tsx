@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useT } from "@/i18n";
 
 const tabClass =
-  "flex-none rounded-none border-0 border-b-2 border-transparent px-0 pb-2 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none";
+  "flex-none rounded-none border-0 border-b-2 border-transparent px-0 pb-2 data-[state=active]:border-transparent data-[state=active]:border-b-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none";
 
 export function UpdateCenter(props: { mcp?: MCPStatus; onMCPChanged: () => void; onClose: () => void }) {
   const t = useT();
@@ -81,7 +81,7 @@ export function UpdateCenter(props: { mcp?: MCPStatus; onMCPChanged: () => void;
         </div>
 
         <Tabs value={tab} onValueChange={setTab} className="gap-3 p-4">
-          <TabsList className="h-auto gap-5 rounded-none bg-transparent p-0">
+          <TabsList className="h-auto gap-5 rounded-none border-0 bg-transparent p-0">
             <TabsTrigger value="kbx" className={tabClass}>
               kbx {app && <Badge variant="secondary">1</Badge>}
             </TabsTrigger>
@@ -154,7 +154,7 @@ export function UpdateCenter(props: { mcp?: MCPStatus; onMCPChanged: () => void;
 
 function Row(props: { name: string; from?: string; to?: string; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 rounded-md border px-3 py-2">
+    <div className="flex items-center gap-3 rounded-lg border border-border/80 px-3 py-2">
       <span className="font-medium">{props.name}</span>
       <div className="flex-1" />
       <span className="selectable text-muted-foreground">{[props.from, props.to].filter(Boolean).join(" → ")}</span>

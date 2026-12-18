@@ -44,7 +44,7 @@ func (s *BrowseService) StartLocalTerminal(ctx context.Context, streamID, connID
 	shell, args := localShell()
 	cmd := pty.CommandContext(st.ctx, shell, args...)
 	cmd.Dir = s.core.opts.Home
-	cmd.Env = append(os.Environ(), "KUBECONFIG="+kc, "KBX_CONNECTION="+c.Name, "TERM=xterm-256color")
+	cmd.Env = append(os.Environ(), "KUBECONFIG="+kc, "KBX_CONNECTION="+c.Name, "TERM=xterm-256color", "TERM_PROGRAM=kbx")
 	if cols > 0 && rows > 0 {
 		_ = pty.Resize(cols, rows)
 	}

@@ -368,14 +368,14 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 ## 10. GUI
 
-技术：Wails v3（2026-10-26 发布 v3.0.0，当前 Latest 为 v3.1.0）+ React + TS + Vite；界面布局与风格复刻 DBX（Apache-2.0）：shadcn/ui 同款技术栈（Tailwind v4、Radix、lucide-react、Geist 字体、neutral 配色），只借鉴布局和视觉，不拷贝 DBX 代码与品牌元素。
+技术：Wails v3（2026-10-26 发布 v3.0.0，当前 Latest 为 v3.1.0）+ React + TS + Vite；最初的布局与风格借鉴 DBX（Apache-2.0，不拷贝其代码与品牌元素），现在改为 Linear / Raycast 式的工作区布局；技术栈同 shadcn/ui（Tailwind v4、Radix、lucide-react、Geist 字体），默认配色为偏靛蓝的灰阶。
 
-布局（M3 实现）：顶部工具栏（macOS 上与标题栏合一）→ 左侧按环境分组的连接树（搜索、状态点、悬停菜单）→ 中间为欢迎页（统计、Quick Start、Shortcuts、MCP 注册命令）或连接详情页 → 底部状态栏。连接对话框为 Basic / Access / Cluster & TLS / MCP credentials 标签页，底部 Test Connection 可测试未保存的草稿；MCP 权限在设置对话框里。
+布局：左侧是通高的侧栏，宽度可拖动，也可收起（连接树的展开状态保留）：顶部为新建菜单和收起按钮（macOS 上留出红绿灯按钮的位置），中间是搜索和按环境分组的连接树，底部为 MCP 状态、刷新、亮 / 暗切换和设置。右侧是圆角的工作区卡片：顶栏放标签页（放不下时先缩窄再横向滚动，当前标签始终可见）、命令面板入口、更新中心、终端和 AI 对话开关；下面是主区（没有标签页时为欢迎页：统计、Quick Start、Shortcuts、MCP 注册命令），可停靠终端面板和 AI 对话面板；最底部是状态栏。侧栏收起时，展开、新建、亮 / 暗切换和设置按钮移到顶栏。连接对话框为 Basic / Access / Cluster & TLS / MCP credentials 标签页，底部 Test Connection 可测试未保存的草稿；MCP 权限在设置对话框里。
 
 资源浏览（M4 实现）：侧栏展开连接后按 Workloads / Network / Config / Storage / Access / Cluster / Other / Custom Resources 分类列出可 list 的资源类型；点类型在主区以标签页打开服务端 Table（namespace 选择、label selector、按名过滤，watch 实时刷新，单次最多 2000 行）；点行打开对象详情（M7 起改为右侧抽屉，见下）：YAML（隐藏 managedFields，Secret 默认打码、二次确认后显示）、事件、Pod 日志（容器切换、previous、实时跟随，每 100ms 批量推送）。GUI 与 kbx-mcp 共用 `internal/kube` 的资源解析与 Table 请求。
 
 资源详情与概览（M7 实现，交互参考 Lens）：
-- 详情抽屉：在列表或概览页上从右侧滑出，可拖动调宽（宽度记在 localStorage），Esc 关闭；标签为 Overview / YAML / Events / Logs（Pod）。抽屉内的链接（所属对象、节点、Service、PVC、ConfigMap、Secret、关联对象等）压栈打开，Back 返回上一个。列表 watch 有变化时抽屉的 Overview 一并刷新。
+- 详情抽屉：在列表或概览页上从右侧滑出，可拖动调宽（宽度记在 localStorage），按 Esc 或点击页面、侧栏的其他位置关闭；点击列表里的另一行是切换对象，终端、AI 对话面板里的点击不关闭它，YAML 有未应用的修改时也不自动关闭；标题栏的图钉可以固定抽屉（记在 localStorage，Helm release 的抽屉共用），固定后只能用 Esc 或关闭按钮关；标签为 Overview / YAML / Events / Logs（Pod）。抽屉内的链接（所属对象、节点、Service、PVC、ConfigMap、Secret、关联对象等）压栈打开，Back 返回上一个。列表 watch 有变化时抽屉的 Overview 一并刷新。
 - Overview 按 kind 展示：通用的 metadata（创建时间、Controlled by、labels、annotations、finalizers）+ 专用详情：Pod（状态、节点、IP、QoS、容器的状态 / 镜像 / 端口 / requests / limits / 探针 / 挂载 / 环境变量来源、卷、容忍）、Deployment / StatefulSet / DaemonSet / ReplicaSet / ReplicationController / Job / CronJob（副本或完成情况、策略、selector、conditions、Pod 模板）、Service（类型、IP、端口、selector）、Ingress（规则、TLS）、ConfigMap（键值）、Secret（键与打码长度）、Node（地址、系统信息、capacity / allocatable、taints、conditions、镜像）、Namespace、PVC、PV；其他 kind 只显示 metadata 与 conditions。数据来自 `BrowseService.Object`（净化后的对象）。
 - 关联对象（`BrowseService.Related`，复用服务端 Table）：Deployment → 它拥有的 ReplicaSet + selector 匹配的 Pod；ReplicaSet / StatefulSet / DaemonSet / Job / ReplicationController → selector 匹配且 ownerReference 指向它的 Pod；CronJob → 它拥有的 Job；Service → selector 匹配的 Pod；Node → `spec.nodeName` 为它的 Pod；PVC → 挂载它的 Pod（含通用临时卷）。
 - 概览页（侧栏每个连接下的 Overview，`BrowseService.Overview`）：全集群或单个 namespace；节点 Ready / 总数 / 已 cordon；CPU、内存的 requests、limits 占 allocatable 的比例（按调度器口径计算：app 容器与 sidecar 相加，取与 init 容器的较大值，加 overhead，不计还没调度到节点（没有 `spec.nodeName`）和已结束的 Pod；不是实时用量，实时用量需要 metrics-server，未做）；Pod / Deployment / StatefulSet / DaemonSet / ReplicaSet / Job / CronJob 按状态计数的环形图；最近 50 条 Warning 事件，可点开对象。每类最多统计 20000 个对象，超出时提示；连接无权读取的部分单独报错，其余照常显示；页面每 30 秒刷新一次。图表用 recharts。
@@ -398,7 +398,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 别名：连接可以另设 `alias`，导入 kubeconfig 时可逐个填写，之后在编辑对话框里改；侧栏、标签页、命令面板等界面位置优先显示别名，连接页和 MCP / AI 对话权限列表同时显示原名称，侧栏搜索两者都匹配。`name` 不变，`kbx-mcp`、AI 对话的工具和本地终端的 context 仍用它；kubeconfig 同步不改别名。
 - 连接 / 关闭连接（侧栏右键菜单和连接页，`BrowseService.Disconnect`）：连接即加载资源类型。关闭时取消该连接的 watch、日志和终端，停掉端口转发和本地代理，等 Node Shell 的 Pod 删除（最多 5 秒）后关闭全部 TCP 连接和它的隧道，AI 对话持有的连接一并关闭；前端关闭它的资源标签页和终端，保留连接页和 Create resource 编辑器。之后再使用会自动重新连接。独立进程 `kbx-mcp` 不受影响。
 - 系统托盘（`cmd/kbx/tray*.go`）：菜单只有 Open KBX 和 Quit KBX；macOS 点图标弹菜单，Windows / Linux 左键直接打开窗口、右键弹菜单。关闭窗口（含 Cmd+W）只是隐藏到托盘，端口转发、终端和 kubeconfig 同步继续运行；真正退出用托盘的 Quit 或 Cmd+Q。macOS 点 Dock 图标也能重新打开，全屏时先退出全屏再隐藏。隐藏期间 ssh 要密码、OTP 时自动把窗口显示出来。Linux 桌面没有托盘服务（D-Bus 上没有 `org.kde.StatusNotifierWatcher`，例如没装扩展的 GNOME）时，关窗仍直接退出，否则窗口找不回来。Windows / Linux 上按数据目录只运行一个实例，再次启动会显示已有窗口，版本不同（刚用包管理器升级过）时提示先退出旧版；开发版不限制。Windows 的安装和卸载程序发现 kbx 还在运行时，会要求先从托盘退出。
-- 命令面板：Cmd/Ctrl+K，搜索连接、概览、Helm、终端、资源类型和应用命令（子序列模糊匹配）。
+- 命令面板：Cmd/Ctrl+K，搜索连接、概览、Helm、终端、新建资源（只读连接除外）、资源类型和应用命令（子序列模糊匹配）。
 - 文本选择：界面默认不可选，只有输入框和带 `selectable` 类的只读文本（日志、ConfigMap / Secret 的值、Helm notes、diff、详情字段、报错等）可选。Cmd/Ctrl+A 由 `App.tsx` 统一接管：只选中最后点进去的那块 `selectable` 文本，没点进任何一块时什么都不选；输入框、Monaco 编辑器、xterm 终端保留各自的全选。右键菜单用 Wails 默认行为：开发版（debug）始终显示 WebView 菜单，正式构建只在选中文本和输入框上显示系统菜单。
 - 资源模板：Apply YAML 可从 Deployment、Service、Ingress、ConfigMap、Secret、Job、CronJob、PVC、Namespace、ServiceAccount+Role+Binding、HPA 模板开始。
 - kubeconfig 同步：设置 → General 里列文件或目录；启动时和每 30 秒同步一次，也可手动 Sync now。新 context 自动建连接（记录 `synced` 来源和内容哈希），内容变了就更新集群设置（名称、环境、生产标记、MCP 设置保留），context 消失则删除连接；文件读不到时保留它的连接；不碰用户自己建的连接。
@@ -406,7 +406,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 本地认证代理：每个连接按需在 127.0.0.1 随机端口起一个 HTTPS 反向代理（证书由本进程自签，CA 写进 kubeconfig；client-go 只在 TLS 下发送凭据，见 `clientcmd/client_config.go` 的 `IsConfigTransportTLS`），只认随机 token；给本地工具的临时 kubeconfig（权限 0600，退出时删除）里只有这个 token，不落真实凭据。请求经连接自己的客户端转发，两种模式都能用；协议升级（kubectl exec / port-forward）改用只走 HTTP/1.1 的 transport 转发。生产连接只读（`internal/service/readonly.go`）：只放行 `GET` / `HEAD`，拒绝协议升级和 `exec`、`attach`、`portforward`、`proxy` 子资源；例外是 `selfsubjectaccessreviews`、`selfsubjectrulesreviews`（只问授权，不改状态）和经 service proxy 的 Prometheus `query` / `query_range`。
 - Helm 写操作：调用本机 helm（PATH 或 /opt/homebrew/bin、/usr/local/bin 等常见目录）指向本地代理：升级（选仓库里的 chart 和版本，编辑 values，可先 Preview 即 `--dry-run=server`）、按历史版本回滚、卸载（可保留历史）、从仓库搜索 chart 并安装（默认 values 取自 `helm show values`）、管理 helm 自己的仓库（列出、添加、删除、更新）。生产连接拒绝。
 - 本地终端：连接菜单或命令面板「Open terminal」，用 go-pty 起用户的登录 shell（Windows 为 PowerShell），`KUBECONFIG` 指向本地代理，kubectl、helm 等工具直接可用；切换标签不断开。
-- 主题：Light、Dark（样式表自带配色）以及 Nord、Dracula、Solarized Light / Dark、GitHub Dark、Tokyo Night。主题覆盖 CSS 变量（背景、文字、边框、侧栏、主色、状态色），并给终端和日志视图提供背景、前景和 16 色 ANSI 配色；图表用 CSS 变量所以跟着变。设置 → General 里用色块预览选择，命令面板也能切换，立即生效并记住；工具栏按钮仍是亮 / 暗快速切换。
+- 主题：Linear Light、Linear Dark（样式表自带配色）以及 Kubernetes Blue、Catppuccin、Nord、Dracula、Solarized Light / Dark、GitHub Dark、Tokyo Night。主题覆盖 CSS 变量（背景、文字、边框、侧栏、主色、状态色），并给终端和日志视图提供背景、前景和 16 色 ANSI 配色；图表用 CSS 变量所以跟着变。设置 → General 里用色块预览选择，命令面板也能切换，立即生效并记住；侧栏底部的按钮仍是亮 / 暗快速切换。
 
 分发（M5 实现）：
 - macOS：`scripts/package-macos.sh` 按架构（arm64、amd64）各生成一个 KBX.app、dmg 和更新包，`Contents/Resources` 内置 kbx-mcp；只做 ad-hoc 签名，没有 Developer ID 签名和公证。

@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tip } from "@/components/ui/tooltip";
-import { DrawerShell, ObjectDrawer } from "@/pages/object/ObjectDrawer";
+import { DrawerPin, DrawerShell, ObjectDrawer } from "@/pages/object/ObjectDrawer";
 import { ChartsView, HelmConfirmDialog, ReposView, UpgradeDialog } from "./HelmActions";
 import { MiniTable, Mono, Rows, Section, Status } from "@/pages/object/details/parts";
 import { NamespacePicker } from "@/pages/resource/ResourceListPage";
@@ -72,29 +72,38 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <span className="font-semibold">Helm</span>
-        <div className="flex rounded-md border p-0.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/75 bg-muted/20 px-3.5 py-2">
+        <span className="text-[13.5px] font-semibold tracking-tight">Helm</span>
+        <div className="flex rounded-lg border border-border/70 bg-muted/65 p-0.5">
           {(["releases", "charts", "repos"] as const).map((v) => (
-            <Button key={v} variant={view === v ? "secondary" : "ghost"} size="xs" onClick={() => setView(v)}>
+            <button
+              key={v}
+              type="button"
+              onClick={() => setView(v)}
+              className={cn(
+                "rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-all",
+                view === v ? "bg-background text-foreground shadow-2xs ring-1 ring-border/70" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
               {t(`helm.views.${v}`)}
-            </Button>
+            </button>
           ))}
         </div>
         {view === "releases" && <NamespacePicker all={namespaces} selected={selectedNS} onChange={setSelectedNS} />}
         {view === "releases" && (
-          <div className="flex h-8 items-center gap-1.5 rounded-md border px-2">
-            <SearchIcon className="size-3.5 text-muted-foreground" />
-            <input className="w-44 bg-transparent text-sm outline-none" placeholder={t("helm.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <div className="flex h-8 items-center gap-1.5 rounded-lg border border-input/90 bg-background/60 px-2.5 shadow-2xs transition-all focus-within:border-primary/60 focus-within:ring-[3px] focus-within:ring-primary/18">
+            <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <input className="w-44 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/80" placeholder={t("helm.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} />
           </div>
         )}
-        <div className="flex-1" />
-        <span className="text-xs text-muted-foreground">{t("helm.runsLocally")}</span>
-        <Tip label={t("common.reload")}>
-          <Button variant="ghost" size="icon-sm" onClick={() => void load()}>
-            {loading ? <LoaderCircleIcon className="animate-spin" /> : <RefreshCwIcon />}
-          </Button>
-        </Tip>
+        <div className="ml-auto flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">{t("helm.runsLocally")}</span>
+          <Tip label={t("common.reload")}>
+            <Button variant="ghost" size="icon-sm" aria-label={t("common.reload")} onClick={() => void load()}>
+              {loading ? <LoaderCircleIcon className="animate-spin text-primary" /> : <RefreshCwIcon />}
+            </Button>
+          </Tip>
+        </div>
       </div>
       {view === "charts" && (
         <div className="min-h-0 flex-1">
@@ -126,11 +135,11 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
       <div className={cn("relative min-h-0 flex-1", view !== "releases" && "hidden")}>
         <div className="h-full overflow-auto">
           {releases && (
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
+            <table className="w-full text-[13px]">
+              <thead className="sticky top-0 z-10 bg-muted/45 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-md shadow-[0_1px_0_var(--border)]">
                 <tr>
                   {[t("helm.columns.name"), t("common.namespace"), t("helm.columns.revision"), t("helm.columns.status"), t("helm.columns.chart"), t("helm.columns.appVersion"), t("helm.columns.updated")].map((h) => (
-                    <th key={h} className="px-3 py-2 font-medium whitespace-nowrap">
+                    <th key={h} className="px-3 py-2 font-semibold whitespace-nowrap">
                       {h}
                     </th>
                   ))}
@@ -140,7 +149,11 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
                 {rows.map((r) => (
                   <tr
                     key={key(r)}
-                    className={cn("cursor-default border-b border-border/60 hover:bg-accent/60", open && key(open) === key(r) && "bg-accent")}
+                    data-keeps-drawer
+                    className={cn(
+                      "cursor-default border-b border-border/50 transition-colors hover:bg-primary/[0.045] dark:hover:bg-white/[0.03]",
+                      open && key(open) === key(r) && "bg-primary/10 hover:bg-primary/12",
+                    )}
                     onClick={() => {
                       setObjects([]);
                       setOpen(r);
@@ -186,7 +199,7 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
         )}
         <ObjectDrawer conn={conn} stack={objects} version={0} onNavigate={setObjects} />
       </div>
-      {view === "releases" && <div className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground">{releases ? t("helm.releaseCount", { count: rows.length }) : ""}</div>}
+      {view === "releases" && <div className="flex h-7 shrink-0 items-center border-t border-border/75 bg-muted/15 px-3.5 text-xs text-muted-foreground">{releases ? t("helm.releaseCount", { count: rows.length }) : ""}</div>}
     </div>
   );
 }
@@ -224,42 +237,45 @@ function ReleaseBody(props: {
   const d = detail;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <Badge>{t("helm.release.badge")}</Badge>
-        <span className="selectable min-w-0 truncate font-semibold">{release.name}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{t("helm.release.inNamespace", { namespace: release.namespace })}</span>
-        <div className="flex-1" />
-        {d && (
-          <Select value={String(revision)} onValueChange={(v) => setRevision(Number(v))}>
-            <SelectTrigger className="h-7 w-40 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="0">{t("helm.release.latest", { revision: d.history?.[0]?.revision ?? release.revision })}</SelectItem>
-              {(d.history ?? []).slice(1).map((h) => (
-                <SelectItem key={h.revision} value={String(h.revision)}>
-                  {t("helm.release.revision", { revision: h.revision })}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        <Tip label={readOnly ? readOnlyReason(conn) : t("helm.release.upgradeTip")}>
-          <span>
-            <Button variant="ghost" size="xs" disabled={readOnly || !d} onClick={() => setUpgrading(true)}>
-              <ArrowUpCircleIcon /> {t("helm.release.upgrade")}
-            </Button>
-          </span>
-        </Tip>
-        <Tip label={readOnly ? readOnlyReason(conn) : t("helm.release.uninstallTip")}>
-          <span>
-            <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setConfirm({ kind: "uninstall" })}>
-              <Trash2Icon /> {t("helm.release.uninstall")}
-            </Button>
-          </span>
-        </Tip>
+      <div className="flex shrink-0 items-start gap-2 border-b border-border/75 bg-muted/20 px-3.5 py-2">
+        <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-2">
+          <Badge variant="primary">{t("helm.release.badge")}</Badge>
+          <span className="selectable min-w-0 truncate text-[13.5px] font-semibold tracking-tight">{release.name}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{t("helm.release.inNamespace", { namespace: release.namespace })}</span>
+          <div className="flex-1" />
+          {d && (
+            <Select value={String(revision)} onValueChange={(v) => setRevision(Number(v))}>
+              <SelectTrigger className="h-7 w-40 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">{t("helm.release.latest", { revision: d.history?.[0]?.revision ?? release.revision })}</SelectItem>
+                {(d.history ?? []).slice(1).map((h) => (
+                  <SelectItem key={h.revision} value={String(h.revision)}>
+                    {t("helm.release.revision", { revision: h.revision })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Tip label={readOnly ? readOnlyReason(conn) : t("helm.release.upgradeTip")}>
+            <span>
+              <Button variant="ghost" size="xs" disabled={readOnly || !d} onClick={() => setUpgrading(true)}>
+                <ArrowUpCircleIcon /> {t("helm.release.upgrade")}
+              </Button>
+            </span>
+          </Tip>
+          <Tip label={readOnly ? readOnlyReason(conn) : t("helm.release.uninstallTip")}>
+            <span>
+              <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setConfirm({ kind: "uninstall" })}>
+                <Trash2Icon /> {t("helm.release.uninstall")}
+              </Button>
+            </span>
+          </Tip>
+        </div>
+        <DrawerPin />
         <Tip label={t("helm.release.closeTip")}>
-          <Button variant="ghost" size="icon-sm" onClick={props.onClose}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} onClick={props.onClose}>
             <XIcon />
           </Button>
         </Tip>

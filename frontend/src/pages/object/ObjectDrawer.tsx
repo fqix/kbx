@@ -2,8 +2,8 @@
 // page and shows one object (overview, YAML, events and, for pods, logs) with
 // scale, restart, port forward, a shell in the terminal panel and delete where they apply. Links to other objects push them
 // on a stack, so Back returns to the previous one.
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
 import { BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
 import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
@@ -32,9 +32,52 @@ export const RESTARTABLE = ["Deployment", "StatefulSet", "DaemonSet"];
 const WIDTH_KEY = "kbx.drawer.width";
 const MIN_WIDTH = 420;
 
+// Whether drawers stay open on a click elsewhere: one setting for all of them, remembered.
+const PIN_KEY = "kbx.drawer.pinned";
+const pinListeners = new Set<() => void>();
+const isPinned = () => localStorage.getItem(PIN_KEY) === "1";
+
+function setPinned(on: boolean) {
+  localStorage.setItem(PIN_KEY, on ? "1" : "0");
+  pinListeners.forEach((l) => l());
+}
+
+function usePinned(): boolean {
+  return useSyncExternalStore((l) => {
+    pinListeners.add(l);
+    return () => pinListeners.delete(l);
+  }, isPinned);
+}
+
+/** The pin in a drawer's header. */
+export function DrawerPin() {
+  const t = useT();
+  const pinned = usePinned();
+  return (
+    <Tip label={pinned ? t("object.unpin") : t("object.pin")}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("object.pin")}
+        aria-pressed={pinned}
+        className={cn(pinned && "bg-primary/12 text-primary hover:bg-primary/18 hover:text-primary")}
+        onClick={() => setPinned(!pinned)}
+      >
+        <PinIcon />
+      </Button>
+    </Tip>
+  );
+}
+
+/** Whether a click there closes an unpinned drawer: in the page or the sidebar, but not on what opens another object. */
+function closesDrawer(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest("[data-closes-drawer]") && !target.closest("[data-keeps-drawer]");
+}
+
 /**
  * The drawer frame: docked to the right of its (relative) parent, resizable by
- * its left edge (the width is remembered), closed by Escape.
+ * its left edge (the width is remembered), closed by Escape and, unless pinned,
+ * by a click elsewhere in the page or the sidebar.
  */
 export function DrawerShell(props: { onClose: () => void; children: ReactNode }) {
   const { onClose } = props;
@@ -52,6 +95,27 @@ export function DrawerShell(props: { onClose: () => void; children: ReactNode })
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  // A click elsewhere closes, unless pinned or an edit would be lost. The press
+  // counts too: selecting text out of the drawer ends in a click on the page.
+  const pinned = usePinned();
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (pinned) return;
+    const onDown = (e: PointerEvent) => {
+      pressed.current = e.button === 0 && closesDrawer(e.target);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (pressed.current && closesDrawer(e.target) && !aside.current?.querySelector("[data-unsaved]")) onClose();
+      pressed.current = false;
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("click", onClick, true);
+    };
+  }, [onClose, pinned]);
 
   const startResize = (e: ReactPointerEvent) => {
     e.preventDefault();
@@ -73,8 +137,16 @@ export function DrawerShell(props: { onClose: () => void; children: ReactNode })
   };
 
   return (
-    <aside ref={aside} className="absolute inset-y-0 right-0 z-20 flex max-w-[calc(100%-160px)] min-w-0 flex-col border-l bg-background shadow-[-12px_0_24px_-12px_rgb(0_0_0/0.25)]" style={{ width }}>
-      <div className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize" onPointerDown={startResize} />
+    <aside
+      ref={aside}
+      data-keeps-drawer
+      className="absolute inset-y-0 right-0 z-20 flex max-w-[calc(100%-160px)] min-w-0 flex-col border-l border-border/85 bg-background/98 shadow-[-20px_0_48px_-16px_rgb(0_0_0/0.26)] backdrop-blur-xl"
+      style={{ width }}
+    >
+      <div
+        className="absolute inset-y-0 -left-0.5 z-10 w-1.5 cursor-col-resize transition-colors hover:bg-primary/35"
+        onPointerDown={startResize}
+      />
       {props.children}
     </aside>
   );
@@ -158,77 +230,81 @@ function DrawerBody(props: {
   );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
-        {props.onBack && (
-          <Tip label={t("object.back")}>
-            <Button variant="ghost" size="icon-sm" onClick={props.onBack}>
-              <ArrowLeftIcon />
-            </Button>
-          </Tip>
-        )}
-        <Badge>{target.kind}</Badge>
-        <span className="selectable min-w-0 truncate font-semibold" title={target.name}>
-          {target.name}
-        </span>
-        {target.namespace && <span className="shrink-0 text-xs text-muted-foreground">{t("object.inNamespace", { namespace: target.namespace })}</span>}
-        <div className="flex-1" />
-        {SCALABLE.includes(target.kind) && actionButton("scale", t("object.actions.scale"), ScalingIcon)}
-        {RESTARTABLE.includes(target.kind) && actionButton("restart", t("object.actions.restart"), RotateCwIcon)}
-        {isNode && toggled !== null && (toggled ? actionButton("uncordon", t("object.actions.uncordon"), PlayIcon) : actionButton("cordon", t("object.actions.cordon"), PauseIcon))}
-        {isNode && (
-          <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.drainTip")}>
-            <span>
-              <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setDraining(true)}>
-                <ArrowDownToLineIcon /> {t("object.actions.drain")}
+      <div className="flex shrink-0 items-start gap-2 border-b border-border/75 bg-muted/20 px-3.5 py-2">
+        {/* the actions wrap below the name when narrow; Close stays in the corner */}
+        <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-2">
+          {props.onBack && (
+            <Tip label={t("object.back")}>
+              <Button variant="ghost" size="icon-sm" aria-label={t("object.back")} onClick={props.onBack}>
+                <ArrowLeftIcon />
               </Button>
-            </span>
-          </Tip>
-        )}
-        {isCronJob && actionButton("trigger", t("object.actions.runNow"), PlayIcon)}
-        {isCronJob && toggled !== null && (toggled ? actionButton("resume", t("object.actions.resume"), PlayIcon) : actionButton("suspend", t("object.actions.suspend"), PauseIcon))}
-        {hasShell && (
-          <Tip label={readOnly ? readOnlyReason(props.conn) : isNode ? t("object.actions.nodeShellTip") : t("object.actions.podShellTip")}>
-            <span>
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={readOnly}
-                onClick={() => (isNode ? terminals.openNodeShell(props.conn, target.name) : terminals.openPodShell(props.conn, target.namespace, target.name))}
-              >
-                <SquareTerminalIcon /> {t("object.actions.shell")}
-              </Button>
-            </span>
-          </Tip>
-        )}
-        {forwardable && (
-          <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.forwardTip")}>
-            <span>
-              <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setForwarding(true)}>
-                <ArrowRightLeftIcon /> {t("object.actions.forward")}
-              </Button>
-            </span>
-          </Tip>
-        )}
-        {pluginActions.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="xs">
-                <PuzzleIcon /> {t("object.plugins")}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {pluginActions.map((a) => (
-                <DropdownMenuItem key={a.plugin + a.id} disabled={a.write && readOnly} onSelect={() => setPluginRun(a)}>
-                  {a.title}
-                  <span className="ml-auto pl-3 text-[10px] text-muted-foreground">{a.plugin}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        {actionButton("delete", t("common.delete"), Trash2Icon)}
+            </Tip>
+          )}
+          <Badge variant="primary">{target.kind}</Badge>
+          <span className="selectable min-w-0 truncate text-[13.5px] font-semibold tracking-tight" title={target.name}>
+            {target.name}
+          </span>
+          {target.namespace && <span className="shrink-0 text-xs text-muted-foreground">{t("object.inNamespace", { namespace: target.namespace })}</span>}
+          <div className="flex-1" />
+          {SCALABLE.includes(target.kind) && actionButton("scale", t("object.actions.scale"), ScalingIcon)}
+          {RESTARTABLE.includes(target.kind) && actionButton("restart", t("object.actions.restart"), RotateCwIcon)}
+          {isNode && toggled !== null && (toggled ? actionButton("uncordon", t("object.actions.uncordon"), PlayIcon) : actionButton("cordon", t("object.actions.cordon"), PauseIcon))}
+          {isNode && (
+            <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.drainTip")}>
+              <span>
+                <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setDraining(true)}>
+                  <ArrowDownToLineIcon /> {t("object.actions.drain")}
+                </Button>
+              </span>
+            </Tip>
+          )}
+          {isCronJob && actionButton("trigger", t("object.actions.runNow"), PlayIcon)}
+          {isCronJob && toggled !== null && (toggled ? actionButton("resume", t("object.actions.resume"), PlayIcon) : actionButton("suspend", t("object.actions.suspend"), PauseIcon))}
+          {hasShell && (
+            <Tip label={readOnly ? readOnlyReason(props.conn) : isNode ? t("object.actions.nodeShellTip") : t("object.actions.podShellTip")}>
+              <span>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={readOnly}
+                  onClick={() => (isNode ? terminals.openNodeShell(props.conn, target.name) : terminals.openPodShell(props.conn, target.namespace, target.name))}
+                >
+                  <SquareTerminalIcon /> {t("object.actions.shell")}
+                </Button>
+              </span>
+            </Tip>
+          )}
+          {forwardable && (
+            <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.forwardTip")}>
+              <span>
+                <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setForwarding(true)}>
+                  <ArrowRightLeftIcon /> {t("object.actions.forward")}
+                </Button>
+              </span>
+            </Tip>
+          )}
+          {pluginActions.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="xs">
+                  <PuzzleIcon /> {t("object.plugins")}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {pluginActions.map((a) => (
+                  <DropdownMenuItem key={a.plugin + a.id} disabled={a.write && readOnly} onSelect={() => setPluginRun(a)}>
+                    {a.title}
+                    <span className="ml-auto pl-3 text-[10px] text-muted-foreground">{a.plugin}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {actionButton("delete", t("common.delete"), Trash2Icon)}
+        </div>
+        <DrawerPin />
         <Tip label={t("object.closeEsc")}>
-          <Button variant="ghost" size="icon-sm" onClick={props.onClose}>
+          <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} onClick={props.onClose}>
             <XIcon />
           </Button>
         </Tip>
@@ -332,7 +408,7 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
 
   if (draft) {
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-full min-h-0 flex-col" data-unsaved={draft.text !== draft.original || undefined}>
         <div className="flex shrink-0 items-center gap-2 px-3 py-2">
           <span className="text-xs text-muted-foreground">{t("object.yaml.editingHint")}</span>
           <div className="flex-1" />
@@ -464,11 +540,11 @@ function EventsView({ objRef }: { objRef: ObjectRef }) {
       <div className="min-h-0 flex-1 overflow-auto border-t">
         {events && events.length === 0 && <p className="p-6 text-center text-muted-foreground">{t("object.events.none")}</p>}
         {events && events.length > 0 && (
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
+          <table className="w-full text-[13px]">
+            <thead className="sticky top-0 bg-muted/45 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-md shadow-[0_1px_0_var(--border)]">
               <tr>
                 {[t("object.events.lastSeen"), t("common.type"), t("common.reason"), t("object.events.count"), t("object.events.from"), t("common.message")].map((h) => (
-                  <th key={h} className="px-3 py-2 font-medium whitespace-nowrap">
+                  <th key={h} className="px-3 py-2 font-semibold whitespace-nowrap">
                     {h}
                   </th>
                 ))}
@@ -476,13 +552,15 @@ function EventsView({ objRef }: { objRef: ObjectRef }) {
             </thead>
             <tbody>
               {events.map((e, i) => (
-                <tr key={i} className="border-b border-border/60 align-top">
-                  <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{e.age}</td>
-                  <td className={cn("px-3 py-1.5", e.type === "Warning" && "text-warning")}>{e.type}</td>
-                  <td className="px-3 py-1.5 font-medium whitespace-nowrap">{e.reason}</td>
-                  <td className="px-3 py-1.5">{e.count}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{e.source}</td>
-                  <td className="selectable px-3 py-1.5">{e.message}</td>
+                <tr key={i} className="border-b border-border/50 align-top transition-colors hover:bg-primary/[0.04] dark:hover:bg-white/[0.03]">
+                  <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{e.age}</td>
+                  <td className="px-3 py-2">
+                    {e.type === "Warning" ? <Badge variant="warning">{e.type}</Badge> : <Badge variant="secondary">{e.type}</Badge>}
+                  </td>
+                  <td className="px-3 py-2 font-medium whitespace-nowrap">{e.reason}</td>
+                  <td className="px-3 py-2 tabular-nums">{e.count}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{e.source}</td>
+                  <td className="selectable px-3 py-2 text-xs leading-relaxed">{e.message}</td>
                 </tr>
               ))}
             </tbody>
@@ -602,9 +680,9 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
           />
           {t("object.logs.wrap")}
         </Label>
-        <div className="flex h-8 items-center gap-1.5 rounded-md border px-2">
-          <SearchIcon className="size-3.5 text-muted-foreground" />
-          <input className="w-32 bg-transparent text-sm outline-none" placeholder={t("object.logs.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="flex h-8 items-center gap-1.5 rounded-lg border border-input/90 bg-background/60 px-2.5 shadow-2xs transition-all focus-within:border-primary/60 focus-within:ring-[3px] focus-within:ring-primary/18">
+          <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <input className="w-32 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/80" placeholder={t("object.logs.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
           {shown && <span className="text-xs whitespace-nowrap text-muted-foreground">{t("object.logs.lines", { count: shown.length })}</span>}
         </div>
         <Button variant="ghost" size="xs" onClick={() => setFollowing((f) => !f)}>
@@ -616,7 +694,7 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
           </Button>
         </Tip>
         {running && (
-          <span className="flex items-center gap-1 text-xs text-success">
+          <span className="flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
             <LoaderCircleIcon className="size-3 animate-spin" /> {t("object.logs.following")}
           </span>
         )}
@@ -631,7 +709,7 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
         }}
         className={cn(
           "selectable min-h-0 flex-1 overflow-auto border-t bg-terminal px-4 py-3 font-mono text-xs leading-relaxed text-terminal-foreground [font-variant-ligatures:none]",
-          wrap ? "whitespace-pre-wrap" : "whitespace-pre",
+          wrap ? "break-words whitespace-pre-wrap" : "whitespace-pre",
         )}
       >
         {shown ? <Highlighted lines={shown} query={q} /> : text || (running ? "" : t("object.logs.noLines"))}

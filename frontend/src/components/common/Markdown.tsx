@@ -82,8 +82,8 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
   };
   const manifest = /^ya?ml$/i.test(lang) && /^\s*(- )?apiVersion:/m.test(code) && /^\s*(- )?kind:/m.test(code);
   return (
-    <div className="overflow-hidden rounded-md border">
-      <div className="flex h-7 items-center gap-1 border-b bg-muted/60 pr-1 pl-3 text-xs text-muted-foreground">
+    <div className="overflow-hidden rounded-lg border border-border/80">
+      <div className="flex h-7 items-center gap-1 border-b border-border/75 bg-muted/55 pr-1 pl-3 text-xs text-muted-foreground">
         <span className="min-w-0 flex-1 truncate font-mono">{lang}</span>
         {create && manifest && (
           <button className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground" onClick={() => create(code)}>
@@ -151,7 +151,7 @@ function inline(s: string): ReactNode[] {
       const [, label, url] = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(t) ?? [];
       parts.push(
         /^https?:\/\//.test(url ?? "") ? (
-          <button key={m.index} title={url} className="text-info hover:underline" onClick={() => void Browser.OpenURL(url)}>
+          <button key={m.index} title={url} className="font-medium text-primary hover:underline" onClick={() => void Browser.OpenURL(url)}>
             {label}
           </button>
         ) : (

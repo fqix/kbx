@@ -80,8 +80,8 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <span className="font-semibold">{t("overview.title")}</span>
+      <div className="flex shrink-0 items-center gap-2.5 border-b border-border/75 bg-muted/20 px-4 py-2">
+        <span className="text-[13.5px] font-semibold tracking-tight">{t("overview.title")}</span>
         <Select value={ns} onValueChange={setNs}>
           <SelectTrigger className="h-8 w-52">
             <SelectValue />
@@ -96,10 +96,10 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
           </SelectContent>
         </Select>
         <div className="flex-1" />
-        <span className="text-xs text-muted-foreground">{t("overview.refreshes")}</span>
+        <span className="rounded-md bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground">{t("overview.refreshes")}</span>
         <Tip label={t("common.reload")}>
-          <Button variant="ghost" size="icon-sm" onClick={() => void load()}>
-            {loading ? <LoaderCircleIcon className="animate-spin" /> : <RefreshCwIcon />}
+          <Button variant="ghost" size="icon-sm" aria-label={t("common.reload")} onClick={() => void load()}>
+            {loading ? <LoaderCircleIcon className="animate-spin text-primary" /> : <RefreshCwIcon />}
           </Button>
         </Tip>
       </div>
@@ -112,14 +112,15 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
             </div>
           )}
           {shownNS && (
-            <div className="flex flex-col gap-4">
+            <div className="@container flex flex-col gap-4">
               {(shownNS.errors ?? []).map((e) => (
                 <Notice key={e} kind="warning">
                   {t("overview.couldNotLoad", { what: e })}
                 </Notice>
               ))}
               {shownNS.truncated && <Notice kind="info">{t("overview.truncated")}</Notice>}
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {/* by the width of the page, not the window: the sidebar and the chat take their share */}
+              <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @min-[69rem]:grid-cols-3">
                 <NodesCard ov={shownNS} onOpen={() => props.onOpenList("nodes", "nodes")} />
                 <UsageCard title="CPU" usage={shownNS.cpu} live={shownNS.metrics} format={(v) => (v >= 1 ? t("overview.cores", { value: formatCores(v) }) : formatCores(v))} />
                 <UsageCard title={t("overview.memory")} usage={shownNS.memory} live={shownNS.metrics} format={formatBytes} />
@@ -146,14 +147,14 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
 
 function Card(props: { title: string; children: ReactNode; aside?: ReactNode; onTitle?: () => void; className?: string }) {
   return (
-    <div className={cn("rounded-lg border bg-card p-4", props.className)}>
+    <div className={cn("rounded-xl border border-border/85 bg-card p-4 shadow-2xs transition-colors hover:border-border", props.className)}>
       <div className="mb-3 flex items-center gap-2">
         {props.onTitle ? (
-          <button className="text-sm font-semibold hover:underline" onClick={props.onTitle}>
+          <button className="text-[13px] font-semibold tracking-tight transition-colors hover:text-primary" onClick={props.onTitle}>
             {props.title}
           </button>
         ) : (
-          <span className="text-sm font-semibold">{props.title}</span>
+          <span className="text-[13px] font-semibold tracking-tight">{props.title}</span>
         )}
         <div className="flex-1" />
         {props.aside}
@@ -163,19 +164,22 @@ function Card(props: { title: string; children: ReactNode; aside?: ReactNode; on
   );
 }
 
+// a row of its own above CPU and memory while three cards do not fit
+const NODES_SPAN = "@3xl:col-span-2 @min-[69rem]:col-span-1";
+
 function NodesCard({ ov, onOpen }: { ov: Overview; onOpen: () => void }) {
   const t = useT();
   const n = ov.nodes;
   if (!n) {
     return (
-      <Card title="Nodes">
+      <Card title="Nodes" className={NODES_SPAN}>
         <p className="text-sm text-muted-foreground">{ov.namespace ? t("overview.nodes.totalsForAll") : t("overview.nodes.cannotList")}</p>
       </Card>
     );
   }
   const notReady = n.total - n.ready;
   return (
-    <Card title="Nodes" onTitle={onOpen} aside={<ServerIcon className="size-4 text-muted-foreground" />}>
+    <Card title="Nodes" className={NODES_SPAN} onTitle={onOpen} aside={<ServerIcon className="size-4 text-muted-foreground" />}>
       <div className="flex items-baseline gap-2">
         <span className="text-3xl font-semibold tabular-nums">{n.ready}</span>
         <span className="text-muted-foreground">{t("overview.nodes.ready", { total: n.total })}</span>
@@ -221,7 +225,7 @@ function UsageCard({ title, usage, live, format }: { title: string; usage: Usage
               <dt className="flex items-center gap-1.5 text-muted-foreground">
                 <span className="size-2 rounded-full bg-success" /> {t("overview.usage.usage")}
               </dt>
-              <dd className="tabular-nums">
+              <dd className="whitespace-nowrap tabular-nums">
                 {format(usage.usage)}
                 {base > 0 && <span className="text-muted-foreground"> ({pct(usage.usage)}%)</span>}
               </dd>
@@ -230,23 +234,23 @@ function UsageCard({ title, usage, live, format }: { title: string; usage: Usage
           <dt className="flex items-center gap-1.5 text-muted-foreground">
             <span className="size-2 rounded-full bg-info" /> {t("overview.usage.requests")}
           </dt>
-          <dd className="tabular-nums">
+          <dd className="whitespace-nowrap tabular-nums">
             {format(usage.requests)}
             {base > 0 && <span className="text-muted-foreground"> ({pct(usage.requests)}%)</span>}
           </dd>
           <dt className="flex items-center gap-1.5 text-muted-foreground">
             <span className={cn("size-2 rounded-full", pct(usage.limits) > 100 ? "bg-warning" : "bg-muted-foreground")} /> {t("overview.usage.limits")}
           </dt>
-          <dd className={cn("tabular-nums", pct(usage.limits) > 100 && "text-warning")}>
+          <dd className={cn("whitespace-nowrap tabular-nums", pct(usage.limits) > 100 && "text-warning")}>
             {format(usage.limits)}
             {base > 0 && <span className="text-muted-foreground"> ({pct(usage.limits)}%)</span>}
           </dd>
           {base > 0 && (
             <>
               <dt className="text-muted-foreground">{t("overview.usage.allocatable")}</dt>
-              <dd className="tabular-nums">{format(usage.allocatable)}</dd>
+              <dd className="whitespace-nowrap tabular-nums">{format(usage.allocatable)}</dd>
               <dt className="text-muted-foreground">{t("overview.usage.capacity")}</dt>
-              <dd className="tabular-nums">{format(usage.capacity)}</dd>
+              <dd className="whitespace-nowrap tabular-nums">{format(usage.capacity)}</dd>
             </>
           )}
         </dl>
@@ -309,8 +313,8 @@ function Warnings({ ov, onOpen }: { ov: Overview; onOpen: (t: ObjectTarget) => v
         <p className="px-4 pb-4 text-sm text-success">{t("overview.warnings.none")}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted-foreground">
+          <table className="w-full text-[13px]">
+            <thead className="bg-muted/35 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
               <tr>
                 {[
                   t("overview.warnings.lastSeen"),
@@ -320,7 +324,7 @@ function Warnings({ ov, onOpen }: { ov: Overview; onOpen: (t: ObjectTarget) => v
                   t("overview.warnings.count"),
                   t("common.message"),
                 ].map((h) => (
-                  <th key={h} className="px-4 py-1.5 font-medium whitespace-nowrap">
+                  <th key={h} className="px-3 py-2 font-semibold whitespace-nowrap first:pl-4">
                     {h}
                   </th>
                 ))}
@@ -328,22 +332,24 @@ function Warnings({ ov, onOpen }: { ov: Overview; onOpen: (t: ObjectTarget) => v
             </thead>
             <tbody>
               {ws.map((w, i) => (
-                <tr key={i} className="border-t border-border/60 align-top">
-                  <td className="px-4 py-1.5 whitespace-nowrap text-muted-foreground">{w.age}</td>
-                  <td className="px-4 py-1.5 whitespace-nowrap">
-                    <span className="text-muted-foreground">{w.kind} </span>
-                    {w.resource ? (
-                      <button className="text-info hover:underline" onClick={() => onOpen({ resource: w.resource, kind: w.kind, namespace: w.namespace, name: w.name })}>
-                        {w.name}
-                      </button>
-                    ) : (
-                      w.name
-                    )}
+                <tr key={i} className="border-t border-border/55 align-top transition-colors hover:bg-primary/[0.04] dark:hover:bg-white/[0.03]">
+                  <td className="py-2 pr-3 pl-4 whitespace-nowrap text-muted-foreground">{w.age}</td>
+                  <td className="px-3 py-2">
+                    <div className="flex max-w-[210px] gap-1" title={`${w.kind} ${w.name}`}>
+                      <span className="shrink-0 text-muted-foreground">{w.kind}</span>
+                      {w.resource ? (
+                        <button data-keeps-drawer className="min-w-0 truncate font-medium text-primary hover:underline" onClick={() => onOpen({ resource: w.resource, kind: w.kind, namespace: w.namespace, name: w.name })}>
+                          {w.name}
+                        </button>
+                      ) : (
+                        <span className="min-w-0 truncate">{w.name}</span>
+                      )}
+                    </div>
                   </td>
-                  {!ov.namespace && <td className="px-4 py-1.5 whitespace-nowrap text-muted-foreground">{w.namespace}</td>}
-                  <td className={cn("px-4 py-1.5 font-medium whitespace-nowrap", TONE_TEXT.warning)}>{w.reason}</td>
-                  <td className="px-4 py-1.5 tabular-nums">{w.count}</td>
-                  <td className="selectable px-4 py-1.5 text-xs break-words">{w.message}</td>
+                  {!ov.namespace && <td className="max-w-[160px] truncate px-3 py-2 text-muted-foreground" title={w.namespace}>{w.namespace}</td>}
+                  <td className={cn("px-3 py-2 font-medium whitespace-nowrap", TONE_TEXT.warning)}>{w.reason}</td>
+                  <td className="px-3 py-2 tabular-nums">{w.count}</td>
+                  <td className="selectable min-w-[210px] px-3 py-2 text-xs wrap-anywhere text-muted-foreground">{w.message}</td>
                 </tr>
               ))}
             </tbody>

@@ -177,7 +177,7 @@ export function UpgradeDialog(props: {
               </Label>
             )}
             <Field label={t("helm.upgrade.values")} hint={props.install ? t("helm.upgrade.valuesInstallHint") : t("helm.upgrade.valuesUpgradeHint")}>
-              <YamlEditor className="h-64 rounded-md border" value={values} onChange={setValues} />
+              <YamlEditor className="h-64 rounded-lg border border-border/85" value={values} onChange={setValues} />
             </Field>
           </div>
         )}
@@ -303,27 +303,27 @@ export function ChartsView({ onInstall }: { onInstall: (c: HelmChart) => void })
   return (
     <div className="flex h-full min-h-0 flex-col">
       <form
-        className="flex shrink-0 items-center gap-2 border-b px-3 py-2"
+        className="flex shrink-0 items-center gap-2 border-b border-border/75 bg-muted/15 px-3.5 py-2"
         onSubmit={(e) => {
           e.preventDefault();
           void search(query.trim());
         }}
       >
-        <div className="flex h-8 items-center gap-1.5 rounded-md border px-2">
-          <SearchIcon className="size-3.5 text-muted-foreground" />
-          <input className="w-64 bg-transparent text-sm outline-none" placeholder={t("helm.charts.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="flex h-8 items-center gap-1.5 rounded-lg border border-input/90 bg-background/60 px-2.5 shadow-2xs transition-all focus-within:border-primary/60 focus-within:ring-[3px] focus-within:ring-primary/18">
+          <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <input className="w-64 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/80" placeholder={t("helm.charts.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
-        {busy && <LoaderCircleIcon className="size-4 animate-spin text-muted-foreground" />}
+        {busy && <LoaderCircleIcon className="size-4 animate-spin text-primary" />}
       </form>
       {error && <Notice kind="error" className="m-3 whitespace-pre-wrap">{error}</Notice>}
       <div className="min-h-0 flex-1 overflow-auto">
         {charts && charts.length === 0 && <p className="p-6 text-center text-muted-foreground">{t("helm.charts.none")}</p>}
         {charts && charts.length > 0 && (
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
+          <table className="w-full text-[13px]">
+            <thead className="sticky top-0 bg-muted/45 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-md shadow-[0_1px_0_var(--border)]">
               <tr>
                 {[t("helm.columns.chart"), t("helm.columns.version"), t("helm.columns.appVersion"), t("helm.columns.description")].map((h) => (
-                  <th key={h} className="px-3 py-2 font-medium">
+                  <th key={h} className="px-3 py-2 font-semibold">
                     {h}
                   </th>
                 ))}
@@ -331,11 +331,11 @@ export function ChartsView({ onInstall }: { onInstall: (c: HelmChart) => void })
             </thead>
             <tbody>
               {charts.map((c) => (
-                <tr key={c.name} className="cursor-default border-b border-border/60 align-top hover:bg-accent/60" onClick={() => onInstall(c)} title={t("helm.charts.installTip")}>
-                  <td className="px-3 py-1.5 font-medium whitespace-nowrap">{c.name}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap">{c.version}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{c.app_version}</td>
-                  <td className="px-3 py-1.5 text-xs text-muted-foreground">{c.description}</td>
+                <tr key={c.name} className="cursor-default border-b border-border/50 align-top transition-colors hover:bg-primary/[0.045] dark:hover:bg-white/[0.03]" onClick={() => onInstall(c)} title={t("helm.charts.installTip")}>
+                  <td className="px-3 py-2 font-medium whitespace-nowrap">{c.name}</td>
+                  <td className="px-3 py-2 whitespace-nowrap tabular-nums">{c.version}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{c.app_version}</td>
+                  <td className="px-3 py-2 text-xs text-muted-foreground">{c.description}</td>
                 </tr>
               ))}
             </tbody>

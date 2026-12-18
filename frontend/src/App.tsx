@@ -1,10 +1,10 @@
-// App shell in the DBX layout: toolbar on top, connection and resource tree on
-// the left, tabs (connection, overview, resource list, Helm releases) or the welcome dashboard
-// in the middle with the terminal panel below, status bar at the bottom.
+// App shell in a Linear / Raycast workspace layout: full-height ambient navigation
+// rail on the left, and a floating inset workspace card on the right hosting the
+// unified tab/action header, main view, docked terminal panel, AI chat, and status bar.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BotIcon, ChevronsRightIcon, FileInputIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
+import { BotIcon, FileInputIcon, FilePlusIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
 import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
-import { Browser } from "@wailsio/runtime";
+import { Browser, System } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
 import { ConfirmDeleteDialog } from "@/components/dialogs/ConfirmDeleteDialog";
@@ -14,13 +14,11 @@ import { ImportDialog } from "@/components/dialogs/ImportDialog";
 import { SettingsDialog, type SettingsSection } from "@/components/dialogs/SettingsDialog";
 import { UpdateCenter } from "@/components/dialogs/UpdateCenter";
 import { AppSidebar, type TypesState } from "@/components/layout/AppSidebar";
-import { AppTabBar } from "@/components/layout/AppTabBar";
 import { AppToolbar } from "@/components/layout/AppToolbar";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { TerminalContext, TerminalPanel, type TerminalEntry, type TerminalOpener } from "@/components/layout/TerminalPanel";
-import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useLoad, useProgressOp, useTheme } from "@/hooks";
 import { useI18n, useT, type LangSetting } from "@/i18n";
@@ -31,8 +29,11 @@ import { OverviewPage } from "@/pages/overview/OverviewPage";
 import { ResourceListPage } from "@/pages/resource/ResourceListPage";
 import { WelcomePage } from "@/pages/welcome/WelcomePage";
 import type { ConnStatus, Tab } from "@/types";
+import { cn } from "@/utils";
 import { resourceIcon } from "@/utils/resourceIcons";
-import { connLabel } from "@/utils/connection";
+import { connLabel, isReadOnly } from "@/utils/connection";
+
+const isMac = System.IsMac();
 
 const PANEL_MAX_KEY = "kbx.terminal.maximized";
 const CHAT_OPEN_KEY = "kbx.chat.open";
@@ -383,6 +384,7 @@ export default function App() {
         { id: `helm:${c.id}`, label: "Helm", hint: connLabel(c), group: t("shell.commands.groups.helm"), icon: <PackageIcon />, run: () => openHelm(c) },
         { id: `term:${c.id}`, label: t("shell.sidebar.openTerminal"), hint: connLabel(c), group: t("shell.commands.groups.terminal"), icon: <SquareTerminalIcon />, run: () => openTerminal(c) },
       );
+      if (!isReadOnly(c)) out.push({ id: `create:${c.id}`, label: t("shell.terminal.createResource"), hint: connLabel(c), group: t("shell.commands.groups.resource"), icon: <FilePlusIcon />, run: () => openCreate(c) });
       for (const rt of types[c.id]?.items ?? []) {
         if (!rt.allowed) continue;
         const Icon = resourceIcon(rt.name, rt.group);
@@ -433,118 +435,141 @@ export default function App() {
   return (
     <TooltipProvider delayDuration={300}>
       <TerminalContext.Provider value={opener}>
-        <div className="flex h-full flex-col">
-          <AppToolbar
+        <div className="flex h-full overflow-hidden bg-sidebar text-foreground">
+          <AppSidebar
+            open={sidebarOpen}
+            connections={conns}
+            environments={envs.data ?? []}
+            activeTab={active}
             dark={dark}
             onToggleTheme={toggle}
-            onNewConnection={() => setDialog({ kind: "connection" })}
-            onImport={() => setDialog({ kind: "import" })}
             onMCP={() => openSettings("mcp")}
-            onSettings={() => openSettings("about")}
+            onSettings={() => openSettings("general")}
+            onNewConnection={(env) => setDialog({ kind: "connection", env })}
+            onNewEnvironment={() => setDialog({ kind: "environment" })}
+            onRenameEnvironment={(env) => setDialog({ kind: "environment", rename: env })}
+            onDeleteEnvironment={(env) => void deleteEnvironment(env)}
+            statuses={statuses}
+            selectedId={selected?.id ?? null}
+            onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
+            onTest={(c) => void runTest(c)}
+            onEdit={(c) => setDialog({ kind: "connection", conn: c })}
+            onDelete={(c) => setDialog({ kind: "delete", conn: c })}
+            onImport={() => setDialog({ kind: "import" })}
             onRefresh={reload}
-            mcp={mcp.data}
-            onUpdates={() => setDialog({ kind: "updates" })}
-            chatOpen={chatOpen}
-            onToggleChat={() => setChatOpen((o) => !o)}
+            onCollapse={() => setSidebarOpen(false)}
+            types={types}
+            connected={connected}
+            onExpand={(c) => void loadTypes(c)}
+            onDisconnect={(c) => void disconnect(c)}
+            onOpenResource={openResource}
+            onOpenOverview={openOverview}
+            onOpenHelm={openHelm}
+            onOpenTerminal={openTerminal}
           />
-          <div className="flex min-h-0 flex-1">
-            {sidebarOpen ? (
-              <AppSidebar
-                connections={conns}
-                environments={envs.data ?? []}
-                onNewConnection={(env) => setDialog({ kind: "connection", env })}
-                onNewEnvironment={() => setDialog({ kind: "environment" })}
-                onRenameEnvironment={(env) => setDialog({ kind: "environment", rename: env })}
-                onDeleteEnvironment={(env) => void deleteEnvironment(env)}
-                statuses={statuses}
-                selectedId={selected?.id ?? null}
-                onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
-                onTest={(c) => void runTest(c)}
-                onEdit={(c) => setDialog({ kind: "connection", conn: c })}
-                onDelete={(c) => setDialog({ kind: "delete", conn: c })}
-                onImport={() => setDialog({ kind: "import" })}
-                onRefresh={reload}
-                onCollapse={() => setSidebarOpen(false)}
-                types={types}
-                connected={connected}
-                onExpand={(c) => void loadTypes(c)}
-                onDisconnect={(c) => void disconnect(c)}
-                onOpenResource={openResource}
-                onOpenOverview={openOverview}
-                onOpenHelm={openHelm}
-                onOpenTerminal={openTerminal}
-              />
-            ) : (
-              <div className="border-r p-1">
-                <Button variant="ghost" size="icon-sm" onClick={() => setSidebarOpen(true)}>
-                  <ChevronsRightIcon />
-                </Button>
-              </div>
+
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 flex-col overflow-hidden bg-background",
+              sidebarOpen
+                ? "my-1.5 mr-1.5 rounded-xl border border-border/85 shadow-sm"
+                : !isMac && "m-1.5 rounded-xl border border-border/85 shadow-sm",
             )}
-            <main className={chatOpen && chatMax ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-              {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
-                <div className="flex flex-col gap-2 px-4 pt-3">
-                  {secrets.data && !secrets.data.available && (
-                    <Notice kind="warning">{t("shell.app.secretsUnavailable", { error: secrets.data.error })}</Notice>
-                  )}
-                  {list.error && <Notice kind="error">{list.error}</Notice>}
-                  {error && <Notice kind="error">{error}</Notice>}
-                  {notice && <Notice kind="info">{notice}</Notice>}
-                </div>
-              ) : null}
-              <AppTabBar tabs={tabs} activeId={activeTab} connections={conns} onActivate={setActiveTab} onClose={closeTabs} />
-              <div hidden={panelOpen && panelMax} className="relative min-h-0 flex-1">
-                {active ? (
-                  renderTab(active)
-                ) : (
-                  <div className="h-full overflow-y-auto">
-                    <WelcomePage
-                      connections={conns}
-                      statuses={statuses}
-                      mcp={mcp.data}
-                      onOpen={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
-                      onNewConnection={() => setDialog({ kind: "connection" })}
-                      onImport={() => setDialog({ kind: "import" })}
-                      onMCP={() => openSettings("mcp")}
-                      onSettings={() => openSettings("about")}
-                    />
-                  </div>
-                )}
-              </div>
-              <TerminalPanel
-                open={panelOpen}
-                maximized={panelMax}
-                entries={terms}
-                activeId={activeTerm}
-                connections={conns}
-                newFor={selected}
-                onActivate={(id) => {
-                  setActiveTerm(id);
-                  setPanelOpen(true);
-                }}
-                onClose={closeTerm}
-                onNewTerminal={() => selected && openTerminal(selected)}
-                onCreateResource={() => selected && openCreate(selected)}
-                onToggle={togglePanel}
-                onToggleMaximized={() => setPanelMax((m) => !m)}
-              />
-            </main>
-            <ChatPanel
-              open={chatOpen}
-              maximized={chatMax}
+          >
+            <AppToolbar
+              sidebarOpen={sidebarOpen}
+              onShowSidebar={() => setSidebarOpen(true)}
+              tabs={tabs}
+              activeTabId={activeTab}
               connections={conns}
+              onActivateTab={setActiveTab}
+              onCloseTabs={closeTabs}
+              onOpenPalette={() => setPaletteOpen(true)}
+              panelOpen={panelOpen}
+              termCount={terms.length}
+              onTogglePanel={togglePanel}
+              dark={dark}
+              onToggleTheme={toggle}
+              onNewConnection={() => setDialog({ kind: "connection" })}
+              onImport={() => setDialog({ kind: "import" })}
+              onSettings={() => openSettings("general")}
+              mcp={mcp.data}
+              onUpdates={() => setDialog({ kind: "updates" })}
+              chatOpen={chatOpen}
+              onToggleChat={() => setChatOpen((o) => !o)}
+            />
+            <div className="flex min-h-0 flex-1">
+              <main className={chatOpen && chatMax ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
+                {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
+                  <div className="flex flex-col gap-2 px-4 pt-3">
+                    {secrets.data && !secrets.data.available && (
+                      <Notice kind="warning">{t("shell.app.secretsUnavailable", { error: secrets.data.error })}</Notice>
+                    )}
+                    {list.error && <Notice kind="error">{list.error}</Notice>}
+                    {error && <Notice kind="error">{error}</Notice>}
+                    {notice && <Notice kind="info">{notice}</Notice>}
+                  </div>
+                ) : null}
+                <div hidden={panelOpen && panelMax} data-closes-drawer className="relative min-h-0 flex-1">
+                  {active ? (
+                    renderTab(active)
+                  ) : (
+                    <div className="h-full overflow-y-auto">
+                      <WelcomePage
+                        connections={conns}
+                        statuses={statuses}
+                        mcp={mcp.data}
+                        onOpen={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
+                        onNewConnection={() => setDialog({ kind: "connection" })}
+                        onImport={() => setDialog({ kind: "import" })}
+                        onMCP={() => openSettings("mcp")}
+                        onSettings={() => openSettings("about")}
+                      />
+                    </div>
+                  )}
+                </div>
+                <TerminalPanel
+                  open={panelOpen}
+                  maximized={panelMax}
+                  entries={terms}
+                  activeId={activeTerm}
+                  connections={conns}
+                  newFor={selected}
+                  onActivate={(id) => {
+                    setActiveTerm(id);
+                    setPanelOpen(true);
+                  }}
+                  onClose={closeTerm}
+                  onNewTerminal={() => selected && openTerminal(selected)}
+                  onCreateResource={() => selected && openCreate(selected)}
+                  onToggle={togglePanel}
+                  onToggleMaximized={() => setPanelMax((m) => !m)}
+                />
+              </main>
+              <ChatPanel
+                open={chatOpen}
+                maximized={chatMax}
+                connections={conns}
+                selected={selected}
+                settingsRev={settingsRev}
+                onToggleMaximized={() => setChatMax((m) => !m)}
+                onClose={() => setChatOpen(false)}
+                onSettings={() => openSettings("chat")}
+                onCreateResource={(c, manifest) => {
+                  setChatMax(false); // the editor is in the main area
+                  openCreate(c, manifest);
+                }}
+              />
+            </div>
+            <StatusBar
               selected={selected}
-              settingsRev={settingsRev}
-              onToggleMaximized={() => setChatMax((m) => !m)}
-              onClose={() => setChatOpen(false)}
-              onSettings={() => openSettings("chat")}
-              onCreateResource={(c, manifest) => {
-                setChatMax(false); // the editor is in the main area
-                openCreate(c, manifest);
-              }}
+              status={selected ? statuses[selected.id]?.state : undefined}
+              connections={conns}
+              panelOpen={panelOpen}
+              termCount={terms.length}
+              onTogglePanel={togglePanel}
             />
           </div>
-          <StatusBar selected={selected} connections={conns} />
         </div>
 
         {dialog?.kind === "connection" && (

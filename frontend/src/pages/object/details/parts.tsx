@@ -5,7 +5,7 @@ import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
-import { kindResource, statusTone, TONE_TEXT, timeWithAge, type ObjectTarget } from "@/utils/k8s";
+import { kindResource, statusTone, timeWithAge, type ObjectTarget } from "@/utils/k8s";
 
 export type K8sObject = Record<string, any>;
 
@@ -21,9 +21,9 @@ export interface DetailProps {
 export function Section(props: { title: string; children: ReactNode; aside?: ReactNode; collapsed?: boolean }) {
   const [open, setOpen] = useState(!props.collapsed);
   return (
-    <section className="border-b px-4 py-3 last:border-b-0">
-      <div className="mb-2 flex items-center gap-2">
-        <button className="flex items-center gap-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase" onClick={() => setOpen((o) => !o)}>
+    <section className="border-b border-border/65 px-4 py-3.5 last:border-b-0">
+      <div className="mb-2.5 flex items-center gap-2">
+        <button className="flex items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase transition-colors hover:text-foreground" onClick={() => setOpen((o) => !o)}>
           {open ? <ChevronDownIcon className="size-3" /> : <ChevronRightIcon className="size-3" />}
           {props.title}
         </button>
@@ -40,7 +40,7 @@ export function Rows(props: { rows: [string, ReactNode][] }) {
   const rows = props.rows.filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== false && !(Array.isArray(v) && v.length === 0));
   if (rows.length === 0) return null;
   return (
-    <dl className="grid grid-cols-[minmax(110px,max-content)_1fr] gap-x-4 gap-y-1.5 text-sm">
+    <dl className="grid grid-cols-[minmax(120px,max-content)_1fr] gap-x-4 gap-y-1.5 text-[13px]">
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-muted-foreground">{k}</dt>
@@ -55,10 +55,33 @@ export function Mono(props: { children: ReactNode; className?: string }) {
   return <span className={cn("font-mono text-xs [font-variant-ligatures:none]", props.className)}>{props.children}</span>;
 }
 
-/** A status word colored by how it reads. */
+/** A status word colored by how it reads, shown as a subtle pill badge. */
 export function Status(props: { value: string | undefined | null }) {
   if (!props.value) return null;
-  return <span className={cn("font-medium", TONE_TEXT[statusTone(props.value)])}>{props.value}</span>;
+  const tone = statusTone(props.value);
+  if (tone === "muted") return <span className="text-muted-foreground">{props.value}</span>;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[11.5px] font-medium",
+        tone === "success" && "border-success/20 bg-success/10 text-success",
+        tone === "warning" && "border-warning/25 bg-warning/10 text-warning",
+        tone === "error" && "border-destructive/20 bg-destructive/10 text-destructive",
+        tone === "info" && "border-info/20 bg-info/10 text-info",
+      )}
+    >
+      <span
+        className={cn(
+          "size-1.5 rounded-full",
+          tone === "success" && "bg-success",
+          tone === "warning" && "bg-warning",
+          tone === "error" && "bg-destructive",
+          tone === "info" && "bg-info",
+        )}
+      />
+      {props.value}
+    </span>
+  );
 }
 
 /** key=value badges, as for labels and selectors. */
@@ -112,7 +135,7 @@ function Annotation({ k, v }: { k: string; v: string }) {
 /** A link that opens an object in the drawer. */
 export function ObjectLink(props: { target: ObjectTarget; onOpen: OpenFn; children?: ReactNode }) {
   return (
-    <button className="text-left text-info hover:underline" onClick={() => props.onOpen(props.target)}>
+    <button className="text-left font-medium text-primary hover:underline" onClick={() => props.onOpen(props.target)}>
       {props.children ?? props.target.name}
     </button>
   );

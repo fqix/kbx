@@ -63,6 +63,15 @@ export function t(key: MessageKey, params?: Params): string {
   return params ? s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k] ?? "") : m)) : s;
 }
 
+/**
+ * The locale for dates and times: the language of the UI, in the user's own
+ * region if the system lists one for it (en-GB, say).
+ */
+export function dateLocale(): string {
+  const base = current.split("-")[0];
+  return navigator.languages?.find((l) => l.split("-")[0] === base) ?? current;
+}
+
 /** Like t(), for sentences with elements inside: params may be React nodes. */
 export function tx(key: MessageKey, params: Record<string, ReactNode>): ReactNode {
   const count = typeof params.count === "number" ? params.count : undefined;

@@ -6,6 +6,8 @@ export const object = {
   back: "Back",
   inNamespace: "in {namespace}",
   closeEsc: "Close (Esc)",
+  pin: "Keep open when you click elsewhere",
+  unpin: "Pinned; click to let it close when you click elsewhere",
   plugins: "Plugins",
   actions: {
     scale: "Scale",

@@ -221,18 +221,18 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
     });
 
   const header = (label: string, col: number) => (
-    <th key={label + col} className="px-3 py-2 font-medium whitespace-nowrap">
-      <button className="flex items-center gap-1 hover:text-foreground" onClick={() => toggleSort(col)}>
+    <th key={label + col} className="px-3 py-2 font-semibold whitespace-nowrap">
+      <button className="flex items-center gap-1 transition-colors hover:text-foreground" onClick={() => toggleSort(col)}>
         {label}
-        {sort?.col === col && (sort.desc ? <ArrowDownIcon className="size-3" /> : <ArrowUpIcon className="size-3" />)}
+        {sort?.col === col && (sort.desc ? <ArrowDownIcon className="size-3 text-primary" /> : <ArrowUpIcon className="size-3 text-primary" />)}
       </button>
     </th>
   );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <span className="font-semibold">{props.title}</span>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/75 bg-muted/20 px-3.5 py-2">
+        <span className="text-[13.5px] font-semibold tracking-tight">{props.title}</span>
         {props.namespaced && nsError && (
           <Tip label={t("resource.list.nsUnlistable", { error: nsError })}>
             <form
@@ -253,56 +253,58 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
             setLabels(labelInput.trim());
           }}
         >
-          <Input className="h-8 w-56 font-mono text-xs" placeholder={t("resource.list.labelPlaceholder")} value={labelInput} onChange={(e) => setLabelInput(e.target.value)} />
+          <Input className="h-8 w-48 font-mono text-xs placeholder:font-sans" placeholder={t("resource.list.labelPlaceholder")} value={labelInput} onChange={(e) => setLabelInput(e.target.value)} />
         </form>
-        <div className="flex h-8 items-center gap-1.5 rounded-md border px-2">
-          <SearchIcon className="size-3.5 text-muted-foreground" />
-          <input className="w-36 bg-transparent text-sm outline-none" placeholder={t("resource.list.filterPlaceholder")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <div className="flex h-8 items-center gap-1.5 rounded-lg border border-input/90 bg-background/60 px-2.5 shadow-2xs transition-all focus-within:border-primary/60 focus-within:ring-[3px] focus-within:ring-primary/18">
+          <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <input className="w-32 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/80" placeholder={t("resource.list.filterPlaceholder")} value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
-        <div className="flex-1" />
-        {picked.size > 0 && (
-          <>
-            <span className="text-xs text-muted-foreground">{t("resource.list.selected", { count: picked.size })}</span>
-            <Tip label={readOnly ? readOnlyReason(conn) : t("resource.list.deleteSelected")}>
-              <span>
-                <Button variant="ghost" size="xs" className="text-destructive" disabled={readOnly} onClick={() => setBatchDelete(true)}>
-                  <Trash2Icon /> {t("common.delete")}
-                </Button>
-              </span>
-            </Tip>
-            <Button variant="ghost" size="xs" onClick={() => setPicked(new Set())}>
-              {t("resource.list.clear")}
-            </Button>
-          </>
-        )}
-        <Tip label={readOnly ? readOnlyReason(conn) : t("resource.list.applyTip")}>
-          <span>
-            <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setApplying(true)}>
-              <FilePlus2Icon /> {t("resource.list.applyYaml")}
-            </Button>
-          </span>
-        </Tip>
-        {applying && <ApplyDialog conn={conn} namespace={scope.length === 1 ? scope[0] : ""} onClose={() => setApplying(false)} />}
-        {live && (
-          <Tip label={t("resource.list.liveTip")}>
-            <span className="flex items-center gap-1 text-xs text-success">
-              <RadioIcon className="size-3.5" /> {t("resource.list.live")}
+        {/* one item, so that these wrap together */}
+        <div className="ml-auto flex items-center gap-2">
+          {picked.size > 0 && (
+            <>
+              <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{t("resource.list.selected", { count: picked.size })}</span>
+              <Tip label={readOnly ? readOnlyReason(conn) : t("resource.list.deleteSelected")}>
+                <span>
+                  <Button variant="ghost" size="xs" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={readOnly} onClick={() => setBatchDelete(true)}>
+                    <Trash2Icon /> {t("common.delete")}
+                  </Button>
+                </span>
+              </Tip>
+              <Button variant="ghost" size="xs" onClick={() => setPicked(new Set())}>
+                {t("resource.list.clear")}
+              </Button>
+            </>
+          )}
+          <Tip label={readOnly ? readOnlyReason(conn) : t("resource.list.applyTip")}>
+            <span>
+              <Button variant="outline" size="xs" disabled={readOnly} onClick={() => setApplying(true)}>
+                <FilePlus2Icon /> {t("resource.list.applyYaml")}
+              </Button>
             </span>
           </Tip>
-        )}
-        <Tip label={t("common.reload")}>
-          <Button variant="ghost" size="icon-sm" onClick={() => void load()}>
-            {loading ? <LoaderCircleIcon className="animate-spin" /> : <RefreshCwIcon />}
-          </Button>
-        </Tip>
+          {applying && <ApplyDialog conn={conn} namespace={scope.length === 1 ? scope[0] : ""} onClose={() => setApplying(false)} />}
+          {live && (
+            <Tip label={t("resource.list.liveTip")}>
+              <span className="flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
+                <RadioIcon className="size-3" /> {t("resource.list.live")}
+              </span>
+            </Tip>
+          )}
+          <Tip label={t("common.reload")}>
+            <Button variant="ghost" size="icon-sm" aria-label={t("common.reload")} onClick={() => void load()}>
+              {loading ? <LoaderCircleIcon className="animate-spin text-primary" /> : <RefreshCwIcon />}
+            </Button>
+          </Tip>
+        </div>
       </div>
       {error && <Notice kind="error" className="m-3">{error}</Notice>}
       {/* the drawer covers the footer too, so it reaches the bottom like Lens's */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-auto">
           {table && (
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
+            <table className="w-full text-[13px]">
+              <thead className="sticky top-0 z-10 bg-muted/45 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-md shadow-[0_1px_0_var(--border)]">
                 <tr>
                   <th className="w-8 pl-3">
                     <Checkbox checked={allPicked} onCheckedChange={(v) => setPicked(v === true ? new Set(rows.map(rowKey)) : new Set())} aria-label={t("resource.list.selectAll")} />
@@ -318,22 +320,48 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                   <ContextMenu key={rowKey(r)}>
                     <ContextMenuTrigger asChild>
                       <tr
+                        data-keeps-drawer
                         className={cn(
-                          "cursor-default border-b border-border/60 hover:bg-accent/60",
-                          selected === targetKey(target(r)) && "bg-accent",
-                          picked.has(rowKey(r)) && "bg-info/10",
+                          "cursor-default border-b border-border/50 transition-colors hover:bg-primary/[0.045] dark:hover:bg-white/[0.03]",
+                          selected === targetKey(target(r)) && "bg-primary/10 hover:bg-primary/12",
+                          picked.has(rowKey(r)) && "bg-primary/[0.06]",
                         )}
                         onClick={() => setDrawer([target(r)])}
                       >
                         <td className="w-8 pl-3" onClick={(e) => e.stopPropagation()}>
                           <Checkbox checked={picked.has(rowKey(r))} onCheckedChange={() => togglePick(r)} aria-label={t("resource.list.selectRow", { name: r.name })} />
                         </td>
-                        {showNS && <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{r.namespace}</td>}
+                        {showNS && <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{r.namespace}</td>}
                         {r.cells.map((c, i) => {
-                          const tone = cellTone(columns[i] ?? "", c);
+                          const colName = columns[i] ?? "";
+                          const tone = cellTone(colName, c);
+                          const isStatusPill = (colName === "Status" || colName === "Phase") && tone && tone !== "muted";
                           return (
-                            <td key={i} className={cn("max-w-[420px] truncate px-3 py-1.5 whitespace-nowrap", i === 0 && "font-medium", tone && TONE_TEXT[tone])} title={c}>
-                              {c}
+                            <td key={i} className={cn("max-w-[420px] truncate px-3 py-2 whitespace-nowrap", i === 0 && "font-medium text-foreground", !isStatusPill && tone && TONE_TEXT[tone])} title={c}>
+                              {isStatusPill ? (
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[11.5px] font-medium",
+                                    tone === "success" && "border-success/20 bg-success/10 text-success",
+                                    tone === "warning" && "border-warning/25 bg-warning/10 text-warning",
+                                    tone === "error" && "border-destructive/20 bg-destructive/10 text-destructive",
+                                    tone === "info" && "border-info/20 bg-info/10 text-info",
+                                  )}
+                                >
+                                  <span
+                                    className={cn(
+                                      "size-1.5 rounded-full",
+                                      tone === "success" && "bg-success",
+                                      tone === "warning" && "bg-warning",
+                                      tone === "error" && "bg-destructive",
+                                      tone === "info" && "bg-info",
+                                    )}
+                                  />
+                                  {c}
+                                </span>
+                              ) : (
+                                c
+                              )}
                             </td>
                           );
                         })}
@@ -385,7 +413,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
           )}
           {table && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">{t("resource.list.empty", { title: props.title.toLowerCase() })}</p>}
         </div>
-        <div className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground">
+        <div className="flex h-7 shrink-0 items-center border-t border-border/75 bg-muted/15 px-3.5 text-xs text-muted-foreground">
           {table
             ? rows.length !== table.rows.length
               ? t("resource.list.itemsOf", { count: rows.length, total: table.rows.length })
@@ -432,7 +460,7 @@ export function NamespacePicker(props: { all: string[]; selected: string[]; onCh
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="h-8 w-52 justify-between font-normal" title={selected.join(", ")}>
+        <Button variant="outline" size="sm" className="h-8 w-48 justify-between font-normal" title={selected.join(", ")}>
           <span className="truncate">{label}</span>
           <ChevronDownIcon className="size-4 opacity-50" />
         </Button>

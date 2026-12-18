@@ -8,6 +8,8 @@ export const object: Messages["object"] = {
   back: "返回",
   inNamespace: "位于 {namespace}",
   closeEsc: "关闭（Esc）",
+  pin: "固定：点击别处时保持打开",
+  unpin: "已固定；取消后点击别处会自动关闭",
   plugins: "插件",
   actions: {
     scale: "扩缩容",

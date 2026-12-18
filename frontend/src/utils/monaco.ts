@@ -46,9 +46,15 @@ export function setYamlSchema(uri: string, schema: object | null) {
 }
 
 // A CSS color (oklch, a variable's value…) as #rrggbb, which Monaco themes need.
-function hex(css: string): string {
+// Semi-transparent colors (e.g. dark borders) composite over backdrop first.
+function hex(css: string, backdrop?: string): string {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return "#000000";
+  ctx.clearRect(0, 0, 1, 1);
+  if (backdrop) {
+    ctx.fillStyle = backdrop;
+    ctx.fillRect(0, 0, 1, 1);
+  }
   ctx.fillStyle = css;
   ctx.fillRect(0, 0, 1, 1);
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
@@ -62,21 +68,25 @@ function cssVar(name: string): string {
 /** Defines the "kbx" Monaco theme from the app theme's colors. */
 function defineTheme() {
   const dark = currentTheme().dark;
+  const bg = hex(cssVar("--background"), dark ? "#10121a" : "#ffffff");
+  const pop = hex(cssVar("--popover"), bg);
+  const border = hex(cssVar("--border"), pop);
   monaco.editor.defineTheme("kbx", {
     base: dark ? "vs-dark" : "vs",
     inherit: true,
     rules: [],
     colors: {
-      "editor.background": hex(cssVar("--background")),
-      "editor.foreground": hex(cssVar("--foreground")),
-      "editorGutter.background": hex(cssVar("--background")),
-      "editorLineNumber.foreground": hex(cssVar("--muted-foreground")),
-      "editorWidget.background": hex(cssVar("--popover")),
-      "editorWidget.border": hex(cssVar("--border")),
-      "editorHoverWidget.background": hex(cssVar("--popover")),
-      "editorHoverWidget.border": hex(cssVar("--border")),
-      "editorSuggestWidget.background": hex(cssVar("--popover")),
-      "editorSuggestWidget.border": hex(cssVar("--border")),
+      "editor.background": bg,
+      "editor.foreground": hex(cssVar("--foreground"), bg),
+      "editorGutter.background": bg,
+      "editorLineNumber.foreground": hex(cssVar("--muted-foreground"), bg),
+      "editorLineNumber.activeForeground": hex(cssVar("--foreground"), bg),
+      "editorWidget.background": pop,
+      "editorWidget.border": border,
+      "editorHoverWidget.background": pop,
+      "editorHoverWidget.border": border,
+      "editorSuggestWidget.background": pop,
+      "editorSuggestWidget.border": border,
       focusBorder: "#00000000",
     },
   });

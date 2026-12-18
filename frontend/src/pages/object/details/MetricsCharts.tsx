@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import { BrowseService, errorMessage, type MetricsRequest, type MetricsResult, type MetricSeries } from "@/api";
-import { Button } from "@/components/ui/button";
-import { useT } from "@/i18n";
+import { dateLocale, useT } from "@/i18n";
 import { cn } from "@/utils";
 import { formatBytes, formatCores } from "@/utils/k8s";
 
@@ -47,15 +46,25 @@ export function MetricsCharts({ request, className }: { request: Req; className?
   if (!result) return <p className="text-sm text-muted-foreground">{t("details.metrics.loading")}</p>;
   if (!result.available) return <p className="text-sm text-muted-foreground">{t("details.metrics.unavailable", { error: result.error })}</p>;
   const series = (name: string) => result.series?.find((s) => s.name === name);
-  const time = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], minutes > 1440 ? { month: "numeric", day: "numeric" } : { hour: "2-digit", minute: "2-digit" });
+  const time = (ts: number) => new Date(ts * 1000).toLocaleTimeString(dateLocale(), minutes > 1440 ? { month: "numeric", day: "numeric" } : { hour: "2-digit", minute: "2-digit" });
   return (
     <div className={cn("flex flex-col gap-3", className)}>
-      <div className="flex items-center gap-1">
-        {RANGES.map((r) => (
-          <Button key={r.label} variant={minutes === r.minutes ? "secondary" : "ghost"} size="xs" onClick={() => setMinutes(r.minutes)}>
-            {r.label}
-          </Button>
-        ))}
+      <div className="flex items-center gap-2">
+        <div className="flex rounded-lg border border-border/70 bg-muted/65 p-0.5">
+          {RANGES.map((r) => (
+            <button
+              key={r.label}
+              type="button"
+              onClick={() => setMinutes(r.minutes)}
+              className={cn(
+                "rounded-md px-2 py-0.5 text-xs font-medium transition-all",
+                minutes === r.minutes ? "bg-background text-foreground shadow-2xs ring-1 ring-border/70" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
         <span className="ml-auto text-[11px] text-muted-foreground">{t("details.metrics.from", { source: result.source })}</span>
       </div>
       <Chart title="CPU" lines={[{ s: series("cpu"), color: "var(--info)", label: t("details.metrics.used") }]} format={formatCores} time={time} />
@@ -109,9 +118,9 @@ function Chart(props: { title: string; lines: { s?: MetricSeries; color: string;
           <XAxis dataKey="ts" tickFormatter={props.time} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} minTickGap={40} stroke="var(--border)" />
           <YAxis tickFormatter={(v: number) => props.format(v)} tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} width={64} stroke="var(--border)" />
           <ChartTooltip
-            labelFormatter={(ts) => new Date(Number(ts) * 1000).toLocaleString()}
+            labelFormatter={(ts) => new Date(Number(ts) * 1000).toLocaleString(dateLocale())}
             formatter={(v, name) => [props.format(Number(v)), props.lines[Number(String(name).slice(1))]?.label ?? name]}
-            contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", fontSize: 12 }}
+            contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, boxShadow: "0 8px 24px rgb(0 0 0 / 0.14)", fontSize: 12 }}
           />
           {props.lines.map((l, i) => (
             <Area key={i} type="monotone" dataKey={`v${i}`} stroke={l.color} fill={l.color} fillOpacity={0.15} strokeWidth={1.5} isAnimationActive={false} dot={false} />

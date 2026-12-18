@@ -1,5 +1,4 @@
 // Detail view of the selected connection: settings summary and connection test.
-// M4 adds the resource browser here.
 import { BotIcon, PencilIcon, PlugIcon, PlugZapIcon, Trash2Icon, UnplugIcon } from "lucide-react";
 import type { ConnectionView } from "@/api";
 import { ModeIcon, Notice, ProgressSteps, StatusDot } from "@/components/common";
@@ -13,7 +12,7 @@ import { connLabel, describeTarget, isReadOnly, withoutPassword } from "@/utils/
 function Row(props: { label: string; value?: React.ReactNode }) {
   if (props.value === undefined || props.value === "" || props.value === null) return null;
   return (
-    <div className="grid grid-cols-[160px_1fr] gap-2 py-1.5 text-sm">
+    <div className="grid grid-cols-[170px_1fr] gap-3 px-4 py-2.5 text-[13px] transition-colors hover:bg-muted/25">
       <span className="text-muted-foreground">{props.label}</span>
       <span className="selectable min-w-0 break-words">{props.value}</span>
     </div>
@@ -38,36 +37,45 @@ export function ConnectionPage(props: {
   const auth = c.cluster?.auth.type as AuthType | undefined;
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5 px-8 py-8">
-      <div className="flex items-center gap-3">
-        <ModeIcon mode={c.mode} className="size-5" />
-        <h1 className="text-xl font-semibold">{connLabel(c)}</h1>
-        <StatusDot status={props.status?.state} />
-        {c.production && <Badge variant="destructive">{t("connection.page.production")}</Badge>}
-        {!c.production && isReadOnly(c) && <Badge>{t("common.readOnly")}</Badge>}
-        {c.exposed_to_mcp && (
-          <Badge variant="success">
-            <BotIcon /> MCP
-          </Badge>
-        )}
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary ring-1 ring-primary/25">
+          <ModeIcon mode={c.mode} className="size-5 text-current" />
+        </span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="truncate text-lg font-semibold tracking-tight">{connLabel(c)}</h1>
+            <StatusDot status={props.status?.state} />
+            {c.production && <Badge variant="destructive">{t("connection.page.production")}</Badge>}
+            {!c.production && isReadOnly(c) && <Badge variant="secondary">{t("common.readOnly")}</Badge>}
+            {c.exposed_to_mcp && (
+              <Badge variant="success">
+                <BotIcon /> MCP
+              </Badge>
+            )}
+          </div>
+          <div className="truncate font-mono text-xs text-muted-foreground">{describeTarget(c)}</div>
+        </div>
         <div className="flex-1" />
-        {props.connected ? (
-          <Button variant="outline" size="sm" title={t("shell.sidebar.disconnectTip")} onClick={props.onDisconnect}>
-            <UnplugIcon /> {t("shell.sidebar.disconnect")}
+        <div className="flex items-center gap-1.5">
+          {props.connected ? (
+            <Button variant="outline" size="sm" title={t("shell.sidebar.disconnectTip")} onClick={props.onDisconnect}>
+              <UnplugIcon /> {t("shell.sidebar.disconnect")}
+            </Button>
+          ) : (
+            <Button size="sm" onClick={props.onConnect}>
+              <PlugIcon /> {t("shell.sidebar.connect")}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={props.onTest} disabled={props.testing}>
+            <PlugZapIcon /> {t("connection.page.test")}
           </Button>
-        ) : (
-          <Button variant="outline" size="sm" onClick={props.onConnect}>
-            <PlugIcon /> {t("shell.sidebar.connect")}
+          <Button variant="outline" size="sm" onClick={props.onEdit}>
+            <PencilIcon /> {t("common.edit")}
           </Button>
-        )}
-        <Button variant="outline" size="sm" onClick={props.onTest} disabled={props.testing}>
-          <PlugZapIcon /> {t("connection.page.test")}
-        </Button>
-        <Button variant="outline" size="sm" onClick={props.onEdit}>
-          <PencilIcon /> {t("common.edit")}
-        </Button>
-        <Button variant="ghost" size="sm" className="text-destructive" onClick={props.onDelete}>
-          <Trash2Icon />
-        </Button>
+          <Button variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" aria-label={t("common.delete")} onClick={props.onDelete}>
+            <Trash2Icon />
+          </Button>
+        </div>
       </div>
 
       {(props.testing || props.steps.length > 0 || res) && (
@@ -89,21 +97,34 @@ export function ConnectionPage(props: {
         </Card>
       )}
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardHeader>{t("connection.page.title")}</CardHeader>
-        <CardContent className="divide-y py-1">
+        <CardContent className="divide-y divide-border/65 p-0">
           {c.alias && <Row label={t("connection.page.name")} value={c.name} />}
           <Row label={t("connection.page.mode")} value={MODE_LABELS[c.mode as Mode] ?? c.mode} />
           <Row label={t("connection.page.target")} value={<span className="font-mono text-xs">{describeTarget(c)}</span>} />
           <Row label={t("connection.page.environment")} value={c.env} />
           <Row label={t("connection.page.defaultNamespace")} value={c.default_namespace} />
           {auth && <Row label={t("connection.page.authentication")} value={AUTH_LABELS[auth] ?? auth} />}
-          {c.cluster?.auth.exec && <Row label={t("connection.page.execCommand")} value={<span className="font-mono text-xs">{[c.cluster.auth.exec.command, ...(c.cluster.auth.exec.args ?? [])].join(" ")}</span>} />}
-          {c.cluster?.insecure_skip_tls && <Row label={t("connection.page.tls")} value={<span className="text-warning">{t("connection.page.verificationDisabled")}</span>} />}
+          {c.cluster?.auth.exec && (
+            <Row
+              label={t("connection.page.execCommand")}
+              value={<span className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs">{[c.cluster.auth.exec.command, ...(c.cluster.auth.exec.args ?? [])].join(" ")}</span>}
+            />
+          )}
+          {c.cluster?.insecure_skip_tls && (
+            <Row label={t("connection.page.tls")} value={<span className="text-warning">{t("connection.page.verificationDisabled")}</span>} />
+          )}
           {c.cluster?.proxy_url && <Row label={t("connection.page.proxy")} value={withoutPassword(c.cluster.proxy_url)} />}
-          {c.ssh?.proxy_command && <Row label={t("connection.dialog.proxyCommand")} value={<span className="font-mono text-xs">{c.ssh.proxy_command}</span>} />}
-          {c.connect_command && <Row label={t("connection.dialog.connectCommand")} value={<span className="font-mono text-xs">{c.connect_command}</span>} />}
-          {c.disconnect_command && <Row label={t("connection.dialog.disconnectCommand")} value={<span className="font-mono text-xs">{c.disconnect_command}</span>} />}
+          {c.ssh?.proxy_command && (
+            <Row label={t("connection.dialog.proxyCommand")} value={<span className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs">{c.ssh.proxy_command}</span>} />
+          )}
+          {c.connect_command && (
+            <Row label={t("connection.dialog.connectCommand")} value={<span className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs">{c.connect_command}</span>} />
+          )}
+          {c.disconnect_command && (
+            <Row label={t("connection.dialog.disconnectCommand")} value={<span className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs">{c.disconnect_command}</span>} />
+          )}
           <Row label={t("connection.page.note")} value={c.note} />
         </CardContent>
       </Card>

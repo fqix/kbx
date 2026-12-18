@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tip } from "@/components/ui/tooltip";
-import { useT } from "@/i18n";
+import { dateLocale, useT } from "@/i18n";
 import { cn } from "@/utils";
 
 const GROUPS = ["pinned", "today", "yesterday", "week", "older"] as const;
@@ -136,7 +136,7 @@ export function ChatHistory(props: {
                           <span className="truncate">{c.title}</span>
                         </span>
                         <span className="w-full truncate text-[11px] leading-tight text-muted-foreground">
-                          {new Date(c.updated).toLocaleString()} · {c.provider}
+                          {new Date(c.updated).toLocaleString(dateLocale())} · {c.provider}
                         </span>
                       </button>
                       <span className="hidden shrink-0 group-focus-within/chat:flex group-hover/chat:flex">

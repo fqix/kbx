@@ -265,7 +265,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                 </TabsList>
               </Tabs>
             </div>
-            <YamlEditor className="h-44 shrink-0 rounded-md border" value={kubeconfig ?? ""} placeholder={PLACEHOLDER} onChange={edit} />
+            <YamlEditor className="h-44 shrink-0 rounded-lg border border-border/85" value={kubeconfig ?? ""} placeholder={PLACEHOLDER} onChange={edit} />
             <p className="text-xs text-muted-foreground">{kubeconfigHint.filter(Boolean).join(" ")}</p>
             {kubeconfigError && <Notice kind="error">{kubeconfigError}</Notice>}
             {context && <ContextRow contexts={contexts} context={context} onChoose={setChosen} />}

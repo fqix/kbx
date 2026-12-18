@@ -1,39 +1,50 @@
-// Left sidebar: search and the connection tree grouped by environment (DBX
-// layout); each connection opens into a Lens-style resource menu.
-import { useMemo, useState, type ReactNode } from "react";
+// Left navigation rail in a Linear / Raycast layout: traffic-light-aware brand
+// header, quick filter, environment-grouped cluster tree with active-view sync,
+// and a compact bottom utility dock (MCP status, reload, theme, settings).
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { System } from "@wailsio/runtime";
 import {
-  ArrowDownUpIcon,
+  BotIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
-  ChevronsLeftIcon,
-  ChevronUpIcon,
-  FolderIcon,
+  FileDownIcon,
   FolderPlusIcon,
+  HexagonIcon,
   LoaderCircleIcon,
+  MoonIcon,
+  PanelLeftCloseIcon,
   PencilIcon,
   PlugIcon,
   PlugZapIcon,
   PlusIcon,
   RefreshCwIcon,
   SearchIcon,
+  SettingsIcon,
   SquareTerminalIcon,
+  SunIcon,
   Trash2Icon,
   UnplugIcon,
+  XIcon,
 } from "lucide-react";
 import type { ConnectionView, ResourceType } from "@/api";
 import { ModeIcon, StatusDot } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
 import { useT, type MessageKey } from "@/i18n";
-import type { ConnStatus } from "@/types";
+import type { ConnStatus, Tab } from "@/types";
 import { cn, groupBy } from "@/utils";
 import { connLabel } from "@/utils/connection";
-import { inMenu, SIDEBAR_MENU, typeKey, MENU_TYPES, type MenuLeaf } from "@/utils/sidebarMenu";
+import { inMenu, MENU_TYPES, SIDEBAR_MENU, typeKey, type MenuLeaf } from "@/utils/sidebarMenu";
 
-const DEFAULT_ENV = "default"; // the group of connections without an environment; the name is reserved (see environments.go)
+const isMac = System.IsMac();
+const DEFAULT_ENV = "default"; // reserved group for connections without an environment (see environments.go)
+const WIDTH_KEY = "kbx.sidebar.width";
+const MIN_WIDTH = 216;
+const MAX_WIDTH = 380;
 
 // translated headers of the sidebar menu, by their label in SIDEBAR_MENU;
 // other labels are resource type names and stay as they are
@@ -59,9 +70,15 @@ export interface TypesState {
 }
 
 export function AppSidebar(props: {
+  open: boolean; // hidden rather than unmounted when false, to keep the tree as it is
   connections: ConnectionView[];
   environments: string[]; // created by the user; shown even without connections
-  onNewConnection: (env: string) => void;
+  activeTab: Tab | null;
+  dark: boolean;
+  onToggleTheme: () => void;
+  onMCP: () => void;
+  onSettings: () => void;
+  onNewConnection: (env?: string) => void;
   onNewEnvironment: () => void;
   onRenameEnvironment: (env: string) => void;
   onDeleteEnvironment: (env: string) => void;
@@ -84,11 +101,30 @@ export function AppSidebar(props: {
   onOpenTerminal: (c: ConnectionView) => void;
 }) {
   const t = useT();
+  const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 252);
+  const aside = useRef<HTMLElement>(null);
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set()); // connection IDs
   const [openCats, setOpenCats] = useState<Set<string>>(new Set()); // connID/category
   const [showDenied, setShowDenied] = useState<Set<string>>(new Set()); // connIDs showing types they may not list
+
+  const startResize = (e: ReactPointerEvent) => {
+    e.preventDefault();
+    const left = aside.current?.getBoundingClientRect().left ?? 0;
+    let last = width;
+    const move = (ev: PointerEvent) => {
+      last = Math.round(Math.min(Math.max(ev.clientX - left, MIN_WIDTH), MAX_WIDTH));
+      setWidth(last);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      localStorage.setItem(WIDTH_KEY, String(last));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
 
   // without types (disconnected, or its settings changed) there is nothing to show
   const isOpen = (c: ConnectionView) => expanded.has(c.id) && !!props.types[c.id];
@@ -115,7 +151,9 @@ export function AppSidebar(props: {
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const items = props.connections.filter((c) => !q || [c.name, c.alias, c.env, c.note, c.ssh?.host, c.cluster?.server].some((s) => s?.toLowerCase().includes(q)));
+    const items = props.connections.filter(
+      (c) => !q || [c.name, c.alias, c.env, c.note, c.ssh?.host, c.cluster?.server].some((s) => s?.toLowerCase().includes(q)),
+    );
     const used = groupBy(items, (c) => c.env || DEFAULT_ENV);
     const empty = q ? [] : props.environments.filter((e) => !used.some(([env]) => env === e));
     return [...used, ...empty.map((e): [string, ConnectionView[]] => [e, []])];
@@ -129,57 +167,138 @@ export function AppSidebar(props: {
       return n;
     });
 
+  const exposedCount = useMemo(() => props.connections.filter((c) => c.exposed_to_mcp).length, [props.connections]);
+
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
-      <div className="flex h-9 items-center gap-1 px-2">
-        <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={props.onImport}>
-          <ArrowDownUpIcon /> {t("shell.sidebar.import")}
-        </Button>
+    <aside
+      ref={aside}
+      data-closes-drawer
+      style={{ width }}
+      className={cn("relative flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground select-none", !props.open && "hidden")}
+    >
+      <div
+        data-keeps-drawer
+        className="absolute inset-y-2 -right-1 z-20 w-1.5 cursor-col-resize rounded-full transition-colors hover:bg-primary/35"
+        onPointerDown={startResize}
+      />
+
+      {/* Top sidebar chrome: leaves clean breathing room for macOS traffic lights */}
+      <div
+        className={cn(
+          "drag-region flex shrink-0 items-center gap-1 pr-2.5",
+          isMac ? "h-[46px] pt-0.5 pl-[92px]" : "h-[46px] pl-3",
+        )}
+      >
+        {!isMac && (
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/14 text-primary ring-1 ring-primary/25">
+              <HexagonIcon className="size-3.5" />
+            </span>
+            <span className="truncate text-[13px] font-semibold tracking-tight">KBX</span>
+          </div>
+        )}
         <div className="flex-1" />
+        <DropdownMenu>
+          <Tip label={t("shell.toolbar.newConnection")}>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t("shell.toolbar.newConnection")}>
+                <PlusIcon />
+              </Button>
+            </DropdownMenuTrigger>
+          </Tip>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => props.onNewConnection()}>
+              <PlusIcon /> {t("shell.toolbar.newConnection")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={props.onImport}>
+              <FileDownIcon /> {t("shell.toolbar.importKubeconfig")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={props.onNewEnvironment}>
+              <FolderPlusIcon /> {t("shell.environment.create")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Tip label={t("shell.sidebar.hide")}>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t("shell.sidebar.hide")} onClick={props.onCollapse}>
+            <PanelLeftCloseIcon />
+          </Button>
+        </Tip>
+      </div>
+
+      {/* Filter & collapse-all bar */}
+      <div className="flex items-center gap-1 px-2.5 pb-2">
+        <div className="flex h-7.5 flex-1 items-center gap-1.5 rounded-lg border border-sidebar-border/90 bg-background/65 px-2 transition-all focus-within:border-primary/50 focus-within:bg-background focus-within:ring-2 focus-within:ring-primary/15">
+          <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("common.search")}
+            className="h-full min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/80"
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label={t("resource.list.clear")}
+              onClick={() => setQuery("")}
+              className="rounded p-0.5 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            >
+              <XIcon className="size-3" />
+            </button>
+          )}
+        </div>
         <Tip label={t("shell.sidebar.collapseAll")}>
           <Button
             variant="ghost"
             size="icon-sm"
+            className="text-muted-foreground hover:text-foreground"
+            aria-label={t("shell.sidebar.collapseAll")}
             onClick={() => {
               setCollapsed(new Set(groups.map(([g]) => g)));
               setExpanded(new Set());
             }}
           >
-            <ChevronsDownUpIcon />
-          </Button>
-        </Tip>
-        <Tip label={t("common.reload")}>
-          <Button variant="ghost" size="icon-sm" onClick={props.onRefresh}>
-            <RefreshCwIcon />
-          </Button>
-        </Tip>
-        <Tip label={t("shell.sidebar.hide")}>
-          <Button variant="ghost" size="icon-sm" onClick={props.onCollapse}>
-            <ChevronsLeftIcon />
+            <ChevronsDownUpIcon className="size-3.5" />
           </Button>
         </Tip>
       </div>
-      <div className="px-2 pb-2">
-        <div className="flex h-8 items-center gap-2 rounded-md border bg-background px-2">
-          <SearchIcon className="size-3.5 text-muted-foreground" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("common.search")} className="h-full w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
-        </div>
-      </div>
+
+      {/* Environment & connection tree */}
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <nav className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
-            {groups.length === 0 && <p className="px-3 py-6 text-center text-xs text-muted-foreground">{query ? t("shell.sidebar.noMatches") : t("shell.sidebar.noConnections")}</p>}
+          <nav className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 pb-2">
+            {groups.length === 0 && (
+              <p className="px-3 py-8 text-center text-xs text-muted-foreground">
+                {query ? t("shell.sidebar.noMatches") : t("shell.sidebar.noConnections")}
+              </p>
+            )}
             {groups.map(([env, items]) => {
               const open = !collapsed.has(env);
               return (
-                <div key={env}>
+                <div key={env} className="space-y-0.5">
                   <ContextMenu>
-                        <ContextMenuTrigger asChild>
-                      <button className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-sidebar-accent" onClick={() => toggle(env)}>
-                        {open ? <ChevronDownIcon className="size-3.5 text-muted-foreground" /> : <ChevronRightIcon className="size-3.5 text-muted-foreground" />}
-                        <FolderIcon className={cn("size-4", env === DEFAULT_ENV ? "text-muted-foreground" : "text-amber-500")} />
-                        <span className="truncate font-medium">{env}</span>
-                      </button>
+                    <ContextMenuTrigger asChild>
+                      <div className="group flex h-6.5 items-center gap-1 rounded-md px-1.5 text-muted-foreground/90 transition-colors hover:bg-sidebar-accent/60 hover:text-foreground">
+                        <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => toggle(env)}>
+                          {open ? <ChevronDownIcon className="size-3 shrink-0 opacity-70" /> : <ChevronRightIcon className="size-3 shrink-0 opacity-70" />}
+                          <span
+                            className={cn(
+                              "size-1.5 shrink-0 rounded-full",
+                              env === DEFAULT_ENV ? "bg-muted-foreground/45" : "bg-primary/75",
+                            )}
+                          />
+                          <span className="truncate text-[11px] font-semibold tracking-wide uppercase">{env}</span>
+                          <span className="ml-0.5 text-[10px] font-normal text-muted-foreground/70 tabular-nums">{items.length}</span>
+                        </button>
+                        <button
+                          type="button"
+                          title={t("shell.environment.newConnection")}
+                          onClick={() => props.onNewConnection(env === DEFAULT_ENV ? "" : env)}
+                          className="rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-sidebar-accent"
+                        >
+                          <PlusIcon className="size-3" />
+                        </button>
+                      </div>
                     </ContextMenuTrigger>
                     <ContextMenuContent>
                       <ContextMenuItem onSelect={() => props.onNewConnection(env === DEFAULT_ENV ? "" : env)}>
@@ -191,31 +310,44 @@ export function AppSidebar(props: {
                             <PencilIcon /> {t("shell.environment.rename")}
                           </ContextMenuItem>
                           <ContextMenuSeparator />
-                          <ContextMenuItem variant="destructive" disabled={props.connections.some((c) => c.env === env)} title={t("shell.environment.deleteTip")} onSelect={() => props.onDeleteEnvironment(env)}>
+                          <ContextMenuItem
+                            variant="destructive"
+                            disabled={props.connections.some((c) => c.env === env)}
+                            title={t("shell.environment.deleteTip")}
+                            onSelect={() => props.onDeleteEnvironment(env)}
+                          >
                             <Trash2Icon /> {t("shell.environment.delete")}
                           </ContextMenuItem>
                         </>
                       )}
                     </ContextMenuContent>
                   </ContextMenu>
+
                   {open &&
                     items.map((c) => {
                       const connOpen = isOpen(c);
                       const ts = props.types[c.id];
+                      const isSelected = props.selectedId === c.id;
+                      const isConnPageActive = props.activeTab?.kind === "connection" && props.activeTab.connId === c.id;
                       return (
-                        <div key={c.id}>
+                        <div key={c.id} className="space-y-0.5">
                           <ContextMenu>
                             <ContextMenuTrigger asChild>
                               <div
                                 className={cn(
-                                  "flex h-7 cursor-default items-center gap-1 rounded-md pr-2 pl-4 hover:bg-sidebar-accent",
-                                  props.selectedId === c.id && "bg-sidebar-accent",
+                                  "group flex h-7.5 cursor-default items-center gap-1.5 rounded-lg pr-2 pl-2 text-[13px] transition-all",
+                                  isConnPageActive
+                                    ? "bg-primary/12 font-medium text-foreground shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_22%,transparent)]"
+                                    : isSelected
+                                      ? "bg-sidebar-accent/85 font-medium text-foreground"
+                                      : "text-sidebar-foreground/90 hover:bg-sidebar-accent/65 hover:text-foreground",
                                 )}
                                 onClick={() => props.onSelect(c.id)}
                                 onDoubleClick={() => toggleConn(c)}
                               >
                                 <button
-                                  className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent"
+                                  type="button"
+                                  className="rounded-md p-0.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     toggleConn(c);
@@ -224,12 +356,12 @@ export function AppSidebar(props: {
                                 >
                                   {connOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
                                 </button>
-                                <ModeIcon mode={c.mode} className="size-3.5" />
-                                <span className="truncate" title={c.alias ? c.name : undefined}>
+                                <ModeIcon mode={c.mode} className={cn("size-3.5 shrink-0", isSelected && "text-primary")} />
+                                <span className="truncate" title={c.alias ? `${c.alias} (${c.name})` : c.name}>
                                   {connLabel(c)}
                                 </span>
                                 {c.production && (
-                                  <Badge variant="destructive" className="px-1 py-0 text-[10px]">
+                                  <Badge variant="destructive" className="px-1 py-0 text-[10px] leading-4">
                                     {t("shell.sidebar.prod")}
                                   </Badge>
                                 )}
@@ -265,20 +397,23 @@ export function AppSidebar(props: {
                               </ContextMenuItem>
                             </ContextMenuContent>
                           </ContextMenu>
+
                           {connOpen && (
-                            <div className="pl-6" onContextMenu={(e) => e.preventDefault()}>
+                            <div className="ml-4 border-l border-sidebar-border/80 pl-1.5" onContextMenu={(e) => e.preventDefault()}>
                               {ts?.loading && (
-                                <div className="flex h-7 items-center gap-1.5 pl-3 text-xs text-muted-foreground">
-                                  <LoaderCircleIcon className="size-3 animate-spin" /> {t("shell.sidebar.connecting")}
+                                <div className="flex h-7 items-center gap-1.5 pl-2 text-xs text-muted-foreground">
+                                  <LoaderCircleIcon className="size-3 animate-spin text-primary" /> {t("shell.sidebar.connecting")}
                                 </div>
                               )}
                               {ts?.error && (
-                                <div className="px-3 py-1 text-xs break-words text-destructive" title={ts.error}>
+                                <div className="px-2 py-1 text-xs break-words text-destructive" title={ts.error}>
                                   {ts.error.length > 160 ? ts.error.slice(0, 160) + "…" : ts.error}
                                 </div>
                               )}
                               {ts?.items && (
                                 <ConnectionMenu
+                                  connId={c.id}
+                                  activeTab={props.activeTab}
                                   items={ts.items.filter((rt) => rt.allowed || showDenied.has(c.id))}
                                   isOpen={(k) => openCats.has(`${c.id}/${k}`)}
                                   onToggle={(k) => toggleCat(`${c.id}/${k}`)}
@@ -289,7 +424,8 @@ export function AppSidebar(props: {
                               )}
                               {ts?.items && ts.items.some((rt) => !rt.allowed && inMenu(rt)) && (
                                 <button
-                                  className="flex h-6 w-full items-center pl-1 text-left text-[11px] text-muted-foreground hover:text-foreground"
+                                  type="button"
+                                  className="flex h-6 w-full items-center pl-2 text-left text-[11px] text-muted-foreground hover:text-foreground"
                                   title={t("shell.sidebar.deniedTitle")}
                                   onClick={() =>
                                     setShowDenied((s) => {
@@ -300,7 +436,9 @@ export function AppSidebar(props: {
                                     })
                                   }
                                 >
-                                  {t(showDenied.has(c.id) ? "shell.sidebar.hideDenied" : "shell.sidebar.showDenied", { count: ts.items.filter((rt) => !rt.allowed && inMenu(rt)).length })}
+                                  {t(showDenied.has(c.id) ? "shell.sidebar.hideDenied" : "shell.sidebar.showDenied", {
+                                    count: ts.items.filter((rt) => !rt.allowed && inMenu(rt)).length,
+                                  })}
                                 </button>
                               )}
                             </div>
@@ -319,14 +457,49 @@ export function AppSidebar(props: {
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+
+      {/* Bottom utility dock */}
+      <div className="flex shrink-0 items-center gap-1 border-t border-sidebar-border/75 px-2.5 py-1.5">
+        <button
+          type="button"
+          onClick={props.onMCP}
+          className="flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+        >
+          <BotIcon className="size-3.5 shrink-0 text-primary/85" />
+          <span className="truncate font-medium">
+            {exposedCount > 0 ? t("shell.sidebar.mcpExposed", { count: exposedCount }) : t("shell.sidebar.mcpOff")}
+          </span>
+          {exposedCount > 0 && (
+            <span className="size-1.5 shrink-0 rounded-full bg-success shadow-[0_0_5px_var(--success)]" />
+          )}
+        </button>
+        <div className="flex-1" />
+        <Tip label={t("common.reload")}>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t("common.reload")} onClick={props.onRefresh}>
+            <RefreshCwIcon className="size-3.5" />
+          </Button>
+        </Tip>
+        <Tip label={props.dark ? t("shell.toolbar.lightTheme") : t("shell.toolbar.darkTheme")}>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={props.dark ? t("shell.toolbar.lightTheme") : t("shell.toolbar.darkTheme")} onClick={props.onToggleTheme}>
+            {props.dark ? <SunIcon className="size-3.5" /> : <MoonIcon className="size-3.5" />}
+          </Button>
+        </Tip>
+        <Tip label={t("common.settings")}>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t("common.settings")} onClick={props.onSettings}>
+            <SettingsIcon className="size-3.5" />
+          </Button>
+        </Tip>
+      </div>
     </aside>
   );
 }
 
-const rowClass = "flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left text-[13px] hover:bg-sidebar-accent";
+const rowBase = "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12.5px] transition-colors";
 
 /** The Lens-style menu of one connection; types it may not list are already filtered out of items. */
 function ConnectionMenu(props: {
+  connId: string;
+  activeTab: Tab | null;
   items: ResourceType[];
   isOpen: (key: string) => boolean;
   onToggle: (key: string) => void;
@@ -348,6 +521,20 @@ function ConnectionMenu(props: {
     const rt = byKey.get(l.type);
     return rt ? () => props.onOpenResource(rt) : null;
   };
+  const isLeafActive = (l: MenuLeaf): boolean => {
+    const tab = props.activeTab;
+    if (!tab || tab.connId !== props.connId) return false;
+    if ("page" in l) {
+      // two entries open the overview page; only the top-level one (with an icon) is marked
+      if (l.page === "overview") return tab.kind === "overview" && "icon" in l;
+      return tab.kind === "helm" && (tab.view ?? "releases") === l.view;
+    }
+    const rt = byKey.get(l.type);
+    return !!rt && tab.kind === "list" && tab.resource === rt.resource;
+  };
+  const isRtActive = (rt: ResourceType): boolean =>
+    !!props.activeTab && props.activeTab.connId === props.connId && props.activeTab.kind === "list" && props.activeTab.resource === rt.resource;
+
   const titleOf = (l: MenuLeaf) => {
     const rt = "type" in l ? byKey.get(l.type) : undefined;
     return rt && `${rt.kind}${rt.group ? ` (${rt.group}/${rt.version})` : ` (${rt.version})`}`;
@@ -355,51 +542,86 @@ function ConnectionMenu(props: {
   const group = (key: string, header: ReactNode, children: ReactNode, depth: number) => {
     const open = props.isOpen(key);
     return (
-      <div key={key}>
-        <button className={cn(rowClass, depth > 0 && "pl-8")} onClick={() => props.onToggle(key)}>
+      <div key={key} className="space-y-0.5">
+        <button
+          type="button"
+          className={cn(rowBase, "text-sidebar-foreground/85 hover:bg-sidebar-accent/65 hover:text-foreground", depth > 0 && "pl-6")}
+          onClick={() => props.onToggle(key)}
+        >
           {header}
-          {open ? <ChevronUpIcon className="ml-auto size-3.5 text-muted-foreground" /> : <ChevronDownIcon className="ml-auto size-3.5 text-muted-foreground" />}
+          {open ? (
+            <ChevronDownIcon className="ml-auto size-3.5 text-muted-foreground/70" />
+          ) : (
+            <ChevronRightIcon className="ml-auto size-3.5 text-muted-foreground/70" />
+          )}
         </button>
         {open && children}
       </div>
     );
   };
-  const leaf = (key: string, label: string, run: () => void, indent: string, title?: string) => (
-    <button key={key} className={cn(rowClass, indent)} onClick={run} title={title}>
-      <span className="truncate">{label}</span>
+  const leaf = (key: string, text: string, run: () => void, indent: string, active: boolean, title?: string) => (
+    <button
+      key={key}
+      type="button"
+      className={cn(
+        rowBase,
+        indent,
+        active
+          ? "bg-primary/12 font-medium text-primary"
+          : "text-muted-foreground hover:bg-sidebar-accent/65 hover:text-foreground",
+      )}
+      onClick={run}
+      title={title}
+    >
+      <span className="truncate">{text}</span>
     </button>
   );
 
   return (
-    <>
+    <div className="space-y-0.5 py-0.5">
       {SIDEBAR_MENU.map((m) => {
         const Icon = m.icon;
-        const header = (
-          <>
-            <Icon className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">{label(m.label)}</span>
-          </>
-        );
         if (!("items" in m)) {
           const run = action(m);
+          const active = isLeafActive(m);
           return (
             run && (
-              <button key={m.label} className={rowClass} onClick={run} title={titleOf(m)}>
-                {header}
+              <button
+                key={m.label}
+                type="button"
+                className={cn(
+                  rowBase,
+                  active
+                    ? "bg-primary/12 font-medium text-primary"
+                    : "text-sidebar-foreground/85 hover:bg-sidebar-accent/65 hover:text-foreground",
+                )}
+                onClick={run}
+                title={titleOf(m)}
+              >
+                <Icon className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
+                <span className="truncate">{label(m.label)}</span>
               </button>
             )
           );
         }
+        const header = (
+          <>
+            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate">{label(m.label)}</span>
+          </>
+        );
         const leaves = m.items.flatMap((l) => {
           const run = action(l);
-          return run ? [leaf(l.label, label(l.label), run, "pl-8", titleOf(l))] : [];
+          return run ? [leaf(l.label, label(l.label), run, "pl-7", isLeafActive(l), titleOf(l))] : [];
         });
         const crds = m.crds
           ? crdGroups.map(([g, rts]) =>
               group(
                 `crd/${g}`,
-                <span className="truncate">{g}</span>,
-                rts.map((rt) => leaf(rt.resource, rt.kind, () => props.onOpenResource(rt), "pl-11", `${rt.kind} (${rt.group}/${rt.version})`)),
+                <span className="truncate text-xs">{g}</span>,
+                rts.map((rt) =>
+                  leaf(rt.resource, rt.kind, () => props.onOpenResource(rt), "pl-9", isRtActive(rt), `${rt.kind} (${rt.group}/${rt.version})`),
+                ),
                 1,
               ),
             )
@@ -407,6 +629,6 @@ function ConnectionMenu(props: {
         if (leaves.length === 0 && crds.length === 0) return null;
         return group(m.label, header, [...leaves, ...crds], 0);
       })}
-    </>
+    </div>
   );
 }

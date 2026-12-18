@@ -208,12 +208,22 @@ export function ChatPanel(props: {
           <aside
             ref={panel}
             hidden={!props.open}
-            className={cn("relative min-w-0 flex-col border-l bg-background", props.open && "flex", props.maximized ? "flex-1" : "max-w-[60%] shrink-0")}
+            className={cn(
+              "relative min-w-0 flex-col border-l border-border/80 bg-card/40",
+              props.open && "flex",
+              props.maximized ? "flex-1" : "max-w-[60%] shrink-0",
+            )}
             style={props.maximized ? undefined : { width }}
           >
-            {!props.maximized && <div className="absolute inset-y-0 -left-1 z-30 w-2 cursor-col-resize" onPointerDown={startResize} />}
-            <div className="flex h-9 shrink-0 items-center gap-0.5 border-b pr-1 pl-3">
-              <span className="min-w-0 flex-1 truncate font-medium" title={chat.title}>
+            {!props.maximized && (
+              <div
+                className="absolute inset-y-0 -left-0.5 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-primary/35"
+                onPointerDown={startResize}
+              />
+            )}
+            <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-border/75 bg-muted/25 pr-1.5 pl-3">
+              <span className="mr-1.5 size-2 shrink-0 rounded-full bg-primary/80" />
+              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight" title={chat.title}>
                 {chat.title || t("chat.newChat")}
               </span>
               <HeaderButton label={t("chat.export")} disabled={empty || running} onClick={() => void exportChat(null)}>
@@ -238,7 +248,7 @@ export function ChatPanel(props: {
               <ChatThread id={chat.id} />
             </ManifestContext.Provider>
 
-            <div className="flex shrink-0 flex-col gap-2 border-t p-2">
+            <div className="flex shrink-0 flex-col gap-2 border-t border-border/75 bg-muted/15 p-2.5">
               {settings.error && <Notice kind="error">{settings.error}</Notice>}
               {notice && <Notice kind={notice.kind}>{notice.text}</Notice>}
               {settings.data && !ready ? (
