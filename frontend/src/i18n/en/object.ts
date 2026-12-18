@@ -2,6 +2,7 @@
 // port forwards) and the write actions on one object.
 export const object = {
   productionTip: "Production connections are read-only",
+  kubectlTip: "Connections that run kubectl over SSH are read-only",
   back: "Back",
   inNamespace: "in {namespace}",
   closeEsc: "Close (Esc)",

@@ -58,7 +58,8 @@ export function Delete(ref: $models.ObjectRef): $CancellablePromise<$models.Chan
 /**
  * Disconnect closes everything kbx has open to a connection's cluster: watches,
  * log follows, terminals, port forwards, the local proxy, the AI chat's clients
- * and the SSH tunnel. Using the connection again connects it again.
+ * and the SSH tunnel. Then it runs the connection's disconnect command, whose
+ * error it returns. Using the connection again connects it again.
  */
 export function Disconnect(connID: string): $CancellablePromise<void> {
     return $Call.ByID(1287950723, connID);

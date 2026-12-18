@@ -5,7 +5,7 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { ChatService, errorMessage, type ChatSettings, type ChatTemplate } from "@/api";
 import { Field, Notice } from "@/components/common";
 import { ChatServices } from "@/components/dialogs/ChatServices";
-import { ConnectionAccess } from "@/components/dialogs/ConnectionAccess";
+import { ConnectionAccess, policiesOf } from "@/components/dialogs/ConnectionAccess";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -127,12 +127,14 @@ export function ChatSettingsSection({ onSaved }: { onSaved: () => void }) {
       <ConnectionAccess
         hint={t("chat.settings.connectionsHint")}
         connections={data.connections ?? []}
-        clusterScoped={data.default_cluster_scoped}
         allowed={draft.allowed_connections ?? []}
-        policies={draft.connections ?? {}}
-        onChange={(allowed, policies) => change({ allowed_connections: allowed, connections: policies })}
-        writable={draft.writable_connections ?? []}
-        onWritable={(ids) => change({ writable_connections: ids })}
+        onAllowed={(ids) =>
+          change({
+            allowed_connections: ids,
+            connections: policiesOf(draft.connections, ids),
+            writable_connections: (draft.writable_connections ?? []).filter((id) => ids.includes(id)),
+          })
+        }
       />
       <div className="sticky -bottom-6 -mx-6 -mb-6 flex items-center gap-2 border-t bg-background px-6 py-3">
         {error && <Notice kind="error" className="flex-1 py-1">{error}</Notice>}

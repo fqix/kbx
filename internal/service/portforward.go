@@ -63,7 +63,7 @@ var forwardSeq atomic.Int64
 // StartPortForward listens on 127.0.0.1 and forwards each connection to the
 // pod or Service port until StopPortForward.
 func (s *BrowseService) StartPortForward(ctx context.Context, r PortForwardRequest) (PortForwardView, error) {
-	if err := s.notProduction(r.ConnID); err != nil {
+	if err := s.checkWritable(r.ConnID); err != nil {
 		return PortForwardView{}, err
 	}
 	if r.Kind != "Pod" && r.Kind != "Service" {

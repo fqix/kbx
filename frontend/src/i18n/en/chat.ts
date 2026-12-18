@@ -84,11 +84,11 @@ export const chat = {
   allow: {
     action: "Allow it",
     title: "Let the AI chat read {name}?",
-    description: "The chat can then read its resources, logs and events, and what it reads is sent to {service}. Secret values stay masked and nothing can be changed. Narrow or undo this in the AI chat settings.",
+    description: "The chat can then read its resources, logs and events, and what it reads is sent to {service}. Secret values stay masked and nothing can be changed. Undo this in the AI chat settings.",
     production: "This is a production connection.",
     confirm: "Allow and select",
     writeTitle: "Let the AI chat change {name}?",
-    writeDescription: "In execute mode the model can then apply, scale, restart and delete there. You see a preview of every change and confirm it one by one. Undo this in the AI chat settings.",
+    writeDescription: "In execute mode the model can then apply, scale, restart and delete there. You see a preview of every change and confirm it one by one. To undo this, turn the connection off in the AI chat settings.",
     writeConfirm: "Allow and use execute mode",
   },
   mode: {
@@ -100,6 +100,7 @@ export const chat = {
       yes: "May change the connections you allowed; you confirm every change.",
       ask: "Asks you to allow changes to {name} first.",
       production: "{name} is a production connection, which stays read-only.",
+      readOnly: "{name} runs kubectl over SSH, which is read-only.",
       noConnection: "Pick a connection first.",
     },
   },
@@ -199,7 +200,6 @@ export const chat = {
     retries: "Retries",
     retriesHint: "When a request fails for a passing reason (0 to 10). APIs only.",
     restoreLast: "Open the latest chat when kbx starts",
-    writable: "Allow changes in execute mode",
-    connectionsHint: "Only enabled connections are visible to the chat. It can change one only in execute mode, when you allow it here, and you confirm every change; production connections stay read-only. These limits are separate from MCP access. New connections are never exposed automatically.",
+    connectionsHint: "Only enabled connections are visible to the chat. It can change one only in execute mode, after you allow it in the chat, and you confirm every change; production connections stay read-only. This is separate from MCP access. New connections are never exposed automatically.",
   },
 };

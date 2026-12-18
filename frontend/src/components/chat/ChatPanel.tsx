@@ -17,7 +17,7 @@ import { Tip } from "@/components/ui/tooltip";
 import { useLoad } from "@/hooks";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
-import { connLabel } from "@/utils/connection";
+import { connLabel, isReadOnly } from "@/utils/connection";
 
 const WIDTH_KEY = "kbx.chat.width";
 const MIN_WIDTH = 340;
@@ -74,7 +74,7 @@ export function ChatPanel(props: {
   const active = activeConfig;
   const ready = !!active?.ready;
   const writable = cfg?.writable_connections ?? [];
-  const canExecute: ExecuteState = !target.conn ? (writable.length ? "yes" : "noConnection") : target.conn.production ? "production" : writable.includes(target.conn.id) ? "yes" : "ask";
+  const canExecute: ExecuteState = !target.conn ? (writable.length ? "yes" : "noConnection") : target.conn.production ? "production" : isReadOnly(target.conn) ? "readOnly" : writable.includes(target.conn.id) ? "yes" : "ask";
   useEffect(() => {
     if (canExecute !== "yes") setExecute(false);
   }, [canExecute]);

@@ -48,7 +48,7 @@ const termFlushInterval = 20 * time.Millisecond
 // it, StopStream ends it. It returns once the terminal is set up; the
 // connection's errors arrive as the final event.
 func (s *BrowseService) StartExec(ctx context.Context, streamID string, r ExecRequest) error {
-	if err := s.notProduction(r.ConnID); err != nil {
+	if err := s.checkWritable(r.ConnID); err != nil {
 		return err
 	}
 	// registered before connecting, so that StopStream and Disconnect reach it
@@ -154,9 +154,8 @@ func (s *BrowseService) terminal(id string) (*stream, error) {
 	return st, nil
 }
 
-// notProduction refuses exec and port-forward on production connections,
-// which are read-only everywhere.
-func (s *BrowseService) notProduction(connID string) error {
+// checkWritable refuses exec and port-forward on read-only connections.
+func (s *BrowseService) checkWritable(connID string) error {
 	cfg, err := s.core.load()
 	if err != nil {
 		return err
@@ -165,8 +164,8 @@ func (s *BrowseService) notProduction(connID string) error {
 	if !ok {
 		return fmt.Errorf("connection %s not found", connID)
 	}
-	if c.Production {
-		return productionError(c)
+	if c.ReadOnly() {
+		return readOnlyError(c)
 	}
 	return nil
 }

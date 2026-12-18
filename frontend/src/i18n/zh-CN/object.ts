@@ -4,6 +4,7 @@ import type { Messages } from "..";
 
 export const object: Messages["object"] = {
   productionTip: "生产连接是只读的",
+  kubectlTip: "经 SSH 执行 kubectl 的连接是只读的",
   back: "返回",
   inNamespace: "位于 {namespace}",
   closeEsc: "关闭（Esc）",

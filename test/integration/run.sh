@@ -69,10 +69,16 @@ step 5 "start sshd container (kind network, 127.0.0.1:$SSH_PORT)"
 ssh-keygen -q -t ed25519 -N "" -f "$WORK/id" -C kbx-it
 SERVER_INTERNAL=$(kind get kubeconfig --internal --name "$CLUSTER" | sed -n 's/^ *server: //p')
 kind get kubeconfig --name "$CLUSTER" > "$WORK/kubeconfig-host"
+kind get kubeconfig --internal --name "$CLUSTER" > "$WORK/kubeconfig-internal"
 podman rm -f "$NAME" >/dev/null 2>&1 || true
 podman run -d --name "$NAME" --network kind -p "127.0.0.1:$SSH_PORT:22" "$IMAGE" >/dev/null
 podman cp "$WORK/id.pub" "$NAME:/root/.ssh/authorized_keys"
 podman exec "$NAME" sh -c 'chown -R root:root /root/.ssh && chmod 600 /root/.ssh/authorized_keys'
+# kubectl and its kubeconfig, for ssh-kubectl connections
+podman cp "$NODE:/usr/bin/kubectl" "$WORK/kubectl"
+podman cp "$WORK/kubectl" "$NAME:/usr/bin/kubectl"
+podman exec "$NAME" mkdir -p /root/.kube
+podman cp "$WORK/kubeconfig-internal" "$NAME:/root/.kube/config"
 # password login too, for the askpass test
 podman exec "$NAME" sh -c "echo root:$SSH_PASSWORD | chpasswd && printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/kbx-it.conf && kill -HUP 1"
 for i in $(seq 1 30); do

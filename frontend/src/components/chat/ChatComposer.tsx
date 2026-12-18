@@ -16,7 +16,7 @@ import { connLabel } from "@/utils/connection";
 import { useOpenObject } from "@/utils/openObject";
 
 /** Whether execute mode can be used with the connection: "ask" when the user has to allow it first. */
-export type ExecuteState = "yes" | "ask" | "production" | "noConnection";
+export type ExecuteState = "yes" | "ask" | "production" | "readOnly" | "noConnection";
 export type ChatTarget = { conn?: ConnectionView; pinned: boolean };
 
 const PROMPTS = ["unhealthy", "warnings", "usage", "nodes", "rollouts", "storage"] as const;
@@ -471,7 +471,7 @@ function ModeMenu(props: { execute: boolean; state: ExecuteState; conn?: string;
       <Choice checked={!props.execute} label={t("chat.mode.plan")} detail={t("chat.mode.planHint")} onSelect={() => props.onChange(false)} />
       <Choice
         checked={props.execute}
-        disabled={props.state === "production" || props.state === "noConnection"}
+        disabled={props.state === "production" || props.state === "readOnly" || props.state === "noConnection"}
         label={t("chat.mode.execute")}
         detail={t(`chat.mode.executeState.${props.state}`, { name: props.conn })}
         onSelect={() => props.onChange(true)}

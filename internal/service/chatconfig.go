@@ -28,16 +28,15 @@ const defaultChatRetries = 2
 
 // ChatSettingsView is the AI chat settings page's data.
 type ChatSettingsView struct {
-	Settings             model.ChatSettings `json:"settings"` // Configs is empty: see the next field
-	Configs              []ChatConfigView   `json:"configs"`
-	Active               string             `json:"active"` // ID of the config that answers; "" when there is none
-	Connections          []ConnRef          `json:"connections"`
-	DefaultClusterScoped []string           `json:"default_cluster_scoped"`
-	DefaultModel         string             `json:"default_model"`    // of the Anthropic API
-	DefaultBaseURL       string             `json:"default_base_url"` // of the OpenAI-compatible API
-	DefaultPrompt        string             `json:"default_prompt"`   // the built-in system prompt
-	DefaultSteps         int                `json:"default_steps"`
-	DefaultRetries       int                `json:"default_retries"`
+	Settings       model.ChatSettings `json:"settings"` // Configs is empty: see the next field
+	Configs        []ChatConfigView   `json:"configs"`
+	Active         string             `json:"active"` // ID of the config that answers; "" when there is none
+	Connections    []ConnRef          `json:"connections"`
+	DefaultModel   string             `json:"default_model"`    // of the Anthropic API
+	DefaultBaseURL string             `json:"default_base_url"` // of the OpenAI-compatible API
+	DefaultPrompt  string             `json:"default_prompt"`   // the built-in system prompt
+	DefaultSteps   int                `json:"default_steps"`
+	DefaultRetries int                `json:"default_retries"`
 }
 
 // ChatConfigView is a model service without its secrets.
@@ -116,14 +115,13 @@ func (s *ChatService) Settings() (ChatSettingsView, error) {
 		return ChatSettingsView{}, err
 	}
 	out := ChatSettingsView{
-		Settings:             cfg.Chat,
-		Connections:          connRefs(cfg),
-		DefaultClusterScoped: policy.DefaultClusterScoped,
-		DefaultModel:         chat.DefaultAnthropicModel,
-		DefaultBaseURL:       chat.DefaultOpenAIBaseURL,
-		DefaultPrompt:        defaultChatPrompt,
-		DefaultSteps:         chat.DefaultSteps,
-		DefaultRetries:       defaultChatRetries,
+		Settings:       cfg.Chat,
+		Connections:    connRefs(cfg),
+		DefaultModel:   chat.DefaultAnthropicModel,
+		DefaultBaseURL: chat.DefaultOpenAIBaseURL,
+		DefaultPrompt:  defaultChatPrompt,
+		DefaultSteps:   chat.DefaultSteps,
+		DefaultRetries: defaultChatRetries,
 	}
 	out.Settings.Configs = nil
 	for _, conf := range s.chatConfigs(&cfg.Chat) {

@@ -85,9 +85,9 @@ func (p *Policy) Client() Client { return p.client }
 // ReadOnly reports global read-only mode (the default).
 func (p *Policy) ReadOnly() bool { return p.p.Mode != model.MCPReadWrite }
 
-// ConnectionReadOnly reports whether MCP access to the connection must be read-only: global read-only, a read-only connection, or production.
+// ConnectionReadOnly reports whether MCP access to the connection must be read-only: global read-only, a connection set to read-only, or one that always is (production, ssh-kubectl mode).
 func (p *Policy) ConnectionReadOnly(c *model.Connection) bool {
-	return p.ReadOnly() || p.conn(c.ID).ReadOnly || c.Production
+	return p.ReadOnly() || p.conn(c.ID).ReadOnly || c.ReadOnly()
 }
 
 // Tools returns the names of the exposed tools.
@@ -156,6 +156,8 @@ func (p *Policy) CheckWrite(c *model.Connection, r Resource, namespace string) e
 		switch {
 		case c.Production:
 			why = "it is marked production, which is always read-only"
+		case c.ReadOnly():
+			why = "it runs kubectl get on an SSH host, which is always read-only"
 		case p.conn(c.ID).ReadOnly:
 			why = "it is set to read-only under Settings > MCP access"
 		}

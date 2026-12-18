@@ -5,9 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -38,16 +36,8 @@ type promCacheEntry struct {
 
 var promTargets = promCache{targets: map[string]promCacheEntry{}}
 
-// promTarget is where a connection's Prometheus is: as set on the
-// connection, else found (and cached for 5 minutes).
+// promTarget finds a connection's Prometheus, and caches it for 5 minutes.
 func promTarget(ctx context.Context, c *model.Connection, kc kubernetes.Interface) (prom.Target, error) {
-	pc := c.Prometheus
-	if pc != nil && pc.Disabled {
-		return prom.Target{}, errors.New("metrics history is turned off for this connection")
-	}
-	if pc != nil && pc.Service != "" {
-		return prom.Parse(pc.Service, pc.PathPrefix)
-	}
 	key := hashOfConnection(c) // a connection pointed at another cluster searches again
 	promTargets.mu.Lock()
 	e, ok := promTargets.targets[c.ID]
@@ -58,9 +48,6 @@ func promTarget(ctx context.Context, c *model.Connection, kc kubernetes.Interfac
 	t, err := prom.Find(ctx, kc)
 	if err != nil {
 		return prom.Target{}, err
-	}
-	if pc != nil && pc.PathPrefix != "" {
-		t.Prefix = "/" + strings.Trim(pc.PathPrefix, "/")
 	}
 	promTargets.mu.Lock()
 	promTargets.targets[c.ID] = promCacheEntry{target: t, key: key, at: time.Now()}

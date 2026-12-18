@@ -100,7 +100,7 @@ type NodeShellRequest struct {
 // (see StartExec for the events). The pod is deleted when the terminal ends,
 // also when StopStream or quitting ends it while the pod still starts.
 func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r NodeShellRequest) error {
-	if err := s.notProduction(r.ConnID); err != nil {
+	if err := s.checkWritable(r.ConnID); err != nil {
 		return err
 	}
 	cfg, err := s.core.load()

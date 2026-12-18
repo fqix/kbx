@@ -70,7 +70,7 @@ func firstLines(s string, n int) string {
 // reach helm's command line, where one starting with "-" would be a flag.
 var releaseName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,51}[a-z0-9])?$`)
 
-// helmWrite refuses Helm changes on production connections and odd release names.
+// helmWrite refuses Helm changes on read-only connections and odd release names.
 func (s *BrowseService) helmWrite(connID, name string) error {
 	if !releaseName.MatchString(name) {
 		return fmt.Errorf("invalid release name %q", name)

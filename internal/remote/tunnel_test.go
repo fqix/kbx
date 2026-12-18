@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -30,7 +31,7 @@ func TestMain(m *testing.M) {
 }
 
 // fakeSSH returns a launcher whose ssh is this test binary: "forward" forwards
-// like ssh -N -L, "refuse" closes each connection, "fail" does not log in.
+// like ssh -N -L, "refuse" closes each connection, "fail" does not log in, "run" runs the command.
 // Every run writes its process ID to a file in the returned folder.
 func fakeSSH(t *testing.T, mode string) (*SSHLauncher, string) {
 	exe, err := os.Executable()
@@ -46,6 +47,14 @@ func fakeSSHMain(mode string) {
 	if mode == "fail" {
 		fmt.Fprintln(os.Stderr, "bastion: Permission denied (publickey).")
 		os.Exit(255)
+	}
+	if mode == "run" { // the host's shell, with the fake kubectl of fakeKubectl
+		cmd := exec.Command("/bin/sh", "-c", os.Args[len(os.Args)-1])
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			os.Exit(cmd.ProcessState.ExitCode())
+		}
+		os.Exit(0)
 	}
 	var spec string
 	for i, a := range os.Args {

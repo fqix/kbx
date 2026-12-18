@@ -41,6 +41,12 @@ func tunnelConnection(t *testing.T) service.SaveInput {
 	return service.SaveInput{}
 }
 
+// kubectlConnection runs kubectl on the SSH host, which has a kubeconfig of its own.
+func kubectlConnection(t *testing.T) model.Connection {
+	t.Helper()
+	return model.Connection{Name: "kubectl", Mode: model.ModeSSHKubectl, SSH: sshTarget(t), Kubectl: &model.KubectlTarget{Context: env(t, "KBX_IT_HOST_CONTEXT")}}
+}
+
 // socksProxy runs a SOCKS5 proxy on the SSH host (ssh -D) and returns its address.
 func socksProxy(t *testing.T) string {
 	t.Helper()
@@ -121,7 +127,9 @@ func TestSSHTunnel(t *testing.T) {
 			t.Fatalf("after ssh died: %v", err)
 		}
 	}
-	b.Disconnect(id)
+	if err := b.Disconnect(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
 	for deadline := time.Now().Add(5 * time.Second); tunnels() != ""; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("ssh is still running after disconnecting")

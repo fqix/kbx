@@ -81,7 +81,7 @@ irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
 
 ## 快速开始
 
-1. 点 **Import kubeconfig**（导入 kubeconfig）选择要用的 context；也可以点 **New Connection**（新建连接）粘贴 kubeconfig，需要时选择经 SSH 主机访问。
+1. 点 **Import kubeconfig**（导入 kubeconfig）选择要用的 context；也可以点 **New Connection**（新建连接）粘贴 kubeconfig，需要时选择经 SSH 主机访问，或者使用 SSH 主机上的 `kubectl`。
 2. 在侧栏展开连接，开始浏览集群。按 <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> 可以跳到任何地方。
 3. 在连接设置里把生产集群标为 **Production**（生产），这样就无法从 kbx 修改它。
 
@@ -127,18 +127,24 @@ flowchart LR
 |---|---|---|
 | `direct` | kbx 直接访问 API server，也可以经 SOCKS5 或 HTTP 代理 | 从 kubeconfig 导入 |
 | `ssh-tunnel` | 经 SSH 主机的端口转发，把它当跳板机 | 从 kubeconfig 导入 |
+| `ssh-kubectl` | 在 SSH 主机上执行 `kubectl get`；只读，适合不支持端口转发的堡垒机 | 留在主机的 kubeconfig 里，或者使用你粘贴的 kubeconfig |
 
 `ssh-tunnel` 用系统的 `ssh`，你的配置、密钥和跳板机照常生效，也可以给单个连接设置 `ProxyCommand`。主机上不运行任何程序，它只能看到发往 API server 的加密流量。
+
+`ssh-kubectl` 只要求主机上有 `kubectl`。你粘贴的 kubeconfig 每次经 `ssh` 交给它，不会在主机上写文件，但主机的管理员有能力读到；不支持 exec 插件。每个请求都是一次单独的 `ssh` 会话，所以更慢，大列表也会整个读取；已有 `ControlMaster` 时不用每次登录。
+
+每个连接还可以设置**连接命令**：kbx 或 `kbx-mcp` 连接前在本机执行，登录过期时会再次执行，例如 `tsh status || tsh login`；以及**断开命令**：在应用里断开连接时执行。连接命令失败后一分钟内不会再次执行，以免锁定你的账号。
 
 ## 安全模型
 
 - **凭据**加密保存，密钥放在系统钥匙串里。kbx 终端里的 `kubectl` 和 `helm` 只拿到一个随机 token，用来访问 `127.0.0.1` 上的代理。
 - **生产连接**拒绝一切修改、Shell 和端口转发，不论从哪条路径进来。
-- **MCP** 默认不开放任何连接，且只读。每个连接都可以限定 namespace、屏蔽资源类型；Secret 的值默认打码。
+- **连接命令和断开命令**以你的身份执行，只能在应用里设置，MCP 客户端看不到。它们以明文保存，所以不要在里面写密码。
+- **MCP** 默认不开放任何连接，且只读。Secret 的值始终打码。
 - **AI 对话**有自己的一套限制，同样默认什么都不开放；只有在执行模式下、在你允许的连接上、并由你确认预览之后才会修改集群。保存的对话是加密的。它读到的内容会发给你选择的模型服务；使用本机 AI CLI 时，会关掉 CLI 自带的工具。
 - **更新包**带 ed25519 签名，替换任何文件之前都会先校验。
 
-Kubernetes RBAC 仍是最后一道防线：以上限制只管得住经过 kbx 的请求。对共享给 AI agent 的连接，建议单独给 `kbx-mcp` 配一份只读凭据。
+Kubernetes RBAC 仍是最后一道防线：以上限制只管得住经过 kbx 的请求。对共享给 AI agent 的连接，建议使用只有读权限的 kubeconfig。
 
 ## 插件
 

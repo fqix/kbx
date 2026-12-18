@@ -51,14 +51,18 @@ func TestDisconnectSSH(t *testing.T) {
 	if n := sshProcs() - before; n != 2 {
 		t.Fatalf("want an ssh for each connection, got %d", n)
 	}
-	b.Disconnect(ids[0])
+	if err := b.Disconnect(context.Background(), ids[0]); err != nil {
+		t.Fatal(err)
+	}
 	if n := sshProcs() - before; n != 1 {
 		t.Fatalf("want only b's ssh left, got %d", n)
 	}
 	if _, err := b.Namespaces(ctx, ids[1]); err != nil {
 		t.Fatalf("b should keep working: %v", err)
 	}
-	b.Disconnect(ids[1])
+	if err := b.Disconnect(context.Background(), ids[1]); err != nil {
+		t.Fatal(err)
+	}
 	if n := sshProcs() - before; n != 0 {
 		t.Fatalf("ssh is still running (%d)", n)
 	}

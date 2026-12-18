@@ -307,7 +307,7 @@ type ActionResult struct {
 
 // RunAction runs a plugin action on an object. Write actions are confirmed
 // by the user in the GUI first; during them the plugin may write to this
-// connection within its permissions, never on production connections.
+// connection within its permissions, never on read-only connections.
 func (s *PluginService) RunAction(ctx context.Context, name, id string, ref ObjectRef) (ActionResult, error) {
 	m, err := s.manifest(name)
 	if err != nil {
@@ -330,7 +330,7 @@ func (s *PluginService) RunAction(ctx context.Context, name, id string, ref Obje
 		return ActionResult{}, fmt.Errorf("plugin %s has no action %s", name, id)
 	}
 	if action.Write {
-		if err := s.browse.notProduction(ref.ConnID); err != nil {
+		if err := s.browse.checkWritable(ref.ConnID); err != nil {
 			return ActionResult{}, err
 		}
 	}
@@ -516,5 +516,5 @@ func (a *pluginAPI) Delete(ctx context.Context, connID, resource, namespace, nam
 }
 
 func (a *pluginAPI) ReadOnly(connID string) bool {
-	return a.s.browse.notProduction(connID) != nil
+	return a.s.browse.checkWritable(connID) != nil
 }

@@ -396,7 +396,7 @@ func (s *ChatService) report(c *chatSession, e ChatEvent) {
 func chatNote(cfg *store.Config, msg ChatMessage) string {
 	var writable []string
 	for _, c := range cfg.Connections {
-		if !c.Production && slices.Contains(cfg.Chat.WritableConnections, c.ID) && slices.Contains(cfg.Chat.AllowedConnections, c.ID) {
+		if !c.ReadOnly() && slices.Contains(cfg.Chat.WritableConnections, c.ID) && slices.Contains(cfg.Chat.AllowedConnections, c.ID) {
 			writable = append(writable, c.Name)
 		}
 	}

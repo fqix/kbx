@@ -27,8 +27,6 @@ type ConnectionView struct {
 	model.Connection
 	HasToken     bool `json:"has_token"`
 	HasKey       bool `json:"has_key"`
-	HasMCPToken  bool `json:"has_mcp_token"`
-	HasMCPKey    bool `json:"has_mcp_key"`
 	ExposedToMCP bool `json:"exposed_to_mcp"`
 }
 
@@ -58,9 +56,6 @@ func (s *ConnectionService) List() ([]ConnectionView, error) {
 		if a := authOf(&c); a != nil {
 			v.HasToken, v.HasKey = a.TokenRef != "", a.KeyRef != ""
 		}
-		if c.MCPAuth != nil {
-			v.HasMCPToken, v.HasMCPKey = c.MCPAuth.TokenRef != "", c.MCPAuth.KeyRef != ""
-		}
 		out = append(out, v)
 	}
 	return out, nil
@@ -69,11 +64,9 @@ func (s *ConnectionService) List() ([]ConnectionView, error) {
 // SaveInput is a connection to create (empty ID) or update, plus secrets typed
 // by the user. An empty secret keeps the stored one.
 type SaveInput struct {
-	Connection   model.Connection `json:"connection"`
-	Token        string           `json:"token,omitempty"`
-	ClientKey    string           `json:"client_key,omitempty"`
-	MCPToken     string           `json:"mcp_token,omitempty"`
-	MCPClientKey string           `json:"mcp_client_key,omitempty"`
+	Connection model.Connection `json:"connection"`
+	Token      string           `json:"token,omitempty"`
+	ClientKey  string           `json:"client_key,omitempty"`
 }
 
 // Save creates or updates a connection and returns its ID.
@@ -101,9 +94,9 @@ func (s *ConnectionService) Save(in SaveInput) (string, error) {
 		} else {
 			c.ID = string(store.NewSecretRef())
 		}
-		var oldAuth, oldMCP *model.AuthConfig
+		var oldAuth *model.AuthConfig
 		if old != nil {
-			oldAuth, oldMCP = authOf(old), old.MCPAuth
+			oldAuth = authOf(old)
 			c.Synced = old.Synced // only a sync sets it
 		} else {
 			c.Synced = nil
@@ -117,15 +110,6 @@ func (s *ConnectionService) Save(in SaveInput) (string, error) {
 			obsolete = append(obsolete, refs...)
 		} else if oldAuth != nil {
 			obsolete = append(obsolete, oldAuth.TokenRef, oldAuth.KeyRef)
-		}
-		if c.MCPAuth != nil {
-			refs, err := s.core.applySecrets(c.MCPAuth, oldMCP, in.MCPToken, in.MCPClientKey)
-			if err != nil {
-				return err
-			}
-			obsolete = append(obsolete, refs...)
-		} else if oldMCP != nil {
-			obsolete = append(obsolete, oldMCP.TokenRef, oldMCP.KeyRef)
 		}
 		if idx >= 0 {
 			cfg.Connections[idx] = c
@@ -199,7 +183,7 @@ func validate(c *model.Connection) error {
 	switch c.Mode {
 	case model.ModeDirect:
 		c.SSH = nil
-	case model.ModeSSHTunnel:
+	case model.ModeSSHTunnel, model.ModeSSHKubectl:
 		if c.SSH == nil || strings.TrimSpace(c.SSH.Host) == "" {
 			return errors.New("ssh host is required")
 		}
@@ -207,12 +191,27 @@ func validate(c *model.Connection) error {
 	default:
 		return fmt.Errorf("unknown mode %q", c.Mode)
 	}
+	c.ConnectCommand, c.DisconnectCommand = strings.TrimSpace(c.ConnectCommand), strings.TrimSpace(c.DisconnectCommand)
+	if c.Mode == model.ModeSSHKubectl && c.Cluster == nil {
+		// the cluster and its credentials are in the host's kubeconfig
+		if c.Kubectl != nil {
+			c.Kubectl = &model.KubectlTarget{Context: strings.TrimSpace(c.Kubectl.Context), Kubeconfig: strings.TrimSpace(c.Kubectl.Kubeconfig)}
+		}
+		if c.Kubectl == nil || c.Kubectl.Context == "" {
+			return errors.New("kubectl context is required")
+		}
+		return nil
+	}
+	c.Kubectl = nil
 	if c.Cluster == nil || strings.TrimSpace(c.Cluster.Server) == "" {
 		return errors.New("cluster server is required")
 	}
 	switch c.Cluster.Auth.Type {
 	case model.AuthToken, model.AuthClientCert:
 	case model.AuthExec:
+		if c.Mode == model.ModeSSHKubectl {
+			return cluster.ErrRemoteExec
+		}
 		if c.Cluster.Auth.Exec == nil || c.Cluster.Auth.Exec.Command == "" {
 			return errors.New("exec command is required")
 		}
@@ -221,9 +220,6 @@ func validate(c *model.Connection) error {
 	}
 	if c.Cluster.ProxyURL != "" && !isURL(c.Cluster.ProxyURL, "http", "https", "socks5") {
 		return fmt.Errorf("invalid proxy %q: it must start with http://, https:// or socks5://", c.Cluster.ProxyURL)
-	}
-	if c.MCPAuth != nil && c.MCPAuth.Type != model.AuthToken && c.MCPAuth.Type != model.AuthClientCert {
-		return errors.New("MCP credentials must be a token or a client certificate")
 	}
 	return nil
 }
@@ -303,8 +299,12 @@ type PastedContext struct {
 
 // ReadKubeconfig lists the contexts of a kubeconfig given as YAML or JSON text.
 // Files it names relatively are looked for in ~/.kube, like in the default kubeconfig.
+// Credentials shown as storedSecret come back empty: Save then keeps the stored ones.
 func (s *ConnectionService) ReadKubeconfig(text string) ([]PastedContext, error) {
-	cands, err := kubeimport.Parse([]byte(text), filepath.Join(s.core.opts.Home, ".kube"))
+	if strings.Contains(text, hiddenData) {
+		return nil, errHiddenSecrets
+	}
+	cands, err := kubeimport.Parse([]byte(strings.ReplaceAll(text, storedSecret, storedMarker)), filepath.Join(s.core.opts.Home, ".kube"))
 	if err != nil {
 		return nil, err
 	}
@@ -317,6 +317,18 @@ func (s *ConnectionService) ReadKubeconfig(text string) ([]PastedContext, error)
 	}
 	out := make([]PastedContext, 0, len(cands))
 	for _, c := range cands {
+		switch string(c.Token) {
+		case storedMarker:
+			c.Token = nil
+		case hiddenToken:
+			c.Unsupported = errHiddenSecrets.Error()
+		}
+		if string(c.Key) == storedKey {
+			c.Key = nil
+		}
+		if a := authOf(&c.Connection); a != nil && a.Exec != nil && slices.ContainsFunc(a.Exec.Env, func(v model.EnvVar) bool { return v.Value == hiddenToken }) {
+			c.Unsupported = errHiddenSecrets.Error()
+		}
 		out = append(out, PastedContext{CandidateView: candidateView(cfg, c), Current: c.Current,
 			Input: SaveInput{Connection: c.Connection, Token: string(c.Token), ClientKey: string(c.Key)}})
 	}

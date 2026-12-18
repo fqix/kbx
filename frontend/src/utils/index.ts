@@ -7,35 +7,12 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-/**
- * Go []byte fields travel as base64; these convert to and from PEM text.
- * PEM armour is ASCII, so typographic dashes that macOS text substitution may
- * insert while typing ("--" becomes an em dash) are turned back into hyphens.
- */
-export function textToBase64(text: string): string {
-  const bytes = new TextEncoder().encode(text.replace(/\u2014/g, "--").replace(/\u2013/g, "-"));
-  let bin = "";
-  bytes.forEach((b) => (bin += String.fromCharCode(b)));
-  return btoa(bin);
-}
-
-export function base64ToText(b64: string | null | undefined): string {
-  if (!b64) return "";
-  const bin = atob(b64);
-  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-}
-
 /** Splits a comma / newline separated list, dropping blanks. */
 export function splitList(text: string): string[] {
   return text
     .split(/[\n,]/)
     .map((s) => s.trim())
     .filter(Boolean);
-}
-
-export function joinList(items: string[] | null | undefined): string {
-  return (items ?? []).join(", ");
 }
 
 /** Splits shell-like args on whitespace (no quoting); enough for ssh flags. */

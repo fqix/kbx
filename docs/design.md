@@ -1,11 +1,13 @@
 # kbx 设计方案
 
 > 状态：v0.2（2026-12-18），M1–M10 已实现（插件系统见 docs/plugins.md）
-> 一句话：像 dbx 管数据库那样管 Kubernetes 集群——桌面客户端保存连接与加密凭据，可直连，也可经跳板机的 SSH 端口转发访问集群；附带一个受权限约束的 MCP server，让 AI 按连接名安全地查集群。
+> 一句话：像 dbx 管数据库那样管 Kubernetes 集群——桌面客户端保存连接与加密凭据，可直连，也可经跳板机的 SSH 端口转发，或用跳板机上的 kubectl 访问集群；附带一个受权限约束的 MCP server，让 AI 按连接名安全地查集群。
 >
 > v0.2 变更：去掉通用隧道链（SOCKS5 / HTTP CONNECT / direct-tcpip 串联），改为 `direct` / `ssh-remote` / `tsh-remote` 三种连接模式；补充跨平台。
 >
 > 2026-12-18 变更：加入 `ssh-tunnel`（SSH 端口转发），去掉 `tsh-remote`（Teleport）；去掉 `ssh-remote` 和远端 agent `kbx-agent`，经 SSH 主机访问集群只用端口转发。
+>
+> 2026-12-18 变更：加入 `ssh-kubectl`（在 SSH 主机上执行 `kubectl get`，只读，§6.3），用于不支持端口转发的堡垒机；加入连接命令和断开命令（§7.1）。
 
 ---
 
@@ -32,9 +34,10 @@
 ## 1. 目标与非目标
 
 **目标（v1）**
-1. 管理多个集群连接，两种模式：
+1. 管理多个集群连接，三种模式：
    - `direct`：本机直连 API server，凭据由 kbx 加密保管（可选 client-go 自带的 `proxy-url`）。
    - `ssh-tunnel`：同 `direct`，但经 SSH 主机的端口转发访问 API server，主机上不运行任何程序（§6）。
+   - `ssh-kubectl`：在 SSH 主机上执行 `kubectl get`，用主机上的或 kbx 保存的 kubeconfig，只读（§6.3）。
 2. 桌面 GUI：连接管理、资源浏览（含 CRD）、YAML、事件、日志、MCP 权限设置。
 3. `kbx-mcp`：只读查询工具，默认最严权限，结果截断与打码。
 4. 支持 macOS / Windows / Linux。
@@ -58,7 +61,8 @@
 ```
 
 - GUI 和 `kbx-mcp` 是两个独立进程，各自起自己的 ssh 进程，不互相通信；共享的只有数据目录。GUI 是唯一写方。
-- 两种模式用的都是完整的 client-go，TLS 直接建到 API server；SSH 主机只转发加密后的数据。
+- 图中两种模式用的都是完整的 client-go，TLS 直接建到 API server；SSH 主机只转发加密后的数据。
+- `ssh-kubectl`（图中未画）也用 client-go，但它的 HTTP 传输换成在 SSH 主机上执行 `kubectl get`。
 
 ---
 
@@ -76,7 +80,8 @@ kbx/
 │   ├── secret/             # 主密钥（KeyStore 接口）与 AES-GCM
 │   ├── store/              # 配置与密文的读写
 │   ├── kubeimport/         # 解析 kubeconfig
-│   ├── remote/             # 启动 ssh、端口转发隧道
+│   ├── remote/             # 启动 ssh、端口转发隧道、远端 kubectl
+│   ├── conncmd/            # 连接命令和断开命令
 │   ├── cluster/            # 连接 → rest.Config → clients
 │   ├── policy/  sanitize/  mcpserver/  service/   # M2 / M3
 │   ├── chat/               # AI 对话：模型服务 API 与本机 AI CLI（M12）
@@ -107,11 +112,20 @@ type Connection struct {
     ID, Name, Note string
     Env            string // dev / test / staging / prod，仅用于分组展示
     Production     bool   // 生产标记：每条路径都只读
-    Mode           string // direct | ssh-tunnel
+    Mode           string // direct | ssh-tunnel | ssh-kubectl
     DefaultNamespace string
 
     Cluster *ClusterAccess // 集群地址和凭据
-    SSH     *SSHTarget     // Mode=ssh-tunnel
+    SSH     *SSHTarget     // Mode=ssh-tunnel 或 ssh-kubectl
+    Kubectl *KubectlTarget // Mode=ssh-kubectl 且没有 Cluster 时：用主机上的 kubeconfig
+
+    ConnectCommand, DisconnectCommand string // 在本机执行的 shell 命令，§7.1
+}
+
+// SSH 主机上的 kubectl 访问哪个集群
+type KubectlTarget struct {
+    Context    string
+    Kubeconfig string // 主机上的路径，可以用 ~/ 开头；空表示 kubectl 的默认位置
 }
 
 // kbx 保管的集群访问信息
@@ -182,9 +196,9 @@ type SSHTarget struct {
 
 ---
 
-## 6. SSH 端口转发（ssh-tunnel）
+## 6. 经 SSH 主机访问（ssh-tunnel、ssh-kubectl）
 
-远端主机只当跳板机：不装、不运行任何东西，凭据（包括 exec 插件）都在本机，其余与 direct 相同。实现在 `internal/remote`。
+§6.1、§6.2 讲 `ssh-tunnel`，§6.3 讲 `ssh-kubectl`。`ssh-tunnel` 的远端主机只当跳板机：不装、不运行任何东西，凭据（包括 exec 插件）都在本机，其余与 direct 相同。实现在 `internal/remote`。
 
 ### 6.1 启动 ssh
 
@@ -205,6 +219,28 @@ type SSHTarget struct {
 - 随 kbx 退出：`ssh -N` 不读 stdin，kbx 被强杀时它会留下。macOS / Linux 上由一段 `sh` 脚本看着与 kbx 相连的管道，管道关闭就结束 ssh；Windows 上没有这层保护。
 - 生产只读和 direct 一样，靠 kbx 自己的检查和 RBAC。
 
+### 6.3 远端 kubectl（ssh-kubectl）
+
+用于不支持端口转发、但能在上面执行命令的堡垒机（如 JumpServer）。主机上只需要 `kubectl`：不装 agent，不写文件，没有常驻进程。实现是一个 `http.RoundTripper`（`internal/remote/kubectl.go`），上层代码不变。
+
+| 项 | 做法 |
+|---|---|
+| 普通 GET | `kubectl --context <ctx> get --raw <路径>`；日志、指标、OpenAPI、Prometheus 的 service proxy 都走这条路 |
+| 表格 | `--raw` 不能带 `Accept: …as=Table`，所以执行普通的 `kubectl get`，按表头位置切列，再拼回 `Table`。行里的元数据只有名字、namespace 和 owner 的 UID（同一会话里再执行一次 `kubectl get -o custom-columns` 取得，「相关对象」靠它过滤）。没有 NAME 列的（events）退回普通列表 |
+| 条数上限 | `kubectl get` 没有上限：表格先取全量，再在本机截断 |
+| watch、跟随日志 | 输出边来边转发。kubectl 在有数据前没有输出，所以 3 秒内没报错就当作已开始。watch 加 `timeoutSeconds=300`，ssh 断开后远端进程最多再留 5 分钟 |
+| API 发现 | 打开 ssh 会话比执行 kubectl 慢几倍，而发现文档有几十份：收到 `/apis` 的结果后，分 6 个会话批量取回各组的文档，每份只用一次，再次查询仍是最新的 |
+| 错误 | `Error from server (<reason>)` 还原成带状态码的 `Status`；退出码 255 是 ssh 自己的错误 |
+| 并发 | 最多 6 个请求同时执行（sshd 默认 `MaxSessions 10`），watch 和跟随日志不计入 |
+| ssh | 每个请求一个会话，会话里只有 `kubectl get` 和输出分隔符；能用已有的 ControlMaster，但自己不变成主连接（否则后台进程会占住输出管道） |
+
+- **只读**：请求只会生成 `kubectl get`（另有编辑面板用的 `kubectl config view`，不访问集群）。其他方法和协议升级（exec、port-forward）在传输层直接拒绝，GUI、本地代理、插件和 MCP 也都按只读连接处理（`Connection.ReadOnly()`），MCP 设成可写也一样。
+- **注入**：命令行经过远端 shell，每个词都用单引号转义；资源名和对象名放在 `--` 之后，不会被当成参数。
+- **kubeconfig 两种来源**：
+  - 连接里没有集群信息时用主机上的，凭据不离开主机。编辑这种连接时，面板用 `kubectl config view --minify` 读出来显示（kubectl 会隐去凭据）；文本没改就仍用主机上的。
+  - 填了 kubeconfig 就用它：kbx 加密保存，每次经 ssh 的标准输入交给 `kubectl --kubeconfig=/dev/stdin`，中间由 `sh` 内置的 `printf` 转交，所以不落盘，也不出现在任何进程的命令行里；但它会经过主机的内存，主机的管理员能拿到。
+  - 带 exec 插件的 kubeconfig 会被拒绝：插件会在主机上执行，破坏「只执行 `kubectl get`」。
+
 ---
 
 ## 7. 集群访问（cluster 包）
@@ -216,6 +252,17 @@ type SSHTarget struct {
 - 资源列表用服务端 Table（`Accept: application/json;as=Table;v=v1;g=meta.k8s.io`），列与 `kubectl get` 一致。
 - GUI 列表刷新用 list + watch（每个视图一个 watch，离开即停），不用 informer。
 - 「测试连接」：请求 `/version`；ssh-tunnel 先显示隧道的建立进度。
+
+### 7.1 连接命令和断开命令
+
+每个连接可以设置两条 shell 命令，在本机执行（`internal/conncmd`）。
+
+- **连接命令**：首次使用连接前执行，典型用途是登录。请求因登录失效而失败时（401、exec 插件失败、ssh 会话失败）再执行一次，成功后只重试读请求，且只重试一次。刚成功执行过 1 分钟内不再执行：这时的失败另有原因。
+- **不锁账号**：失败后 1 分钟内不再执行，失败时间记在锁文件里，所以对其他 kbx 进程也有效。
+- **跨进程互斥**：GUI 和多个 `kbx-mcp` 会同时用同一个登录，所以按命令内容在用户缓存目录的 `kbx/` 下加文件锁。命令应当可以重复执行，例如 `tsh status || tsh login`。
+- **断开命令**：只在 GUI 里断开连接时执行；退出 kbx、`kbx-mcp` 退出时都不执行。
+- 用 `/bin/sh -c`（Windows 是 `cmd /C`）执行，没有终端，不能等待输入；`PATH` 后面补上常见的安装目录。输出写到临时文件而不是管道，这样命令留在后台的进程（如 ssh 主连接）不会让 kbx 一直等待。
+- **安全**：命令以用户身份执行，等同于 exec 插件，只能在 GUI 里设置；报错附带输出末尾，但不含命令本身。粘贴的 kubeconfig 带不进这两条命令。
 
 ---
 
@@ -231,7 +278,6 @@ type SSHTarget struct {
 - 实现要点（M2）：
   - 环境变量：`KBX_DATA_DIR`（数据目录）。
   - 主密钥按需读取：只有用到 kbx 保管的凭据时才访问系统密钥库；还没有主密钥时报 `KBX_KEYRING_ACCESS_FAILED` 并提示先打开一次 kbx。
-  - 连接配置了 `MCPAuth` 时，kbx-mcp 用它代替 `Auth`（D2）。
   - namespace 参数为空时用连接的默认 namespace，再没有就用 `default`；`all_namespaces=true` 才跨全部 namespace。
   - 只读靠不注册写工具和写工具自己的检查，以及 RBAC。
   - 代码中的注释和字符串（报错、工具描述、进度提示）一律英文。
@@ -240,7 +286,7 @@ type SSHTarget struct {
 
 | 工具 | 说明 | 关键参数 / 限制 |
 |---|---|---|
-| `kbx_list_connections` | 列出允许的连接：名字、备注、环境、是否生产、模式（ssh-tunnel 给出主机别名） | — |
+| `kbx_list_connections` | 列出允许的连接：名字、备注、环境、是否生产、模式（经 SSH 主机的给出主机别名） | — |
 | `kbx_api_resources` | 按关键字搜资源类型（含 CRD） | `keyword` |
 | `kbx_get` | 列表或单个对象 | `resource` `namespace` `name` `label_selector` `field_selector` `output=table\|yaml`；默认 100 条，上限 1000 |
 | `kbx_describe` | 对象（净化后 YAML）+ 相关事件 | — |
@@ -281,6 +327,7 @@ GUI 写操作（M6）：对象页的 Edit（只把与打开时 YAML 的差异作
 | `KBX_POLICY_DENIED` | 连接 / namespace / 资源类型不在允许范围 |
 | `KBX_READ_ONLY` | 只读模式下请求写操作 |
 | `KBX_SSH_FAILED` | ssh 会话失败（认证、主机密钥、网络），附 stderr 末尾 |
+| `KBX_CONNECT_COMMAND_FAILED` | 连接命令失败（§7.1），附输出末尾；提示 AI 不要重试 |
 | `KBX_KEYRING_ACCESS_FAILED` | 读不到系统密钥库 |
 | `KBX_CLUSTER_ERROR` | API server 返回的错误（附 status reason） |
 
@@ -297,8 +344,8 @@ dbx 从未配置过 MCP 权限时默认可写、所有连接与工具开放（db
 | 模式 | `read_only` |
 | 允许的连接 | 空 = **一个都不允许**；新建连接不会自动开放 |
 | 工具白名单 | §8.2 的只读工具 |
-| namespace | 每个连接可配白名单，空 = 全部 |
-| 资源类型 | 每个连接可配拒绝列表；Secret 默认「仅名字」 |
+| namespace | 全部。策略支持每连接白名单，界面暂不提供，只能写在 `config.json` 里 |
+| 资源类型 | 全部，Secret 默认「仅名字」。策略支持每连接拒绝列表，界面同样暂不提供 |
 | 集群级资源 | namespace 受限时只允许读 `namespaces` `nodes` `storageclasses` `ingressclasses` `customresourcedefinitions`，可配置 |
 
 ### 9.2 判定顺序
@@ -306,16 +353,16 @@ dbx 从未配置过 MCP 权限时默认可写、所有连接与工具开放（db
 ```
 连接在允许列表? ──否──▶ DENIED
 工具在白名单?   ──否──▶ DENIED
-写工具 且 (全局只读 或 连接只读 或 Production) ──▶ READ_ONLY
+写工具 且 (全局只读 或 连接只读 或 Production 或 ssh-kubectl) ──▶ READ_ONLY
 namespace / 资源类型命中限制 ──▶ DENIED
 其余放行
 ```
 
-生产标记与连接级只读是上限，任何全局设置都不能放宽。
+生产标记、`ssh-kubectl` 模式与连接级只读是上限，任何全局设置都不能放宽。
 
 ### 9.3 RBAC 才是硬防线
 
-工具层的限制只能约束经过 kbx 的请求。对开放给 MCP 的连接，推荐给 `kbx-mcp` 单独配一个只读 ServiceAccount 凭据（D2）。
+工具层的限制只能约束经过 kbx 的请求。对开放给 MCP 的连接，推荐使用只读 ServiceAccount 的 kubeconfig。
 
 ---
 
@@ -355,7 +402,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 文本选择：界面默认不可选，只有输入框和带 `selectable` 类的只读文本（日志、ConfigMap / Secret 的值、Helm notes、diff、详情字段、报错等）可选。Cmd/Ctrl+A 由 `App.tsx` 统一接管：只选中最后点进去的那块 `selectable` 文本，没点进任何一块时什么都不选；输入框、Monaco 编辑器、xterm 终端保留各自的全选。右键菜单用 Wails 默认行为：开发版（debug）始终显示 WebView 菜单，正式构建只在选中文本和输入框上显示系统菜单。
 - 资源模板：Apply YAML 可从 Deployment、Service、Ingress、ConfigMap、Secret、Job、CronJob、PVC、Namespace、ServiceAccount+Role+Binding、HPA 模板开始。
 - kubeconfig 同步：设置 → General 里列文件或目录；启动时和每 30 秒同步一次，也可手动 Sync now。新 context 自动建连接（记录 `synced` 来源和内容哈希），内容变了就更新集群设置（名称、环境、生产标记、MCP 设置保留），context 消失则删除连接；文件读不到时保留它的连接；不碰用户自己建的连接。
-- Prometheus 曲线：经 API server 的 service proxy 访问集群里的 Prometheus（自动找 prometheus-operated、prometheus-k8s、kube-prometheus-stack-prometheus、prometheus-server 等；连接设置里可指定 `namespace/service:port` 和路径前缀，或关闭）。用 cAdvisor 指标画 CPU、内存、网络收发曲线（1h / 6h / 24h / 7d，约 240 个点，每分钟刷新）：Pod、工作负载（它的 Pod）、Node（`node` 或 `instance` 标签）、Namespace、整个集群。读不到时显示原因，不报错。
+- Prometheus 曲线：经 API server 的 service proxy 访问集群里的 Prometheus（自动找 prometheus-operated、prometheus-k8s、kube-prometheus-stack-prometheus、prometheus-server 等）。用 cAdvisor 指标画 CPU、内存、网络收发曲线（1h / 6h / 24h / 7d，约 240 个点，每分钟刷新）：Pod、工作负载（它的 Pod）、Node（`node` 或 `instance` 标签）、Namespace、整个集群。读不到时显示原因，不报错。
 - 本地认证代理：每个连接按需在 127.0.0.1 随机端口起一个 HTTPS 反向代理（证书由本进程自签，CA 写进 kubeconfig；client-go 只在 TLS 下发送凭据，见 `clientcmd/client_config.go` 的 `IsConfigTransportTLS`），只认随机 token；给本地工具的临时 kubeconfig（权限 0600，退出时删除）里只有这个 token，不落真实凭据。请求经连接自己的客户端转发，两种模式都能用；协议升级（kubectl exec / port-forward）改用只走 HTTP/1.1 的 transport 转发。生产连接只读（`internal/service/readonly.go`）：只放行 `GET` / `HEAD`，拒绝协议升级和 `exec`、`attach`、`portforward`、`proxy` 子资源；例外是 `selfsubjectaccessreviews`、`selfsubjectrulesreviews`（只问授权，不改状态）和经 service proxy 的 Prometheus `query` / `query_range`。
 - Helm 写操作：调用本机 helm（PATH 或 /opt/homebrew/bin、/usr/local/bin 等常见目录）指向本地代理：升级（选仓库里的 chart 和版本，编辑 values，可先 Preview 即 `--dry-run=server`）、按历史版本回滚、卸载（可保留历史）、从仓库搜索 chart 并安装（默认 values 取自 `helm show values`）、管理 helm 自己的仓库（列出、添加、删除、更新）。生产连接拒绝。
 - 本地终端：连接菜单或命令面板「Open terminal」，用 go-pty 起用户的登录 shell（Windows 为 PowerShell），`KUBECONFIG` 指向本地代理，kubectl、helm 等工具直接可用；切换标签不断开。
@@ -384,12 +431,12 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 | 页面 | 内容 |
 |---|---|
-| 连接 | 按环境分组，生产红色标识；新建（粘贴 YAML 或 JSON 格式的 kubeconfig，选 context 和隧道：不使用 / SOCKS5 代理（存成 direct 加 `proxy_url`）/ SSH 端口转发）/ 编辑（表单可切换成 YAML / JSON 文本，已存的密钥不显示）/ 导入 kubeconfig / 测试连接（逐步进度） |
+| 连接 | 按环境分组，生产红色标识；新建和编辑用同一个面板：上面是 kubeconfig 文本框（YAML / JSON 可切换，有多个 context 时可选；已存的 token、私钥显示为 `<stored>`，不改就保持原值；没改过的文本不重新解析），下面是访问方式、连接命令、名称和 namespace，其余收在「更多设置」里；`ssh-kubectl` 的 kubeconfig 可选，留空时填主机上的 context。集群、TLS、代理（`proxy-url`，支持 SOCKS5）和凭据都在 kubeconfig 里改/ 导入 kubeconfig / 测试连接（逐步进度） |
 | SSH 主机 | 从 `~/.ssh/config` 列出 Host 别名供选择 |
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
 | 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换） |
 | 概览 | 节点健康、CPU / 内存 requests 与 limits 占比、各类工作负载按状态计数、最近 Warning 事件 |
-| MCP 设置 | 模式、允许的连接、每连接 namespace / 资源类型、工具白名单；`kbx-mcp` 安装状态；按所选 AI agent 显示完整的注册命令或配置，由用户执行 |
+| MCP 设置 | 模式、允许的连接、工具白名单；`kbx-mcp` 安装状态；按所选 AI agent 显示完整的注册命令或配置，由用户执行 |
 | 认证弹框 | ssh 的 askpass：密码、OTP、主机密钥确认 |
 
 ### 10.1 AI 对话（M12）
@@ -401,7 +448,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | 模式 | 能做什么 |
 |---|---|
 | 计划 | 只读。所有连接都按只读处理，写工具一律拒绝；需要改动时给出命令或 YAML |
-| 执行 | 可以用 kbx-mcp 的四个写工具（apply / scale / rollout restart / delete），只限用户允许修改的连接（在设置里勾选，或选「执行」时当场确认），默认一个都没有；生产连接始终只读 |
+| 执行 | 可以用 kbx-mcp 的四个写工具（apply / scale / rollout restart / delete），只限用户允许修改的连接（选「执行」时当场确认；在设置里关闭这个连接即收回），默认一个都没有；生产连接始终只读 |
 
 执行模式下每次修改都要用户确认：kbx 先用同样的参数做一次 dry run，把目标和 diff 显示在对话里，用户点「执行」才真正写入；dry run 失败就直接把错误还给模型，不打扰用户。拒绝和停止回答都视为不执行；切换对话不影响，它会继续等待，历史按钮上有提示。确认在 kbx 的工具入口（`chatTools.write`）完成，模型服务 API 和本机 CLI 都绕不过去。
 
@@ -439,7 +486,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 **工具与权限**
 - 工具就是 kbx-mcp 的工具（`internal/mcpserver`），在 GUI 进程内运行；权限是对话自己的一份（`config.json` 的 `chat`：允许的连接、namespace、禁止的资源、Secret 打码），与 MCP 访问互相独立，默认一个连接都不开放，每次调用都重新读取。
-- 没有任何连接允许修改时，写工具根本不注册。连接配了 MCP 专用凭据（D2）时，对话也用它。
+- 没有任何连接允许修改时，写工具根本不注册。
 - 界面上选中的连接只有开放给对话时，才会把名字告诉模型。
 - 每次工具调用都显示在回答里，可展开看参数和实际发给模型的内容。
 - 系统提示词可改，可恢复默认，对新对话生效；它不承担任何限制，限制都在工具和权限里。
@@ -467,7 +514,6 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | # | 决策 | 结论 |
 |---|---|---|
 | D1 | 项目名 | `kbx` |
-| D2 | v1 是否支持 MCP 专用凭据 | 支持（仅存储与选择，不自动建 SA） |
 | D4 | 配置存储 | JSON 文件 |
 | D5 | 导出给 kubectl | 不做 |
 | D6 | describe 实现 | 自己组合「对象 + 事件」 |
@@ -475,15 +521,16 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | D8 | 前端框架 | React + TS |
 | D9 | Go module | `github.com/fqix/kbx` |
 | D10 | `kbx-mcp` 是否运行 exec 凭据插件 | 支持（direct 模式） |
-| D14 | 接入方式 | 去掉通用隧道链；`direct` / `ssh-tunnel` 两种模式（2026-12-18 加入 `ssh-tunnel`，去掉 Teleport 的 `tsh-remote` 和要在远端运行 agent 的 `ssh-remote`） |
+| D14 | 接入方式 | 去掉通用隧道链；`direct` / `ssh-tunnel` / `ssh-kubectl` 三种模式（2026-12-18 加入 `ssh-tunnel`，去掉 Teleport 的 `tsh-remote` 和要在远端运行 agent 的 `ssh-remote`；同日加入只读的 `ssh-kubectl`，它不用在远端安装任何东西） |
 | D15 | SSH 实现 | 调用系统 `ssh` |
 | D18 | AI 对话能否修改集群 | 计划 / 执行两种模式，执行模式下每次修改都由用户确认（2026-12-18） |
 | D19 | AI 对话的权限 | 单独一份，不沿用 MCP 访问（2026-12-18） |
 | D20 | AI 对话由谁回答 | Anthropic API、OpenAI 兼容接口、自动发现的本机 AI CLI（2026-12-18） |
 | D21 | AI 对话的前端 | 集成 assistant-ui，不用它的云服务（2026-12-18） |
 | D22 | AI 对话对齐 DBX 的范围 | 附件、多对话同时运行、Skills 都做；不加更多 CLI，不做低风险写操作自动执行（与 D18 冲突）（2026-12-18） |
+| D23 | 登录失效怎么办 | 每个连接可设连接命令和断开命令，kbx 不内置任何登录方式（2026-12-18） |
 
-作废：D3（ProxyCommand 白名单，改由 ssh 配置负责）、D12（Windows ssh-agent 命名管道，改由系统 ssh 负责）、D16（远端集群凭据）和 D17（agent 分发），两项随 `ssh-remote` 去掉。
+作废：D2（MCP 专用凭据，2026-12-18 去掉，改为给连接用只读的 kubeconfig）、D3（ProxyCommand 白名单，改由 ssh 配置负责）、D12（Windows ssh-agent 命名管道，改由系统 ssh 负责）、D16（远端集群凭据）和 D17（agent 分发），两项随 `ssh-remote` 去掉。
 
 待确认：
 

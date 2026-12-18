@@ -7,6 +7,9 @@ import "slices"
 const (
 	ModeDirect    = "direct"
 	ModeSSHTunnel = "ssh-tunnel" // like direct, through port forwarding of an SSH host
+	// ModeSSHKubectl runs kubectl get on an SSH host, with the connection's
+	// cluster if it has one, else with the host's kubeconfig. It can only read.
+	ModeSSHKubectl = "ssh-kubectl"
 )
 
 // Auth types
@@ -31,20 +34,21 @@ type Connection struct {
 	DefaultNamespace string `json:"default_namespace,omitempty"`
 
 	Cluster *ClusterAccess `json:"cluster,omitempty"`
-	MCPAuth *AuthConfig    `json:"mcp_auth,omitempty"` // optional: credentials for kbx-mcp only (e.g. a read-only ServiceAccount)
 	SSH     *SSHTarget     `json:"ssh,omitempty"`
+	Kubectl *KubectlTarget `json:"kubectl,omitempty"` // in ssh-kubectl mode without a Cluster: the host's kubeconfig
 
-	Prometheus *PrometheusConfig `json:"prometheus,omitempty"` // where the cluster's Prometheus is; nil looks for it
-	Synced     *SyncSource       `json:"synced,omitempty"`     // set on connections kept in step with a kubeconfig file
+	// Shell commands of the user, run on this computer: before kbx first uses the
+	// connection (e.g. to log in; again when a login seems to have expired), and
+	// after the user disconnects it in the GUI.
+	ConnectCommand    string `json:"connect_command,omitempty"`
+	DisconnectCommand string `json:"disconnect_command,omitempty"`
+
+	Synced *SyncSource `json:"synced,omitempty"` // set on connections kept in step with a kubeconfig file
 }
 
-// PrometheusConfig says where kbx queries the cluster's Prometheus, through
-// the API server's service proxy.
-type PrometheusConfig struct {
-	Disabled   bool   `json:"disabled,omitempty"`
-	Service    string `json:"service,omitempty"`     // namespace/name:port; empty looks for a well-known one
-	PathPrefix string `json:"path_prefix,omitempty"` // e.g. /prometheus when it serves under a route prefix
-}
+// ReadOnly reports whether kbx may only read through the connection, whatever
+// the MCP and chat permissions say.
+func (c *Connection) ReadOnly() bool { return c.Production || c.Mode == ModeSSHKubectl }
 
 // SyncSource is the kubeconfig context a synced connection comes from.
 type SyncSource struct {
@@ -105,7 +109,13 @@ type EnvVar struct {
 	Value string `json:"value"`
 }
 
-// SSHTarget is the remote host for ssh-tunnel mode.
+// KubectlTarget says which cluster of the SSH host's kubeconfig to use.
+type KubectlTarget struct {
+	Context    string `json:"context"`
+	Kubeconfig string `json:"kubeconfig,omitempty"` // a path on the host, ~/ allowed; empty uses kubectl's default
+}
+
+// SSHTarget is the remote host for the ssh modes.
 type SSHTarget struct {
 	Host         string   `json:"host"`
 	Port         int      `json:"port,omitempty"`

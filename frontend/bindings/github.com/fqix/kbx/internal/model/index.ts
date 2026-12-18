@@ -12,9 +12,9 @@ export type {
     Connection,
     EnvVar,
     ExecConfig,
+    KubectlTarget,
     MCPPolicy,
     PluginState,
-    PrometheusConfig,
     SSHTarget,
     SecretRef,
     SyncSource

@@ -19,6 +19,13 @@ import * as model$0 from "../model/models.js";
 import * as $models from "./models.js";
 
 /**
+ * ConvertKubeconfig rewrites a kubeconfig as YAML or JSON.
+ */
+export function ConvertKubeconfig(text: string, format: string): $CancellablePromise<string> {
+    return $Call.ByID(2050522173, text, format);
+}
+
+/**
  * CreateEnvironment adds an environment without connections.
  */
 export function CreateEnvironment(name: string): $CancellablePromise<void> {
@@ -48,11 +55,19 @@ export function Environments(): $CancellablePromise<string[] | null> {
 }
 
 /**
- * FormatSource writes a connection as YAML or JSON to edit as text. What kbx
- * keeps itself (ID, sync source, stored secrets) is left out.
+ * FormatKubeconfig writes a connection's cluster and credentials as a
+ * kubeconfig to edit. The default namespace is left out: it is a field of its own.
  */
-export function FormatSource(c: model$0.Connection, format: string): $CancellablePromise<string> {
-    return $Call.ByID(2699858669, c, format);
+export function FormatKubeconfig(c: model$0.Connection): $CancellablePromise<string> {
+    return $Call.ByID(194174951, c);
+}
+
+/**
+ * HostKubeconfig shows the kubeconfig on the SSH host that a saved ssh-kubectl
+ * connection uses. kubectl hides the credentials, which stay on the host.
+ */
+export function HostKubeconfig(id: string): $CancellablePromise<string> {
+    return $Call.ByID(2067887674, id);
 }
 
 /**
@@ -78,15 +93,6 @@ export function ParseKubeconfig(path: string): $CancellablePromise<$models.Candi
 }
 
 /**
- * ParseSource reads a connection written as YAML or JSON. base is the saved
- * connection being edited (or an empty one): its ID, sync source and stored
- * secrets are kept. Fields may still be missing, as in the form; Save checks them.
- */
-export function ParseSource(text: string, base: model$0.Connection): $CancellablePromise<$models.SaveInput> {
-    return $Call.ByID(741760399, text, base);
-}
-
-/**
  * PickKubeconfig opens a file dialog in ~/.kube and returns the chosen path
  * ("" if cancelled).
  */
@@ -97,6 +103,7 @@ export function PickKubeconfig(): $CancellablePromise<string> {
 /**
  * ReadKubeconfig lists the contexts of a kubeconfig given as YAML or JSON text.
  * Files it names relatively are looked for in ~/.kube, like in the default kubeconfig.
+ * Credentials shown as storedSecret come back empty: Save then keeps the stored ones.
  */
 export function ReadKubeconfig(text: string): $CancellablePromise<$models.PastedContext[] | null> {
     return $Call.ByID(1261173272, text);

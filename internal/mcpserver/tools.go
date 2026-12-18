@@ -107,7 +107,7 @@ func (s *Server) listConnections(_ context.Context, _ *mcp.CallToolRequest, _ li
 
 // via names the SSH host without revealing addresses or credentials.
 func via(c *model.Connection) string {
-	if c.Mode == model.ModeSSHTunnel && c.SSH != nil {
+	if c.Mode != model.ModeDirect && c.SSH != nil {
 		return "ssh " + c.SSH.Host
 	}
 	return "-"
@@ -238,6 +238,9 @@ func (c *call) getTable(r resolved, ns string, in getInput, limit int) (string, 
 		return "", err
 	}
 	if len(tbl.Rows) == 0 {
+		if tbl.Continue != "" {
+			return emptyPageNotice(r.GVR.Resource, tbl.RemainingItemCount, "name a namespace or raise limit"), nil
+		}
 		return fmt.Sprintf("No %s found%s.", r.GVR.Resource, inNamespace(r, ns)), nil
 	}
 	withNS := r.Namespaced && ns == ""
@@ -289,6 +292,9 @@ func (c *call) getYAML(r resolved, ns string, in getInput, limit int) (string, e
 		return "", err
 	}
 	if len(list.Items) == 0 {
+		if list.GetContinue() != "" {
+			return emptyPageNotice(r.GVR.Resource, list.GetRemainingItemCount(), "name a namespace or raise limit"), nil
+		}
 		return fmt.Sprintf("No %s found%s.", r.GVR.Resource, inNamespace(r, ns)), nil
 	}
 	items := make([]any, 0, len(list.Items))
@@ -417,6 +423,9 @@ func (s *Server) events(ctx context.Context, _ *mcp.CallToolRequest, in eventsIn
 		}
 	}
 	if len(items) == 0 {
+		if list.Continue != "" {
+			return text(emptyPageNotice("events", list.RemainingItemCount, "narrow with namespace, kind, name or type"))
+		}
 		return text("No events found.")
 	}
 	out := renderEvents(items, ns == "", clampLimit(in.Limit))
@@ -643,6 +652,17 @@ func clampLimit(n int) int {
 		return defaultLimit
 	}
 	return min(n, maxLimit)
+}
+
+// emptyPageNotice says that a page without items is not the end of the list: a
+// proxy such as Teleport drops what the user may not see after the API server
+// has cut the page, and events are filtered by age here.
+func emptyPageNotice(what string, remaining *int64, hint string) string {
+	more := "more exist"
+	if remaining != nil && *remaining > 0 {
+		more = fmt.Sprintf("%d more exist", *remaining)
+	}
+	return fmt.Sprintf("No %s in the first part of the list, but %s that were not checked — the result is incomplete; %s.\n", what, more, hint)
 }
 
 func moreNotice(shown int, remaining *int64) string {

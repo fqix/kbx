@@ -12,7 +12,7 @@ import { t, useT } from "@/i18n";
 import { NodeTerminal, TerminalSession, TerminalView } from "@/pages/object/TerminalView";
 import { CreateResourceView } from "@/pages/resource/CreateResourceView";
 import { cn } from "@/utils";
-import { connLabel } from "@/utils/connection";
+import { connLabel, isReadOnly } from "@/utils/connection";
 
 /** A tab in the panel. */
 export type TerminalEntry =
@@ -92,7 +92,7 @@ export function TerminalPanel(props: {
   };
 
   const full = props.open && props.maximized;
-  const readOnly = !!props.newFor?.production;
+  const readOnly = !!props.newFor && isReadOnly(props.newFor);
   return (
     <div
       ref={panel}

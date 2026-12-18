@@ -18,6 +18,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/fqix/kbx/internal/cluster"
+	"github.com/fqix/kbx/internal/conncmd"
 	"github.com/fqix/kbx/internal/model"
 	"github.com/fqix/kbx/internal/policy"
 	"github.com/fqix/kbx/internal/remote"
@@ -28,6 +29,7 @@ import (
 // Error codes beyond those in package policy (design doc §8.4).
 const (
 	CodeSSHFailed       = "KBX_SSH_FAILED"
+	CodeConnectCommand  = "KBX_CONNECT_COMMAND_FAILED"
 	CodeKeyringAccess   = "KBX_KEYRING_ACCESS_FAILED"
 	CodeClusterError    = "KBX_CLUSTER_ERROR"
 	defaultTimeout      = 15 * time.Second
@@ -72,11 +74,10 @@ func New(opts Options) *Server {
 	}
 	s := &Server{opts: opts}
 	s.factory = cluster.NewFactory(&store.Config{}, cluster.Options{
-		Secrets:       opts.Secrets,
-		Interactive:   opts.Interactive,
-		LauncherEnv:   opts.LauncherEnv,
-		PreferMCPAuth: true,
-		Progress:      func(key, step string) { opts.Logger.Printf("%s: %s", key, step) },
+		Secrets:     opts.Secrets,
+		Interactive: opts.Interactive,
+		LauncherEnv: opts.LauncherEnv,
+		Progress:    func(key, step string) { opts.Logger.Printf("%s: %s", key, step) },
 	})
 	return s
 }
@@ -127,7 +128,7 @@ type call struct {
 }
 
 // begin loads the config, checks the tool and connection against the policy,
-// makes sure an SSH tunnel is up, and returns a context bounded by the
+// makes sure the connection is ready (connect command, SSH tunnel), and returns a context bounded by the
 // tool timeout. The caller must call the returned cancel func.
 func (s *Server) begin(ctx context.Context, tool, connName string, timeoutSecs int) (*call, context.CancelFunc, error) {
 	cfg, pol, err := s.loadPolicy(tool)
@@ -152,7 +153,7 @@ func (s *Server) begin(ctx context.Context, tool, connName string, timeoutSecs i
 	if err != nil {
 		return nil, nil, mapError(err)
 	}
-	// ssh gets its own, longer timeout.
+	// ssh and the connect command get their own, longer timeout.
 	wctx, wcancel := context.WithTimeout(ctx, sessionSetupTimeout)
 	err = cl.Warm(wctx)
 	wcancel()
@@ -214,6 +215,9 @@ func mapError(err error) error {
 	}
 	if se, ok := errors.AsType[*remote.SSHError](err); ok {
 		return coded(CodeSSHFailed, se.Error())
+	}
+	if ce, ok := errors.AsType[*conncmd.Error](err); ok {
+		return coded(CodeConnectCommand, ce.Error()+"\n(do not retry: the user has to look into it, e.g. by testing the connection in kbx)")
 	}
 	if errors.Is(err, secret.ErrKeyringAccess) {
 		return coded(CodeKeyringAccess, err.Error()+" (unlock the keyring, or open kbx once so it can create the master key)")

@@ -38,7 +38,7 @@ import (
 // over TLS), answering only requests with its random token. The kubeconfig handed to the tools holds
 // that token, never the real credentials, and lives only while kbx runs.
 // Requests go through the connection's own clients, so every connection mode
-// works; production connections are read-only here as everywhere.
+// works; read-only connections are read-only here as everywhere.
 
 type localProxy struct {
 	connID     string
@@ -201,9 +201,9 @@ func (s *BrowseService) proxyHandler(p *localProxy) http.Handler {
 			writeProxyStatus(w, http.StatusNotFound, "KbxUnknownContext", "the connection was deleted")
 			return
 		}
-		if c.Production {
+		if c.ReadOnly() {
 			if reason := readOnlyViolation(r, r.URL.Path); reason != "" {
-				writeProxyStatus(w, http.StatusForbidden, "KbxReadOnly", c.Name+" is marked production, which is read-only: "+reason)
+				writeProxyStatus(w, http.StatusForbidden, "KbxReadOnly", readOnlyError(c).Error()+" ("+reason+")")
 				return
 			}
 		}

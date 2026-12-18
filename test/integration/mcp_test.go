@@ -15,6 +15,7 @@ import (
 	"github.com/fqix/kbx/internal/kubeimport"
 	"github.com/fqix/kbx/internal/mcpserver"
 	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/kbx/internal/policy"
 	"github.com/fqix/kbx/internal/store"
 )
 
@@ -23,7 +24,8 @@ type staticConfig struct{ cfg *store.Config }
 func (s staticConfig) LoadConfig() (*store.Config, error) { return s.cfg, nil }
 
 // mcpSession starts kbx-mcp's server in memory against the kind cluster with
-// a direct connection, one through an SSH host, a namespace-limited one and
+// a direct connection, one through an SSH host, one with the kubectl of that
+// host, a namespace-limited one and
 // one that is not exposed. mods may change the config before the server starts.
 func mcpSession(t *testing.T, mods ...func(*store.Config)) *mcp.ClientSession {
 	t.Helper()
@@ -49,15 +51,21 @@ func mcpSession(t *testing.T, mods ...func(*store.Config)) *mcp.ClientSession {
 		c.Cluster.Auth.KeyRef, c.Cluster.Auth.TokenRef = "key", "tok"
 		return c
 	}
+	kubectl := kubectlConnection(t)
+	kubectl.ID, kubectl.Name, kubectl.DefaultNamespace = "k", "kind-kubectl", "kube-system"
+	own := tunnel("o", "kind-kubectl-own", "kube-system") // the host's kubectl with kbx's kubeconfig
+	own.Mode = model.ModeSSHKubectl
 	cfg := &store.Config{
 		Connections: []model.Connection{
 			direct,
 			tunnel("s", "kind-ssh", "kube-system"),
+			kubectl,
+			own,
 			tunnel("l", "kind-limited", ""),
 			tunnel("h", "kind-hidden", ""),
 		},
 		MCP: model.MCPPolicy{
-			AllowedConnections: []string{"d", "s", "l"},
+			AllowedConnections: []string{"d", "s", "k", "o", "l"},
 			Connections: map[string]model.ConnPolicy{
 				"l": {Namespaces: []string{"kube-system"}, DeniedResources: []string{"configmaps"}},
 			},
@@ -151,7 +159,7 @@ func TestMCPTools(t *testing.T) {
 		t.Fatalf("an unexposed connection was listed:\n%s", out)
 	}
 
-	for _, conn := range []string{"kind-direct", "kind-ssh"} {
+	for _, conn := range []string{"kind-direct", "kind-ssh", "kind-kubectl", "kind-kubectl-own"} {
 		t.Run(conn, func(t *testing.T) {
 			mustOK(t, cs, "kbx_api_resources", map[string]any{"connection": conn, "keyword": "deploy"}, "deployments", "apps/v1")
 			mustOK(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "po", "namespace": "kube-system"}, "NAME", "READY", "kube-apiserver")
@@ -179,6 +187,12 @@ func TestMCPTools(t *testing.T) {
 			mustErr(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "nosuchthings"}, "unknown resource")
 		})
 	}
+
+	// kubectl over SSH stays read-only when writes are allowed
+	t.Run("kubectl refuses writes", func(t *testing.T) {
+		rw := mcpSession(t, func(c *store.Config) { c.MCP.Mode, c.MCP.AllowedTools = model.MCPReadWrite, policy.AllTools })
+		mustErr(t, rw, "kbx_delete", map[string]any{"connection": "kind-kubectl", "resource": "pods", "name": "nosuchpod"}, "KBX_READ_ONLY")
+	})
 
 	t.Run("limited", func(t *testing.T) {
 		mustOK(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods", "namespace": "kube-system"}, "kube-apiserver")

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fqix/kbx/internal/cluster"
 	"github.com/fqix/kbx/internal/model"
 	"github.com/fqix/kbx/internal/policy"
 	"github.com/fqix/kbx/internal/secret"
@@ -106,16 +107,6 @@ func TestSaveSecrets(t *testing.T) {
 		t.Fatalf("want only the key stored: %+v, %d secrets", list[0], secretCount(t, st))
 	}
 
-	// MCP credentials are stored separately
-	c = list[0].Connection
-	c.MCPAuth = &model.AuthConfig{Type: model.AuthToken}
-	if _, err := svc.Save(SaveInput{Connection: c, MCPToken: "ro"}); err != nil {
-		t.Fatal(err)
-	}
-	if secretCount(t, st) != 2 {
-		t.Fatal("the MCP token should be stored too")
-	}
-
 	// delete removes the secrets and MCP references
 	if err := NewMCPService(core).SaveSettings(model.MCPPolicy{AllowedConnections: []string{id}, Connections: map[string]model.ConnPolicy{id: {ReadOnly: true}}}); err != nil {
 		t.Fatal(err)
@@ -155,11 +146,68 @@ func TestSaveValidation(t *testing.T) {
 		"unknown auth type":        {Name: "a", Mode: model.ModeDirect, Cluster: cluster("basic")},
 		"unknown mode":             {Name: "a", Mode: "telnet"},
 		"invalid proxy":            {Name: "a", Mode: model.ModeDirect, Cluster: badProxy},
+		"kubectl context":          {Name: "a", Mode: model.ModeSSHKubectl, SSH: &model.SSHTarget{Host: "x"}, Kubectl: &model.KubectlTarget{Context: " "}},
 	}
 	for want, c := range cases {
 		if _, err := svc.Save(SaveInput{Connection: c}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want error %q, got %v", want, err)
 		}
+	}
+}
+
+// Switching a connection to ssh-kubectl leaves no credentials behind, and
+// makes it read-only wherever production connections are.
+func TestSSHKubectlConnection(t *testing.T) {
+	core, st := newCore(t, nil)
+	svc, b := NewConnectionService(core), NewBrowseService(core)
+	id, err := svc.Save(SaveInput{Connection: direct("dev", model.AuthToken), Token: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.writeOptions(id, false, false); err != nil {
+		t.Fatalf("a direct connection is writable: %v", err)
+	}
+	c := direct("dev", model.AuthToken)
+	c.Cluster = nil
+	c.ID, c.Mode, c.SSH, c.Kubectl = id, model.ModeSSHKubectl, &model.SSHTarget{Host: "jump"}, &model.KubectlTarget{Context: "dev-ctx "}
+	c.ConnectCommand = " login "
+	if _, err := svc.Save(SaveInput{Connection: c}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := svc.List()
+	if got := list[0]; got.Cluster != nil || got.Kubectl.Context != "dev-ctx" || got.ConnectCommand != "login" || secretCount(t, st) != 0 {
+		t.Errorf("saved %+v with %d secrets", got, secretCount(t, st))
+	}
+	if _, err := b.writeOptions(id, false, false); err == nil || !strings.Contains(err.Error(), "read-only") {
+		t.Errorf("writes: %v", err)
+	}
+	if err := b.checkWritable(id); err == nil {
+		t.Error("exec and port-forward should be refused")
+	}
+	// with a kubeconfig of its own it keeps that, encrypted, and not the host's context
+	c = direct("dev", model.AuthToken)
+	c.ID, c.Mode, c.SSH, c.Kubectl = id, model.ModeSSHKubectl, &model.SSHTarget{Host: "jump"}, &model.KubectlTarget{Context: "x"}
+	if _, err := svc.Save(SaveInput{Connection: c, Token: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = svc.List(); list[0].Cluster == nil || list[0].Cluster.Auth.TokenRef == "" || list[0].Kubectl != nil || secretCount(t, st) != 1 {
+		t.Errorf("with its own kubeconfig: %+v with %d secrets", list[0], secretCount(t, st))
+	}
+	if err := b.checkWritable(id); err == nil {
+		t.Error("exec and port-forward should still be refused")
+	}
+	c.Cluster = &model.ClusterAccess{Server: "https://a", Auth: model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "tsh"}}}
+	if _, err := svc.Save(SaveInput{Connection: c}); !errors.Is(err, cluster.ErrRemoteExec) {
+		t.Errorf("an exec plugin would run on the host: %v", err)
+	}
+	// back to direct: the kubectl settings go, the commands stay
+	c = direct("dev", model.AuthToken)
+	c.ID, c.Kubectl, c.ConnectCommand = id, &model.KubectlTarget{Context: "x"}, "login"
+	if _, err := svc.Save(SaveInput{Connection: c, Token: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = svc.List(); list[0].Kubectl != nil || list[0].ConnectCommand != "login" {
+		t.Errorf("back to direct: %+v", list[0])
 	}
 }
 

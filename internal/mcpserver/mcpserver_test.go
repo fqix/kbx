@@ -3,6 +3,9 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +14,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/fqix/kbx/internal/conncmd"
 	"github.com/fqix/kbx/internal/model"
 	"github.com/fqix/kbx/internal/policy"
 	"github.com/fqix/kbx/internal/remote"
@@ -22,9 +26,14 @@ type staticConfig struct{ cfg *store.Config }
 
 func (s staticConfig) LoadConfig() (*store.Config, error) { return s.cfg, nil }
 
+// staticSecrets is the value of every secret.
+type staticSecrets string
+
+func (s staticSecrets) GetSecret(model.SecretRef) ([]byte, error) { return []byte(s), nil }
+
 func connect(t *testing.T, cfg *store.Config) *mcp.ClientSession {
 	t.Helper()
-	s := New(Options{Config: staticConfig{cfg}})
+	s := New(Options{Config: staticConfig{cfg}, Secrets: staticSecrets("t")})
 	t.Cleanup(s.Close)
 	ms, err := s.MCPServer("test")
 	if err != nil {
@@ -104,6 +113,46 @@ func TestToolList(t *testing.T) {
 	}
 }
 
+// Teleport drops the objects the user may not see after the API server has cut
+// the page, so a page can be empty although more follow: that is not "none".
+func TestEmptyPage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		meta := `"metadata":{"continue":"next","remainingItemCount":276}`
+		switch {
+		case r.URL.Path == "/api":
+			fmt.Fprint(w, `{"kind":"APIVersions","versions":["v1"]}`)
+		case r.URL.Path == "/apis":
+			fmt.Fprint(w, `{"kind":"APIGroupList","apiVersion":"v1","groups":[]}`)
+		case r.URL.Path == "/api/v1":
+			fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"v1","resources":[{"name":"pods","namespaced":true,"kind":"Pod","verbs":["list"]},{"name":"events","namespaced":true,"kind":"Event","verbs":["list"]}]}`)
+		case r.URL.Path == "/api/v1/events":
+			fmt.Fprint(w, `{"kind":"EventList","apiVersion":"v1",`+meta+`,"items":[]}`)
+		case strings.Contains(r.Header.Get("Accept"), "as=Table"):
+			fmt.Fprint(w, `{"kind":"Table","apiVersion":"meta.k8s.io/v1",`+meta+`,"columnDefinitions":[],"rows":[]}`)
+		default:
+			fmt.Fprint(w, `{"kind":"PodList","apiVersion":"v1",`+meta+`,"items":[]}`)
+		}
+	}))
+	defer srv.Close()
+	cfg := testConfig()
+	cfg.Connections[0].Cluster = &model.ClusterAccess{Server: srv.URL, Auth: model.AuthConfig{Type: model.AuthToken, TokenRef: "t"}}
+	cs := connect(t, cfg)
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"kbx_get", map[string]any{"resource": "pods"}},
+		{"kbx_get", map[string]any{"resource": "pods", "output": "yaml"}},
+		{"kbx_events", map[string]any{}},
+	} {
+		c.args["connection"], c.args["all_namespaces"], c.args["limit"] = "dev", true, 3
+		if out, isErr := callText(t, cs, c.tool, c.args); isErr || !strings.Contains(out, "276 more exist") || !strings.Contains(out, "incomplete") {
+			t.Errorf("%s %v: %q", c.tool, c.args["output"], out)
+		}
+	}
+}
+
 func TestWriteDenied(t *testing.T) {
 	cfg := testConfig()
 	cfg.MCP.AllowedTools = policy.AllTools
@@ -170,6 +219,7 @@ func TestMapError(t *testing.T) {
 		code string
 	}{
 		{&remote.SSHError{Stage: "port forwarding", Err: errors.New("x")}, CodeSSHFailed},
+		{&conncmd.Error{What: "connect command", Err: errors.New("x")}, CodeConnectCommand},
 		{secret.ErrKeyringAccess, CodeKeyringAccess},
 		{apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "x", errors.New("rbac")), CodeClusterError},
 		{context.DeadlineExceeded, CodeClusterError},

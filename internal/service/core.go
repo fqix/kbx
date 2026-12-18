@@ -100,15 +100,14 @@ func findIndex(cfg *store.Config, id string) int {
 
 // secretRefs lists the secret refs a connection owns.
 func secretRefs(c *model.Connection) []model.SecretRef {
+	a := authOf(c)
+	if a == nil {
+		return nil
+	}
 	var refs []model.SecretRef
-	for _, a := range []*model.AuthConfig{authOf(c), c.MCPAuth} {
-		if a == nil {
-			continue
-		}
-		for _, r := range []model.SecretRef{a.TokenRef, a.KeyRef} {
-			if r != "" {
-				refs = append(refs, r)
-			}
+	for _, r := range []model.SecretRef{a.TokenRef, a.KeyRef} {
+		if r != "" {
+			refs = append(refs, r)
 		}
 	}
 	return refs

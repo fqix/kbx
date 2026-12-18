@@ -35,12 +35,15 @@ Two binaries share `internal/*` and a data directory (`os.UserConfigDir()/kbx` o
 Cluster access (`internal/cluster`): `cluster.Factory` caches `rest.Config` and clients per connection, rebuilt when the connection's content hash changes. Connection modes:
 - `direct`: client-go straight to the API server. `Proxy` must always be set explicitly (nil makes client-go fall back to `HTTPS_PROXY`).
 - `ssh-tunnel` (`internal/remote/tunnel.go`): like `direct`, through `ssh -N -L` to a private Unix socket (a loopback port on Windows). Clients reach it as a password-protected HTTP proxy inside this process, because client-go's WebSocket transport ignores `rest.Config.Dial`.
+- `ssh-kubectl` (`internal/remote/kubectl.go`): an `http.RoundTripper` that turns each GET into `kubectl get` on the SSH host (`--raw`, or the printed table for Table requests), with the host's kubeconfig or, if the connection has a cluster, kbx's own through standard input (never a file or an argument; exec plugins are refused). Always read-only: everything else is refused there. Words are quoted for the host's shell; keep it that way.
 
-In `ssh-tunnel` mode, password/OTP/host-key prompts come back through `internal/askpass` as GUI dialogs; `kbx-mcp` runs ssh in `BatchMode`.
+A connection's connect command (`internal/conncmd`, e.g. a login) runs before first use and again when a login seems to have expired, under a lock file shared by all kbx processes; after a failure it waits a minute, so that logins do not lock an account.
+
+In the ssh modes, password/OTP/host-key prompts come back through `internal/askpass` as GUI dialogs; `kbx-mcp` runs ssh in `BatchMode`.
 
 Shared Kubernetes logic lives in `internal/kube` (resource resolution, server-side Table requests) and is used by both the GUI and MCP. Helm releases are decoded directly from the in-cluster release Secrets/ConfigMaps (no Helm SDK); Helm writes shell out to the local `helm` binary.
 
-The local auth proxy (`internal/service/localproxy.go`) serves a per-connection HTTPS reverse proxy on 127.0.0.1 with a random token, so the in-app terminal's `kubectl`/`helm` and the Helm actions (which run the local `helm`) reach any connection mode without real credentials on disk. On production connections it lets only reads through (`readonly.go`).
+The local auth proxy (`internal/service/localproxy.go`) serves a per-connection HTTPS reverse proxy on 127.0.0.1 with a random token, so the in-app terminal's `kubectl`/`helm` and the Helm actions (which run the local `helm`) reach any connection mode without real credentials on disk. On read-only connections it lets only reads through (`readonly.go`).
 
 Plugins (`internal/plugin`) are local processes that return UI blocks rendered by kbx's own components; they reach the cluster only through kbx callbacks, filtered by the permissions the user approved.
 
@@ -48,7 +51,7 @@ The AI chat (`internal/chat`, `ChatService`, design doc §10.1) answers through 
 
 ### Safety invariants
 
-Production connections are read-only on every path, and new code paths must enforce this too: GUI actions (edit, delete, drain, shell, port-forward, Helm writes), the local proxy, plugins and `kbx-mcp`. MCP defaults are the strictest: read-only mode, no connection exposed until the user allows it. Secret values stay masked unless the user explicitly reveals them in the GUI.
+Production and `ssh-kubectl` connections are read-only on every path (`Connection.ReadOnly()`, `isReadOnly()` in the frontend), and new code paths must enforce this too: GUI actions (edit, delete, drain, shell, port-forward, Helm writes), the local proxy, plugins and `kbx-mcp`. MCP defaults are the strictest: read-only mode, no connection exposed until the user allows it. Secret values stay masked unless the user explicitly reveals them in the GUI.
 
 ## Conventions
 

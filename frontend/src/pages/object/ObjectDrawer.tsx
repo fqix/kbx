@@ -24,6 +24,7 @@ import { useAnnounceObject } from "@/utils/openObject";
 import { cn } from "@/utils";
 import { groupOfResource, targetKey, type ObjectTarget } from "@/utils/k8s";
 import { ObjectDetails } from "./details";
+import { isReadOnly, readOnlyReason } from "@/utils/connection";
 
 export const SCALABLE = ["Deployment", "StatefulSet", "ReplicaSet", "ReplicationController"];
 export const RESTARTABLE = ["Deployment", "StatefulSet", "DaemonSet"];
@@ -122,7 +123,7 @@ function DrawerBody(props: {
   const isNode = target.kind === "Node";
   const isCronJob = target.kind === "CronJob";
   const hasShell = isPod || isNode;
-  const readOnly = !!props.conn.production;
+  const readOnly = isReadOnly(props.conn);
   const unavailable = target.tab === "logs" && !isPod;
   const [tab, setTab] = useState<string>(unavailable ? "overview" : (target.tab ?? "overview"));
   const [forwarding, setForwarding] = useState(false);
@@ -147,7 +148,7 @@ function DrawerBody(props: {
       .catch(() => setToggled(null));
   }, [props.conn.id, target.resource, target.namespace, target.name, props.version, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const actionButton = (a: ObjectAction, label: string, Icon: typeof RotateCwIcon) => (
-    <Tip label={readOnly ? t("object.productionTip") : label}>
+    <Tip label={readOnly ? readOnlyReason(props.conn) : label}>
       <span>
         <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setAction(a)}>
           <Icon /> {label}
@@ -175,7 +176,7 @@ function DrawerBody(props: {
         {RESTARTABLE.includes(target.kind) && actionButton("restart", t("object.actions.restart"), RotateCwIcon)}
         {isNode && toggled !== null && (toggled ? actionButton("uncordon", t("object.actions.uncordon"), PlayIcon) : actionButton("cordon", t("object.actions.cordon"), PauseIcon))}
         {isNode && (
-          <Tip label={readOnly ? t("object.productionTip") : t("object.actions.drainTip")}>
+          <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.drainTip")}>
             <span>
               <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setDraining(true)}>
                 <ArrowDownToLineIcon /> {t("object.actions.drain")}
@@ -186,7 +187,7 @@ function DrawerBody(props: {
         {isCronJob && actionButton("trigger", t("object.actions.runNow"), PlayIcon)}
         {isCronJob && toggled !== null && (toggled ? actionButton("resume", t("object.actions.resume"), PlayIcon) : actionButton("suspend", t("object.actions.suspend"), PauseIcon))}
         {hasShell && (
-          <Tip label={readOnly ? t("object.productionTip") : isNode ? t("object.actions.nodeShellTip") : t("object.actions.podShellTip")}>
+          <Tip label={readOnly ? readOnlyReason(props.conn) : isNode ? t("object.actions.nodeShellTip") : t("object.actions.podShellTip")}>
             <span>
               <Button
                 variant="ghost"
@@ -200,7 +201,7 @@ function DrawerBody(props: {
           </Tip>
         )}
         {forwardable && (
-          <Tip label={readOnly ? t("object.productionTip") : t("object.actions.forwardTip")}>
+          <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.forwardTip")}>
             <span>
               <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setForwarding(true)}>
                 <ArrowRightLeftIcon /> {t("object.actions.forward")}
@@ -271,7 +272,7 @@ function DrawerBody(props: {
           <ObjectDetails objRef={ref} version={props.version + version} onOpen={props.onOpen} />
         </TabsContent>
         <TabsContent value="yaml" className="min-h-0">
-          <YamlView objRef={ref} kind={target.kind} readOnly={readOnly} version={version} />
+          <YamlView objRef={ref} kind={target.kind} readOnly={readOnly ? readOnlyReason(props.conn) : ""} version={version} />
         </TabsContent>
         <TabsContent value="events" className="min-h-0">
           <EventsView objRef={ref} />
@@ -286,7 +287,7 @@ function DrawerBody(props: {
   );
 }
 
-function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind: string; readOnly: boolean; version: number }) {
+function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind: string; readOnly: string /* why, or "" */; version: number }) {
   const t = useT();
   const [yaml, setYaml] = useState("");
   const [error, setError] = useState("");
@@ -380,12 +381,12 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
         <Button variant="ghost" size="xs" onClick={() => void load(showSecrets)}>
           <RefreshCwIcon /> {t("common.reload")}
         </Button>
-        <Tip label={readOnly ? t("object.productionTip") : masked ? t("object.yaml.showToEdit") : t("object.yaml.editTip")}>
+        <Tip label={readOnly ? readOnly : masked ? t("object.yaml.showToEdit") : t("object.yaml.editTip")}>
           <span>
             <Button
               variant="ghost"
               size="xs"
-              disabled={readOnly || masked || !yaml}
+              disabled={!!readOnly || masked || !yaml}
               onClick={() => {
                 setSaved(null);
                 setDraft({ original: yaml, text: yaml });

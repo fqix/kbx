@@ -38,6 +38,7 @@ import { useT } from "@/i18n";
 import { ObjectDrawer, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
 import { cn } from "@/utils";
 import { cellTone, formatBytes, formatCores, targetKey, TONE_TEXT, type DrawerTab, type ObjectTarget } from "@/utils/k8s";
+import { isReadOnly, readOnlyReason } from "@/utils/connection";
 
 /** A row of the merged table. */
 interface Row {
@@ -61,7 +62,7 @@ const USAGE_REFRESH_MS = 30_000;
 export function ResourceListPage(props: { conn: ConnectionView; resource: string; title: string; namespaced: boolean }) {
   const t = useT();
   const { conn, resource } = props;
-  const readOnly = !!conn.production;
+  const readOnly = isReadOnly(conn);
   const terminals = useTerminals();
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [nsError, setNsError] = useState("");
@@ -262,7 +263,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
         {picked.size > 0 && (
           <>
             <span className="text-xs text-muted-foreground">{t("resource.list.selected", { count: picked.size })}</span>
-            <Tip label={readOnly ? t("object.productionTip") : t("resource.list.deleteSelected")}>
+            <Tip label={readOnly ? readOnlyReason(conn) : t("resource.list.deleteSelected")}>
               <span>
                 <Button variant="ghost" size="xs" className="text-destructive" disabled={readOnly} onClick={() => setBatchDelete(true)}>
                   <Trash2Icon /> {t("common.delete")}
@@ -274,7 +275,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
             </Button>
           </>
         )}
-        <Tip label={readOnly ? t("object.productionTip") : t("resource.list.applyTip")}>
+        <Tip label={readOnly ? readOnlyReason(conn) : t("resource.list.applyTip")}>
           <span>
             <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setApplying(true)}>
               <FilePlus2Icon /> {t("resource.list.applyYaml")}

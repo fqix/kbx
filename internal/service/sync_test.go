@@ -179,3 +179,49 @@ contexts: [{name: admin@kubernetes, context: {cluster: kubernetes, user: admin}}
 	write("e", "c") // a new one comes first
 	want(map[string]string{"c": c, "e": ""})
 }
+
+// A synced connection that was changed to use the kubeconfig on an SSH host
+// must not get the file's credentials: they would be sent to that host.
+func TestSyncKeepsHostKubeconfig(t *testing.T) {
+	core, st := newCore(t, nil)
+	app := NewAppService(core)
+	file := filepath.Join(t.TempDir(), "config")
+	write := func(token string) {
+		if err := os.WriteFile(file, []byte(strings.ReplaceAll(syncKubeconfig, "%TOKEN%", token)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("t1")
+	if err := app.SaveSettings(model.AppSettings{KubeconfigSync: []string{file}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncKubeconfigs(); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := core.load()
+	svc := NewConnectionService(core)
+	for _, c := range cfg.Connections {
+		c.Mode, c.SSH, c.Cluster, c.Kubectl = model.ModeSSHKubectl, &model.SSHTarget{Host: "jump"}, nil, &model.KubectlTarget{Context: "x"}
+		if _, err := svc.Save(SaveInput{Connection: c}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("t2")
+	for range 2 {
+		if res, err := app.SyncKubeconfigs(); err != nil || len(res.Added)+len(res.Updated)+len(res.Removed) != 0 {
+			t.Fatalf("sync: %+v %v", res, err)
+		}
+	}
+	after, _ := core.load()
+	if len(after.Connections) != len(cfg.Connections) || len(cfg.Connections) == 0 {
+		t.Fatalf("connections: %+v", after.Connections)
+	}
+	for _, c := range after.Connections {
+		if c.Cluster != nil || c.Kubectl == nil {
+			t.Errorf("%s got the file's cluster: %+v", c.Name, c)
+		}
+	}
+	if n := secretCount(t, st); n != 0 {
+		t.Errorf("%d secrets stored", n)
+	}
+}

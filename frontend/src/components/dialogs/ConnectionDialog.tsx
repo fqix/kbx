@@ -1,20 +1,12 @@
-// Edit a connection: Basic, Access, Cluster and MCP tabs, or the same
-// settings as YAML or JSON text, with a draft connection test in the footer
-// (DBX connection dialog layout).
-import { useRef, useState } from "react";
-import { LoaderCircleIcon, PlugZapIcon } from "lucide-react";
-import {
-  ConnectionService,
-  errorMessage,
-  type AuthConfig,
-  type ClusterAccess,
-  type Connection,
-  type ConnectionView,
-  type TestResult,
-} from "@/api";
+// Create or edit a connection: its cluster and credentials as a kubeconfig, how
+// to reach it, and the rest under More settings, with a draft connection test
+// in the footer.
+import { useEffect, useRef, useState } from "react";
+import { ChevronDownIcon, ChevronRightIcon, LoaderCircleIcon, PlugZapIcon } from "lucide-react";
+import { ConnectionService, errorMessage, type Connection, type ConnectionView, type PastedContext, type TestResult } from "@/api";
 import { Field, Notice, SuggestInput } from "@/components/common";
 import { YamlEditor } from "@/components/common/YamlEditor";
-import { DraftTest, HostFields, RoutePicker, useModeOptions } from "@/components/dialogs/ConnectionTarget";
+import { CommandFields, DraftTest, HostFields, RoutePicker, useModeOptions } from "@/components/dialogs/ConnectionTarget";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,98 +14,209 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useProgressOp } from "@/hooks";
 import { useT } from "@/i18n";
-import { AUTH_LABELS, AUTH_TYPES, type Mode } from "@/types";
-import { base64ToText, cn, joinList, splitList, textToBase64 } from "@/utils";
+import type { Mode } from "@/types";
 import { connLabel } from "@/utils/connection";
 
 interface Secrets {
   token: string;
   clientKey: string;
-  mcpToken: string;
-  mcpClientKey: string;
 }
 
-type View = "form" | "yaml" | "json";
+type Format = "yaml" | "json";
 
-const emptyCluster = (): ClusterAccess => ({ server: "", auth: { type: "token" } });
+const PLACEHOLDER = `apiVersion: v1
+kind: Config
+clusters: …
+users: …
+contexts: …`;
 
-// Fills in the sub-objects a mode needs so the form can bind to them.
-function normalize(c: Connection): Connection {
-  const n: Connection = { ...c };
-  if (n.mode !== "direct") n.ssh = n.ssh ?? { host: "" };
-  n.cluster = n.cluster ?? emptyCluster();
-  return n;
+// Fills in the SSH host the form binds to.
+const normalize = (c: Connection): Connection => (c.mode === "direct" ? c : { ...c, ssh: c.ssh ?? { host: "" } });
+
+const blank = (env?: string): ConnectionView => ({
+  id: "",
+  name: "",
+  env,
+  mode: "direct",
+  has_token: false,
+  has_key: false,
+  exposed_to_mcp: false,
+});
+
+/** The context to take: the chosen one, else the current one, else the first that works. */
+function pick(contexts: PastedContext[], chosen: string): PastedContext | undefined {
+  const ok = contexts.filter((c) => !c.unsupported);
+  return contexts.find((c) => c.context === chosen) ?? ok.find((c) => c.current) ?? ok[0] ?? contexts[0];
 }
 
-export function ConnectionDialog(props: { initial: ConnectionView; envs: string[]; onClose: () => void; onSaved: (id: string) => void }) {
+/** Without initial it creates a connection, in the environment env. */
+export function ConnectionDialog(props: { initial?: ConnectionView; env?: string; envs: string[]; onClose: () => void; onSaved: (id: string) => Promise<void> }) {
   const t = useT();
-  const view = props.initial;
-  const [conn, setConn] = useState<Connection>(() => normalize(props.initial));
-  const [secrets, setSecrets] = useState<Secrets>({ token: "", clientKey: "", mcpToken: "", mcpClientKey: "" });
-  const [tab, setTab] = useState("basic");
-  const [shown, setShown] = useState<View>("form");
-  const [source, setSource] = useState(""); // the text, while shown as YAML or JSON
-  const latest = useRef(""); // the same, for a click that comes before the last edit is rendered
+  const creating = !props.initial;
+  const [view] = useState(() => props.initial ?? blank(props.env));
+  const [conn, setConn] = useState<Connection>(() => normalize(view));
+  const [secrets, setSecrets] = useState<Secrets>({ token: "", clientKey: "" });
+  const [more, setMore] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const testOp = useProgressOp();
   const modes = useModeOptions();
 
-  const set = (patch: Partial<Connection>) => setConn((c) => normalize({ ...c, ...patch }));
-  const setCluster = (patch: Partial<ClusterAccess>) => setConn((c) => ({ ...c, cluster: { ...(c.cluster ?? emptyCluster()), ...patch } }));
-  const setAuth = (patch: Partial<AuthConfig>) =>
-    setConn((c) => {
-      const cl = c.cluster ?? emptyCluster();
-      return { ...c, cluster: { ...cl, auth: { ...cl.auth, ...patch } } };
-    });
-  const setMCPAuth = (patch: Partial<AuthConfig> | null) =>
-    setConn((c) => ({ ...c, mcp_auth: patch === null ? null : { ...(c.mcp_auth ?? { type: "token" }), ...patch } }));
+  const [kubeconfig, setKubeconfig] = useState<string | null>(view.cluster ? null : ""); // null: being written from the saved cluster
+  const latest = useRef(""); // the same, for a click that comes before the last edit is rendered
+  const [hostText, setHostText] = useState<string | null>(null); // the kubeconfig on the SSH host, as shown here: without credentials
+  const [hostLoading, setHostLoading] = useState(view.mode === "ssh-kubectl" && !view.cluster);
+  const [format, setFormat] = useState<Format>("yaml");
+  const [contexts, setContexts] = useState<PastedContext[]>([]);
+  const [chosen, setChosen] = useState("");
+  const [kubeconfigError, setKubeconfigError] = useState("");
+  // the text and context that conn has the cluster of, and the name and namespace taken from them
+  const filled = useRef({ key: "", name: "", namespace: "" });
+  const keyOf = (text: string) => `${chosen}\n${text}`;
 
+  const set = (patch: Partial<Connection>) => setConn((c) => normalize({ ...c, ...patch }));
   const mode = conn.mode as Mode;
-  const cluster = conn.cluster ?? emptyCluster();
+  const remote = mode === "ssh-kubectl";
+  const onHost = hostText !== null && kubeconfig === hostText;
+  const hostConfig = remote && (onHost || !kubeconfig?.trim()); // without one of its own, kubectl uses the one on the SSH host
   const edit = (text: string) => {
     latest.current = text;
-    setSource(text);
+    setError("");
+    setKubeconfig(text);
   };
 
-  // What the form or the text says now. Secrets missing from the text keep what was typed before.
-  const current = async (): Promise<{ conn: Connection; secrets: Secrets }> => {
-    if (shown === "form") return { conn, secrets };
-    const p = await ConnectionService.ParseSource(latest.current, props.initial);
+  useEffect(() => {
+    if (!view.cluster) return;
+    ConnectionService.FormatKubeconfig(view).then(
+      (text) => {
+        filled.current.key = keyOf(text); // untouched, it changes nothing
+        edit(text);
+      },
+      (e) => {
+        setKubeconfigError(errorMessage(e));
+        edit("");
+      },
+    );
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, for the connection the dialog was opened with
+
+  // shows the kubeconfig on the SSH host, unless something was typed meanwhile
+  useEffect(() => {
+    if (!hostLoading) return;
+    let live = true;
+    ConnectionService.HostKubeconfig(view.id)
+      .then(
+        (text) => {
+          if (!live || latest.current) return;
+          setHostText(text);
+          edit(text);
+        },
+        (e) => live && setKubeconfigError(errorMessage(e)),
+      )
+      .finally(() => live && setHostLoading(false));
+    return () => {
+      live = false;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, for the connection the dialog was opened with
+
+  const setHost = (patch: Partial<Connection>) => {
+    set(patch);
+    if (!patch.kubectl && patch.ssh?.host === conn.ssh?.host) return;
+    setHostLoading(false);
+    if (onHost) edit(""); // it is another one now
+    setHostText(null);
+  };
+
+  // Takes the cluster of a context, and its name and namespace unless the user
+  // typed others. A secret shown as stored is empty here, so the stored one stays.
+  const fillConn = (old: Connection, c: PastedContext, auto: { name: string; namespace: string }): Connection => {
+    const from = c.input.connection;
+    const stored = view.cluster?.auth;
     return {
-      conn: normalize(p.connection),
-      secrets: {
-        token: p.token || secrets.token,
-        clientKey: p.client_key || secrets.clientKey,
-        mcpToken: p.mcp_token || secrets.mcpToken,
-        mcpClientKey: p.mcp_client_key || secrets.mcpClientKey,
+      ...old,
+      name: old.name === auto.name ? c.context : old.name,
+      default_namespace: (old.default_namespace ?? "") === auto.namespace ? from.default_namespace : old.default_namespace,
+      cluster: from.cluster && {
+        ...from.cluster,
+        use_env_proxy: old.cluster?.use_env_proxy, // not in a kubeconfig
+        auth: { ...from.cluster.auth, token_ref: stored?.token_ref, key_ref: stored?.key_ref },
       },
     };
   };
-  const input = async () => {
-    const { conn: connection, secrets: s } = await current();
-    return { connection, token: s.token, client_key: s.clientKey, mcp_token: s.mcpToken, mcp_client_key: s.mcpClientKey };
-  };
+  const fillSecrets = (c: PastedContext): Secrets => ({ token: c.input.token ?? "", clientKey: c.input.client_key ?? "" });
 
-  const show = async (next: View) => {
-    setError("");
-    try {
-      const c = await current();
-      if (next !== "form") edit(await ConnectionService.FormatSource(c.conn, next));
-      setConn(c.conn);
-      setSecrets(c.secrets);
-      setShown(next);
-    } catch (e) {
-      setError(errorMessage(e)); // stay on the text until it can be read
+  // read the kubeconfig once typing pauses
+  useEffect(() => {
+    if (kubeconfig === null || filled.current.key === keyOf(kubeconfig)) return;
+    if (!kubeconfig.trim() || onHost) {
+      setContexts([]);
+      setKubeconfigError("");
+      return;
     }
+    let live = true;
+    const timer = setTimeout(() => {
+      ConnectionService.ReadKubeconfig(kubeconfig).then(
+        (list) => {
+          if (!live) return;
+          setContexts(list ?? []);
+          setKubeconfigError("");
+          const c = pick(list ?? [], chosen);
+          if (!c || c.unsupported) return;
+          const auto = filled.current;
+          // a saved connection keeps its name, and its namespace if it has one
+          const ns = c.input.connection.default_namespace ?? "";
+          filled.current = { key: keyOf(kubeconfig), name: creating ? c.context : "", namespace: creating || !view.default_namespace ? ns : "" };
+          setConn((old) => fillConn(old, c, auto));
+          setSecrets(fillSecrets(c));
+        },
+        (e) => {
+          if (!live) return;
+          filled.current.key = ""; // read it again, even if the edit is undone
+          setContexts([]);
+          setKubeconfigError(errorMessage(e));
+        },
+      );
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [kubeconfig, chosen]); // eslint-disable-line react-hooks/exhaustive-deps -- an edit of the form must not fill it in again
+
+  const convert = async (next: Format) => {
+    const text = latest.current;
+    if (text.trim()) {
+      try {
+        const out = await ConnectionService.ConvertKubeconfig(text, next);
+        if (filled.current.key === keyOf(text)) filled.current.key = keyOf(out);
+        if (text === hostText) setHostText(out);
+        edit(out);
+      } catch (e) {
+        setKubeconfigError(errorMessage(e)); // stay until it can be read
+        return;
+      }
+    }
+    setFormat(next);
   };
 
-  const keepHint = (stored: boolean | undefined) => (stored ? t("connection.dialog.keepStored") : undefined);
+  // What the form says now, with a kubeconfig that is not filled in yet or cannot be.
+  const input = async () => {
+    let c = conn;
+    let s = secrets;
+    const text = latest.current;
+    if (!text.trim() || text === hostText) {
+      if (!remote) throw new Error(t(text.trim() ? "connection.new.hostOnly" : "connection.new.empty"));
+      c = { ...conn, cluster: null };
+    } else if (filled.current.key !== keyOf(text)) {
+      const from = pick((await ConnectionService.ReadKubeconfig(text)) ?? [], chosen);
+      if (from?.unsupported) throw new Error(`${from.context}: ${from.unsupported}`);
+      if (from) [c, s] = [fillConn(conn, from, filled.current), fillSecrets(from)];
+    }
+    return { connection: c, token: s.token, client_key: s.clientKey };
+  };
 
   const test = async () => {
     setTestResult(null);
@@ -129,7 +232,7 @@ export function ConnectionDialog(props: { initial: ConnectionView; envs: string[
     setSaving(true);
     setError("");
     try {
-      props.onSaved(await ConnectionService.Save(await input()));
+      await props.onSaved(await ConnectionService.Save(await input()));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -137,58 +240,65 @@ export function ConnectionDialog(props: { initial: ConnectionView; envs: string[
     }
   };
 
+  const loading = kubeconfig === null;
+  const context = pick(contexts, chosen);
+  const kubeconfigHint = [
+    hostLoading ? t("connection.new.hostLoading") : onHost ? t("connection.new.onHost") : remote && t("connection.new.kubeconfigRemote"),
+    view.has_token || view.has_key ? t("connection.new.kubeconfigStored") : !remote && !onHost && t("connection.new.kubeconfigHint"),
+  ];
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
-      <DialogContent className="h-[540px] sm:max-w-[640px]" onInteractOutside={(e) => e.preventDefault()}>
+      <DialogContent className="sm:max-w-[640px]" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>{t("connection.dialog.editTitle", { name: connLabel(view) })}</DialogTitle>
+          <DialogTitle>{creating ? t("connection.dialog.newTitle") : t("connection.dialog.editTitle", { name: connLabel(view) })}</DialogTitle>
         </DialogHeader>
 
-        <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
-          <div className="flex items-center justify-between gap-3">
-            {shown === "form" ? (
-              <TabsList>
-                <TabsTrigger value="basic">{t("connection.dialog.tabBasic")}</TabsTrigger>
-                <TabsTrigger value="access">{t("connection.dialog.tabAccess")}</TabsTrigger>
-                <TabsTrigger value="cluster">{t("connection.dialog.tabCluster")}</TabsTrigger>
-                <TabsTrigger value="mcp">{t("connection.dialog.tabMCP")}</TabsTrigger>
-              </TabsList>
-            ) : (
-              <span className="text-xs text-muted-foreground">{t("connection.dialog.sourceHint")}</span>
-            )}
-            <Tabs value={shown} onValueChange={(v) => void show(v as View)}>
-              <TabsList>
-                <TabsTrigger value="form">{t("connection.dialog.viewForm")}</TabsTrigger>
-                <TabsTrigger value="yaml">YAML</TabsTrigger>
-                <TabsTrigger value="json">JSON</TabsTrigger>
-              </TabsList>
-            </Tabs>
+        <div className="-mr-2 flex min-h-0 flex-col gap-4 overflow-y-auto pr-2">
+          {conn.synced && <Notice kind="info">{t("connection.dialog.synced", { context: conn.synced.context, path: conn.synced.path })}</Notice>}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <Label>{t("connection.new.kubeconfig")}</Label>
+              <Tabs value={format} onValueChange={(v) => void convert(v as Format)}>
+                <TabsList>
+                  <TabsTrigger value="yaml">YAML</TabsTrigger>
+                  <TabsTrigger value="json">JSON</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+            <YamlEditor className="h-44 shrink-0 rounded-md border" value={kubeconfig ?? ""} placeholder={PLACEHOLDER} onChange={edit} />
+            <p className="text-xs text-muted-foreground">{kubeconfigHint.filter(Boolean).join(" ")}</p>
+            {kubeconfigError && <Notice kind="error">{kubeconfigError}</Notice>}
+            {context && <ContextRow contexts={contexts} context={context} onChoose={setChosen} />}
           </div>
 
-          {shown !== "form" && <YamlEditor className="flex-1 rounded-md border" value={source} onChange={edit} />}
+          <Field label={t("connection.dialog.access")}>
+            <RoutePicker value={mode} onChange={(m) => set({ mode: m })} options={modes} />
+          </Field>
+          <HostFields conn={conn} set={setHost} hostConfig={hostConfig} />
+          <CommandFields conn={conn} set={set} />
 
-          <div className={cn("min-h-0 flex-1 overflow-y-auto pr-1", shown !== "form" && "hidden")}>
-            <TabsContent value="basic" className="flex flex-col gap-4">
-              {conn.synced && (
-                <Notice kind="info">{t("connection.dialog.synced", { context: conn.synced.context, path: conn.synced.path })}</Notice>
-              )}
+          <div className="grid grid-cols-2 gap-4">
+            <Field label={t("connection.dialog.name")}>
+              <Input value={conn.name} onChange={(e) => set({ name: e.target.value })} />
+            </Field>
+            <Field label={t("connection.dialog.defaultNamespace")}>
+              <Input value={conn.default_namespace ?? ""} placeholder="default" onChange={(e) => set({ default_namespace: e.target.value })} />
+            </Field>
+          </div>
+
+          <Button variant="ghost" size="sm" className="-ml-2 self-start" aria-expanded={more} onClick={() => setMore(!more)}>
+            {more ? <ChevronDownIcon /> : <ChevronRightIcon />} {t("connection.dialog.more")}
+          </Button>
+          {more && (
+            <>
               <div className="grid grid-cols-2 gap-4">
-                <Field label={t("connection.dialog.name")}>
-                  <Input value={conn.name} autoFocus onChange={(e) => set({ name: e.target.value })} />
-                </Field>
                 <Field label={t("connection.dialog.alias")} hint={t("connection.dialog.aliasHint")}>
                   <Input value={conn.alias ?? ""} onChange={(e) => set({ alias: e.target.value })} />
                 </Field>
                 <Field label={t("connection.dialog.environment")} hint={t("connection.dialog.environmentHint")}>
                   <SuggestInput id="envs" value={conn.env ?? ""} options={[...new Set([...props.envs, "dev", "test", "staging", "prod"])]} onChange={(v) => set({ env: v })} />
                 </Field>
-                <Field label={t("connection.dialog.defaultNamespace")}>
-                  <Input value={conn.default_namespace ?? ""} placeholder="default" onChange={(e) => set({ default_namespace: e.target.value })} />
-                </Field>
               </div>
-              <Field label={t("connection.dialog.mode")}>
-                <RoutePicker value={mode} onChange={(m) => set({ mode: m })} options={modes} />
-              </Field>
               <Label className="font-normal">
                 <Switch checked={!!conn.production} onCheckedChange={(v) => set({ production: v })} />
                 {t("connection.dialog.production")}
@@ -196,136 +306,27 @@ export function ConnectionDialog(props: { initial: ConnectionView; envs: string[
               <Field label={t("connection.dialog.note")} hint={t("connection.dialog.noteHint")}>
                 <Input value={conn.note ?? ""} onChange={(e) => set({ note: e.target.value })} />
               </Field>
-              <div className="grid grid-cols-[1fr_12rem] gap-4">
-                <Field label={t("connection.dialog.prometheus")} hint={t("connection.dialog.prometheusHint")}>
-                  <Input
-                    className="font-mono text-xs"
-                    placeholder="monitoring/prometheus-k8s:web"
-                    disabled={!!conn.prometheus?.disabled}
-                    value={conn.prometheus?.service ?? ""}
-                    onChange={(e) => set({ prometheus: { ...conn.prometheus, service: e.target.value.trim() } })}
-                  />
-                </Field>
-                <Field label={t("connection.dialog.pathPrefix")} hint={t("connection.dialog.pathPrefixHint")}>
-                  <Input
-                    className="font-mono text-xs"
-                    placeholder="/prometheus"
-                    disabled={!!conn.prometheus?.disabled}
-                    value={conn.prometheus?.path_prefix ?? ""}
-                    onChange={(e) => set({ prometheus: { ...conn.prometheus, path_prefix: e.target.value.trim() } })}
-                  />
-                </Field>
-              </div>
-              <Label className="-mt-2 font-normal">
-                <Switch checked={!!conn.prometheus?.disabled} onCheckedChange={(v) => set({ prometheus: { ...conn.prometheus, disabled: v } })} />
-                {t("connection.dialog.noMetrics")}
-              </Label>
-            </TabsContent>
-
-            <TabsContent value="access" className="flex flex-col gap-4">
-              {mode === "direct" && <Notice kind="info">{t("connection.dialog.directNotice")}</Notice>}
-              <HostFields conn={conn} set={set} />
-            </TabsContent>
-
-            <TabsContent value="cluster" className="flex flex-col gap-4">
-              <div className="grid grid-cols-2 gap-4">
-                <Field label={t("connection.dialog.apiServer")}>
-                  <Input value={cluster.server} placeholder="https://host:6443" onChange={(e) => setCluster({ server: e.target.value })} />
-                </Field>
-                <Field label={t("connection.dialog.tlsServerName")} hint={t("connection.dialog.tlsServerNameHint")}>
-                  <Input value={cluster.tls_server_name ?? ""} onChange={(e) => setCluster({ tls_server_name: e.target.value })} />
-                </Field>
-              </div>
-              <Field label={t("connection.dialog.ca")}>
-                <Textarea rows={3} value={base64ToText(cluster.ca_data)} onChange={(e) => setCluster({ ca_data: textToBase64(e.target.value) })} />
-              </Field>
-              <Label className="font-normal">
-                <Checkbox checked={!!cluster.insecure_skip_tls} onCheckedChange={(v) => setCluster({ insecure_skip_tls: v === true })} />
-                {t("connection.dialog.skipTLS")}
-              </Label>
-              {mode === "direct" && (
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label={t("connection.dialog.proxyURL")} hint={t("connection.dialog.proxyURLHint")}>
-                    <Input value={cluster.proxy_url ?? ""} onChange={(e) => setCluster({ proxy_url: e.target.value })} />
-                  </Field>
-                  <div className="flex items-end pb-2">
-                    <Label className="font-normal">
-                      <Checkbox checked={!!cluster.use_env_proxy} onCheckedChange={(v) => setCluster({ use_env_proxy: v === true })} />
-                      {t("connection.dialog.envProxy")}
-                    </Label>
-                  </div>
-                </div>
+              {mode === "direct" && conn.cluster && (
+                <Label className="font-normal">
+                  <Checkbox checked={!!conn.cluster.use_env_proxy} onCheckedChange={(v) => setConn((c) => ({ ...c, cluster: c.cluster && { ...c.cluster, use_env_proxy: v === true } }))} />
+                  {t("connection.dialog.envProxy")}
+                </Label>
               )}
-              <Field label={t("connection.dialog.authentication")}>
-                <Select value={cluster.auth.type} onValueChange={(v) => setAuth({ type: v })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {AUTH_TYPES.map((a) => (
-                      <SelectItem key={a} value={a}>
-                        {AUTH_LABELS[a]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <AuthFields
-                auth={cluster.auth}
-                onChange={setAuth}
-                token={secrets.token}
-                clientKey={secrets.clientKey}
-                onSecrets={(token, clientKey) => setSecrets((s) => ({ ...s, token, clientKey }))}
-                tokenHint={keepHint(view.has_token)}
-                keyHint={keepHint(view.has_key)}
-              />
-            </TabsContent>
-
-            <TabsContent value="mcp" className="flex flex-col gap-4">
-              <Notice kind="info">{t("connection.dialog.mcpNotice")}</Notice>
-              <Label className="font-normal">
-                <Switch checked={!!conn.mcp_auth} onCheckedChange={(v) => setMCPAuth(v ? { type: "token" } : null)} />
-                {t("connection.dialog.mcpSeparate")}
-              </Label>
-              {conn.mcp_auth && (
-                <>
-                  <Field label={t("connection.dialog.mcpAuthentication")}>
-                    <Select value={conn.mcp_auth.type} onValueChange={(v) => setMCPAuth({ type: v })}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="token">{AUTH_LABELS.token}</SelectItem>
-                        <SelectItem value="client_cert">{AUTH_LABELS.client_cert}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <AuthFields
-                    auth={conn.mcp_auth}
-                    onChange={(p) => setMCPAuth(p)}
-                    token={secrets.mcpToken}
-                    clientKey={secrets.mcpClientKey}
-                    onSecrets={(mcpToken, mcpClientKey) => setSecrets((s) => ({ ...s, mcpToken, mcpClientKey }))}
-                    tokenHint={keepHint(view.has_mcp_token)}
-                    keyHint={keepHint(view.has_mcp_key)}
-                  />
-                </>
-              )}
-            </TabsContent>
-          </div>
-        </Tabs>
+            </>
+          )}
+        </div>
 
         <DraftTest steps={testOp.steps} running={testOp.running} result={testResult} />
         {error && <Notice kind="error">{error}</Notice>}
 
         <DialogFooter>
-          <Button variant="outline" className="mr-auto" disabled={testOp.running} onClick={() => void test()}>
+          <Button variant="outline" className="mr-auto" disabled={testOp.running || loading} onClick={() => void test()}>
             {testOp.running ? <LoaderCircleIcon className="animate-spin" /> : <PlugZapIcon />} {t("connection.page.test")}
           </Button>
           <Button variant="outline" onClick={props.onClose}>
             {t("common.cancel")}
           </Button>
-          <Button disabled={saving} onClick={() => void save()}>
+          <Button disabled={saving || loading} onClick={() => void save()}>
             {saving ? t("common.saving") : t("common.save")}
           </Button>
         </DialogFooter>
@@ -334,48 +335,37 @@ export function ConnectionDialog(props: { initial: ConnectionView; envs: string[
   );
 }
 
-function AuthFields(props: {
-  auth: AuthConfig;
-  onChange: (p: Partial<AuthConfig>) => void;
-  token: string;
-  clientKey: string;
-  onSecrets: (token: string, clientKey: string) => void;
-  tokenHint?: string;
-  keyHint?: string;
-}) {
+/** The context taken from the kubeconfig, and what is wrong with it. */
+function ContextRow({ contexts, context, onChoose }: { contexts: PastedContext[]; context: PastedContext; onChoose: (context: string) => void }) {
   const t = useT();
-  const { auth } = props;
-  if (auth.type === "token") {
-    return (
-      <Field label={t("connection.dialog.token")} hint={props.tokenHint}>
-        <Input type="password" value={props.token} onChange={(e) => props.onSecrets(e.target.value, props.clientKey)} />
-      </Field>
-    );
-  }
-  if (auth.type === "client_cert") {
-    return (
-      <div className="grid grid-cols-2 gap-4">
-        <Field label={t("connection.dialog.clientCert")}>
-          <Textarea rows={4} value={base64ToText(auth.cert_data)} onChange={(e) => props.onChange({ cert_data: textToBase64(e.target.value) })} />
-        </Field>
-        <Field label={t("connection.dialog.clientKey")} hint={props.keyHint}>
-          <Textarea rows={4} style={{ WebkitTextSecurity: "disc" } as React.CSSProperties} value={props.clientKey} onChange={(e) => props.onSecrets(props.token, e.target.value)} />
-        </Field>
-      </div>
-    );
-  }
-  const exec = auth.exec ?? { command: "", api_version: "client.authentication.k8s.io/v1" };
   return (
-    <div className="grid grid-cols-2 gap-4">
-      <Field label={t("connection.dialog.command")} hint={t("connection.dialog.commandHint")}>
-        <Input value={exec.command} onChange={(e) => props.onChange({ exec: { ...exec, command: e.target.value } })} />
-      </Field>
-      <Field label={t("connection.dialog.arguments")} hint={t("connection.dialog.argumentsHint")}>
-        <Input value={joinList(exec.args)} onChange={(e) => props.onChange({ exec: { ...exec, args: splitList(e.target.value) } })} />
-      </Field>
-      <Field label={t("connection.dialog.apiVersion")} className="col-span-2">
-        <Input value={exec.api_version} onChange={(e) => props.onChange({ exec: { ...exec, api_version: e.target.value } })} />
-      </Field>
-    </div>
+    <>
+      <div className="flex items-center gap-3 text-sm">
+        <span className="shrink-0 text-muted-foreground">{t("connection.import.context")}</span>
+        {contexts.length > 1 ? (
+          <Select value={context.context} onValueChange={onChoose}>
+            <SelectTrigger className="h-8 min-w-0 flex-1" aria-label={t("connection.import.context")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {contexts.map((c) => (
+                <SelectItem key={c.context} value={c.context} disabled={!!c.unsupported}>
+                  {c.context}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <span className="truncate font-medium">{context.context}</span>
+        )}
+        <span className="selectable truncate font-mono text-xs text-muted-foreground">{context.server}</span>
+      </div>
+      {context.unsupported && <Notice kind="error">{context.unsupported}</Notice>}
+      {(context.warnings ?? []).map((w) => (
+        <Notice key={w} kind="warning">
+          {w}
+        </Notice>
+      ))}
+    </>
   );
 }

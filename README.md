@@ -81,7 +81,7 @@ Or download a package from the [releases page](https://github.com/fqix/kbx/relea
 
 ## Quick start
 
-1. Click **Import kubeconfig** and pick the contexts you want, or **New Connection** to paste a kubeconfig and, if needed, go through an SSH host.
+1. Click **Import kubeconfig** and pick the contexts you want, or **New Connection** to paste a kubeconfig and, if needed, go through an SSH host, or use the `kubectl` on one.
 2. Expand the connection in the sidebar to browse the cluster. Press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> to jump anywhere.
 3. Mark production clusters as **Production** in the connection's settings, so that nothing can change them from kbx.
 
@@ -127,18 +127,24 @@ flowchart LR
 |---|---|---|
 | `direct` | kbx talks to the API server, through a SOCKS5 or HTTP proxy if you set one | Imported from a kubeconfig |
 | `ssh-tunnel` | Through the port forwarding of an SSH host, like a jump host | Imported from a kubeconfig |
+| `ssh-kubectl` | Runs `kubectl get` on an SSH host. Read-only, for bastions that do not forward ports | In the host's kubeconfig, where they stay, or in one you paste |
 
 `ssh-tunnel` uses the system `ssh` with your config, keys and jump hosts; a `ProxyCommand` can be set per connection. Nothing runs on the host, and it only sees the encrypted traffic to the API server.
+
+`ssh-kubectl` needs only `kubectl` on the host. A kubeconfig you paste is passed to it over `ssh` each time, never written to a file there, but the host's administrators could read it; exec plugins are not supported. Every request is an `ssh` session of its own, so it is slower, and large lists are read whole; a running `ControlMaster` saves logging in each time.
+
+A connection can also have a **connect command**, run on your computer before kbx or `kbx-mcp` connects and again when the login has expired, e.g. `tsh status || tsh login`, and a **disconnect command**, run when you disconnect in the app. A connect command that failed is not run again for a minute, so that it does not lock your account.
 
 ## Security model
 
 - **Credentials** are encrypted with a key kept in the system keyring. `kubectl` and `helm` in kbx's terminals only get a random token for a proxy on `127.0.0.1`.
 - **Production connections** refuse every change, shell and port forward, whichever way it comes in.
-- **MCP** starts with nothing exposed and read-only. Limit each connection to some namespaces, block resource types, and keep Secret values masked, which is the default.
+- **Connect and disconnect commands** run as you, and only the app can set them; MCP clients see neither. They are stored as plain text, so keep passwords out of them.
+- **MCP** starts with nothing exposed and read-only. Secret values stay masked.
 - **AI chat** has limits of its own, also starting with nothing exposed, and changes a cluster only in execute mode, on connections you allow, after you confirm the preview of each change. Saved chats are encrypted. What it reads goes to the model service you choose; agent CLIs run with their own tools switched off.
 - **Updates** are signed (ed25519) and verified before anything is replaced.
 
-Kubernetes RBAC remains the final guard: these limits only cover what goes through kbx. For connections you share with an AI agent, give `kbx-mcp` its own read-only credentials.
+Kubernetes RBAC remains the final guard: these limits only cover what goes through kbx. For connections you share with an AI agent, use a kubeconfig with read-only credentials.
 
 ## Plugins
 

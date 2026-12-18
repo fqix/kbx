@@ -23,36 +23,21 @@ import (
 // which kube-prometheus, kube-prometheus-stack and the prometheus Helm chart
 // all scrape.
 
-// Target is where Prometheus answers: a service port and a route prefix.
+// Target is where Prometheus answers: a service port.
 type Target struct {
-	Namespace, Service, Port, Prefix string
+	Namespace, Service, Port string
 }
 
 func (t Target) path(endpoint string) string {
-	return fmt.Sprintf("/api/v1/namespaces/%s/services/%s:%s/proxy%s/api/v1/%s", t.Namespace, t.Service, t.Port, t.Prefix, endpoint)
+	return fmt.Sprintf("/api/v1/namespaces/%s/services/%s:%s/proxy/api/v1/%s", t.Namespace, t.Service, t.Port, endpoint)
 }
 
 func (t Target) String() string {
-	return fmt.Sprintf("%s/%s:%s%s", t.Namespace, t.Service, t.Port, t.Prefix)
+	return fmt.Sprintf("%s/%s:%s", t.Namespace, t.Service, t.Port)
 }
 
 // Services well-known Prometheus installs create, best first.
 var serviceNames = []string{"prometheus-operated", "prometheus-k8s", "kube-prometheus-stack-prometheus", "prometheus-kube-prometheus-prometheus", "prometheus-server", "prometheus"}
-
-var serviceRE = regexp.MustCompile(`^([a-z0-9-]+)/([a-z0-9.-]+):([a-z0-9-]+)(/.*)?$`)
-
-// Parse parses "namespace/name:port[/prefix]".
-func Parse(s, prefix string) (Target, error) {
-	m := serviceRE.FindStringSubmatch(strings.TrimSpace(s))
-	if m == nil {
-		return Target{}, fmt.Errorf("prometheus service %q is not namespace/name:port", s)
-	}
-	t := Target{Namespace: m[1], Service: m[2], Port: m[3], Prefix: strings.TrimRight(m[4], "/")}
-	if p := strings.TrimRight(strings.TrimSpace(prefix), "/"); p != "" {
-		t.Prefix = "/" + strings.TrimLeft(p, "/")
-	}
-	return t, nil
-}
 
 // Find picks a well-known Prometheus service and its web port.
 func Find(ctx context.Context, kc kubernetes.Interface) (Target, error) {
@@ -80,7 +65,7 @@ func Find(ctx context.Context, kc kubernetes.Interface) (Target, error) {
 		}
 	}
 	if best == nil {
-		return Target{}, errors.New("no Prometheus service was found; set one in the connection's settings")
+		return Target{}, errors.New("no Prometheus service was found")
 	}
 	return Target{Namespace: best.Namespace, Service: best.Name, Port: webPort(best)}, nil
 }

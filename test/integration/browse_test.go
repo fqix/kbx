@@ -16,6 +16,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 
+	"github.com/fqix/kbx/internal/model"
 	"github.com/fqix/kbx/internal/secret"
 	"github.com/fqix/kbx/internal/service"
 	"github.com/fqix/kbx/internal/store"
@@ -70,6 +71,9 @@ func TestBrowse(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conns.Save(service.SaveInput{Connection: kubectlConnection(t)}); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := conns.List()
@@ -157,6 +161,12 @@ func TestBrowse(t *testing.T) {
 			b.StopStream(watch)
 
 			testDetails(ctx, t, b, conn.ID, pod)
+			if conn.Mode == model.ModeSSHKubectl {
+				text, err := conns.HostKubeconfig(ctx, conn.ID)
+				if err != nil || !strings.Contains(text, env(t, "KBX_IT_SERVER_INTERNAL")) || !strings.Contains(text, "client-key-data: DATA+OMITTED") {
+					t.Errorf("the host's kubeconfig: %v\n%s", err, text)
+				}
+			}
 			t.Logf("OK: %s: %d resource types, %d pods in kube-system, logs, watch, details and overview work", conn.Mode, len(types), len(tbl.Rows))
 		})
 	}

@@ -217,7 +217,11 @@ func (s *AppService) SyncKubeconfigs() (SyncResult, error) {
 			}
 			seen[src] = true
 			conn.Synced.Context = src.context // its number may have changed
-			if hash := candidateHash(cand); hash != conn.Synced.Hash {
+			hash := candidateHash(cand)
+			if conn.Mode == model.ModeSSHKubectl && conn.Cluster == nil {
+				conn.Synced.Hash = hash // uses the kubeconfig on the SSH host; a cluster here would send these credentials there
+			}
+			if hash != conn.Synced.Hash {
 				if (len(cand.Token) > 0 || len(cand.Key) > 0) && s.core.secretsAvailable() != nil {
 					return s.core.secretsAvailable()
 				}

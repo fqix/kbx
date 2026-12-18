@@ -16,8 +16,7 @@ const fieldManager = "kbx"
 // Change is the effect of a write on one object; see kube.Change.
 type Change = kube.Change
 
-// writeOptions refuses writes to production connections, which are read-only
-// everywhere, and keeps Secret values in diffs
+// writeOptions refuses writes to read-only connections and keeps Secret values in diffs
 // out of the UI unless shown on purpose.
 func (s *BrowseService) writeOptions(connID string, dryRun, showSecrets bool) (kube.WriteOptions, error) {
 	cfg, err := s.core.load()
@@ -28,13 +27,17 @@ func (s *BrowseService) writeOptions(connID string, dryRun, showSecrets bool) (k
 	if !ok {
 		return kube.WriteOptions{}, fmt.Errorf("connection %s not found", connID)
 	}
-	if c.Production {
-		return kube.WriteOptions{}, productionError(c)
+	if c.ReadOnly() {
+		return kube.WriteOptions{}, readOnlyError(c)
 	}
 	return kube.WriteOptions{DryRun: dryRun, FieldManager: fieldManager, ShowSecrets: showSecrets}, nil
 }
 
-func productionError(c *model.Connection) error {
+// readOnlyError says why a connection is read-only, and what to do about it.
+func readOnlyError(c *model.Connection) error {
+	if c.Mode == model.ModeSSHKubectl {
+		return fmt.Errorf("%s runs kubectl get on an SSH host, which is read-only; use another connection mode to change it from kbx", c.Name)
+	}
 	return fmt.Errorf("%s is marked production, which is read-only; clear the mark in its settings to change it from kbx", c.Name)
 }
 

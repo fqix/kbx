@@ -31,12 +31,6 @@ func TestFindPrometheus(t *testing.T) {
 	if _, err := Find(context.Background(), fake.NewClientset(svc("default", "web", nil, corev1.ServicePort{Port: 80}))); err == nil {
 		t.Error("found a Prometheus where there is none")
 	}
-	if tg, err := Parse("obs/prom:9090", "/prometheus/"); err != nil || tg.path("query") != "/api/v1/namespaces/obs/services/prom:9090/proxy/prometheus/api/v1/query" {
-		t.Errorf("parse: %+v %v", tg, err)
-	}
-	if _, err := Parse("prom:9090", ""); err == nil {
-		t.Error("a service without a namespace parsed")
-	}
 }
 
 func TestPromQueries(t *testing.T) {

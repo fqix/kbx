@@ -51,6 +51,14 @@ func (l *SSHLauncher) forwardArgs(spec string) []string {
 	return append(append(args, l.target()...), "--", l.Target.Host)
 }
 
+// commandArgs returns the ssh arguments that run a command line on the host.
+// Like a tunnel, the session may use a running ControlMaster but does not
+// become one: as a background process it would keep the command's output open.
+func (l *SSHLauncher) commandArgs(command string) []string {
+	args := append([]string{"-T", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "-o", "ControlMaster=no", "-o", "ClearAllForwardings=yes"}, l.options()...)
+	return append(append(args, l.target()...), "--", l.Target.Host, command)
+}
+
 func (l *SSHLauncher) cancelArgs(spec string) []string {
 	args := append([]string{"-O", "cancel", "-L", spec}, l.target()...)
 	return append(args, "--", l.Target.Host)

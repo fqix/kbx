@@ -27,11 +27,10 @@ func NewMCPService(c *Core) *MCPService { return &MCPService{core: c} }
 
 // MCPSettings is the MCP page's data.
 type MCPSettings struct {
-	Policy               model.MCPPolicy `json:"policy"`
-	Connections          []ConnRef       `json:"connections"`
-	AllTools             []string        `json:"all_tools"`
-	WriteTools           []string        `json:"write_tools"` // the subset of AllTools that changes clusters
-	DefaultClusterScoped []string        `json:"default_cluster_scoped"`
+	Policy      model.MCPPolicy `json:"policy"`
+	Connections []ConnRef       `json:"connections"`
+	AllTools    []string        `json:"all_tools"`
+	WriteTools  []string        `json:"write_tools"` // the subset of AllTools that changes clusters
 }
 
 // ConnRef identifies a connection on the MCP and AI chat pages.
@@ -50,7 +49,7 @@ func (s *MCPService) Settings() (MCPSettings, error) {
 	if err != nil {
 		return MCPSettings{}, err
 	}
-	return MCPSettings{Policy: cfg.MCP, Connections: connRefs(cfg), AllTools: policy.AllTools, WriteTools: policy.WriteTools, DefaultClusterScoped: policy.DefaultClusterScoped}, nil
+	return MCPSettings{Policy: cfg.MCP, Connections: connRefs(cfg), AllTools: policy.AllTools, WriteTools: policy.WriteTools}, nil
 }
 
 func connRefs(cfg *store.Config) []ConnRef {

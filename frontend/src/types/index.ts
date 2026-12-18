@@ -2,11 +2,10 @@
 import type { TestResult } from "@/api";
 import { t } from "@/i18n";
 
-export const MODES = ["direct", "ssh-tunnel"] as const;
+export const MODES = ["direct", "ssh-tunnel", "ssh-kubectl"] as const;
 export type Mode = (typeof MODES)[number];
 
-export const AUTH_TYPES = ["token", "client_cert", "exec"] as const;
-export type AuthType = (typeof AUTH_TYPES)[number];
+export type AuthType = "token" | "client_cert" | "exec";
 
 // Getters, so each read is in the current UI language.
 export const MODE_LABELS: Record<Mode, string> = {
@@ -15,6 +14,9 @@ export const MODE_LABELS: Record<Mode, string> = {
   },
   get "ssh-tunnel"() {
     return t("connection.modes.sshTunnel");
+  },
+  get "ssh-kubectl"() {
+    return t("connection.modes.sshKubectl");
   },
 };
 

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useT } from "@/i18n";
 import { AUTH_LABELS, MODE_LABELS, type AuthType, type ConnStatus, type Mode } from "@/types";
-import { connLabel, describeTarget, withoutPassword } from "@/utils/connection";
+import { connLabel, describeTarget, isReadOnly, withoutPassword } from "@/utils/connection";
 
 function Row(props: { label: string; value?: React.ReactNode }) {
   if (props.value === undefined || props.value === "" || props.value === null) return null;
@@ -43,6 +43,7 @@ export function ConnectionPage(props: {
         <h1 className="text-xl font-semibold">{connLabel(c)}</h1>
         <StatusDot status={props.status?.state} />
         {c.production && <Badge variant="destructive">{t("connection.page.production")}</Badge>}
+        {!c.production && isReadOnly(c) && <Badge>{t("common.readOnly")}</Badge>}
         {c.exposed_to_mcp && (
           <Badge variant="success">
             <BotIcon /> MCP
@@ -101,7 +102,8 @@ export function ConnectionPage(props: {
           {c.cluster?.insecure_skip_tls && <Row label={t("connection.page.tls")} value={<span className="text-warning">{t("connection.page.verificationDisabled")}</span>} />}
           {c.cluster?.proxy_url && <Row label={t("connection.page.proxy")} value={withoutPassword(c.cluster.proxy_url)} />}
           {c.ssh?.proxy_command && <Row label={t("connection.dialog.proxyCommand")} value={<span className="font-mono text-xs">{c.ssh.proxy_command}</span>} />}
-          <Row label={t("connection.page.mcpCredentials")} value={c.mcp_auth ? t("connection.page.separate", { auth: AUTH_LABELS[c.mcp_auth.type as AuthType] }) : undefined} />
+          {c.connect_command && <Row label={t("connection.dialog.connectCommand")} value={<span className="font-mono text-xs">{c.connect_command}</span>} />}
+          {c.disconnect_command && <Row label={t("connection.dialog.disconnectCommand")} value={<span className="font-mono text-xs">{c.disconnect_command}</span>} />}
           <Row label={t("connection.page.note")} value={c.note} />
         </CardContent>
       </Card>

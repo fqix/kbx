@@ -65,6 +65,8 @@ func (s *BrowseService) StartLocalTerminal(ctx context.Context, streamID, connID
 	note := fmt.Sprintf("\x1b[90mkbx: KUBECONFIG points at %s through kbx's local proxy", c.Name)
 	if c.Production {
 		note += " (production: read-only)"
+	} else if c.ReadOnly() {
+		note += " (read-only)"
 	}
 	_, _ = out.Write([]byte(note + "\x1b[0m\r\n"))
 	go func() { _, _ = io.Copy(pty, stdinR) }()

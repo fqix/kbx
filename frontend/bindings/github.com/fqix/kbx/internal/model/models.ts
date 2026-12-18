@@ -222,17 +222,20 @@ export interface Connection {
     "mode": string;
     "default_namespace"?: string;
     "cluster"?: ClusterAccess | null;
-
-    /**
-     * optional: credentials for kbx-mcp only (e.g. a read-only ServiceAccount)
-     */
-    "mcp_auth"?: AuthConfig | null;
     "ssh"?: SSHTarget | null;
 
     /**
-     * where the cluster's Prometheus is; nil looks for it
+     * in ssh-kubectl mode without a Cluster: the host's kubeconfig
      */
-    "prometheus"?: PrometheusConfig | null;
+    "kubectl"?: KubectlTarget | null;
+
+    /**
+     * Shell commands of the user, run on this computer: before kbx first uses the
+     * connection (e.g. to log in; again when a login seems to have expired), and
+     * after the user disconnects it in the GUI.
+     */
+    "connect_command"?: string;
+    "disconnect_command"?: string;
 
     /**
      * set on connections kept in step with a kubeconfig file
@@ -257,6 +260,18 @@ export interface ExecConfig {
     "env"?: EnvVar[] | null;
     "api_version": string;
     "interactive_mode"?: string;
+}
+
+/**
+ * KubectlTarget says which cluster of the SSH host's kubeconfig to use.
+ */
+export interface KubectlTarget {
+    "context": string;
+
+    /**
+     * a path on the host, ~/ allowed; empty uses kubectl's default
+     */
+    "kubeconfig"?: string;
 }
 
 /**
@@ -297,25 +312,7 @@ export interface PluginState {
 }
 
 /**
- * PrometheusConfig says where kbx queries the cluster's Prometheus, through
- * the API server's service proxy.
- */
-export interface PrometheusConfig {
-    "disabled"?: boolean;
-
-    /**
-     * namespace/name:port; empty looks for a well-known one
-     */
-    "service"?: string;
-
-    /**
-     * e.g. /prometheus when it serves under a route prefix
-     */
-    "path_prefix"?: string;
-}
-
-/**
- * SSHTarget is the remote host for ssh-tunnel mode.
+ * SSHTarget is the remote host for the ssh modes.
  */
 export interface SSHTarget {
     "host": string;

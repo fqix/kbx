@@ -21,6 +21,7 @@ import { YamlEditor } from "@/components/common/YamlEditor";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { age, timeWithAge, type ObjectTarget } from "@/utils/k8s";
+import { isReadOnly, readOnlyReason } from "@/utils/connection";
 
 const key = (r: { namespace: string; name: string }) => `${r.namespace}/${r.name}`;
 
@@ -99,7 +100,7 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
         <div className="min-h-0 flex-1">
           <ChartsView
             onInstall={(c) => {
-              if (conn.production) setError(t("object.productionTip"));
+              if (isReadOnly(conn)) setError(readOnlyReason(conn));
               else setInstalling({ chart: c.name, version: c.version });
             }}
           />
@@ -201,7 +202,7 @@ function ReleaseBody(props: {
 }) {
   const t = useT();
   const { conn, release } = props;
-  const readOnly = !!conn.production;
+  const readOnly = isReadOnly(conn);
   const [upgrading, setUpgrading] = useState(false);
   const [confirm, setConfirm] = useState<{ kind: "uninstall" } | { kind: "rollback"; revision: number } | null>(null);
   const [revision, setRevision] = useState(0); // 0 is the latest
@@ -243,14 +244,14 @@ function ReleaseBody(props: {
             </SelectContent>
           </Select>
         )}
-        <Tip label={readOnly ? t("object.productionTip") : t("helm.release.upgradeTip")}>
+        <Tip label={readOnly ? readOnlyReason(conn) : t("helm.release.upgradeTip")}>
           <span>
             <Button variant="ghost" size="xs" disabled={readOnly || !d} onClick={() => setUpgrading(true)}>
               <ArrowUpCircleIcon /> {t("helm.release.upgrade")}
             </Button>
           </span>
         </Tip>
-        <Tip label={readOnly ? t("object.productionTip") : t("helm.release.uninstallTip")}>
+        <Tip label={readOnly ? readOnlyReason(conn) : t("helm.release.uninstallTip")}>
           <span>
             <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setConfirm({ kind: "uninstall" })}>
               <Trash2Icon /> {t("helm.release.uninstall")}

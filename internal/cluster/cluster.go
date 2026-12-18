@@ -1,4 +1,4 @@
-// Package cluster turns connection configs into client-go clients, straight to the API server or through an SSH tunnel.
+// Package cluster turns connection configs into client-go clients: straight to the API server, through an SSH tunnel, or with kubectl on an SSH host.
 package cluster
 
 import (
@@ -10,6 +10,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -22,10 +25,12 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
+	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"k8s.io/client-go/util/connrotation"
 	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
 
+	"github.com/fqix/kbx/internal/conncmd"
 	"github.com/fqix/kbx/internal/model"
 	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/store"
@@ -109,11 +114,11 @@ func execProvider(e *model.ExecConfig, interactive bool) *clientcmdapi.ExecConfi
 
 // Options configures a Factory.
 type Options struct {
-	Secrets       SecretGetter
-	Interactive   bool     // true for the GUI, false for kbx-mcp
-	PreferMCPAuth bool     // use MCPAuth instead of Auth when a connection has one (kbx-mcp)
-	LauncherEnv   []string // extra environment for ssh, e.g. askpass (GUI)
-	Progress      func(key, step string)
+	Secrets     SecretGetter
+	Interactive bool     // true for the GUI, false for kbx-mcp
+	LauncherEnv []string // extra environment for ssh, e.g. askpass (GUI)
+	Progress    func(key, step string)
+	LockDir     string // for the connect commands' lock files; empty uses the user's cache folder
 }
 
 // Clients holds the clients for one connection.
@@ -126,18 +131,93 @@ type Clients struct {
 	Metrics   metricsclient.Interface
 	HTTP      *http.Client // shared by the clients above, with the connection's credentials
 
-	conns  *connTracker   // the open connections in direct and ssh-tunnel mode
-	tunnel *remote.Tunnel // in ssh-tunnel mode
+	conns   *connTracker     // the open connections in direct and ssh-tunnel mode
+	tunnel  *remote.Tunnel   // in ssh-tunnel mode
+	connect *conncmd.Connect // nil without a connect command
+	kubectl *remote.Kubectl  // in ssh-kubectl mode
 }
 
-// Warm makes sure the SSH tunnel is up; it does nothing in direct mode.
-// It lets callers wait for ssh with a longer timeout than a single request gets.
-func (cl *Clients) Warm(ctx context.Context) error {
-	if cl.tunnel != nil {
-		return cl.tunnel.Ensure(ctx)
+// HostKubeconfig returns the kubeconfig on the SSH host that an ssh-kubectl
+// connection uses, without its credentials.
+func (cl *Clients) HostKubeconfig(ctx context.Context) (string, error) {
+	if cl.kubectl == nil {
+		return "", errors.New("the connection does not use a kubeconfig on an SSH host")
 	}
-	return nil
+	return cl.kubectl.ConfigView(ctx)
 }
+
+// Warm makes sure the connect command has run and the SSH tunnel is up.
+// It lets callers wait for them with a longer timeout than a single request gets.
+func (cl *Clients) Warm(ctx context.Context) error {
+	runs := 0
+	if cl.connect != nil {
+		var err error
+		if runs, err = cl.connect.Ensure(ctx); err != nil {
+			return err
+		}
+	}
+	if cl.tunnel == nil {
+		return nil
+	}
+	err := cl.tunnel.Ensure(ctx)
+	if cl.connect == nil || !needsLogin(nil, err) {
+		return err
+	}
+	if retry, cerr := cl.connect.Again(ctx, runs); cerr != nil {
+		return cerr
+	} else if !retry {
+		return err
+	}
+	return cl.tunnel.Ensure(ctx)
+}
+
+// needsLogin reports whether a request may have failed for want of a login
+// that the connect command could renew.
+func needsLogin(resp *http.Response, err error) bool {
+	if resp != nil {
+		return resp.StatusCode == http.StatusUnauthorized
+	}
+	if _, ok := errors.AsType[*remote.SSHError](err); ok {
+		return true
+	}
+	// how client-go reports a failed exec plugin; it has no error type for it
+	return err != nil && strings.Contains(err.Error(), "getting credentials: ")
+}
+
+// loginTransport runs the connect command again when a login seems to have
+// expired, and then repeats the request if it only reads.
+type loginTransport struct {
+	rt      http.RoundTripper
+	connect *conncmd.Connect
+}
+
+func (t *loginTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method != http.MethodGet || req.Body != nil {
+		return t.rt.RoundTrip(req)
+	}
+	runs, err := t.connect.Ensure(req.Context())
+	if err != nil {
+		return nil, err
+	}
+	resp, err := t.rt.RoundTrip(req.Clone(req.Context()))
+	if !needsLogin(resp, err) {
+		return resp, err
+	}
+	retry, cerr := t.connect.Again(req.Context(), runs)
+	if cerr == nil && !retry {
+		return resp, err
+	}
+	if resp != nil {
+		resp.Body.Close()
+	}
+	if cerr != nil {
+		return nil, cerr
+	}
+	return t.rt.RoundTrip(req.Clone(req.Context()))
+}
+
+// WrappedRoundTripper implements k8s.io/apimachinery/pkg/util/net.RoundTripperWrapper.
+func (t *loginTransport) WrappedRoundTripper() http.RoundTripper { return t.rt }
 
 // connTracker dials for clients and remembers their open connections, to close them all.
 type connTracker struct {
@@ -215,27 +295,39 @@ func (f *Factory) Get(id string) (*Clients, error) {
 	if !ok {
 		return nil, fmt.Errorf("connection %s not found", id)
 	}
-	c = f.effective(c)
-	hash := hashOf(c.Mode, c.Cluster, c.SSH) // not the name or notes: a new tunnel may ask for a password
+	hash := hashOf(c.Mode, c.Cluster, c.SSH, c.Kubectl, c.ConnectCommand) // not the name or notes: a new tunnel may ask for a password
 	if cached, ok := f.clients[id]; ok && cached.hash == hash {
 		return cached.clients, nil
 	}
-	if c.Mode != model.ModeDirect && c.Mode != model.ModeSSHTunnel {
-		return nil, fmt.Errorf("unknown mode %q", c.Mode)
-	}
-	rc, err := DirectConfig(c, f.opts.Secrets, f.opts.Interactive)
+	connect, err := f.connectCommand(c)
 	if err != nil {
 		return nil, err
 	}
-	conns := newConnTracker()
-	rc.Dial = conns.dial
-	var tunnel *remote.Tunnel
-	if c.Mode == model.ModeSSHTunnel {
-		if tunnel, err = f.openTunnel(c, rc); err != nil {
+	var (
+		rc     *rest.Config
+		conns  *connTracker
+		tunnel *remote.Tunnel
+	)
+	switch c.Mode {
+	case model.ModeDirect, model.ModeSSHTunnel:
+		if rc, err = DirectConfig(c, f.opts.Secrets, f.opts.Interactive); err != nil {
 			return nil, err
 		}
+		conns = newConnTracker()
+		rc.Dial = conns.dial
+		if c.Mode == model.ModeSSHTunnel {
+			if tunnel, err = f.openTunnel(c, rc); err != nil {
+				return nil, err
+			}
+		}
+	case model.ModeSSHKubectl:
+		if rc, err = f.kubectlConfig(c); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, fmt.Errorf("unknown mode %q", c.Mode)
 	}
-	cl, err := newClients(rc)
+	cl, err := newClients(rc, connect)
 	if err != nil {
 		if tunnel != nil {
 			tunnel.Close()
@@ -243,11 +335,81 @@ func (f *Factory) Get(id string) (*Clients, error) {
 		return nil, err
 	}
 	cl.conns, cl.tunnel = conns, tunnel
+	cl.kubectl, _ = rc.Transport.(*remote.Kubectl)
 	if old, ok := f.clients[id]; ok {
 		f.retire(old.clients)
 	}
 	f.clients[id] = cachedClients{hash: hash, clients: cl}
 	return cl, nil
+}
+
+// connectCommand returns nil when c has none.
+func (f *Factory) connectCommand(c *model.Connection) (*conncmd.Connect, error) {
+	if c.ConnectCommand == "" {
+		return nil, nil
+	}
+	dir := f.opts.LockDir
+	if dir == "" {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return nil, fmt.Errorf("get user cache directory: %w", err)
+		}
+		dir = filepath.Join(cache, "kbx")
+	}
+	name := c.Name
+	return conncmd.New(c.ConnectCommand, dir, func(step string) {
+		if f.opts.Progress != nil {
+			f.opts.Progress(name, step)
+		}
+	}), nil
+}
+
+// kubectlConfig makes the clients use kubectl on c's SSH host.
+func (f *Factory) kubectlConfig(c *model.Connection) (*rest.Config, error) {
+	if c.SSH == nil || c.SSH.Host == "" {
+		return nil, errors.New("ssh-kubectl connection has no host")
+	}
+	var k *remote.Kubectl
+	switch {
+	case c.Cluster != nil:
+		config, err := kubeconfigFor(c, f.opts.Secrets)
+		if err != nil {
+			return nil, err
+		}
+		k = remote.NewKubectlWithConfig(f.launcher(c), config)
+	case c.Kubectl != nil && c.Kubectl.Context != "":
+		k = remote.NewKubectl(f.launcher(c), *c.Kubectl)
+	default:
+		return nil, errors.New("ssh-kubectl connection has neither a cluster nor a kubectl context")
+	}
+	// the host name is never looked up
+	return &rest.Config{Host: "http://kubectl", Transport: k}, nil
+}
+
+// ErrRemoteExec refuses exec plugins in ssh-kubectl mode: kubectl would run
+// their command on the SSH host, where kbx runs nothing but kubectl get.
+var ErrRemoteExec = errors.New("a kubeconfig with an exec plugin cannot be used over ssh-kubectl, as the plugin would run on the SSH host; use a token or client certificate, or leave the kubeconfig empty to use the host's")
+
+// kubeconfigFor writes the cluster and credentials of c as a kubeconfig.
+func kubeconfigFor(c *model.Connection, sg SecretGetter) ([]byte, error) {
+	if c.Cluster.Auth.Type == model.AuthExec {
+		return nil, ErrRemoteExec
+	}
+	rc, err := DirectConfig(c, sg, false)
+	if err != nil {
+		return nil, err
+	}
+	const name = "kbx"
+	cfg := clientcmdapi.NewConfig()
+	cfg.Clusters[name] = &clientcmdapi.Cluster{Server: rc.Host, CertificateAuthorityData: rc.CAData, TLSServerName: rc.ServerName, InsecureSkipTLSVerify: rc.Insecure, ProxyURL: c.Cluster.ProxyURL}
+	cfg.AuthInfos[name] = &clientcmdapi.AuthInfo{Token: rc.BearerToken, ClientCertificateData: rc.CertData, ClientKeyData: rc.KeyData}
+	cfg.Contexts[name] = &clientcmdapi.Context{Cluster: name, AuthInfo: name}
+	cfg.CurrentContext = name
+	return clientcmd.Write(*cfg)
+}
+
+func (f *Factory) launcher(c *model.Connection) *remote.SSHLauncher {
+	return &remote.SSHLauncher{Target: *c.SSH, Interactive: f.opts.Interactive, Env: f.opts.LauncherEnv}
 }
 
 // openTunnel makes rc reach the API server through c's SSH host.
@@ -259,8 +421,7 @@ func (f *Factory) openTunnel(c *model.Connection, rc *rest.Config) (*remote.Tunn
 	if err != nil {
 		return nil, err
 	}
-	l := &remote.SSHLauncher{Target: *c.SSH, Interactive: f.opts.Interactive, Env: f.opts.LauncherEnv}
-	t, err := remote.NewTunnel(l, target, func(step string) {
+	t, err := remote.NewTunnel(f.launcher(c), target, func(step string) {
 		if f.opts.Progress != nil {
 			f.opts.Progress(c.SSH.Host, step)
 		}
@@ -329,7 +490,9 @@ func (f *Factory) Disconnect(id string) (closeConns func()) {
 	delete(f.clients, id)
 	cl := cached.clients
 	return func() {
-		cl.conns.close()
+		if cl.conns != nil {
+			cl.conns.close()
+		}
 		if cl.tunnel != nil {
 			cl.tunnel.Close()
 		}
@@ -374,19 +537,7 @@ func hashOf(v ...any) string {
 	return fmt.Sprintf("%x", sum)
 }
 
-// effective returns the connection config to use: with PreferMCPAuth, MCPAuth replaces Auth when set.
-func (f *Factory) effective(c *model.Connection) *model.Connection {
-	if !f.opts.PreferMCPAuth || c.MCPAuth == nil || c.Cluster == nil {
-		return c
-	}
-	cp := *c
-	access := *c.Cluster
-	access.Auth = *c.MCPAuth
-	cp.Cluster = &access
-	return &cp
-}
-
-func newClients(rc *rest.Config) (*Clients, error) {
+func newClients(rc *rest.Config, connect *conncmd.Connect) (*Clients, error) {
 	if rc.UserAgent == "" {
 		rc.UserAgent = rest.DefaultKubernetesUserAgent()
 	}
@@ -394,6 +545,9 @@ func newClients(rc *rest.Config) (*Clients, error) {
 	hc, err := rest.HTTPClientFor(rc)
 	if err != nil {
 		return nil, fmt.Errorf("create client: %w", err)
+	}
+	if connect != nil { // outside the credentials, so that it sees a failed exec plugin
+		hc.Transport = &loginTransport{rt: hc.Transport, connect: connect}
 	}
 	kube, err := kubernetes.NewForConfigAndClient(rc, hc)
 	if err != nil {
@@ -416,5 +570,6 @@ func newClients(rc *rest.Config) (*Clients, error) {
 		Mapper:    restmapper.NewDeferredDiscoveryRESTMapper(disc),
 		Metrics:   met,
 		HTTP:      hc,
+		connect:   connect,
 	}, nil
 }

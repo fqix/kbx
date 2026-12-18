@@ -446,7 +446,6 @@ export interface ChatSettingsView {
      */
     "active": string;
     "connections": ConnRef[] | null;
-    "default_cluster_scoped": string[] | null;
 
     /**
      * of the Anthropic API
@@ -546,17 +545,20 @@ export interface ConnectionView {
     "mode": string;
     "default_namespace"?: string;
     "cluster"?: model$0.ClusterAccess | null;
-
-    /**
-     * optional: credentials for kbx-mcp only (e.g. a read-only ServiceAccount)
-     */
-    "mcp_auth"?: model$0.AuthConfig | null;
     "ssh"?: model$0.SSHTarget | null;
 
     /**
-     * where the cluster's Prometheus is; nil looks for it
+     * in ssh-kubectl mode without a Cluster: the host's kubeconfig
      */
-    "prometheus"?: model$0.PrometheusConfig | null;
+    "kubectl"?: model$0.KubectlTarget | null;
+
+    /**
+     * Shell commands of the user, run on this computer: before kbx first uses the
+     * connection (e.g. to log in; again when a login seems to have expired), and
+     * after the user disconnects it in the GUI.
+     */
+    "connect_command"?: string;
+    "disconnect_command"?: string;
 
     /**
      * set on connections kept in step with a kubeconfig file
@@ -564,8 +566,6 @@ export interface ConnectionView {
     "synced"?: model$0.SyncSource | null;
     "has_token": boolean;
     "has_key": boolean;
-    "has_mcp_token": boolean;
-    "has_mcp_key": boolean;
     "exposed_to_mcp": boolean;
 }
 
@@ -768,7 +768,6 @@ export interface MCPSettings {
      * the subset of AllTools that changes clusters
      */
     "write_tools": string[] | null;
-    "default_cluster_scoped": string[] | null;
 }
 
 /**
@@ -1076,8 +1075,6 @@ export interface SaveInput {
     "connection": model$0.Connection;
     "token"?: string;
     "client_key"?: string;
-    "mcp_token"?: string;
-    "mcp_client_key"?: string;
 }
 
 /**

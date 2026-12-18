@@ -7,7 +7,7 @@ import { Notice } from "@/components/common";
 import { MCPClientSetup } from "@/components/common/MCPClientSetup";
 import { UpdatesPanel } from "@/components/common/Updates";
 import { ChatSettingsSection } from "@/components/dialogs/ChatSettingsSection";
-import { ConnectionAccess } from "@/components/dialogs/ConnectionAccess";
+import { ConnectionAccess, policiesOf } from "@/components/dialogs/ConnectionAccess";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -150,11 +150,8 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
       <ConnectionAccess
         hint={t("settings.access.connectionsHint")}
         connections={settings.connections ?? []}
-        clusterScoped={settings.default_cluster_scoped}
         allowed={policy.allowed_connections ?? []}
-        policies={policy.connections ?? {}}
-        canWrite
-        onChange={(allowed, policies) => change({ allowed_connections: allowed, connections: policies })}
+        onAllowed={(ids) => change({ allowed_connections: ids, connections: policiesOf(policy.connections, ids) })}
       />
     </div>
   );

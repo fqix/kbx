@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/fqix/kbx/internal/cluster"
+	"github.com/fqix/kbx/internal/conncmd"
 	"github.com/fqix/kbx/internal/kstream"
 	"github.com/fqix/kbx/internal/kube"
 	"github.com/fqix/kbx/internal/sanitize"
@@ -121,8 +122,9 @@ func waitCleanups(conns ...*liveConn) {
 
 // Disconnect closes everything kbx has open to a connection's cluster: watches,
 // log follows, terminals, port forwards, the local proxy, the AI chat's clients
-// and the SSH tunnel. Using the connection again connects it again.
-func (s *BrowseService) Disconnect(connID string) {
+// and the SSH tunnel. Then it runs the connection's disconnect command, whose
+// error it returns. Using the connection again connects it again.
+func (s *BrowseService) Disconnect(ctx context.Context, connID string) error {
 	s.mu.Lock()
 	lc, used := s.conns[connID]
 	if used {
@@ -161,6 +163,24 @@ func (s *BrowseService) Disconnect(connID string) {
 	if s.onDisconnect != nil {
 		s.onDisconnect(connID)
 	}
+	return s.disconnectCommand(ctx, connID)
+}
+
+// disconnectTimeout bounds the disconnect command.
+const disconnectTimeout = time.Minute
+
+func (s *BrowseService) disconnectCommand(ctx context.Context, connID string) error {
+	cfg, err := s.core.load()
+	if err != nil {
+		return err
+	}
+	c, ok := cfg.Connection(connID)
+	if !ok || c.DisconnectCommand == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, disconnectTimeout)
+	defer cancel()
+	return conncmd.Run(ctx, "disconnect command", c.DisconnectCommand)
 }
 
 // ServiceShutdown stops all streams, port forwards, local proxies and SSH tunnels. Wails calls it when
@@ -186,8 +206,8 @@ func (s *BrowseService) ServiceShutdown() error {
 	return nil
 }
 
-// clients returns ready clients for a connection, setting up its SSH tunnel
-// first if needed.
+// clients returns ready clients for a connection, running its connect command
+// and setting up its SSH tunnel first if needed.
 func (s *BrowseService) clients(ctx context.Context, connID string) (*cluster.Clients, error) {
 	cfg, err := s.core.load()
 	if err != nil {

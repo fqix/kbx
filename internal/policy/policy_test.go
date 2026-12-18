@@ -29,9 +29,10 @@ func TestZeroValueIsStrictest(t *testing.T) {
 func TestConnectionReadOnly(t *testing.T) {
 	p := New(model.MCPPolicy{Mode: model.MCPReadWrite, Connections: map[string]model.ConnPolicy{"ro": {ReadOnly: true}}})
 	cases := map[*model.Connection]bool{
-		{ID: "rw"}:                     false,
-		{ID: "ro"}:                     true,
-		{ID: "prod", Production: true}: true,
+		{ID: "rw"}:                               false,
+		{ID: "ro"}:                               true,
+		{ID: "prod", Production: true}:           true,
+		{ID: "jump", Mode: model.ModeSSHKubectl}: true,
 	}
 	for c, want := range cases {
 		if got := p.ConnectionReadOnly(c); got != want {

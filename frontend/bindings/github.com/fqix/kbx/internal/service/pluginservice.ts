@@ -81,7 +81,7 @@ export function Remove(name: string): $CancellablePromise<void> {
 /**
  * RunAction runs a plugin action on an object. Write actions are confirmed
  * by the user in the GUI first; during them the plugin may write to this
- * connection within its permissions, never on production connections.
+ * connection within its permissions, never on read-only connections.
  */
 export function RunAction(name: string, id: string, ref: $models.ObjectRef): $CancellablePromise<$models.ActionResult> {
     return $Call.ByID(3634797911, name, id, ref);

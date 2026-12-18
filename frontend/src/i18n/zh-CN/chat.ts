@@ -86,11 +86,11 @@ export const chat: Messages["chat"] = {
   allow: {
     action: "允许读取",
     title: "允许 AI 对话读取 {name}？",
-    description: "允许后，对话可以读取它的资源、日志和事件，读到的内容会发给 {service}。Secret 的值仍然隐藏，也不能做任何修改。可以在 AI 对话设置里缩小范围或收回。",
+    description: "允许后，对话可以读取它的资源、日志和事件，读到的内容会发给 {service}。Secret 的值仍然隐藏，也不能做任何修改。可以在 AI 对话设置里收回。",
     production: "这是生产连接。",
     confirm: "允许并选择",
     writeTitle: "允许 AI 对话修改 {name}？",
-    writeDescription: "允许后，模型在执行模式下可以对它做应用、扩缩容、重启和删除。每次修改都会先显示预览，由你逐条确认。可以在 AI 对话设置里收回。",
+    writeDescription: "允许后，模型在执行模式下可以对它做应用、扩缩容、重启和删除。每次修改都会先显示预览，由你逐条确认。要收回，就在 AI 对话设置里关闭这个连接。",
     writeConfirm: "允许并切到执行模式",
   },
   mode: {
@@ -102,6 +102,7 @@ export const chat: Messages["chat"] = {
       yes: "可以修改你允许的连接，每次修改都由你确认。",
       ask: "会先请你允许修改 {name}。",
       production: "{name} 是生产连接，始终只读。",
+      readOnly: "{name} 经 SSH 执行 kubectl，只能读取。",
       noConnection: "请先选择一个连接。",
     },
   },
@@ -201,7 +202,6 @@ export const chat: Messages["chat"] = {
     retries: "重试次数",
     retriesHint: "请求因临时原因失败时重试（0 到 10）。仅用于 API。",
     restoreLast: "启动 kbx 时打开最近的对话",
-    writable: "允许在执行模式下修改",
-    connectionsHint: "只有打开的连接对 AI 对话可见。只有在这里允许、并且处于执行模式时才能修改，每次修改都由你确认；生产连接始终只读。这里的限制与「MCP 访问」互相独立。新建的连接不会自动开放。",
+    connectionsHint: "只有打开的连接对 AI 对话可见。只有在对话里允许、并且处于执行模式时才能修改，每次修改都由你确认；生产连接始终只读。这里与「MCP 访问」互相独立。新建的连接不会自动开放。",
   },
 };

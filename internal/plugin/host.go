@@ -37,7 +37,7 @@ type API interface {
 	Patch(ctx context.Context, connID, resource, namespace, name string, patch map[string]any, fieldManager string) (kube.Change, error)
 	Apply(ctx context.Context, connID, manifest, namespace, fieldManager string) ([]kube.Change, error)
 	Delete(ctx context.Context, connID, resource, namespace, name, fieldManager string) (kube.Change, error)
-	ReadOnly(connID string) bool // production connections refuse plugin writes
+	ReadOnly(connID string) bool // read-only connections refuse plugin writes
 }
 
 // Host keeps the installed plugins and runs them on demand.
@@ -450,7 +450,7 @@ func (h *Host) writeAllowed(p *proc, connID string, write bool) error {
 		return &RPCError{Code: codeDenied, Message: "writes are allowed only while an action the user confirmed runs"}
 	}
 	if h.api.ReadOnly(connID) {
-		return &RPCError{Code: codeDenied, Message: "the connection is read-only (production)"}
+		return &RPCError{Code: codeDenied, Message: "the connection is read-only"}
 	}
 	return nil
 }

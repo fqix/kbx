@@ -148,18 +148,7 @@ func (s *Server) metrics(ctx context.Context, _ *mcp.CallToolRequest, in metrics
 	if (kind == "pod" || kind == "node") && in.Name == "" {
 		return fail(errors.New("name the " + kind))
 	}
-	var t prom.Target
-	switch pc := c.conn.Prometheus; {
-	case pc != nil && pc.Disabled:
-		return fail(coded(CodeClusterError, "metrics history is turned off for this connection"))
-	case pc != nil && pc.Service != "":
-		t, err = prom.Parse(pc.Service, pc.PathPrefix)
-	default:
-		t, err = prom.Find(c.ctx, c.cl.Kube)
-		if err == nil && pc != nil && pc.PathPrefix != "" {
-			t.Prefix = "/" + strings.Trim(pc.PathPrefix, "/")
-		}
-	}
+	t, err := prom.Find(c.ctx, c.cl.Kube)
 	if err != nil {
 		return fail(coded(CodeClusterError, err.Error()))
 	}
