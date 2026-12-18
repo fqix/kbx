@@ -1,81 +1,148 @@
+<div align="center">
+
+<img src="build/icon/appicon.svg" width="96" alt="kbx 图标">
+
 # kbx
 
-[English](README.md) | 简体中文
+**管理 Kubernetes 集群的桌面应用，可访问 SSH 堡垒机和 Teleport 后面的集群；自带 MCP server，AI agent 只能拿到你允许的权限。**
 
-一款管理 Kubernetes 连接的桌面应用，思路类似数据库领域的 [DBX](https://github.com/t8y2/dbx)；自带 MCP server（`kbx-mcp`），让 Claude Code 以只读方式（经你允许也可以读写）访问你选定的集群。
+[![CI](https://github.com/fqix/kbx/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/kbx/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/fqix/kbx)](go.mod)
+![平台](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 
-- **连接**：直连，或经远端主机访问（`ssh-remote` 使用你的 `ssh` 配置，`tsh-remote` 经 Teleport）。远端模式下，kbx 通过会话在主机上安装一个小 agent（`kbx-agent`），并经 HTTP/2 与它通信；不在网络上监听任何端口。
-- **凭据**：从 kubeconfig 导入，用存在系统钥匙串里的主密钥加密保存；或者直接使用远端主机上的 kubeconfig。
-- **浏览**：集群提供的所有资源类型（包括自定义资源），按树形分组，没有 list 权限的类型会隐藏；实时刷新的表格，带状态配色、排序，可同时看多个 namespace；详情抽屉为每种资源提供专属面板（Pod、工作负载、Service、Ingress、节点、存储、RBAC、配额、自动扩缩容、CRD……），以及关联对象、YAML、事件和日志。
-- **概览**：节点、CPU 和内存 requests 与节点容量的对比、按状态统计的工作负载、最近的告警事件；实时用量来自 metrics-server，历史曲线来自集群里的 Prometheus（经 API server 的 service proxy 自动发现）。
-- **修改**：编辑 YAML 前先看 diff，apply YAML 或模板，扩缩容、重启、删除（单个或批量），cordon 和 drain 节点，立即运行或暂停 CronJob。
-- **终端**：进入（或 attach 到）容器的 Shell、节点上的 root Shell、Pod 和 Service 的端口转发，以及一个本地终端，其中的 `kubectl` 和 `helm` 经 kbx 访问该连接——经 `ssh-remote`、`tsh-remote` 主机的连接同样可用，磁盘上不落凭据。
-- **Helm**：从集群读取 release 的 values、清单、历史版本和版本间 diff；调用本机的 `helm` 升级、回滚、卸载，以及从你的仓库安装。
-- **更新**：kbx 每天检查新版本，经你确认后原地更新自身；更新包带签名（ed25519），替换任何文件之前都会先校验。
-- **其他**：系统托盘图标（关闭窗口后 kbx 和端口转发继续运行，从托盘退出）、命令面板（Cmd/Ctrl+K）、kubeconfig 文件自动同步、配色主题，以及可为你自己的资源添加面板、动作和命令的插件（[docs/plugins.md](docs/plugins.md)，示例见 `examples/plugins`）。
-- **MCP**：提供列出、获取、describe、跟随事件和日志、查看用量和历史指标、读取 Helm release 的工具，经你允许还可以 apply、扩缩容、重启和删除；每个连接可单独设限（namespace、禁止访问的资源、Secret 打码），生产连接永远只读。
+[English](README.md) | 简体中文 | [网站](https://fqix.github.io/kbx/?lang=zh)
 
-生产连接在所有地方都是只读的：应用界面、远端 agent、本地代理以及 kbx-mcp。
+<img src="site/img/overview.png" width="900" alt="kbx 集群概览：节点、CPU 和内存、按状态统计的工作负载，以及来自 Prometheus 的 CPU 曲线">
 
-网站：<https://fqix.github.io/kbx>（源码在 `site/`）。设计文档：[docs/design.md](docs/design.md)（中文）。
+</div>
+
+## 为什么用 kbx
+
+- **能访问只有堡垒机才能到达的集群。** kbx 经过你已经在用的 SSH 或 Teleport 主机，不新开监听端口，kubeconfig 可以一直留在那台主机上。
+- **连生产环境也放心。** 连接标为生产后，在所有地方都是只读的：应用界面、远端 agent、kbx 的终端，以及 AI agent。
+- **AI agent 能做什么由你定。** Claude Code、Codex、Copilot 等 MCP 客户端只能看到你开放的连接；除非你打开写工具，否则只读。
+
+## 目录
+
+[功能](#功能) · [安装](#安装) · [快速开始](#快速开始) · [接入 AI agent](#接入-ai-agent) · [连接方式](#连接方式) · [安全模型](#安全模型) · [插件](#插件) · [项目状态](#项目状态) · [参与贡献](#参与贡献) · [致谢](#致谢) · [许可证](#许可证)
+
+## 功能
+
+| | |
+|---|---|
+| **浏览** | 集群提供的所有资源类型，包括自定义资源；表格实时刷新，支持排序、label 过滤、同时看多个 namespace；没有 list 权限的类型会隐藏 |
+| **查看** | 每种资源都有专属的详情抽屉，以及关联对象、YAML、事件和日志（全部容器、搜索、保存） |
+| **观测** | 节点健康、requests 和 limits 与容量的对比、工作负载状态；实时用量来自 metrics-server，曲线来自集群里已有的 Prometheus，自动发现 |
+| **修改** | 编辑 YAML 前先看 diff，apply YAML 或模板，扩缩容、重启、批量删除，cordon 和 drain 节点，立即运行或暂停 CronJob |
+| **终端** | 容器 Shell、节点上的 root Shell、端口转发，以及一个本地终端：其中的 `kubectl` 和 `helm` 已经能访问集群，磁盘上不落凭据 |
+| **Helm** | 从集群读取 values、清单、历史版本和 diff；调用本机的 `helm` 升级、回滚、卸载和安装 |
+| **MCP** | AI agent 可以查看对象、事件、日志、指标和 Helm release；经你允许还可以 apply、扩缩容、重启和删除 |
+| **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、kubeconfig 文件自动同步、八套配色主题、中英文界面、带签名的应用内更新 |
+
+| Pod 列表与详情 | 跟随日志 |
+|---|---|
+| ![Pod 列表和详情抽屉，显示状态、用量、节点和 conditions](site/img/pods-drawer.png) | ![带时间戳实时跟随 Pod 日志](site/img/logs.png) |
+| **Helm release** | **AI agent 的访问权限** |
+| ![Helm release 详情：状态、chart、来源和它安装的资源](site/img/helm.png) | ![MCP 访问设置：只读模式，以及每个连接的 namespace 和禁止访问的资源](site/img/mcp.png) |
+
+与 Lens、Freelens 的对比见[网站](https://fqix.github.io/kbx/?lang=zh#compare)。
 
 ## 安装
 
-macOS：打开 `kbx-<version>-macos-universal.dmg`，把 kbx 拖进「应用程序」。没有 Developer ID 签名的构建只做了 ad hoc 签名，macOS 会拦截首次打开：到「系统设置 → 隐私与安全性 → 仍要打开」放行。
+> [!NOTE]
+> 目前还没有发布版本。在[发布页](https://github.com/fqix/kbx/releases)出现第一个版本之前，请[从源码构建](CONTRIBUTING.md#build-from-source)。
 
-Windows（amd64 或 arm64）：运行 `kbx-<version>-windows-<arch>-setup.exe`，按当前用户安装到 `%LOCALAPPDATA%\Programs\kbx`，不需要管理员权限。也可以解压 `kbx-<version>-windows-<arch>.zip` 后运行 `kbx.exe`。
+| 平台 | 文件 | 方法 |
+|---|---|---|
+| macOS（Apple 芯片、Intel） | `kbx-<version>-macos-universal.dmg` | 打开后把 kbx 拖进「应用程序」 |
+| Windows（amd64、arm64） | `kbx-<version>-windows-<arch>-setup.exe` | 直接运行；按当前用户安装，不需要管理员权限。也可以解压 `.zip` |
+| Debian、Ubuntu（amd64、arm64） | `kbx-<version>-linux-<arch>.deb` | `sudo apt install ./kbx-….deb` |
+| Fedora 等（amd64、arm64） | `kbx-<version>-linux-<arch>.rpm` | `sudo dnf install ./kbx-….rpm` |
+| 其他 Linux（amd64、arm64） | `kbx-<version>-linux-<arch>.tar.gz` | 解压后运行 `kbx`；需要 GTK 4 和 WebKitGTK 6.0 |
 
-Linux（amd64 或 arm64）：安装 `kbx-<version>-linux-<arch>.deb`（`sudo apt install ./kbx-….deb`）或 `.rpm`（`sudo dnf install ./kbx-….rpm`）。它们把 kbx 装到 `/opt/kbx`，并自动装上 GTK 4 和 WebKitGTK 6.0；升级也用同样的方式，此时 kbx 不会自己更新。也可以解压 `kbx-<version>-linux-<arch>.tar.gz` 后运行 `kbx`（需要 GTK 4 和 WebKitGTK 6.0，可以自己更新）。
+- **macOS** 会拦截没有 Developer ID 签名的构建首次打开：到「系统设置 → 隐私与安全性 → 仍要打开」放行。
+- **更新**：kbx 每天检查一次，经你确认后更新自身；deb 和 rpm 包则用包管理器更新。
 
-然后在 kbx 里打开 **Settings → About → Install kbx-mcp**。它会把 `kbx-mcp` 复制到 `~/.kbx/bin`、把 agent 包复制到 `~/.kbx/agent`，并显示把它注册到所选 AI agent 的方法：
+## 快速开始
 
-| Agent | 注册 kbx-mcp |
-|---|---|
-| Claude Code | `claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp` |
-| Codex | `codex mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-| GitHub Copilot CLI | `copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-| Gemini CLI | `gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
-| opencode | `opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-| Qwen Code | `qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
-| VS Code、Cursor、其他 | 在 kbx 里复制命令或 JSON 配置，里面是完整路径 |
+1. 点 **Import kubeconfig**（导入 kubeconfig）选择要用的 context；要经过 SSH 或 Teleport 主机，就点 **New Connection**（新建连接）。
+2. 在侧栏展开连接，开始浏览集群。按 <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> 可以跳到任何地方。
+3. 在连接设置里把生产集群标为 **Production**（生产），这样就无法从 kbx 修改它。
 
-在 **Settings → MCP access** 里选择向 MCP 开放哪些连接；默认一个都不开放。
+## 接入 AI agent
 
-## 从源码构建
+1. 在 kbx 里打开 **Settings → About → Install kbx-mcp**，它会把 `kbx-mcp` 复制到 `~/.kbx/bin`。
+2. 注册到你用的 agent：
 
-依赖：Go 1.27、Node.js 22、[wails3](https://v3.wails.io) v3.1.0（`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`）；Linux 上还需要 `libgtk-4-dev libwebkitgtk-6.0-dev`。
+   | Agent | 注册 kbx-mcp |
+   |---|---|
+   | Claude Code | `claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp` |
+   | Codex | `codex mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+   | GitHub Copilot CLI | `copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+   | Gemini CLI | `gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
+   | opencode | `opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+   | Qwen Code | `qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
+   | VS Code、Cursor、其他 | 在 kbx 里复制命令或 JSON 配置，里面是完整路径 |
 
-| 任务 | 命令 |
-|---|---|
-| 开发（热重载） | `wails3 dev` |
-| 为本机构建应用 | `scripts/build-gui.sh [version]` → `dist/kbx` |
-| 打包 macOS（universal .app + .dmg） | `scripts/package-macos.sh [version]` → `dist/package/` |
-| 打包 Windows（安装包 + zip，amd64 和 arm64） | `scripts/package-windows.sh [version] [arch...]` → `dist/package/` |
-| 打包 Linux（deb、rpm、tar.gz） | `scripts/package-linux.sh [version] [arch...]` → `dist/package/` |
-| agent 包 | `scripts/build-agent.sh [version] [dir]` |
-| 应用图标（修改 `build/icon/*.svg` 之后） | `scripts/build-icons.sh` |
-| 单元测试 | `go test ./...` 和 `cd frontend && npm run typecheck` |
-| 集成测试（kind + podman） | `test/integration/run.sh [kind-cluster]` |
+3. 在 **Settings → MCP access** 里打开允许它使用的连接；默认一个都不开放。
 
-`wails3 dev` 和直接 `go build` 出来的程序使用你真实的数据目录；想在别处试用，设置 `KBX_DATA_DIR`。开发构建从 `KBX_AGENT_DIR`（默认 `~/.kbx/agent`）查找 agent 包。
+然后就可以这样问：*“shop namespace 里的 checkout Pod 为什么一直重启？”*
 
-### 签名（macOS）
+## 连接方式
 
-`scripts/package-macos.sh` 默认做 ad hoc 签名。要签名并公证以便分发：
-
-```bash
-KBX_SIGN_IDENTITY="Developer ID Application: …" KBX_NOTARY_PROFILE=<notarytool profile> scripts/package-macos.sh 1.0.0
+```mermaid
+flowchart LR
+  subgraph local["你的电脑"]
+    gui["kbx"]
+    ai["AI agent"] --> mcp["kbx-mcp"]
+  end
+  subgraph remote["SSH 或 Teleport 主机"]
+    agent["kbx-agent"]
+  end
+  api[("Kubernetes API")]
+  gui -- "ssh / tsh" --> agent
+  mcp -- "ssh / tsh" --> agent
+  agent --> api
+  gui -- "直连" --> api
+  mcp -- "直连" --> api
 ```
 
-## 发布
+| 模式 | 路径 | 凭据 |
+|---|---|---|
+| `direct` | kbx 直接访问 API server | 从 kubeconfig 导入 |
+| `ssh-remote` | 经 `~/.ssh/config` 里的主机，沿用你的密钥和跳板机 | 该主机上的 kubeconfig，或导入的凭据 |
+| `tsh-remote` | 经 Teleport 节点，使用 `tsh ssh` | 该节点上的 kubeconfig，或导入的凭据 |
 
-推送 `v*` tag 会运行 `.github/workflows/release.yml`：GoReleaser 发布全平台的 `kbx-mcp` 和 `kbx-agent` 包（远端主机从 release 下载这些包，下载不了时由 kbx 上传），随后为 macOS（通用包）、Linux 和 Windows（amd64 与 arm64；Windows 在 Linux 上交叉编译）打包桌面应用，打包同样这些文件，并附加到（草稿）release。最后一个 job 为更新包和可执行文件旁的文件签名，并上传 `kbx-update.json`；草稿发布后，已安装的应用才能看到这个 release。
+远端模式下，kbx 通过你自己的会话在主机上启动一个小程序 `kbx-agent`，并在该会话的标准输入输出上用 HTTP/2 与它通信。
 
-应用内更新需要签名密钥。只需创建一次，私钥不要放进 Git，把它存为仓库 secret `KBX_UPDATE_SIGNING_KEY`；命令写出的公钥 `internal/update/update_key.pub` 要提交（没有它的构建不会更新）：
+## 安全模型
 
-```bash
-go run ./scripts/update-manifest genkey -private ~/kbx-update-signing.key
-```
+- **凭据**加密保存，密钥放在系统钥匙串里。kbx 终端里的 `kubectl` 和 `helm` 只拿到一个随机 token，用来访问 `127.0.0.1` 上的代理。
+- **生产连接**拒绝一切修改、Shell 和端口转发，不论从哪条路径进来。
+- **MCP** 默认不开放任何连接，且只读。每个连接都可以限定 namespace、屏蔽资源类型；Secret 的值默认打码。
+- **更新包**带 ed25519 签名，替换任何文件之前都会先校验。
+
+Kubernetes RBAC 仍是最后一道防线：以上限制只管得住经过 kbx 的请求。对共享给 AI agent 的连接，建议单独给 `kbx-mcp` 配一份只读凭据。
+
+## 插件
+
+插件可以为你自己的资源添加详情面板、动作和命令。插件是一个使用 JSON-RPC 通信的本地程序，只能使用你批准的权限，用什么语言写都可以。可以从[示例插件](examples/plugins/deployment-info)和[插件文档](docs/plugins.md)入手。
+
+> [!WARNING]
+> 插件不在沙箱里运行，而是以你的身份在本机运行。只安装你信任的插件。
+
+## 项目状态
+
+kbx 还处于早期阶段，尚未发布版本，设置项和插件协议都可能变化。`direct` 和 `ssh-remote` 连接有针对真实集群的集成测试；`tsh-remote`，以及 Windows 和 Linux 上的应用用得还不多，特别欢迎反馈。
+
+## 参与贡献
+
+欢迎在 [issue](https://github.com/fqix/kbx/issues) 里报告问题、提建议，也欢迎提交 PR。请不要贴出 kubeconfig、token 和集群地址。构建、测试和发布见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文），kbx 的工作原理和设计取舍见[设计文档](docs/design.md)。
+
+## 致谢
+
+kbx 的布局和思路来自数据库领域的 [DBX](https://github.com/t8y2/dbx)。它基于 [Wails](https://wails.io)、[client-go](https://github.com/kubernetes/client-go)、[React](https://react.dev)、[xterm.js](https://xtermjs.org)、[Monaco Editor](https://microsoft.github.io/monaco-editor/)、[Recharts](https://recharts.org) 和 [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) 构建。
 
 ## 许可证
 

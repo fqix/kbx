@@ -1,81 +1,148 @@
+<div align="center">
+
+<img src="build/icon/appicon.svg" width="96" alt="kbx icon">
+
 # kbx
 
-English | [简体中文](README.zh-CN.md)
+**A Kubernetes desktop app for clusters behind SSH bastions and Teleport, with an MCP server that gives AI agents only the access you allow.**
 
-A desktop app for Kubernetes connections, in the spirit of [DBX](https://github.com/t8y2/dbx) for databases, with an MCP server (`kbx-mcp`) that gives Claude Code read-only — or, if you allow it, read-write — access to the clusters you choose.
+[![CI](https://github.com/fqix/kbx/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/kbx/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/fqix/kbx)](go.mod)
+![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 
-- **Connections**: direct, or through a remote host (`ssh-remote` via your `ssh` config, `tsh-remote` via Teleport). For remote modes, kbx installs a small agent (`kbx-agent`) on the host over the session and talks HTTP/2 to it; nothing listens on the network.
-- **Credentials**: imported from kubeconfig and encrypted with a master key kept in the system keyring, or taken from the kubeconfig on the remote host.
-- **Browsing**: every resource type the cluster serves (custom resources too), grouped in a tree and hidden when you may not list them; live tables with status colors, sorting and several namespaces at once; a details drawer with a panel per kind (pods, workloads, services, ingresses, nodes, storage, RBAC, quotas, autoscalers, CRDs…), related objects, YAML, events and logs.
-- **Overview**: nodes, CPU and memory requests against what nodes offer, workloads by status, recent warnings; live usage from metrics-server and history charts from the cluster's Prometheus (found automatically, through the API server's service proxy).
-- **Changes**: edit YAML with a diff preview, apply YAML or a template, scale, restart, delete (one or many), cordon and drain nodes, run or suspend CronJobs.
-- **Terminals**: a shell in (or attached to) a container, a root shell on a node, port forwards to pods and services, and a local terminal whose `kubectl` and `helm` reach the connection through kbx — also through `ssh-remote` and `tsh-remote` hosts, without credentials on disk.
-- **Helm**: releases with values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install from your repositories with the `helm` on your computer.
-- **Updates**: kbx checks for new versions daily and updates itself in place after you confirm; updates are signed (ed25519) and checked before anything is replaced.
-- **Also**: a tray icon (closing the window keeps kbx and its port forwards running; quit from the tray), a command palette (Cmd/Ctrl+K), kubeconfig files kept in sync, color themes, and plugins that add panels, actions and commands for your own resources ([docs/plugins.md](docs/plugins.md), example in `examples/plugins`).
-- **MCP**: tools to list, get, describe, follow events and logs, check usage and metrics history, read Helm releases, and — if you allow it — apply, scale, restart and delete; per-connection limits (namespaces, denied resources, Secret masking), production connections always read-only.
+English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx/)
 
-Production connections are read-only everywhere: in the GUI, at the remote agent, through the local proxy and for kbx-mcp.
+<img src="site/img/overview.png" width="900" alt="kbx cluster overview: nodes, CPU and memory, workloads by status, and a CPU chart from Prometheus">
 
-Website: <https://fqix.github.io/kbx> (source in `site/`). Design: [docs/design.md](docs/design.md) (Chinese).
+</div>
+
+## Why kbx
+
+- **Reaches clusters only a bastion can reach.** kbx goes through the SSH or Teleport host you already use. Nothing new listens on the network, and the kubeconfig can stay on that host.
+- **Safe to point at production.** Mark a connection as production and it is read-only everywhere: in the app, at the remote agent, in kbx's terminals and for AI agents.
+- **AI agents on your terms.** Claude Code, Codex, Copilot and other MCP clients see only the connections you expose, read-only unless you turn on write tools.
+
+## Contents
+
+[Features](#features) · [Install](#install) · [Quick start](#quick-start) · [Connect an AI agent](#connect-an-ai-agent) · [How it connects](#how-it-connects) · [Security model](#security-model) · [Plugins](#plugins) · [Project status](#project-status) · [Contributing](#contributing) · [Acknowledgements](#acknowledgements) · [License](#license)
+
+## Features
+
+| | |
+|---|---|
+| **Browse** | Every resource type the cluster serves, custom resources included, in live tables with sorting, label filters and several namespaces at once; types you may not list are hidden |
+| **Inspect** | A details drawer for each kind, with related objects, YAML, events and logs (all containers, search, save) |
+| **Observe** | Node health, requests and limits against capacity, workloads by status; live usage from metrics-server and charts from the cluster's own Prometheus, found automatically |
+| **Change** | Edit YAML with a diff preview, apply YAML or templates, scale, restart, delete in bulk, cordon and drain nodes, run or suspend CronJobs |
+| **Terminals** | A shell in a container, a root shell on a node, port forwards, and a local terminal whose `kubectl` and `helm` already reach the cluster, with no credentials on disk |
+| **Helm** | Values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install with the `helm` on your computer |
+| **MCP** | Get, describe, events, logs, metrics and Helm releases for AI agents; apply, scale, restart and delete if you allow them |
+| **And** | Tray icon, command palette (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>), kubeconfig files kept in sync, eight color themes, English and Simplified Chinese, signed in-app updates |
+
+| Pods and their details | Following logs |
+|---|---|
+| ![Pod list with a details drawer showing status, usage, node and conditions](site/img/pods-drawer.png) | ![Following a pod's logs with timestamps](site/img/logs.png) |
+| **Helm releases** | **What AI agents may access** |
+| ![Helm release details: status, chart, sources and the resources it installed](site/img/helm.png) | ![MCP access settings: read-only mode, and per-connection namespaces and denied resources](site/img/mcp.png) |
+
+How it compares with Lens and Freelens: see the [website](https://fqix.github.io/kbx/#compare).
 
 ## Install
 
-macOS: open `kbx-<version>-macos-universal.dmg` and drag kbx to Applications. Builds without a Developer ID signature are only signed ad hoc, so macOS blocks the first launch: allow it under System Settings → Privacy & Security → Open Anyway.
+> [!NOTE]
+> No release has been published yet. Until the first one is on the [releases page](https://github.com/fqix/kbx/releases), [build kbx from source](CONTRIBUTING.md#build-from-source).
 
-Windows (amd64 or arm64): run `kbx-<version>-windows-<arch>-setup.exe`. It installs for your user under `%LOCALAPPDATA%\Programs\kbx`, without administrator rights. Or unpack `kbx-<version>-windows-<arch>.zip` and run `kbx.exe`.
+| Platform | File | How |
+|---|---|---|
+| macOS (Apple silicon, Intel) | `kbx-<version>-macos-universal.dmg` | Open it and drag kbx to Applications |
+| Windows (amd64, arm64) | `kbx-<version>-windows-<arch>-setup.exe` | Run it; installs for your user, without administrator rights. Or unpack the `.zip` |
+| Debian, Ubuntu (amd64, arm64) | `kbx-<version>-linux-<arch>.deb` | `sudo apt install ./kbx-….deb` |
+| Fedora and others (amd64, arm64) | `kbx-<version>-linux-<arch>.rpm` | `sudo dnf install ./kbx-….rpm` |
+| Other Linux (amd64, arm64) | `kbx-<version>-linux-<arch>.tar.gz` | Unpack and run `kbx`; needs GTK 4 and WebKitGTK 6.0 |
 
-Linux (amd64 or arm64): install `kbx-<version>-linux-<arch>.deb` (`sudo apt install ./kbx-….deb`) or `.rpm` (`sudo dnf install ./kbx-….rpm`). They put kbx in `/opt/kbx` and pull in GTK 4 and WebKitGTK 6.0; update them the same way, as kbx does not update itself then. Or unpack `kbx-<version>-linux-<arch>.tar.gz` and run `kbx` (it needs GTK 4 and WebKitGTK 6.0, and updates itself).
+- **macOS** blocks the first launch of builds without a Developer ID signature: allow it under System Settings → Privacy & Security → Open Anyway.
+- **Updates**: kbx checks daily and updates itself after you confirm. The deb and rpm packages are updated with your package manager instead.
 
-Then, in kbx, open **Settings → About → Install kbx-mcp**. It copies `kbx-mcp` to `~/.kbx/bin` and the agent packages to `~/.kbx/agent`, and shows how to register it with the AI agent you pick:
+## Quick start
 
-| Agent | Register kbx-mcp |
-|---|---|
-| Claude Code | `claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp` |
-| Codex | `codex mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-| GitHub Copilot CLI | `copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-| Gemini CLI | `gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
-| opencode | `opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-| Qwen Code | `qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
-| VS Code, Cursor, others | Copy the command or JSON config from kbx; it holds the full path |
+1. Click **Import kubeconfig** and pick the contexts you want, or **New Connection** to go through an SSH or Teleport host.
+2. Expand the connection in the sidebar to browse the cluster. Press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> to jump anywhere.
+3. Mark production clusters as **Production** in the connection's settings, so that nothing can change them from kbx.
 
-Expose connections to MCP under **Settings → MCP access**; none are exposed by default.
+## Connect an AI agent
 
-## Build from source
+1. In kbx, open **Settings → About → Install kbx-mcp**. It copies `kbx-mcp` to `~/.kbx/bin`.
+2. Register it with your agent:
 
-Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`); on Linux also `libgtk-4-dev libwebkitgtk-6.0-dev`.
+   | Agent | Register kbx-mcp |
+   |---|---|
+   | Claude Code | `claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp` |
+   | Codex | `codex mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+   | GitHub Copilot CLI | `copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+   | Gemini CLI | `gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
+   | opencode | `opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+   | Qwen Code | `qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
+   | VS Code, Cursor, others | Copy the command or JSON config from kbx; it holds the full path |
 
-| Task | Command |
-|---|---|
-| Develop with hot reload | `wails3 dev` |
-| Build the app for this machine | `scripts/build-gui.sh [version]` → `dist/kbx` |
-| Package for macOS (universal .app + .dmg) | `scripts/package-macos.sh [version]` → `dist/package/` |
-| Package for Windows (installer + zip, amd64 and arm64) | `scripts/package-windows.sh [version] [arch...]` → `dist/package/` |
-| Package for Linux (deb, rpm, tar.gz) | `scripts/package-linux.sh [version] [arch...]` → `dist/package/` |
-| Agent packages | `scripts/build-agent.sh [version] [dir]` |
-| App icons (after editing `build/icon/*.svg`) | `scripts/build-icons.sh` |
-| Unit tests | `go test ./...` and `cd frontend && npm run typecheck` |
-| Integration tests (kind + podman) | `test/integration/run.sh [kind-cluster]` |
+3. Under **Settings → MCP access**, turn on the connections it may use. None are exposed by default.
 
-`wails3 dev` and a plain `go build` use your real data directory; set `KBX_DATA_DIR` to try things out elsewhere. Development builds look for agent packages in `KBX_AGENT_DIR` (default `~/.kbx/agent`).
+Then ask, for example: *“Why does the checkout pod in the shop namespace keep restarting?”*
 
-### Signing (macOS)
+## How it connects
 
-`scripts/package-macos.sh` signs ad hoc by default. To sign and notarize for distribution:
-
-```bash
-KBX_SIGN_IDENTITY="Developer ID Application: …" KBX_NOTARY_PROFILE=<notarytool profile> scripts/package-macos.sh 1.0.0
+```mermaid
+flowchart LR
+  subgraph local["Your computer"]
+    gui["kbx"]
+    ai["AI agent"] --> mcp["kbx-mcp"]
+  end
+  subgraph remote["SSH or Teleport host"]
+    agent["kbx-agent"]
+  end
+  api[("Kubernetes API")]
+  gui -- "ssh / tsh" --> agent
+  mcp -- "ssh / tsh" --> agent
+  agent --> api
+  gui -- "direct" --> api
+  mcp -- "direct" --> api
 ```
 
-## Release
+| Mode | Path | Credentials |
+|---|---|---|
+| `direct` | kbx talks to the API server | Imported from a kubeconfig |
+| `ssh-remote` | Through a host in your `~/.ssh/config`, with your keys and jump hosts | The kubeconfig on that host, or an imported one |
+| `tsh-remote` | Through a Teleport node, with `tsh ssh` | The kubeconfig on that node, or an imported one |
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `kbx-mcp` for all platforms and the `kbx-agent` packages (remote hosts download them from the release, falling back to an upload from kbx), then the desktop app is packaged for macOS (universal), Linux and Windows (amd64 and arm64; Windows is cross-compiled on Linux) with those same files bundled and attached to the (draft) release. A last job signs the update archives and the files next to the executable and uploads `kbx-update.json`; installed apps see the release once the draft is published.
+In the remote modes kbx starts a small agent, `kbx-agent`, on the host over your own session and speaks HTTP/2 to it over that session's standard input and output.
 
-In-app updates need a signing key. Create it once, keep the private key out of Git, and store it as the `KBX_UPDATE_SIGNING_KEY` repository secret; commit the public key the command writes to `internal/update/update_key.pub` (builds without it don't update):
+## Security model
 
-```bash
-go run ./scripts/update-manifest genkey -private ~/kbx-update-signing.key
-```
+- **Credentials** are encrypted with a key kept in the system keyring. `kubectl` and `helm` in kbx's terminals only get a random token for a proxy on `127.0.0.1`.
+- **Production connections** refuse every change, shell and port forward, whichever way it comes in.
+- **MCP** starts with nothing exposed and read-only. Limit each connection to some namespaces, block resource types, and keep Secret values masked, which is the default.
+- **Updates** are signed (ed25519) and verified before anything is replaced.
+
+Kubernetes RBAC remains the final guard: these limits only cover what goes through kbx. For connections you share with an AI agent, give `kbx-mcp` its own read-only credentials.
+
+## Plugins
+
+Plugins add details panels, actions and commands for your own resources. A plugin is a local program that talks JSON-RPC, may only use the permissions you approve, and can be written in any language. Start with the [example plugin](examples/plugins/deployment-info) and the [plugin guide](docs/plugins.md) (Chinese).
+
+> [!WARNING]
+> Plugins are not sandboxed: they run on your computer as you. Install only plugins you trust.
+
+## Project status
+
+kbx is at an early stage and has no release yet; settings and the plugin protocol can still change. `direct` and `ssh-remote` connections are covered by integration tests against a real cluster. `tsh-remote`, and the app on Windows and Linux, have been used less, so reports are especially welcome.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome in the [issue tracker](https://github.com/fqix/kbx/issues). Please leave out kubeconfigs, tokens and cluster addresses. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing and releasing; the [design document](docs/design.md) (Chinese) explains how kbx works and why.
+
+## Acknowledgements
+
+kbx takes its layout and spirit from [DBX](https://github.com/t8y2/dbx), which does the same for databases. It is built on [Wails](https://wails.io), [client-go](https://github.com/kubernetes/client-go), [React](https://react.dev), [xterm.js](https://xtermjs.org), [Monaco Editor](https://microsoft.github.io/monaco-editor/), [Recharts](https://recharts.org) and the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk).
 
 ## License
 
