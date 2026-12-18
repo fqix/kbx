@@ -118,11 +118,9 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 
 	var wg sync.WaitGroup
 	run := func(f func()) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			f()
-		}()
+		})
 	}
 	if namespace == "" {
 		run(func() {
@@ -426,7 +424,7 @@ func podResources(p corev1.Pod) (req, lim corev1.ResourceList) {
 // maxInto raises dst to c plus base where that is larger.
 func maxInto(dst, c, base corev1.ResourceList) {
 	for k, v := range c {
-		sum := v.DeepCopy()
+		sum := v
 		if b, ok := base[k]; ok {
 			sum.Add(b)
 		}

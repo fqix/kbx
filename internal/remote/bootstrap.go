@@ -23,7 +23,7 @@ var bootstrapScript = stripComments(bootstrapSource)
 
 func stripComments(src string) string {
 	var b strings.Builder
-	for _, line := range strings.Split(src, "\n") {
+	for line := range strings.SplitSeq(src, "\n") {
 		t := strings.TrimSpace(line)
 		if t == "" || strings.HasPrefix(t, "#") {
 			continue

@@ -98,8 +98,7 @@ func TestCheckWrite(t *testing.T) {
 		"limited": {Namespaces: []string{"team"}, DeniedResources: []string{"secrets"}},
 	}}
 	code := func(err error) string {
-		var pe *Error
-		if errors.As(err, &pe) {
+		if pe, ok := errors.AsType[*Error](err); ok {
 			return pe.Code
 		}
 		return ""

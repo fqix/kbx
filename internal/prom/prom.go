@@ -255,9 +255,7 @@ func Query(ctx context.Context, kc kubernetes.Interface, t Target, r Request) (R
 	var wg sync.WaitGroup
 	var firstErr error
 	for _, n := range names {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			pts, err := Range(ctx, kc, t, queries[n], start, end, step)
 			mu.Lock()
 			defer mu.Unlock()
@@ -268,7 +266,7 @@ func Query(ctx context.Context, kc kubernetes.Interface, t Target, r Request) (R
 				return
 			}
 			res.Series = append(res.Series, Series{Name: n, Points: pts})
-		}()
+		})
 	}
 	wg.Wait()
 	if len(res.Series) == 0 && firstErr != nil {

@@ -87,8 +87,7 @@ func Exec(ctx context.Context, rc *rest.Config, o ExecOptions, stdin io.Reader, 
 		so.TerminalSizeQueue = sizeQueue(resize)
 	}
 	err = ex.StreamWithContext(ctx, so)
-	var ce exec.CodeExitError
-	if errors.As(err, &ce) {
+	if ce, ok := errors.AsType[exec.CodeExitError](err); ok {
 		return &ExitError{Code: ce.Code}
 	}
 	return err
@@ -150,12 +149,10 @@ func PortForward(ctx context.Context, rc *rest.Config, namespace, pod string, po
 		return fmt.Errorf("create data stream: %w", err)
 	}
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() { // pod -> local
-		defer wg.Done()
+	wg.Go(func() { // pod -> local
 		_, _ = io.Copy(conn, data)
 		conn.Close()
-	}()
+	})
 	go func() { // local -> pod; closing the write side tells the pod the client is done
 		_, _ = io.Copy(data, conn)
 		data.Close()

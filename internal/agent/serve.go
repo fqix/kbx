@@ -187,13 +187,11 @@ func restConfigFor(c ContextConfig) (*rest.Config, error) {
 		return &rest.Config{
 			Host:        c.Server,
 			BearerToken: c.Token,
-			TLSClientConfig: rest.TLSClientConfig{
-				CAData:     c.CAData,
-				ServerName: c.TLSServerName,
-				Insecure:   c.Insecure,
-				CertData:   c.CertData,
-				KeyData:    c.KeyData,
-			},
+			CAData:      c.CAData,
+			ServerName:  c.TLSServerName,
+			Insecure:    c.Insecure,
+			CertData:    c.CertData,
+			KeyData:     c.KeyData,
 		}, nil
 	default:
 		return nil, fmt.Errorf("unknown credential source %q", c.Source)

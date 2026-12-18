@@ -184,8 +184,7 @@ func serveExec(w http.ResponseWriter, r *http.Request, run func(ctx context.Cont
 	stderr := frameWriter{mu: &mu, w: w, flush: flush, typ: FrameStderr}
 	res := ExecResult{}
 	if err := run(ctx, o, stdinR, stdout, stderr, resize); err != nil {
-		var ee *kstream.ExitError
-		if errors.As(err, &ee) {
+		if ee, ok := errors.AsType[*kstream.ExitError](err); ok {
 			res.Code = ee.Code
 		} else {
 			res.Code, res.Error = -1, err.Error()

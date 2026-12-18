@@ -357,12 +357,7 @@ func parseGV(s string) (groupVersion, error) {
 }
 
 func hasVerb(verbs []string, v string) bool {
-	for _, x := range verbs {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(verbs, v)
 }
 
 // Namespaces lists namespace names.
@@ -636,9 +631,9 @@ func (s *BrowseService) openLogs(ctx context.Context, o LogOptions, follow bool)
 	var tail *int64
 	switch {
 	case o.Tail == 0:
-		tail = ptr(int64(500))
+		tail = new(int64(500))
 	case o.Tail > 0:
-		tail = ptr(int64(o.Tail))
+		tail = new(int64(o.Tail))
 	}
 	var out []logStream
 	for _, c := range containers {
@@ -669,9 +664,7 @@ func scanLogs(streams []logStream, prefix bool, lines chan<- string) <-chan erro
 	var wg sync.WaitGroup
 	var once sync.Once
 	for _, l := range streams {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer l.rc.Close()
 			sc := bufio.NewScanner(l.rc)
 			sc.Buffer(make([]byte, 64*1024), 1024*1024)
@@ -685,7 +678,7 @@ func scanLogs(streams []logStream, prefix bool, lines chan<- string) <-chan erro
 			if err := sc.Err(); err != nil {
 				once.Do(func() { errc <- err })
 			}
-		}()
+		})
 	}
 	go func() {
 		wg.Wait()

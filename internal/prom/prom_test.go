@@ -10,7 +10,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
@@ -18,7 +17,7 @@ import (
 
 func TestFindPrometheus(t *testing.T) {
 	svc := func(ns, name string, labels map[string]string, ports ...corev1.ServicePort) *corev1.Service {
-		return &corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name, Labels: labels}, Spec: corev1.ServiceSpec{Ports: ports}}
+		return &corev1.Service{Namespace: ns, Name: name, Labels: labels, Spec: corev1.ServiceSpec{Ports: ports}}
 	}
 	kc := fake.NewClientset(
 		svc("default", "web", nil, corev1.ServicePort{Port: 80}),

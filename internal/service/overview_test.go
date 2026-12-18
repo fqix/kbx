@@ -115,11 +115,11 @@ func TestWorkloadStatus(t *testing.T) {
 }
 
 func TestUsesClaim(t *testing.T) {
-	p := corev1.Pod{}
-	p.Name = "web-0"
+	p := corev1.Pod{
+		Name: "web-0"}
 	p.Spec.Volumes = []corev1.Volume{
-		{Name: "data", VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: "data-web-0"}}},
-		{Name: "scratch", VolumeSource: corev1.VolumeSource{Ephemeral: &corev1.EphemeralVolumeSource{}}},
+		{Name: "data", PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: "data-web-0"}},
+		{Name: "scratch", Ephemeral: &corev1.EphemeralVolumeSource{}},
 	}
 	if !usesClaim(p, "data-web-0") || !usesClaim(p, "web-0-scratch") || usesClaim(p, "other") {
 		t.Error("usesClaim")

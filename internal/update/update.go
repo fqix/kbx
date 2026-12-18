@@ -58,7 +58,7 @@ func PublicKey() []byte {
 // on one line. Blank lines and lines starting with # are ignored.
 func ParsePublicKey(s string) (ed25519.PublicKey, error) {
 	var b64 string
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue

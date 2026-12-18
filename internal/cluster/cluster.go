@@ -44,12 +44,10 @@ func DirectConfig(c *model.Connection, sg SecretGetter, interactive bool) (*rest
 		return nil, fmt.Errorf("connection %s has no cluster server", c.Name)
 	}
 	rc := &rest.Config{
-		Host: a.Server,
-		TLSClientConfig: rest.TLSClientConfig{
-			CAData:     a.CAData,
-			ServerName: a.TLSServerName,
-			Insecure:   a.InsecureSkipTLS,
-		},
+		Host:       a.Server,
+		CAData:     a.CAData,
+		ServerName: a.TLSServerName,
+		Insecure:   a.InsecureSkipTLS,
 	}
 	switch a.Auth.Type {
 	case model.AuthToken:

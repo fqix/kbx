@@ -220,12 +220,10 @@ func mapError(err error) error {
 	if err == nil {
 		return nil
 	}
-	var pe *policy.Error
-	if errors.As(err, &pe) {
+	if _, ok := errors.AsType[*policy.Error](err); ok {
 		return err
 	}
-	var se *remote.SessionError
-	if errors.As(err, &se) {
+	if se, ok := errors.AsType[*remote.SessionError](err); ok {
 		code := CodeSSHFailed
 		switch {
 		case strings.HasPrefix(se.Stage, "install agent"):

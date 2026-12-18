@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -117,7 +118,7 @@ func drainSkip(p corev1.Pod, d DrainOptions) string {
 }
 
 func evictPod(ctx context.Context, cl *cluster.Clients, p corev1.Pod, o WriteOptions, progress func(string)) error {
-	ev := &policyv1.Eviction{ObjectMeta: metav1.ObjectMeta{Name: p.Name, Namespace: p.Namespace}, DeleteOptions: &metav1.DeleteOptions{DryRun: o.dryRun()}}
+	ev := &policyv1.Eviction{Name: p.Name, Namespace: p.Namespace, DeleteOptions: &metav1.DeleteOptions{DryRun: o.dryRun()}}
 	for {
 		err := cl.Kube.PolicyV1().Evictions(p.Namespace).Evict(ctx, ev)
 		switch {
@@ -167,15 +168,11 @@ func TriggerCronJob(ctx context.Context, cl *cluster.Clients, ns, name string, o
 		jobName = strings.TrimLeft(jobName, "-")
 	}
 	ann := map[string]string{"cronjob.kubernetes.io/instantiate": "manual"}
-	for k, v := range cj.Spec.JobTemplate.Annotations {
-		ann[k] = v
-	}
+	maps.Copy(ann, cj.Spec.JobTemplate.Annotations)
 	job := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: jobName, Namespace: ns, Labels: cj.Spec.JobTemplate.Labels, Annotations: ann,
-			OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(cj, batchv1.SchemeGroupVersion.WithKind("CronJob"))},
-		},
-		Spec: cj.Spec.JobTemplate.Spec,
+		Name: jobName, Namespace: ns, Labels: cj.Spec.JobTemplate.Labels, Annotations: ann,
+		OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(cj, batchv1.SchemeGroupVersion.WithKind("CronJob"))},
+		Spec:            cj.Spec.JobTemplate.Spec,
 	}
 	if _, err := cl.Kube.BatchV1().Jobs(ns).Create(ctx, job, metav1.CreateOptions{FieldManager: o.FieldManager, DryRun: o.dryRun()}); err != nil {
 		return Change{}, err

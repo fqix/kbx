@@ -124,8 +124,8 @@ func TestOldCluster(t *testing.T) {
 				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "app"}},
 				Spec: corev1.PodSpec{
 					// may run on the control plane too, where evicted pods go
-					Tolerations:  []corev1.Toleration{{Key: "node-role.kubernetes.io/control-plane", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule}},
-					Containers:   []corev1.Container{{Name: "c", Image: "docker.io/library/busybox:1.37", Command: []string{"sh", "-c", "sleep 3600"}}},
+					Tolerations: []corev1.Toleration{{Key: "node-role.kubernetes.io/control-plane", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule}},
+					Containers:  []corev1.Container{{Name: "c", Image: "docker.io/library/busybox:1.37", Command: []string{"sh", "-c", "sleep 3600"}}},
 				},
 			},
 		},

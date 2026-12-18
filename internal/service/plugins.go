@@ -252,9 +252,7 @@ func (s *PluginService) Panels(ctx context.Context, ref ObjectRef) ([]PluginPane
 			if d.Group != group || d.Kind != kind {
 				continue
 			}
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				var res struct {
 					Blocks []map[string]any `json:"blocks"`
 				}
@@ -269,7 +267,7 @@ func (s *PluginService) Panels(ctx context.Context, ref ObjectRef) ([]PluginPane
 				mu.Lock()
 				out = append(out, p)
 				mu.Unlock()
-			}()
+			})
 		}
 	}
 	wg.Wait()

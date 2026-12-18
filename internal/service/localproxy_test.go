@@ -93,7 +93,7 @@ func TestLocalProxy(t *testing.T) {
 	if _, err := kc.CoreV1().Namespaces().Get(ctx, "default", metav1.GetOptions{}); err != nil {
 		t.Fatalf("read on production: %v", err)
 	}
-	_, err = kc.CoreV1().ConfigMaps("default").Create(ctx, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "x"}}, metav1.CreateOptions{})
+	_, err = kc.CoreV1().ConfigMaps("default").Create(ctx, &corev1.ConfigMap{Name: "x"}, metav1.CreateOptions{})
 	if err == nil || !strings.Contains(err.Error(), "read-only") {
 		t.Fatalf("write on production: %v", err)
 	}

@@ -123,14 +123,14 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 	name := fmt.Sprintf("kbx-node-shell-%s", hex.EncodeToString(suffix))
 	privileged := true
 	pod := &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: nodeShellNS, Labels: map[string]string{nodeShellLabel: r.Node}},
+		Name: name, Namespace: nodeShellNS, Labels: map[string]string{nodeShellLabel: r.Node},
 		Spec: corev1.PodSpec{
 			NodeName: r.Node, HostPID: true, HostNetwork: true, HostIPC: true,
 			RestartPolicy: corev1.RestartPolicyNever,
 			Tolerations:   []corev1.Toleration{{Operator: corev1.TolerationOpExists}},
 			// a forgotten pod (kbx crashed) goes away after 6 hours
-			ActiveDeadlineSeconds:         ptr(int64(6 * 3600)),
-			TerminationGracePeriodSeconds: ptr(int64(0)),
+			ActiveDeadlineSeconds:         new(int64(6 * 3600)),
+			TerminationGracePeriodSeconds: new(int64(0)),
 			Containers: []corev1.Container{{
 				Name: "shell", Image: nodeShellImage(cfg), Command: []string{"sleep", "21600"},
 				SecurityContext: &corev1.SecurityContext{Privileged: &privileged},
@@ -151,7 +151,7 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 		defer st.conn.cleanups.Done()
 		dctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		_ = cl.Kube.CoreV1().Pods(nodeShellNS).Delete(dctx, name, metav1.DeleteOptions{GracePeriodSeconds: ptr(int64(0))})
+		_ = cl.Kube.CoreV1().Pods(nodeShellNS).Delete(dctx, name, metav1.DeleteOptions{GracePeriodSeconds: new(int64(0))})
 	}
 	progress("creating pod " + nodeShellNS + "/" + name + " on " + r.Node)
 	if _, err := cl.Kube.CoreV1().Pods(nodeShellNS).Create(ctx, pod, metav1.CreateOptions{FieldManager: fieldManager}); err != nil {
@@ -221,5 +221,3 @@ func waitRunning(ctx context.Context, s *BrowseService, connID, name string, pro
 	}
 	return errors.New("the node shell pod did not start within 2 minutes")
 }
-
-func ptr[T any](v T) *T { return &v }

@@ -245,7 +245,7 @@ func maskManifest(manifest string, showSecrets bool) string {
 		}
 		// keep the "# Source: ..." comments that precede the object
 		var comments strings.Builder
-		for _, line := range strings.Split(doc, "\n") {
+		for line := range strings.SplitSeq(doc, "\n") {
 			if strings.HasPrefix(strings.TrimSpace(line), "#") {
 				comments.WriteString(line + "\n")
 			}
