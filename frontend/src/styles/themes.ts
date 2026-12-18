@@ -79,6 +79,30 @@ const DEFAULT_TERMINAL: TerminalColors = {
   brightWhite: "#eeeeec",
 };
 
+// GitHub's light terminal colors, for the Light theme
+const LIGHT_TERMINAL: TerminalColors = {
+  background: "#ffffff",
+  foreground: "#1f2328",
+  cursor: "#1f2328",
+  selectionBackground: "#b6d7ff",
+  black: "#24292f",
+  red: "#cf222e",
+  green: "#116329",
+  yellow: "#4d2d00",
+  blue: "#0969da",
+  magenta: "#8250df",
+  cyan: "#1b7c83",
+  white: "#6e7781",
+  brightBlack: "#57606a",
+  brightRed: "#a40e26",
+  brightGreen: "#1a7f37",
+  brightYellow: "#633c01",
+  brightBlue: "#218bff",
+  brightMagenta: "#a475f9",
+  brightCyan: "#3192aa",
+  brightWhite: "#8c959f",
+};
+
 const SOLARIZED_ANSI = {
   black: "#073642",
   red: "#dc322f",
@@ -99,7 +123,7 @@ const SOLARIZED_ANSI = {
 };
 
 export const THEMES: Theme[] = [
-  { id: "light", name: "Light", dark: false, terminal: DEFAULT_TERMINAL },
+  { id: "light", name: "Light", dark: false, terminal: LIGHT_TERMINAL },
   { id: "dark", name: "Dark", dark: true, terminal: DEFAULT_TERMINAL },
   {
     id: "nord",

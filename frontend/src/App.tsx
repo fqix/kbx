@@ -1,6 +1,6 @@
 // App shell in the DBX layout: toolbar on top, connection and resource tree on
 // the left, tabs (connection, overview, resource list, Helm releases) or the welcome dashboard
-// in the middle, status bar at the bottom.
+// in the middle with the terminal panel below, status bar at the bottom.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BotIcon, ChevronsRightIcon, FileInputIcon, LayoutDashboardIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon, TableIcon } from "lucide-react";
 import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
@@ -16,18 +16,19 @@ import { AppTabBar } from "@/components/layout/AppTabBar";
 import { AppToolbar } from "@/components/layout/AppToolbar";
 import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
 import { StatusBar } from "@/components/layout/StatusBar";
+import { TerminalContext, TerminalPanel, type TerminalEntry, type TerminalOpener } from "@/components/layout/TerminalPanel";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useLoad, useProgressOp, useTheme } from "@/hooks";
 import { THEMES } from "@/styles/themes";
-import { cn } from "@/utils";
 import { ConnectionPage } from "@/pages/connection/ConnectionPage";
 import { HelmPage } from "@/pages/helm/HelmPage";
-import { TerminalSession } from "@/pages/object/TerminalView";
 import { OverviewPage } from "@/pages/overview/OverviewPage";
 import { ResourceListPage } from "@/pages/resource/ResourceListPage";
 import { WelcomePage } from "@/pages/welcome/WelcomePage";
 import type { ConnStatus, Tab } from "@/types";
+
+const PANEL_MAX_KEY = "kbx.terminal.maximized";
 
 type DialogState =
   | { kind: "connection"; conn?: ConnectionView }
@@ -51,6 +52,12 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pluginCommands, setPluginCommands] = useState<PluginCommand[]>([]);
   const [notice, setNotice] = useState("");
+  const [terms, setTerms] = useState<TerminalEntry[]>([]);
+  const [activeTerm, setActiveTerm] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  // whether the terminal panel takes the whole main area, remembered like its height
+  const [panelMax, setPanelMax] = useState(() => localStorage.getItem(PANEL_MAX_KEY) === "1");
+  useEffect(() => localStorage.setItem(PANEL_MAX_KEY, panelMax ? "1" : "0"), [panelMax]);
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(""), 6000);
@@ -80,7 +87,11 @@ export default function App() {
     const ids = new Set(list.data.map((c) => c.id));
     if (selectedId && !ids.has(selectedId)) setSelectedId(null);
     setTabs((ts) => (ts.some((t) => !ids.has(t.connId)) ? ts.filter((t) => ids.has(t.connId)) : ts));
+    setTerms((ts) => (ts.some((t) => !ids.has(t.connId)) ? ts.filter((t) => ids.has(t.connId)) : ts));
   }, [list.data, selectedId]);
+  useEffect(() => {
+    if (activeTerm && !terms.some((t) => t.id === activeTerm)) setActiveTerm(terms.length ? terms[terms.length - 1].id : null);
+  }, [terms, activeTerm]);
   useEffect(() => {
     if (activeTab && !tabs.some((t) => t.id === activeTab)) setActiveTab(tabs.length ? tabs[tabs.length - 1].id : null);
   }, [tabs, activeTab]);
@@ -116,11 +127,46 @@ export default function App() {
   const openResource = (c: ConnectionView, rt: ResourceType) => openList(c, rt.resource, rt.name, rt.namespaced);
   const openOverview = (c: ConnectionView) => openTab({ id: `overview:${c.id}`, kind: "overview", connId: c.id });
   const openHelm = (c: ConnectionView) => openTab({ id: `helm:${c.id}`, kind: "helm", connId: c.id });
-  const terminals = useRef(0); // numbers terminal tabs; a ref, so memoized commands see the latest
+  // terminals in the panel; a pod or node already open is shown again, not opened twice
+  const addTerm = (t: TerminalEntry) => {
+    setTerms((ts) => (ts.some((x) => x.id === t.id) ? ts : [...ts, t]));
+    setActiveTerm(t.id);
+    setPanelOpen(true);
+  };
+  const terminals = useRef(0); // numbers local terminals; a ref, so memoized commands see the latest
   const openTerminal = (c: ConnectionView) => {
     const n = ++terminals.current;
-    openTab({ id: `term:${c.id}:${n}`, kind: "terminal", connId: c.id, n });
+    addTerm({ id: `term:${c.id}:${n}`, kind: "local", connId: c.id, n });
   };
+  const creates = useRef(0); // numbers Create resource tabs
+  const openCreate = (c: ConnectionView) => {
+    const n = ++creates.current;
+    addTerm({ id: `create:${c.id}:${n}`, kind: "create", connId: c.id, n });
+  };
+  const closeTerm = (id: string) => {
+    setTerms((ts) => {
+      const i = ts.findIndex((t) => t.id === id);
+      const next = ts.filter((t) => t.id !== id);
+      if (id === activeTerm) setActiveTerm(next.length ? next[Math.min(i, next.length - 1)].id : null);
+      if (next.length === 0) setPanelOpen(false);
+      return next;
+    });
+  };
+  const opener = useMemo<TerminalOpener>(
+    () => ({
+      openPodShell: (c, namespace, pod) => addTerm({ id: `pod:${c.id}/${namespace}/${pod}`, kind: "pod", connId: c.id, namespace, pod }),
+      openNodeShell: (c, node) => addTerm({ id: `node:${c.id}/${node}`, kind: "node", connId: c.id, node }),
+    }),
+    [], // eslint-disable-line react-hooks/exhaustive-deps -- addTerm only uses state setters
+  );
+  // showing an empty panel opens a terminal for the current connection
+  const togglePanel = () => {
+    if (panelOpen) return setPanelOpen(false);
+    if (terms.length === 0 && selected) openTerminal(selected);
+    else setPanelOpen(true);
+  };
+  const togglePanelRef = useRef(togglePanel);
+  togglePanelRef.current = togglePanel;
 
   const runTest = async (c: ConnectionView) => {
     openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id });
@@ -162,6 +208,19 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Ctrl+` shows or hides the terminal panel; captured before a focused terminal takes the key
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === "Backquote") {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePanelRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
   const commands = useMemo<Command[]>(() => {
@@ -234,130 +293,131 @@ export default function App() {
         return <OverviewPage key={t.id} conn={c} onOpenList={(resource, title) => openList(c, resource, title, resource !== "nodes")} />;
       case "helm":
         return <HelmPage key={t.id} conn={c} />;
-      case "terminal":
-        return null; // kept mounted below, so switching tabs does not end the shell
     }
   };
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex h-full flex-col">
-        <AppToolbar
-          dark={dark}
-          onToggleTheme={toggle}
-          onNewConnection={() => setDialog({ kind: "connection" })}
-          onImport={() => setDialog({ kind: "import" })}
-          onMCP={() => openSettings("mcp")}
-          onSettings={() => openSettings("about")}
-          onRefresh={reload}
-        />
-        <div className="flex min-h-0 flex-1">
-          {sidebarOpen ? (
-            <AppSidebar
-              connections={conns}
-              statuses={statuses}
-              selectedId={selected?.id ?? null}
-              onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
-              onTest={(c) => void runTest(c)}
-              onEdit={(c) => setDialog({ kind: "connection", conn: c })}
-              onDelete={(c) => setDialog({ kind: "delete", conn: c })}
-              onImport={() => setDialog({ kind: "import" })}
-              onRefresh={reload}
-              onCollapse={() => setSidebarOpen(false)}
-              types={types}
-              onExpand={(c) => void loadTypes(c)}
-              onOpenResource={openResource}
-              onOpenOverview={openOverview}
-              onOpenHelm={openHelm}
-              onOpenTerminal={openTerminal}
-            />
-          ) : (
-            <div className="border-r p-1">
-              <Button variant="ghost" size="icon-sm" onClick={() => setSidebarOpen(true)}>
-                <ChevronsRightIcon />
-              </Button>
-            </div>
-          )}
-          <main className="flex min-w-0 flex-1 flex-col">
-            {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
-              <div className="flex flex-col gap-2 px-4 pt-3">
-                {secrets.data && !secrets.data.available && (
-                  <Notice kind="warning">Credentials kept by kbx are unavailable: {secrets.data.error}. Remote kubeconfigs and exec plugins still work.</Notice>
-                )}
-                {list.error && <Notice kind="error">{list.error}</Notice>}
-                {error && <Notice kind="error">{error}</Notice>}
-                {notice && <Notice kind="info">{notice}</Notice>}
+      <TerminalContext.Provider value={opener}>
+        <div className="flex h-full flex-col">
+          <AppToolbar
+            dark={dark}
+            onToggleTheme={toggle}
+            onNewConnection={() => setDialog({ kind: "connection" })}
+            onImport={() => setDialog({ kind: "import" })}
+            onMCP={() => openSettings("mcp")}
+            onSettings={() => openSettings("about")}
+            onRefresh={reload}
+          />
+          <div className="flex min-h-0 flex-1">
+            {sidebarOpen ? (
+              <AppSidebar
+                connections={conns}
+                statuses={statuses}
+                selectedId={selected?.id ?? null}
+                onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
+                onTest={(c) => void runTest(c)}
+                onEdit={(c) => setDialog({ kind: "connection", conn: c })}
+                onDelete={(c) => setDialog({ kind: "delete", conn: c })}
+                onImport={() => setDialog({ kind: "import" })}
+                onRefresh={reload}
+                onCollapse={() => setSidebarOpen(false)}
+                types={types}
+                onExpand={(c) => void loadTypes(c)}
+                onOpenResource={openResource}
+                onOpenOverview={openOverview}
+                onOpenHelm={openHelm}
+                onOpenTerminal={openTerminal}
+              />
+            ) : (
+              <div className="border-r p-1">
+                <Button variant="ghost" size="icon-sm" onClick={() => setSidebarOpen(true)}>
+                  <ChevronsRightIcon />
+                </Button>
               </div>
-            ) : null}
-            <AppTabBar tabs={tabs} activeId={activeTab} connections={conns} onActivate={setActiveTab} onClose={closeTab} />
-            <div className="relative min-h-0 flex-1">
-              {tabs
-                .filter((t) => t.kind === "terminal")
-                .map((t) => {
-                  const c = connById(t.connId);
-                  return (
-                    c && (
-                      <div key={t.id} className={cn("absolute inset-0", t.id !== activeTab && "invisible")}>
-                        <TerminalSession
-                          sessionKey={t.id}
-                          start={(stream, cols, rows) => BrowseService.StartLocalTerminal(stream, c.id, cols, rows)}
-                          hint="your shell, with KUBECONFIG pointing at this connection through kbx"
-                        />
-                      </div>
-                    )
-                  );
-                })}
-              {active ? (
-                active.kind === "terminal" ? null : renderTab(active)
-              ) : (
-                <div className="h-full overflow-y-auto">
-                  <WelcomePage
-                    connections={conns}
-                    statuses={statuses}
-                    mcp={mcp.data}
-                    onOpen={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
-                    onNewConnection={() => setDialog({ kind: "connection" })}
-                    onImport={() => setDialog({ kind: "import" })}
-                    onMCP={() => openSettings("mcp")}
-                    onSettings={() => openSettings("about")}
-                  />
+            )}
+            <main className="flex min-w-0 flex-1 flex-col">
+              {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
+                <div className="flex flex-col gap-2 px-4 pt-3">
+                  {secrets.data && !secrets.data.available && (
+                    <Notice kind="warning">Credentials kept by kbx are unavailable: {secrets.data.error}. Remote kubeconfigs and exec plugins still work.</Notice>
+                  )}
+                  {list.error && <Notice kind="error">{list.error}</Notice>}
+                  {error && <Notice kind="error">{error}</Notice>}
+                  {notice && <Notice kind="info">{notice}</Notice>}
                 </div>
-              )}
-            </div>
-          </main>
+              ) : null}
+              <AppTabBar tabs={tabs} activeId={activeTab} connections={conns} onActivate={setActiveTab} onClose={closeTab} />
+              <div hidden={panelOpen && panelMax} className="relative min-h-0 flex-1">
+                {active ? (
+                  renderTab(active)
+                ) : (
+                  <div className="h-full overflow-y-auto">
+                    <WelcomePage
+                      connections={conns}
+                      statuses={statuses}
+                      mcp={mcp.data}
+                      onOpen={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
+                      onNewConnection={() => setDialog({ kind: "connection" })}
+                      onImport={() => setDialog({ kind: "import" })}
+                      onMCP={() => openSettings("mcp")}
+                      onSettings={() => openSettings("about")}
+                    />
+                  </div>
+                )}
+              </div>
+              <TerminalPanel
+                open={panelOpen}
+                maximized={panelMax}
+                entries={terms}
+                activeId={activeTerm}
+                connections={conns}
+                newFor={selected}
+                onActivate={(id) => {
+                  setActiveTerm(id);
+                  setPanelOpen(true);
+                }}
+                onClose={closeTerm}
+                onNewTerminal={() => selected && openTerminal(selected)}
+                onCreateResource={() => selected && openCreate(selected)}
+                onToggle={togglePanel}
+                onToggleMaximized={() => setPanelMax((m) => !m)}
+              />
+            </main>
+          </div>
+          <StatusBar selected={selected} connections={conns} />
         </div>
-        <StatusBar selected={selected} connections={conns} />
-      </div>
 
-      {dialog?.kind === "connection" && (
-        <ConnectionDialog
-          initial={dialog.conn}
-          onClose={() => setDialog(null)}
-          onSaved={(id) => {
-            setDialog(null);
-            setTypes((s) => {
-              const n = { ...s };
-              delete n[id]; // settings may have changed: reload types on next expand
-              return n;
-            });
-            openTab({ id: `conn:${id}`, kind: "connection", connId: id });
-            reload();
-          }}
-        />
-      )}
-      {dialog?.kind === "import" && (
-        <ImportDialog
-          onClose={() => setDialog(null)}
-          onImported={() => {
-            setDialog(null);
-            reload();
-          }}
-        />
-      )}
-      {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} theme={theme} onTheme={setTheme} onClose={() => setDialog(null)} onSaved={reload} />}
-      {dialog?.kind === "delete" && <ConfirmDeleteDialog conn={dialog.conn} onCancel={() => setDialog(null)} onConfirm={() => void remove(dialog.conn)} />}
-      <AskpassDialog />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
+        {dialog?.kind === "connection" && (
+          <ConnectionDialog
+            initial={dialog.conn}
+            onClose={() => setDialog(null)}
+            onSaved={(id) => {
+              setDialog(null);
+              setTypes((s) => {
+                const n = { ...s };
+                delete n[id]; // settings may have changed: reload types on next expand
+                return n;
+              });
+              openTab({ id: `conn:${id}`, kind: "connection", connId: id });
+              reload();
+            }}
+          />
+        )}
+        {dialog?.kind === "import" && (
+          <ImportDialog
+            onClose={() => setDialog(null)}
+            onImported={() => {
+              setDialog(null);
+              reload();
+            }}
+          />
+        )}
+        {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} theme={theme} onTheme={setTheme} onClose={() => setDialog(null)} onSaved={reload} />}
+        {dialog?.kind === "delete" && <ConfirmDeleteDialog conn={dialog.conn} onCancel={() => setDialog(null)} onConfirm={() => void remove(dialog.conn)} />}
+        <AskpassDialog />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
+      </TerminalContext.Provider>
     </TooltipProvider>
   );
 }

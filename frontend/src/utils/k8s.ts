@@ -106,7 +106,7 @@ export interface ObjectTarget {
   tab?: DrawerTab; // the tab to open on; the overview by default
 }
 
-export type DrawerTab = "overview" | "yaml" | "events" | "logs" | "shell";
+export type DrawerTab = "overview" | "yaml" | "events" | "logs";
 
 export function targetKey(t: ObjectTarget): string {
   return `${t.resource}:${t.namespace}/${t.name}`;

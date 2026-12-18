@@ -1,5 +1,5 @@
 // Tabs above the main area, like DBX's editor tab bar.
-import { LayoutDashboardIcon, PackageIcon, ServerIcon, SquareTerminalIcon, TableIcon, XIcon } from "lucide-react";
+import { LayoutDashboardIcon, PackageIcon, ServerIcon, TableIcon, XIcon } from "lucide-react";
 import type { ConnectionView } from "@/api";
 import type { Tab } from "@/types";
 import { cn } from "@/utils";
@@ -15,8 +15,6 @@ export function tabTitle(t: Tab, conns: ConnectionView[]): string {
       return `Overview · ${conn}`;
     case "helm":
       return `Helm · ${conn}`;
-    case "terminal":
-      return `Terminal ${t.n} · ${conn}`;
   }
 }
 
@@ -26,7 +24,7 @@ export function AppTabBar(props: { tabs: Tab[]; activeId: string | null; connect
     <div className="flex h-9 shrink-0 items-end gap-px overflow-x-auto border-b bg-sidebar px-1">
       {props.tabs.map((t) => {
         const active = t.id === props.activeId;
-        const Icon = t.kind === "connection" ? ServerIcon : t.kind === "list" ? TableIcon : t.kind === "helm" ? PackageIcon : t.kind === "terminal" ? SquareTerminalIcon : LayoutDashboardIcon;
+        const Icon = t.kind === "connection" ? ServerIcon : t.kind === "list" ? TableIcon : t.kind === "helm" ? PackageIcon : LayoutDashboardIcon;
         const prod = props.connections.find((c) => c.id === t.connId)?.production;
         return (
           <div

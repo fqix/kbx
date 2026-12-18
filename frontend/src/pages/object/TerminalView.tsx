@@ -1,5 +1,5 @@
-// Terminals in the drawer: a shell in (or attached to) a pod's container, and
-// a root shell on a node. TerminalSession wires xterm.js to a terminal stream
+// Terminals in the terminal panel: a shell in (or attached to) a pod's
+// container, and a root shell on a node. TerminalSession wires xterm.js to a terminal stream
 // of BrowseService; the session lives as long as the view.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FitAddon } from "@xterm/addon-fit";

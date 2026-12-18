@@ -33,6 +33,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tip } from "@/components/ui/tooltip";
+import { useTerminals } from "@/components/layout/TerminalPanel";
 import { ObjectDrawer, PRODUCTION_TIP, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
 import { cn } from "@/utils";
 import { cellTone, formatBytes, formatCores, targetKey, TONE_TEXT, type DrawerTab, type ObjectTarget } from "@/utils/k8s";
@@ -59,6 +60,7 @@ const USAGE_REFRESH_MS = 30_000;
 export function ResourceListPage(props: { conn: ConnectionView; resource: string; title: string; namespaced: boolean }) {
   const { conn, resource } = props;
   const readOnly = !!conn.production;
+  const terminals = useTerminals();
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [nsError, setNsError] = useState("");
   // the namespaces shown; empty means all
@@ -344,7 +346,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                         </ContextMenuItem>
                       )}
                       {kind === "Pod" && (
-                        <ContextMenuItem disabled={readOnly} onSelect={() => setDrawer([target(r, "shell")])}>
+                        <ContextMenuItem disabled={readOnly} onSelect={() => terminals.openPodShell(conn, r.namespace, r.name)}>
                           <SquareTerminalIcon /> Shell
                         </ContextMenuItem>
                       )}

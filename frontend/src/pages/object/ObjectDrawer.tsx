@@ -1,9 +1,9 @@
 // The details drawer: slides in from the right over a list or the overview
-// page and shows one object (overview, YAML, events and, for pods, logs and a
-// shell) with scale, restart, port forward and delete where they apply. Links to other objects push them
+// page and shows one object (overview, YAML, events and, for pods, logs) with
+// scale, restart, port forward, a shell in the terminal panel and delete where they apply. Links to other objects push them
 // on a stack, so Back returns to the previous one.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, PuzzleIcon, DownloadIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
 import { BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
 import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
@@ -18,10 +18,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { YamlEditor } from "@/components/common/YamlEditor";
 import { Tip } from "@/components/ui/tooltip";
+import { useTerminals } from "@/components/layout/TerminalPanel";
 import { cn } from "@/utils";
 import { groupOfResource, targetKey, type ObjectTarget } from "@/utils/k8s";
 import { ObjectDetails } from "./details";
-import { NodeTerminal, TerminalView } from "./TerminalView";
 
 export const SCALABLE = ["Deployment", "StatefulSet", "ReplicaSet", "ReplicationController"];
 export const RESTARTABLE = ["Deployment", "StatefulSet", "DaemonSet"];
@@ -44,7 +44,7 @@ export function DrawerShell(props: { onClose: () => void; children: ReactNode })
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("[role=dialog]")) return;
       const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable || el.closest(".xterm"))) return;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable || el.closest(".xterm, .monaco-editor"))) return;
       onClose();
     };
     window.addEventListener("keydown", onKey);
@@ -120,13 +120,10 @@ function DrawerBody(props: {
   const isCronJob = target.kind === "CronJob";
   const hasShell = isPod || isNode;
   const readOnly = !!props.conn.production;
-  const unavailable = (target.tab === "logs" && !isPod) || (target.tab === "shell" && (!hasShell || readOnly));
+  const unavailable = target.tab === "logs" && !isPod;
   const [tab, setTab] = useState<string>(unavailable ? "overview" : (target.tab ?? "overview"));
   const [forwarding, setForwarding] = useState(false);
-  const [shellOpened, setShellOpened] = useState(false);
-  useEffect(() => {
-    if (tab === "shell") setShellOpened(true);
-  }, [tab]);
+  const terminals = useTerminals();
   const forwardable = target.kind === "Pod" || target.kind === "Service";
   const [action, setAction] = useState<ObjectAction | null>(null);
   const [draining, setDraining] = useState(false);
@@ -185,6 +182,20 @@ function DrawerBody(props: {
         )}
         {isCronJob && actionButton("trigger", "Run now", PlayIcon)}
         {isCronJob && toggled !== null && (toggled ? actionButton("resume", "Resume", PlayIcon) : actionButton("suspend", "Suspend", PauseIcon))}
+        {hasShell && (
+          <Tip label={readOnly ? PRODUCTION_TIP : isNode ? "Root shell on the node, in the terminal panel" : "Shell in a container, in the terminal panel"}>
+            <span>
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={readOnly}
+                onClick={() => (isNode ? terminals.openNodeShell(props.conn, target.name) : terminals.openPodShell(props.conn, target.namespace, target.name))}
+              >
+                <SquareTerminalIcon /> Shell
+              </Button>
+            </span>
+          </Tip>
+        )}
         {forwardable && (
           <Tip label={readOnly ? PRODUCTION_TIP : "Forward a local port to it"}>
             <span>
@@ -251,11 +262,6 @@ function DrawerBody(props: {
             <TabsTrigger value="yaml">YAML</TabsTrigger>
             <TabsTrigger value="events">Events</TabsTrigger>
             {isPod && <TabsTrigger value="logs">Logs</TabsTrigger>}
-            {hasShell && (
-              <TabsTrigger value="shell" disabled={readOnly} title={readOnly ? PRODUCTION_TIP : undefined}>
-                Shell
-              </TabsTrigger>
-            )}
           </TabsList>
         </div>
         <TabsContent value="overview" className="min-h-0">
@@ -270,13 +276,6 @@ function DrawerBody(props: {
         {isPod && (
           <TabsContent value="logs" className="min-h-0">
             <LogsView conn={props.conn} namespace={target.namespace} pod={target.name} />
-          </TabsContent>
-        )}
-        {hasShell && !readOnly && (
-          // mounted once opened and kept while switching tabs, so the session survives
-          <TabsContent value="shell" forceMount hidden={tab !== "shell"} className="min-h-0 data-[state=inactive]:hidden">
-            {(tab === "shell" || shellOpened) &&
-              (isNode ? <NodeTerminal conn={props.conn} node={target.name} /> : <TerminalView conn={props.conn} namespace={target.namespace} pod={target.name} />)}
           </TabsContent>
         )}
       </Tabs>
@@ -629,7 +628,7 @@ function Highlighted({ lines, query }: { lines: string[]; query: string }) {
         const lower = line.toLowerCase();
         let at = 0;
         for (let j = lower.indexOf(query); j >= 0; j = lower.indexOf(query, j + query.length)) {
-          parts.push(line.slice(at, j), <mark key={j} className="rounded-sm bg-warning/60 text-background">{line.slice(j, j + query.length)}</mark>);
+          parts.push(line.slice(at, j), <mark key={j} className="rounded-sm bg-warning/60 text-terminal-foreground">{line.slice(j, j + query.length)}</mark>);
           at = j + query.length;
         }
         parts.push(line.slice(at));
