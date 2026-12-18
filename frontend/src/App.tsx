@@ -237,6 +237,26 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  // Cmd/Ctrl+A selects only the text block last clicked into (a .selectable
+  // element) instead of every selectable text on the page; fields, editors and
+  // terminals keep their own select-all.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key.toLowerCase() !== "a" && e.code !== "KeyA")) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable || el.closest(".xterm, .monaco-editor"))) return;
+      e.preventDefault();
+      const sel = window.getSelection();
+      const node = sel?.anchorNode;
+      const block = (node instanceof Element ? node : node?.parentElement)?.closest(".selectable");
+      // with a dialog open, only text inside the topmost one counts
+      const dialog = [...document.querySelectorAll("[role=dialog]")].pop();
+      if (sel && block?.isConnected && (!dialog || dialog.contains(block))) sel.selectAllChildren(block);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const commands = useMemo<Command[]>(() => {
     const out: Command[] = [
       { id: "new", label: t("shell.commands.newConnection"), group: t("shell.commands.groups.command"), icon: <PlusIcon />, run: () => setDialog({ kind: "connection" }) },
