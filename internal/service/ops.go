@@ -97,7 +97,8 @@ type NodeShellRequest struct {
 
 // StartNodeShell starts a privileged pod on a node that shares the host's
 // namespaces, and opens a terminal in it that enters the host with nsenter
-// (see StartExec for the events). The pod is deleted when the terminal ends.
+// (see StartExec for the events). The pod is deleted when the terminal ends,
+// also when StopStream or quitting ends it while the pod still starts.
 func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r NodeShellRequest) error {
 	if err := s.notProduction(r.ConnID); err != nil {
 		return err
@@ -110,6 +111,11 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 	if err != nil {
 		return err
 	}
+	// registered before the pod exists, so that StopStream reaches it from here on
+	st := s.startStream(streamID)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(st.ctx, cancel)()
 	progress := s.core.progress(r.Op)
 	suffix := make([]byte, 3)
 	_, _ = rand.Read(suffix)
@@ -131,26 +137,32 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 			}},
 		},
 	}
-	progress("creating pod " + nodeShellNS + "/" + name + " on " + r.Node)
-	if _, err := cl.Kube.CoreV1().Pods(nodeShellNS).Create(ctx, pod, metav1.CreateOptions{FieldManager: fieldManager}); err != nil {
-		return fmt.Errorf("create the node shell pod: %w", err)
-	}
+	s.cleanups.Add(1)
 	cleanup := func() {
+		defer s.cleanups.Done()
 		dctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		_ = cl.Kube.CoreV1().Pods(nodeShellNS).Delete(dctx, name, metav1.DeleteOptions{GracePeriodSeconds: ptr(int64(0))})
 	}
+	progress("creating pod " + nodeShellNS + "/" + name + " on " + r.Node)
+	if _, err := cl.Kube.CoreV1().Pods(nodeShellNS).Create(ctx, pod, metav1.CreateOptions{FieldManager: fieldManager}); err != nil {
+		s.endStream(streamID, st)
+		if ctx.Err() != nil { // cancelled halfway: the API server may have created it
+			cleanup()
+		} else {
+			s.cleanups.Done()
+		}
+		return fmt.Errorf("create the node shell pod: %w", err)
+	}
 	if err := waitRunning(ctx, s, r.ConnID, name, progress); err != nil {
+		s.endStream(streamID, st)
 		cleanup()
 		return err
 	}
 	progress("entering the host")
-	err = s.startTerminal(streamID, cl, ExecRequest{ConnID: r.ConnID, Namespace: nodeShellNS, Pod: name, Container: "shell", Cols: r.Cols, Rows: r.Rows,
+	s.startTerminal(streamID, st, cl, ExecRequest{ConnID: r.ConnID, Namespace: nodeShellNS, Pod: name, Container: "shell", Cols: r.Cols, Rows: r.Rows,
 		Command: []string{"nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--", "sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi"}}, cleanup)
-	if err != nil {
-		cleanup()
-	}
-	return err
+	return nil
 }
 
 func nodeShellImage(cfg *store.Config) string {

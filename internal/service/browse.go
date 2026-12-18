@@ -55,6 +55,7 @@ type BrowseService struct {
 	mu       sync.Mutex
 	factory  *cluster.Factory
 	streams  map[string]*stream  // watches, log follows and terminals, by ID
+	cleanups sync.WaitGroup      // node shell pods to delete when their terminal ends
 	forwards map[string]*forward // port forwards, by ID
 	proxies  map[string]*localProxy
 	tmpDir   string // kubeconfigs of the local proxies
@@ -68,6 +69,9 @@ type BrowseService struct {
 func NewBrowseService(c *Core) *BrowseService {
 	return &BrowseService{core: c, streams: map[string]*stream{}, localResize: map[string]chan [2]int{}}
 }
+
+// shutdownCleanup is how long quitting waits for node shell pods to be deleted.
+const shutdownCleanup = 5 * time.Second
 
 // ServiceShutdown stops all streams, port forwards, local proxies and remote sessions. Wails calls it when
 // the app quits; lifecycle methods are not exposed to the frontend.
@@ -83,6 +87,16 @@ func (s *BrowseService) ServiceShutdown() error {
 	}
 	f := s.factory
 	s.mu.Unlock()
+	// while the remote sessions are still up
+	cleaned := make(chan struct{})
+	go func() {
+		s.cleanups.Wait()
+		close(cleaned)
+	}()
+	select {
+	case <-cleaned:
+	case <-time.After(shutdownCleanup):
+	}
 	s.stopProxies()
 	if f != nil {
 		f.Close()
@@ -774,7 +788,7 @@ func (s *BrowseService) endStream(id string, st *stream) {
 	s.mu.Unlock()
 }
 
-// StopStream stops a watch or a log follow; unknown IDs are ignored.
+// StopStream stops a watch, a log follow or a terminal; unknown IDs are ignored.
 func (s *BrowseService) StopStream(id string) {
 	s.mu.Lock()
 	st, ok := s.streams[id]

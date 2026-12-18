@@ -55,21 +55,25 @@ func (s *BrowseService) StartExec(ctx context.Context, streamID string, r ExecRe
 	if err != nil {
 		return err
 	}
-	return s.startTerminal(streamID, cl, r, nil)
+	s.startTerminal(streamID, s.startStream(streamID), cl, r, nil)
+	return nil
 }
 
-// startTerminal runs the terminal of StartExec; onEnd, if set, runs after it ends.
-func (s *BrowseService) startTerminal(streamID string, cl execer, r ExecRequest, onEnd func()) error {
+// startTerminal runs the terminal of StartExec on st, the stream registered
+// under streamID; onEnd, if set, runs after it ends.
+func (s *BrowseService) startTerminal(streamID string, st *stream, cl execer, r ExecRequest, onEnd func()) {
 	cmd := r.Command
 	if len(cmd) == 0 {
 		cmd = defaultShell
 	}
-	st := s.startStream(streamID)
 	stdinR, stdinW := io.Pipe()
-	st.stdin, st.resize = stdinW, make(chan kstream.Size, 8)
+	resize := make(chan kstream.Size, 8)
 	if r.Cols > 0 && r.Rows > 0 {
-		st.resize <- kstream.Size{Width: uint16(r.Cols), Height: uint16(r.Rows)}
+		resize <- kstream.Size{Width: uint16(r.Cols), Height: uint16(r.Rows)}
 	}
+	s.mu.Lock()
+	st.stdin, st.resize = stdinW, resize
+	s.mu.Unlock()
 	out := &termOutput{emit: func(data []byte) {
 		s.core.opts.Emit(EventTerm, TermEvent{Stream: streamID, Data: base64.StdEncoding.EncodeToString(data)})
 	}}
@@ -79,7 +83,7 @@ func (s *BrowseService) startTerminal(streamID string, cl execer, r ExecRequest,
 			defer onEnd()
 		}
 		stop := out.start()
-		err := cl.Exec(st.ctx, kstream.ExecOptions{Namespace: r.Namespace, Pod: r.Pod, Container: r.Container, Command: cmd, TTY: true, Attach: r.Attach}, stdinR, out, nil, st.resize)
+		err := cl.Exec(st.ctx, kstream.ExecOptions{Namespace: r.Namespace, Pod: r.Pod, Container: r.Container, Command: cmd, TTY: true, Attach: r.Attach}, stdinR, out, nil, resize)
 		stop()
 		stdinR.Close()
 		ev := TermEvent{Stream: streamID, Done: true}
@@ -92,7 +96,6 @@ func (s *BrowseService) startTerminal(streamID string, cl execer, r ExecRequest,
 		}
 		s.core.opts.Emit(EventTerm, ev)
 	}()
-	return nil
 }
 
 // execer runs a command in a container; *cluster.Clients is one.
@@ -140,8 +143,8 @@ func (s *BrowseService) ExecResize(streamID string, cols, rows int) error {
 
 func (s *BrowseService) terminal(id string) (*stream, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	st, ok := s.streams[id]
-	s.mu.Unlock()
 	if !ok || st.stdin == nil {
 		return nil, fmt.Errorf("terminal %s is closed", id)
 	}

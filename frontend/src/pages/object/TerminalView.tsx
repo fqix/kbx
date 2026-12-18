@@ -60,6 +60,7 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
     setState("connecting");
     setError("");
     let live = false;
+    let disposed = false;
     const off = onTerm(stream, (e) => {
       if (e.data) term.write(decode(e.data));
       if (e.done) {
@@ -71,29 +72,43 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
         } else term.write(`\r\n\x1b[90m${e.code ? t("object.terminal.sessionEndedCode", { code: e.code }) : t("object.terminal.sessionEnded")}\x1b[0m\r\n`);
       }
     });
-    start
-      .current(stream, term.cols, term.rows, (line) => term.write(`\x1b[90m${line}\x1b[0m\r\n`))
-      .then(() => {
-        live = true;
-        setState((s) => (s === "connecting" ? "open" : s));
-        term.focus();
-      })
-      .catch((e) => {
-        setState("ended");
-        setError(errorMessage(e));
-        term.write(`\x1b[31m${errorMessage(e)}\x1b[0m\r\n`);
-      });
+    // Started a tick later, so that the mount StrictMode throws away in
+    // development starts nothing: each node shell creates a pod.
+    let begun = false;
+    const begin = setTimeout(() => {
+      begun = true;
+      start
+        .current(stream, term.cols, term.rows, (line) => !disposed && term.write(`\x1b[90m${line}\x1b[0m\r\n`))
+        .then(() => {
+          if (disposed) {
+            // closed while it was starting: the stop below may have come too early
+            void BrowseService.StopStream(stream);
+            return;
+          }
+          live = true;
+          setState((s) => (s === "connecting" ? "open" : s));
+          term.focus();
+        })
+        .catch((e) => {
+          if (disposed) return;
+          setState("ended");
+          setError(errorMessage(e));
+          term.write(`\x1b[31m${errorMessage(e)}\x1b[0m\r\n`);
+        });
+    });
     const input = term.onData((d) => live && void BrowseService.ExecInput(stream, d).catch(() => {}));
     const resized = term.onResize(({ cols, rows }) => live && void BrowseService.ExecResize(stream, cols, rows).catch(() => {}));
     const ro = new ResizeObserver(refit);
     ro.observe(el);
     return () => {
+      disposed = true;
+      clearTimeout(begin);
       window.removeEventListener(THEME_EVENT, recolor);
       ro.disconnect();
       input.dispose();
       resized.dispose();
       off();
-      void BrowseService.StopStream(stream);
+      if (begun) void BrowseService.StopStream(stream);
       term.dispose();
     };
   }, [props.sessionKey, session]);

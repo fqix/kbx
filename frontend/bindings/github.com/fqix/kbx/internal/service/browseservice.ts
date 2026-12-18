@@ -309,7 +309,8 @@ export function StartLocalTerminal(streamID: string, connID: string, cols: numbe
 /**
  * StartNodeShell starts a privileged pod on a node that shares the host's
  * namespaces, and opens a terminal in it that enters the host with nsenter
- * (see StartExec for the events). The pod is deleted when the terminal ends.
+ * (see StartExec for the events). The pod is deleted when the terminal ends,
+ * also when StopStream or quitting ends it while the pod still starts.
  */
 export function StartNodeShell(streamID: string, r: $models.NodeShellRequest): $CancellablePromise<void> {
     return $Call.ByID(2154357467, streamID, r);
@@ -331,7 +332,7 @@ export function StopPortForward(id: string): $CancellablePromise<void> {
 }
 
 /**
- * StopStream stops a watch or a log follow; unknown IDs are ignored.
+ * StopStream stops a watch, a log follow or a terminal; unknown IDs are ignored.
  */
 export function StopStream(id: string): $CancellablePromise<void> {
     return $Call.ByID(694288765, id);
