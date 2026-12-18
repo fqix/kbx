@@ -133,10 +133,18 @@
   --wails-draggable: no-drag;
 }
 
-/* Thin, quiet scrollbars: the thumb only darkens on hover. ::-webkit-scrollbar
+/* Thin, quiet scrollbars: the thumb only shows, faintly, while the pointer is
+   in the scrolling area, and darkens under the pointer. ::-webkit-scrollbar
    covers WebKit (macOS, Linux) and Chromium (WebView2 on Windows); the standard
    properties are for engines without it, since in Chromium they would
-   override the rules below. */
+   override the rules below. The color goes through a property of the element
+   because :hover::-webkit-scrollbar-thumb alone does not repaint the scrollbar. */
+* {
+  --scrollbar-thumb: transparent;
+}
+:hover {
+  --scrollbar-thumb: color-mix(in oklab, var(--muted-foreground) 18%, transparent);
+}
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -146,17 +154,17 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+  background-color: var(--scrollbar-thumb);
   border: 2px solid transparent;
   border-radius: 9999px;
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+  background-color: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
 }
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 }
