@@ -27,8 +27,7 @@ const buttonVariants = cva(
   },
 );
 
-// forwardRef: under React 18 a function component drops the ref, and Radix
-// triggers (asChild) need it to anchor their menus and tooltips.
+// Radix triggers (asChild) need the button's ref to anchor their menus and tooltips.
 const Button = React.forwardRef<
   HTMLButtonElement,
   React.ComponentPropsWithoutRef<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }
