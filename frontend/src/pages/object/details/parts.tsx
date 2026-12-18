@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { kindResource, statusTone, TONE_TEXT, timeWithAge, type ObjectTarget } from "@/utils/k8s";
 
@@ -90,6 +91,7 @@ export function Annotations(props: { map: Record<string, string> | undefined | n
 }
 
 function Annotation({ k, v }: { k: string; v: string }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const long = v.length > 120 || v.includes("\n");
   return (
@@ -97,8 +99,8 @@ function Annotation({ k, v }: { k: string; v: string }) {
       <span className="text-muted-foreground">{k}</span>
       {"="}
       {long && !open ? (
-        <button className="text-left break-all" onClick={() => setOpen(true)} title="Show all">
-          {v.slice(0, 120)}… <span className="text-info">more</span>
+        <button className="text-left break-all" onClick={() => setOpen(true)} title={t("common.showAll")}>
+          {v.slice(0, 120)}… <span className="text-info">{t("object.details.more")}</span>
         </button>
       ) : (
         <span className="break-all whitespace-pre-wrap">{v}</span>
@@ -130,16 +132,17 @@ export function RefLink(props: { apiVersion?: string; kind: string; name: string
 }
 
 export function Conditions(props: { conditions: K8sObject[] | undefined | null }) {
+  const t = useT();
   const conds = props.conditions ?? [];
   if (conds.length === 0) return null;
   return (
     <table className="w-full text-sm">
       <thead className="text-left text-xs text-muted-foreground">
         <tr>
-          <th className="py-1 pr-3 font-medium">Type</th>
-          <th className="py-1 pr-3 font-medium">Status</th>
-          <th className="py-1 pr-3 font-medium">Reason</th>
-          <th className="py-1 font-medium">Message</th>
+          <th className="py-1 pr-3 font-medium">{t("common.type")}</th>
+          <th className="py-1 pr-3 font-medium">{t("common.status")}</th>
+          <th className="py-1 pr-3 font-medium">{t("common.reason")}</th>
+          <th className="py-1 font-medium">{t("common.message")}</th>
         </tr>
       </thead>
       <tbody>
@@ -150,7 +153,7 @@ export function Conditions(props: { conditions: K8sObject[] | undefined | null }
               <ConditionStatus type={c.type} status={c.status} />
             </td>
             <td className="py-1 pr-3 whitespace-nowrap text-muted-foreground">{c.reason}</td>
-            <td className="selectable py-1 text-xs break-words" title={c.lastTransitionTime ? `since ${timeWithAge(c.lastTransitionTime)}` : undefined}>
+            <td className="selectable py-1 text-xs break-words" title={c.lastTransitionTime ? t("object.details.since", { time: timeWithAge(c.lastTransitionTime) }) : undefined}>
               {c.message}
             </td>
           </tr>

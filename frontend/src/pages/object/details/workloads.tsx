@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/utils";
+import { t, tx, useT } from "@/i18n";
 import { age, statusTone, TONE_TEXT, timeWithAge } from "@/utils/k8s";
 import { Conditions, KeyValues, list, MiniTable, Mono, ObjectLink, quantities, Rows, Section, Status, type DetailProps, type K8sObject, type OpenFn } from "./parts";
 import { sumUsage, useContainerUsage, usageText, type UsageMap } from "./usage";
@@ -19,6 +20,7 @@ export function podStatus(pod: K8sObject): string {
 }
 
 export function PodDetails({ obj, onOpen, connId }: DetailProps) {
+  const t = useT();
   const spec = obj.spec ?? {};
   const st = obj.status ?? {};
   const ns = obj.metadata?.namespace ?? "";
@@ -29,42 +31,42 @@ export function PodDetails({ obj, onOpen, connId }: DetailProps) {
       <Section title="Pod">
         <Rows
           rows={[
-            ["Status", <Status value={podStatus(obj)} />],
-            ["Usage", live && usageText(sumUsage(live))],
-            ["Node", spec.nodeName && <ObjectLink target={{ resource: "nodes", kind: "Node", namespace: "", name: spec.nodeName }} onOpen={onOpen} />],
+            [t("details.shared.status"), <Status value={podStatus(obj)} />],
+            [t("details.shared.usage"), live && usageText(sumUsage(live))],
+            [t("details.shared.node"), spec.nodeName && <ObjectLink target={{ resource: "nodes", kind: "Node", namespace: "", name: spec.nodeName }} onOpen={onOpen} />],
             ["Pod IP", <Mono>{list((st.podIPs ?? []).map((p: K8sObject) => p.ip)) || st.podIP}</Mono>],
             ["Host IP", st.hostIP && <Mono>{st.hostIP}</Mono>],
             ["QoS class", st.qosClass],
-            ["Started", timeWithAge(st.startTime)],
+            [t("details.shared.started"), timeWithAge(st.startTime)],
             [
-              "Service account",
+              t("details.shared.serviceAccount"),
               spec.serviceAccountName && <ObjectLink target={{ resource: "serviceaccounts", kind: "ServiceAccount", namespace: ns, name: spec.serviceAccountName }} onOpen={onOpen} />,
             ],
-            ["Priority", spec.priorityClassName ? `${spec.priorityClassName} (${spec.priority ?? 0})` : spec.priority],
-            ["Restart policy", spec.restartPolicy],
-            ["Node selector", spec.nodeSelector && <KeyValues map={spec.nodeSelector} />],
-            ["Message", st.message],
+            [t("details.pod.priority"), spec.priorityClassName ? `${spec.priorityClassName} (${spec.priority ?? 0})` : spec.priority],
+            [t("details.pod.restartPolicy"), spec.restartPolicy],
+            [t("details.shared.nodeSelector"), spec.nodeSelector && <KeyValues map={spec.nodeSelector} />],
+            [t("details.shared.message"), st.message],
           ]}
         />
       </Section>
-      <Section title="Conditions">
+      <Section title={t("details.shared.conditions")}>
         <Conditions conditions={st.conditions} />
       </Section>
       {spec.initContainers?.length > 0 && (
-        <Section title="Init containers">
+        <Section title={t("details.pod.initContainers")}>
           <Containers containers={spec.initContainers} statuses={st.initContainerStatuses} usage={live} namespace={ns} onOpen={onOpen} />
         </Section>
       )}
-      <Section title="Containers">
+      <Section title={t("details.pod.containers")}>
         <Containers containers={spec.containers} statuses={st.containerStatuses} usage={live} namespace={ns} onOpen={onOpen} />
       </Section>
       {spec.volumes?.length > 0 && (
-        <Section title="Volumes" collapsed>
+        <Section title={t("details.pod.volumes")} collapsed>
           <Volumes volumes={spec.volumes} namespace={ns} onOpen={onOpen} />
         </Section>
       )}
       {spec.tolerations?.length > 0 && (
-        <Section title="Tolerations" collapsed>
+        <Section title={t("details.pod.tolerations")} collapsed>
           <Tolerations tolerations={spec.tolerations} />
         </Section>
       )}
@@ -74,6 +76,7 @@ export function PodDetails({ obj, onOpen, connId }: DetailProps) {
 
 /** Containers with their state, image, ports, environment, mounts, resources, live usage and probes. */
 export function Containers(props: { containers: K8sObject[] | undefined; statuses?: K8sObject[]; usage?: UsageMap; namespace: string; onOpen: OpenFn }) {
+  const t = useT();
   const statusOf = (name: string) => (props.statuses ?? []).find((s) => s.name === name);
   return (
     <div className="flex flex-col gap-3">
@@ -84,25 +87,25 @@ export function Containers(props: { containers: K8sObject[] | undefined; statuse
             <div className="mb-2 flex items-center gap-2">
               <span className="font-medium">{c.name}</span>
               {s && <ContainerState status={s} />}
-              {s && s.restartCount > 0 && <Badge variant="warning">{s.restartCount} restarts</Badge>}
+              {s && s.restartCount > 0 && <Badge variant="warning">{t("details.container.restarts", { count: s.restartCount })}</Badge>}
               {c.restartPolicy === "Always" && <Badge>sidecar</Badge>}
             </div>
             <Rows
               rows={[
-                ["Image", <Mono className="break-all">{c.image}</Mono>],
-                ["Image ID", s?.imageID && <Mono className="break-all text-muted-foreground">{s.imageID}</Mono>],
-                ["Last state", s?.lastState?.terminated && lastState(s.lastState.terminated)],
-                ["Command", c.command && <Mono>{c.command.join(" ")}</Mono>],
-                ["Args", c.args && <Mono>{c.args.join(" ")}</Mono>],
-                ["Ports", list((c.ports ?? []).map((p: K8sObject) => `${p.name ? p.name + ": " : ""}${p.containerPort}/${p.protocol ?? "TCP"}`))],
+                [t("details.shared.image"), <Mono className="break-all">{c.image}</Mono>],
+                [t("details.container.imageID"), s?.imageID && <Mono className="break-all text-muted-foreground">{s.imageID}</Mono>],
+                [t("details.container.lastState"), s?.lastState?.terminated && lastState(s.lastState.terminated)],
+                [t("details.container.command"), c.command && <Mono>{c.command.join(" ")}</Mono>],
+                [t("details.container.args"), c.args && <Mono>{c.args.join(" ")}</Mono>],
+                [t("details.shared.ports"), list((c.ports ?? []).map((p: K8sObject) => `${p.name ? p.name + ": " : ""}${p.containerPort}/${p.protocol ?? "TCP"}`))],
                 ["Requests", quantities(c.resources?.requests)],
                 ["Limits", quantities(c.resources?.limits)],
-                ["Usage", props.usage?.[c.name] && usageText(props.usage[c.name]!)],
-                ["Liveness", probe(c.livenessProbe)],
-                ["Readiness", probe(c.readinessProbe)],
-                ["Startup", probe(c.startupProbe)],
-                ["Mounts", c.volumeMounts?.length > 0 && <Mounts mounts={c.volumeMounts} />],
-                ["Environment", (c.env?.length > 0 || c.envFrom?.length > 0) && <Env env={c.env} envFrom={c.envFrom} namespace={props.namespace} onOpen={props.onOpen} />],
+                [t("details.shared.usage"), props.usage?.[c.name] && usageText(props.usage[c.name]!)],
+                [t("details.container.liveness"), probe(c.livenessProbe)],
+                [t("details.container.readiness"), probe(c.readinessProbe)],
+                [t("details.container.startup"), probe(c.startupProbe)],
+                [t("details.container.mounts"), c.volumeMounts?.length > 0 && <Mounts mounts={c.volumeMounts} />],
+                [t("details.container.environment"), (c.env?.length > 0 || c.envFrom?.length > 0) && <Env env={c.env} envFrom={c.envFrom} namespace={props.namespace} onOpen={props.onOpen} />],
               ]}
             />
           </div>
@@ -113,12 +116,14 @@ export function Containers(props: { containers: K8sObject[] | undefined; statuse
 }
 
 function ContainerState({ status }: { status: K8sObject }) {
+  useT();
+  // the state words stay in English, as kubectl prints them; statusTone reads them
   const st = status.state ?? {};
   let text = "unknown";
   let title = "";
   if (st.running) {
     text = status.ready === false ? "running, not ready" : "running";
-    title = `since ${timeWithAge(st.running.startedAt)}`;
+    title = t("details.container.since", { time: timeWithAge(st.running.startedAt) });
   } else if (st.waiting) {
     text = st.waiting.reason ?? "waiting";
     title = st.waiting.message ?? "";
@@ -134,8 +139,9 @@ function ContainerState({ status }: { status: K8sObject }) {
   );
 }
 
-function lastState(t: K8sObject): string {
-  return `${t.reason ?? "Terminated"}, exit ${t.exitCode}${t.finishedAt ? `, ${age(t.finishedAt)} ago` : ""}`;
+function lastState(term: K8sObject): string {
+  const params = { reason: term.reason ?? "Terminated", code: term.exitCode };
+  return term.finishedAt ? t("details.container.lastStateAgo", { ...params, age: age(term.finishedAt) }) : t("details.container.lastStateText", params);
 }
 
 function probe(p: K8sObject | undefined): string {
@@ -156,6 +162,7 @@ function probe(p: K8sObject | undefined): string {
 }
 
 function Mounts({ mounts }: { mounts: K8sObject[] }) {
+  const t = useT();
   return (
     <div className="flex flex-col gap-0.5">
       {mounts.map((m, i) => (
@@ -163,9 +170,9 @@ function Mounts({ mounts }: { mounts: K8sObject[] }) {
           {m.mountPath}
           <span className="text-muted-foreground">
             {" "}
-            from {m.name}
+            {t("details.container.mountFrom", { name: m.name })}
             {m.subPath ? ` (${m.subPath})` : ""}
-            {m.readOnly ? " (ro)" : ""}
+            {m.readOnly ? ` ${t("details.container.readOnly")}` : ""}
           </span>
         </Mono>
       ))}
@@ -174,6 +181,7 @@ function Mounts({ mounts }: { mounts: K8sObject[] }) {
 }
 
 function Env(props: { env?: K8sObject[]; envFrom?: K8sObject[]; namespace: string; onOpen: OpenFn }) {
+  useT();
   const link = (kind: "ConfigMap" | "Secret", name: string) => (
     <ObjectLink target={{ resource: kind === "Secret" ? "secrets" : "configmaps", kind, namespace: props.namespace, name }} onOpen={props.onOpen}>
       {kind.toLowerCase()} {name}
@@ -183,17 +191,21 @@ function Env(props: { env?: K8sObject[]; envFrom?: K8sObject[]; namespace: strin
     <div className="flex flex-col gap-0.5 font-mono text-xs [font-variant-ligatures:none]">
       {(props.envFrom ?? []).map((e, i) => (
         <div key={`from-${i}`}>
-          <span className="text-muted-foreground">all keys{e.prefix ? ` (prefix ${e.prefix})` : ""} from </span>
-          {e.configMapRef ? link("ConfigMap", e.configMapRef.name) : e.secretRef ? link("Secret", e.secretRef.name) : "?"}
+          <span className="text-muted-foreground">
+            {tx(e.prefix ? "details.container.allKeysPrefix" : "details.container.allKeys", {
+              prefix: e.prefix,
+              link: e.configMapRef ? link("ConfigMap", e.configMapRef.name) : e.secretRef ? link("Secret", e.secretRef.name) : "?",
+            })}
+          </span>
         </div>
       ))}
       {(props.env ?? []).map((e, i) => {
         const vf = e.valueFrom;
         let value: ReactNode = <span className="break-all">{e.value ?? ""}</span>;
-        if (vf?.secretKeyRef) value = <>key {vf.secretKeyRef.key} of {link("Secret", vf.secretKeyRef.name)}</>;
-        else if (vf?.configMapKeyRef) value = <>key {vf.configMapKeyRef.key} of {link("ConfigMap", vf.configMapKeyRef.name)}</>;
-        else if (vf?.fieldRef) value = <span className="text-muted-foreground">field {vf.fieldRef.fieldPath}</span>;
-        else if (vf?.resourceFieldRef) value = <span className="text-muted-foreground">resource {vf.resourceFieldRef.resource}</span>;
+        if (vf?.secretKeyRef) value = tx("details.container.keyOf", { key: vf.secretKeyRef.key, link: link("Secret", vf.secretKeyRef.name) });
+        else if (vf?.configMapKeyRef) value = tx("details.container.keyOf", { key: vf.configMapKeyRef.key, link: link("ConfigMap", vf.configMapKeyRef.name) });
+        else if (vf?.fieldRef) value = <span className="text-muted-foreground">{t("details.container.field", { path: vf.fieldRef.fieldPath })}</span>;
+        else if (vf?.resourceFieldRef) value = <span className="text-muted-foreground">{t("details.container.resource", { name: vf.resourceFieldRef.resource })}</span>;
         return (
           <div key={i}>
             {e.name}=<span>{value}</span>
@@ -205,6 +217,7 @@ function Env(props: { env?: K8sObject[]; envFrom?: K8sObject[]; namespace: strin
 }
 
 function Volumes(props: { volumes: K8sObject[]; namespace: string; onOpen: OpenFn }) {
+  const t = useT();
   const source = (v: K8sObject): ReactNode => {
     const ns = props.namespace;
     if (v.persistentVolumeClaim)
@@ -225,38 +238,41 @@ function Volumes(props: { volumes: K8sObject[]; namespace: string; onOpen: OpenF
           Secret <ObjectLink target={{ resource: "secrets", kind: "Secret", namespace: ns, name: v.secret.secretName }} onOpen={props.onOpen} />
         </>
       );
-    if (v.emptyDir) return `emptyDir${v.emptyDir.medium ? ` (${v.emptyDir.medium})` : ""}${v.emptyDir.sizeLimit ? `, limit ${v.emptyDir.sizeLimit}` : ""}`;
+    if (v.emptyDir) return `emptyDir${v.emptyDir.medium ? ` (${v.emptyDir.medium})` : ""}${v.emptyDir.sizeLimit ? t("details.pod.emptyDirLimit", { size: v.emptyDir.sizeLimit }) : ""}`;
     if (v.hostPath) return `hostPath ${v.hostPath.path}`;
     if (v.projected) return `projected (${(v.projected.sources ?? []).map((s: K8sObject) => Object.keys(s)[0]).join(", ")})`;
     if (v.downwardAPI) return "downwardAPI";
-    if (v.ephemeral) return "ephemeral volume claim";
+    if (v.ephemeral) return t("details.pod.ephemeral");
     if (v.csi) return `CSI ${v.csi.driver}`;
     if (v.nfs) return `NFS ${v.nfs.server}:${v.nfs.path}`;
     const key = Object.keys(v).find((k) => k !== "name");
     return key ?? "";
   };
-  return <MiniTable head={["Name", "Source"]} rows={props.volumes.map((v) => [v.name, source(v)])} />;
+  return <MiniTable head={[t("details.shared.name"), t("details.shared.source")]} rows={props.volumes.map((v) => [v.name, source(v)])} />;
 }
 
 function Tolerations({ tolerations }: { tolerations: K8sObject[] }) {
+  const t = useT();
+  const all = t("details.shared.allSelected");
   return (
     <MiniTable
-      head={["Key", "Operator", "Value", "Effect", "Seconds"]}
-      rows={tolerations.map((t) => [t.key ?? "(all)", t.operator ?? "Equal", t.value ?? "", t.effect ?? "(all)", t.tolerationSeconds ?? ""])}
+      head={[t("details.shared.key"), t("details.pod.operator"), t("details.shared.value"), t("details.shared.effect"), t("details.pod.seconds")]}
+      rows={tolerations.map((tol) => [tol.key ?? all, tol.operator ?? "Equal", tol.value ?? "", tol.effect ?? all, tol.tolerationSeconds ?? ""])}
     />
   );
 }
 
 /** The pod template of a controller: its containers and scheduling hints. */
 function PodTemplate({ template, namespace, onOpen }: { template: K8sObject | undefined; namespace: string; onOpen: OpenFn }) {
+  const t = useT();
   const spec = template?.spec ?? {};
   return (
-    <Section title="Pod template" collapsed>
+    <Section title={t("details.pod.template")} collapsed>
       <Rows
         rows={[
-          ["Labels", <KeyValues map={template?.metadata?.labels} />],
-          ["Service account", spec.serviceAccountName],
-          ["Node selector", spec.nodeSelector && <KeyValues map={spec.nodeSelector} />],
+          [t("details.shared.labels"), <KeyValues map={template?.metadata?.labels} />],
+          [t("details.shared.serviceAccount"), spec.serviceAccountName],
+          [t("details.shared.nodeSelector"), spec.nodeSelector && <KeyValues map={spec.nodeSelector} />],
         ]}
       />
       <div className="mt-3">
@@ -281,15 +297,23 @@ function strategy(s: K8sObject | undefined): string {
   if (!s) return "";
   const ru = s.rollingUpdate;
   if (!ru) return s.type ?? "";
-  const parts = [ru.maxUnavailable !== undefined && `max unavailable ${ru.maxUnavailable}`, ru.maxSurge !== undefined && `max surge ${ru.maxSurge}`, ru.partition && `partition ${ru.partition}`].filter(Boolean);
+  const parts = [
+    ru.maxUnavailable !== undefined && t("details.workload.maxUnavailable", { n: ru.maxUnavailable }),
+    ru.maxSurge !== undefined && t("details.workload.maxSurge", { n: ru.maxSurge }),
+    ru.partition && t("details.workload.partition", { n: ru.partition }),
+  ].filter(Boolean);
   return `${s.type ?? "RollingUpdate"}${parts.length ? ` (${parts.join(", ")})` : ""}`;
 }
 
-function replicas(desired: number | undefined, st: K8sObject, fields: [string, string][]): string {
-  return [`${desired ?? 1} desired`, ...fields.map(([key, label]) => `${st[key] ?? 0} ${label}`)].join(", ");
+type CountKey = "details.workload.current" | "details.workload.updated" | "details.workload.ready" | "details.workload.available";
+
+/** "2 desired, 2 updated, …": status fields of a controller, each with its label. */
+function replicas(desired: number | undefined, st: K8sObject, fields: [string, CountKey][]): string {
+  return [t("details.workload.desired", { n: desired ?? 1 }), ...fields.map(([key, label]) => t(label, { n: st[key] ?? 0 }))].join(t("details.workload.separator"));
 }
 
 export function DeploymentDetails({ obj, onOpen }: DetailProps) {
+  const t = useT();
   const spec = obj.spec ?? {};
   const st = obj.status ?? {};
   return (
@@ -297,16 +321,23 @@ export function DeploymentDetails({ obj, onOpen }: DetailProps) {
       <Section title="Deployment">
         <Rows
           rows={[
-            ["Replicas", replicas(spec.replicas, st, [["updatedReplicas", "updated"], ["readyReplicas", "ready"], ["availableReplicas", "available"]])],
-            ["Selector", selectorText(spec.selector)],
-            ["Strategy", strategy(spec.strategy)],
-            ["Min ready", spec.minReadySeconds ? `${spec.minReadySeconds}s` : ""],
-            ["History limit", spec.revisionHistoryLimit],
-            ["Paused", spec.paused ? "yes" : ""],
+            [
+              t("details.shared.replicas"),
+              replicas(spec.replicas, st, [
+                ["updatedReplicas", "details.workload.updated"],
+                ["readyReplicas", "details.workload.ready"],
+                ["availableReplicas", "details.workload.available"],
+              ]),
+            ],
+            [t("details.shared.selector"), selectorText(spec.selector)],
+            [t("details.shared.strategy"), strategy(spec.strategy)],
+            [t("details.workload.minReady"), spec.minReadySeconds ? `${spec.minReadySeconds}s` : ""],
+            [t("details.workload.historyLimit"), spec.revisionHistoryLimit],
+            [t("details.workload.paused"), spec.paused ? t("common.yes") : ""],
           ]}
         />
       </Section>
-      <Section title="Conditions">
+      <Section title={t("details.shared.conditions")}>
         <Conditions conditions={st.conditions} />
       </Section>
       <PodTemplate template={spec.template} namespace={obj.metadata?.namespace} onOpen={onOpen} />
@@ -315,6 +346,7 @@ export function DeploymentDetails({ obj, onOpen }: DetailProps) {
 }
 
 export function StatefulSetDetails({ obj, onOpen }: DetailProps) {
+  const t = useT();
   const spec = obj.spec ?? {};
   const st = obj.status ?? {};
   const ns = obj.metadata?.namespace ?? "";
@@ -323,20 +355,27 @@ export function StatefulSetDetails({ obj, onOpen }: DetailProps) {
       <Section title="StatefulSet">
         <Rows
           rows={[
-            ["Replicas", replicas(spec.replicas, st, [["currentReplicas", "current"], ["updatedReplicas", "updated"], ["readyReplicas", "ready"]])],
-            ["Selector", selectorText(spec.selector)],
-            ["Service", spec.serviceName && <ObjectLink target={{ resource: "services", kind: "Service", namespace: ns, name: spec.serviceName }} onOpen={onOpen} />],
-            ["Update strategy", strategy(spec.updateStrategy)],
-            ["Pod management", spec.podManagementPolicy],
             [
-              "Volume claims",
-              list((spec.volumeClaimTemplates ?? []).map((t: K8sObject) => `${t.metadata?.name} (${t.spec?.resources?.requests?.storage ?? "?"}${t.spec?.storageClassName ? `, ${t.spec.storageClassName}` : ""})`)),
+              t("details.shared.replicas"),
+              replicas(spec.replicas, st, [
+                ["currentReplicas", "details.workload.current"],
+                ["updatedReplicas", "details.workload.updated"],
+                ["readyReplicas", "details.workload.ready"],
+              ]),
             ],
-            ["Revision", st.updateRevision && st.updateRevision !== st.currentRevision ? `${st.currentRevision} → ${st.updateRevision}` : st.currentRevision],
+            [t("details.shared.selector"), selectorText(spec.selector)],
+            ["Service", spec.serviceName && <ObjectLink target={{ resource: "services", kind: "Service", namespace: ns, name: spec.serviceName }} onOpen={onOpen} />],
+            [t("details.shared.updateStrategy"), strategy(spec.updateStrategy)],
+            [t("details.workload.podManagement"), spec.podManagementPolicy],
+            [
+              t("details.workload.volumeClaims"),
+              list((spec.volumeClaimTemplates ?? []).map((vct: K8sObject) => `${vct.metadata?.name} (${vct.spec?.resources?.requests?.storage ?? "?"}${vct.spec?.storageClassName ? `, ${vct.spec.storageClassName}` : ""})`)),
+            ],
+            [t("details.shared.revision"), st.updateRevision && st.updateRevision !== st.currentRevision ? `${st.currentRevision} → ${st.updateRevision}` : st.currentRevision],
           ]}
         />
       </Section>
-      <Section title="Conditions">
+      <Section title={t("details.shared.conditions")}>
         <Conditions conditions={st.conditions} />
       </Section>
       <PodTemplate template={spec.template} namespace={ns} onOpen={onOpen} />
@@ -345,6 +384,7 @@ export function StatefulSetDetails({ obj, onOpen }: DetailProps) {
 }
 
 export function DaemonSetDetails({ obj, onOpen }: DetailProps) {
+  const t = useT();
   const spec = obj.spec ?? {};
   const st = obj.status ?? {};
   return (
@@ -353,17 +393,22 @@ export function DaemonSetDetails({ obj, onOpen }: DetailProps) {
         <Rows
           rows={[
             [
-              "Pods",
-              `${st.desiredNumberScheduled ?? 0} desired, ${st.currentNumberScheduled ?? 0} current, ${st.updatedNumberScheduled ?? 0} updated, ${st.numberReady ?? 0} ready, ${st.numberAvailable ?? 0} available`,
+              t("details.shared.pods"),
+              replicas(st.desiredNumberScheduled ?? 0, st, [
+                ["currentNumberScheduled", "details.workload.current"],
+                ["updatedNumberScheduled", "details.workload.updated"],
+                ["numberReady", "details.workload.ready"],
+                ["numberAvailable", "details.workload.available"],
+              ]),
             ],
-            ["Misscheduled", st.numberMisscheduled || ""],
-            ["Selector", selectorText(spec.selector)],
-            ["Update strategy", strategy(spec.updateStrategy)],
-            ["Node selector", spec.template?.spec?.nodeSelector && <KeyValues map={spec.template.spec.nodeSelector} />],
+            [t("details.workload.misscheduled"), st.numberMisscheduled || ""],
+            [t("details.shared.selector"), selectorText(spec.selector)],
+            [t("details.shared.updateStrategy"), strategy(spec.updateStrategy)],
+            [t("details.shared.nodeSelector"), spec.template?.spec?.nodeSelector && <KeyValues map={spec.template.spec.nodeSelector} />],
           ]}
         />
       </Section>
-      <Section title="Conditions">
+      <Section title={t("details.shared.conditions")}>
         <Conditions conditions={st.conditions} />
       </Section>
       <PodTemplate template={spec.template} namespace={obj.metadata?.namespace} onOpen={onOpen} />
@@ -372,6 +417,7 @@ export function DaemonSetDetails({ obj, onOpen }: DetailProps) {
 }
 
 export function ReplicaSetDetails({ obj, onOpen }: DetailProps) {
+  const t = useT();
   const spec = obj.spec ?? {};
   const st = obj.status ?? {};
   return (
@@ -379,13 +425,20 @@ export function ReplicaSetDetails({ obj, onOpen }: DetailProps) {
       <Section title={obj.kind === "ReplicationController" ? "ReplicationController" : "ReplicaSet"}>
         <Rows
           rows={[
-            ["Replicas", replicas(spec.replicas, st, [["replicas", "current"], ["readyReplicas", "ready"], ["availableReplicas", "available"]])],
-            ["Selector", obj.kind === "ReplicationController" ? <KeyValues map={spec.selector} /> : selectorText(spec.selector)],
-            ["Revision", obj.metadata?.annotations?.["deployment.kubernetes.io/revision"]],
+            [
+              t("details.shared.replicas"),
+              replicas(spec.replicas, st, [
+                ["replicas", "details.workload.current"],
+                ["readyReplicas", "details.workload.ready"],
+                ["availableReplicas", "details.workload.available"],
+              ]),
+            ],
+            [t("details.shared.selector"), obj.kind === "ReplicationController" ? <KeyValues map={spec.selector} /> : selectorText(spec.selector)],
+            [t("details.shared.revision"), obj.metadata?.annotations?.["deployment.kubernetes.io/revision"]],
           ]}
         />
       </Section>
-      <Section title="Conditions">
+      <Section title={t("details.shared.conditions")}>
         <Conditions conditions={st.conditions} />
       </Section>
       <PodTemplate template={spec.template} namespace={obj.metadata?.namespace} onOpen={onOpen} />
@@ -394,6 +447,7 @@ export function ReplicaSetDetails({ obj, onOpen }: DetailProps) {
 }
 
 export function JobDetails({ obj, onOpen }: DetailProps) {
+  const t = useT();
   const spec = obj.spec ?? {};
   const st = obj.status ?? {};
   const took = st.startTime && st.completionTime ? Math.round((new Date(st.completionTime).getTime() - new Date(st.startTime).getTime()) / 1000) : null;
@@ -402,19 +456,22 @@ export function JobDetails({ obj, onOpen }: DetailProps) {
       <Section title="Job">
         <Rows
           rows={[
-            ["Completions", `${st.succeeded ?? 0} / ${spec.completions ?? 1}${spec.completionMode === "Indexed" ? " (indexed)" : ""}`],
-            ["Parallelism", spec.parallelism ?? 1],
-            ["Pods", `${st.active ?? 0} active, ${st.ready ?? 0} ready, ${st.succeeded ?? 0} succeeded, ${st.failed ?? 0} failed`],
-            ["Backoff limit", spec.backoffLimit ?? 6],
-            ["Deadline", spec.activeDeadlineSeconds ? `${spec.activeDeadlineSeconds}s` : ""],
-            ["TTL after finish", spec.ttlSecondsAfterFinished !== undefined ? `${spec.ttlSecondsAfterFinished}s` : ""],
-            ["Suspended", spec.suspend ? "yes" : ""],
-            ["Started", timeWithAge(st.startTime)],
-            ["Completed", st.completionTime && `${timeWithAge(st.completionTime)}${took !== null ? `, took ${took}s` : ""}`],
+            [t("details.job.completions"), `${st.succeeded ?? 0} / ${spec.completions ?? 1}${spec.completionMode === "Indexed" ? t("details.job.indexed") : ""}`],
+            [t("details.job.parallelism"), spec.parallelism ?? 1],
+            [t("details.shared.pods"), t("details.job.pods", { active: st.active ?? 0, ready: st.ready ?? 0, succeeded: st.succeeded ?? 0, failed: st.failed ?? 0 })],
+            [t("details.job.backoffLimit"), spec.backoffLimit ?? 6],
+            [t("details.job.deadline"), spec.activeDeadlineSeconds ? `${spec.activeDeadlineSeconds}s` : ""],
+            [t("details.job.ttl"), spec.ttlSecondsAfterFinished !== undefined ? `${spec.ttlSecondsAfterFinished}s` : ""],
+            [t("details.shared.suspended"), spec.suspend ? t("common.yes") : ""],
+            [t("details.shared.started"), timeWithAge(st.startTime)],
+            [
+              t("details.job.completed"),
+              st.completionTime && (took !== null ? t("details.job.took", { time: timeWithAge(st.completionTime), seconds: took }) : timeWithAge(st.completionTime)),
+            ],
           ]}
         />
       </Section>
-      <Section title="Conditions">
+      <Section title={t("details.shared.conditions")}>
         <Conditions conditions={st.conditions} />
       </Section>
       <PodTemplate template={spec.template} namespace={obj.metadata?.namespace} onOpen={onOpen} />
@@ -423,6 +480,7 @@ export function JobDetails({ obj, onOpen }: DetailProps) {
 }
 
 export function CronJobDetails({ obj, onOpen }: DetailProps) {
+  const t = useT();
   const spec = obj.spec ?? {};
   const st = obj.status ?? {};
   const ns = obj.metadata?.namespace ?? "";
@@ -431,16 +489,16 @@ export function CronJobDetails({ obj, onOpen }: DetailProps) {
       <Section title="CronJob">
         <Rows
           rows={[
-            ["Schedule", <Mono>{spec.schedule}</Mono>],
-            ["Time zone", spec.timeZone],
-            ["Suspended", spec.suspend ? "yes" : "no"],
-            ["Concurrency", spec.concurrencyPolicy ?? "Allow"],
-            ["Starting deadline", spec.startingDeadlineSeconds ? `${spec.startingDeadlineSeconds}s` : ""],
-            ["History", `${spec.successfulJobsHistoryLimit ?? 3} successful, ${spec.failedJobsHistoryLimit ?? 1} failed`],
-            ["Last scheduled", timeWithAge(st.lastScheduleTime)],
-            ["Last successful", timeWithAge(st.lastSuccessfulTime)],
+            [t("details.cronjob.schedule"), <Mono>{spec.schedule}</Mono>],
+            [t("details.cronjob.timeZone"), spec.timeZone],
+            [t("details.shared.suspended"), spec.suspend ? t("common.yes") : t("common.no")],
+            [t("details.cronjob.concurrency"), spec.concurrencyPolicy ?? "Allow"],
+            [t("details.cronjob.startingDeadline"), spec.startingDeadlineSeconds ? `${spec.startingDeadlineSeconds}s` : ""],
+            [t("details.cronjob.history"), t("details.cronjob.historyText", { successful: spec.successfulJobsHistoryLimit ?? 3, failed: spec.failedJobsHistoryLimit ?? 1 })],
+            [t("details.cronjob.lastScheduled"), timeWithAge(st.lastScheduleTime)],
+            [t("details.cronjob.lastSuccessful"), timeWithAge(st.lastSuccessfulTime)],
             [
-              "Active",
+              t("details.cronjob.active"),
               (st.active ?? []).length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {(st.active as K8sObject[]).map((a) => (

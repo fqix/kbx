@@ -7,8 +7,10 @@ import { BrowseService, onForwards, type ConnectionView, type PortForwardView } 
 import { forwardURL } from "@/components/dialogs/PortForwardDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
 
 export function PortForwards({ connections }: { connections: ConnectionView[] }) {
+  const t = useT();
   const [list, setList] = useState<PortForwardView[]>([]);
   useEffect(() => {
     const load = () =>
@@ -25,7 +27,7 @@ export function PortForwards({ connections }: { connections: ConnectionView[] })
       <DropdownMenuTrigger asChild>
         <button className="flex items-center gap-1 rounded px-1.5 hover:bg-accent hover:text-foreground">
           <ArrowRightLeftIcon className="size-3" />
-          {list.length} port forward{list.length > 1 ? "s" : ""}
+          {t("shell.portForwards.count", { count: list.length })}
           {list.some((f) => f.last_error) && <span className="text-warning">!</span>}
         </button>
       </DropdownMenuTrigger>
@@ -39,21 +41,21 @@ export function PortForwards({ connections }: { connections: ConnectionView[] })
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {connName(f.conn_id)}, {f.namespace}
-                  {f.connections > 0 && `, ${f.connections} open connection${f.connections > 1 ? "s" : ""}`}
+                  {f.connections > 0 && t("shell.portForwards.openConnections", { count: f.connections })}
                 </div>
                 {f.last_error && <div className="text-xs break-words text-warning">{f.last_error}</div>}
               </div>
-              <Tip label="Open in browser">
+              <Tip label={t("shell.portForwards.openInBrowser")}>
                 <button className="rounded p-1 hover:bg-accent" onClick={() => void Browser.OpenURL(forwardURL(f))}>
                   <ExternalLinkIcon className="size-3.5" />
                 </button>
               </Tip>
-              <Tip label="Copy address">
+              <Tip label={t("shell.portForwards.copyAddress")}>
                 <button className="rounded p-1 hover:bg-accent" onClick={() => void navigator.clipboard.writeText(f.address)}>
                   <CopyIcon className="size-3.5" />
                 </button>
               </Tip>
-              <Tip label="Stop">
+              <Tip label={t("shell.portForwards.stop")}>
                 <button className="rounded p-1 text-destructive hover:bg-accent" onClick={() => void BrowseService.StopPortForward(f.id)}>
                   <SquareIcon className="size-3.5" />
                 </button>

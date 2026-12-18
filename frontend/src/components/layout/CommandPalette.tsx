@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SearchIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useT } from "@/i18n";
 import { cn } from "@/utils";
 
 export interface Command {
@@ -16,13 +17,13 @@ export interface Command {
 
 /** Scores a subsequence match: lower is better, null when text does not contain the letters of q in order. */
 function score(text: string, q: string): number | null {
-  const t = text.toLowerCase();
-  const direct = t.indexOf(q);
+  const lower = text.toLowerCase();
+  const direct = lower.indexOf(q);
   if (direct >= 0) return direct;
   let at = 0;
   let gaps = 0;
   for (const ch of q) {
-    const i = t.indexOf(ch, at);
+    const i = lower.indexOf(ch, at);
     if (i < 0) return null;
     gaps += i - at;
     at = i + 1;
@@ -33,6 +34,7 @@ function score(text: string, q: string): number | null {
 const MAX_SHOWN = 60;
 
 export function CommandPalette(props: { open: boolean; onClose: () => void; commands: Command[] }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
@@ -68,13 +70,13 @@ export function CommandPalette(props: { open: boolean; onClose: () => void; comm
   return (
     <Dialog open={props.open} onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent showClose={false} className="top-[20%] translate-y-0 gap-0 p-0 sm:max-w-xl">
-        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        <DialogTitle className="sr-only">{t("shell.palette.title")}</DialogTitle>
         <div className="flex items-center gap-2 border-b px-3">
           <SearchIcon className="size-4 text-muted-foreground" />
           <input
             autoFocus
             className="h-11 flex-1 bg-transparent text-sm outline-none"
-            placeholder="Go to a connection, resource or command…"
+            placeholder={t("shell.palette.placeholder")}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -95,7 +97,7 @@ export function CommandPalette(props: { open: boolean; onClose: () => void; comm
           />
         </div>
         <div ref={list} className="max-h-96 overflow-y-auto p-1">
-          {shown.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">Nothing matches.</p>}
+          {shown.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">{t("shell.palette.nothing")}</p>}
           {shown.map((c, i) => (
             <button
               key={c.id}

@@ -1,4 +1,10 @@
 // Starting points for new objects in Apply YAML. Names are placeholders to edit.
+import { t } from "@/i18n";
+
+/** A template's name as shown: a kind name, or a translated description. */
+export function templateLabel(name: string): string {
+  return name === "ServiceAccount with a Role" ? t("resource.apply.templateServiceAccountRole") : name;
+}
 
 export const TEMPLATES: { name: string; yaml: string }[] = [
   {

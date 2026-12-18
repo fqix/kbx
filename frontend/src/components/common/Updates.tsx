@@ -7,6 +7,7 @@ import { Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { t, useT } from "@/i18n";
 
 /** The update status, kept current by the backend's update events. */
 export function useUpdateStatus(): UpdateStatus | null {
@@ -29,10 +30,11 @@ export function useUpdateStatus(): UpdateStatus | null {
 
 /** A toolbar button shown while a newer version is available. */
 export function UpdateBadge(props: { onClick: () => void }) {
+  useT();
   const status = useUpdateStatus();
   if (!status?.available) return null;
   return (
-    <Button variant="outline" size="xs" onClick={props.onClick} title="See what's new and update">
+    <Button variant="outline" size="xs" onClick={props.onClick} title={t("settings.updates.badgeTitle")}>
       <ArrowUpCircleIcon /> kbx {status.available.version}
     </Button>
   );
@@ -42,34 +44,35 @@ function stageText(s: UpdateStatus): string {
   switch (s.stage) {
     case "download": {
       const p = s.progress;
-      if (!p || !p.total) return "Downloading…";
-      return `Downloading… ${Math.floor((p.written / p.total) * 100)}% of ${(p.total / 1024 / 1024).toFixed(1)} MB`;
+      if (!p || !p.total) return t("settings.updates.downloading");
+      return t("settings.updates.downloadingProgress", { percent: Math.floor((p.written / p.total) * 100), size: (p.total / 1024 / 1024).toFixed(1) });
     }
     case "files":
-      return "Updating the agent packages and kbx-mcp…";
+      return t("settings.updates.files");
     case "restart":
-      return "Restarting into the new version…";
+      return t("settings.updates.restarting");
     default:
-      return "Updating…";
+      return t("settings.updates.updating");
   }
 }
 
 function ago(iso?: string): string {
   if (!iso) return "";
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (min < 1) return "just now";
-  if (min < 60) return `${min} min ago`;
+  if (min < 1) return t("common.justNow");
+  if (min < 60) return t("common.minutesAgo", { n: min });
   const h = Math.round(min / 60);
-  return h < 24 ? `${h} h ago` : new Date(iso).toLocaleString();
+  return h < 24 ? t("common.hoursAgo", { n: h }) : new Date(iso).toLocaleString();
 }
 
 /** The Updates part of Settings → About. */
 export function UpdatesPanel() {
+  useT();
   const status = useUpdateStatus();
   const [error, setError] = useState("");
   if (!status) return null;
   if (!status.enabled) {
-    return <p className="text-sm text-muted-foreground">In-app updates are off: {status.disabled}.</p>;
+    return <p className="text-sm text-muted-foreground">{t("settings.updates.off", { reason: status.disabled })}</p>;
   }
   const run = async (fn: () => Promise<unknown>) => {
     setError("");
@@ -86,15 +89,15 @@ export function UpdatesPanel() {
       <div className="flex items-center gap-2">
         <span className="flex-1">
           {status.checking
-            ? "Checking for updates…"
+            ? t("settings.updates.checking")
             : avail
-              ? `kbx ${avail.version} is available.`
+              ? t("settings.updates.available", { version: avail.version })
               : status.last_checked
-                ? `kbx is up to date (checked ${ago(status.last_checked)}).`
-                : "Not checked yet."}
+                ? t("settings.updates.upToDate", { when: ago(status.last_checked) })
+                : t("settings.updates.notChecked")}
         </span>
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(() => UpdateService.Check())}>
-          <RefreshCwIcon /> Check now
+          <RefreshCwIcon /> {t("settings.updates.checkNow")}
         </Button>
       </div>
       {avail && (
@@ -102,10 +105,10 @@ export function UpdatesPanel() {
           {avail.notes?.trim() && <div className="selectable max-h-48 overflow-y-auto whitespace-pre-wrap text-xs text-muted-foreground">{avail.notes.trim()}</div>}
           <div className="flex items-center gap-2">
             <Button size="sm" disabled={busy} onClick={() => void run(() => UpdateService.Install())}>
-              Update and restart
+              {t("settings.updates.install")}
             </Button>
             <span className="text-xs text-muted-foreground">
-              {status.installing ? stageText(status) : "kbx restarts into the new version; open terminals and port forwards are closed."}
+              {status.installing ? stageText(status) : t("settings.updates.installHint")}
             </span>
           </div>
           {status.installing && status.stage === "download" && status.progress?.total ? (
@@ -118,7 +121,7 @@ export function UpdatesPanel() {
       <div className="flex items-center gap-2">
         <Switch id="update-auto" checked={status.auto_check} onCheckedChange={(v) => void run(() => UpdateService.SetAutoCheck(v))} />
         <Label htmlFor="update-auto" className="font-normal">
-          Check for updates when kbx starts and once a day
+          {t("settings.updates.auto")}
         </Label>
       </div>
       {status.failed && <Notice kind="warning">{status.failed}</Notice>}

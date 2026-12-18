@@ -4,10 +4,12 @@ import { CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { BrowseService, errorMessage, type ObjectRef } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useT } from "@/i18n";
 
 type Result = { state: "pending" | "running" | "ok" | "error"; error?: string };
 
 export function BatchDeleteDialog(props: { kind: string; refs: ObjectRef[]; onClose: () => void; onDone: () => void }) {
+  const t = useT();
   const [results, setResults] = useState<Result[]>(() => props.refs.map(() => ({ state: "pending" })));
   const [running, setRunning] = useState(false);
   const started = results.some((r) => r.state !== "pending");
@@ -33,11 +35,8 @@ export function BatchDeleteDialog(props: { kind: string; refs: ObjectRef[]; onCl
     <Dialog open onOpenChange={(o) => !o && !running && props.onClose()}>
       <DialogContent className="max-w-xl" showClose={false}>
         <DialogHeader>
-          <DialogTitle>
-            Delete {props.refs.length} {props.kind}
-            {props.refs.length > 1 ? " objects" : ""}?
-          </DialogTitle>
-          <DialogDescription>Objects they own (such as a Deployment's pods) are deleted in the background. This cannot be undone.</DialogDescription>
+          <DialogTitle>{t("resource.batchDelete.title", { count: props.refs.length, kind: props.kind })}</DialogTitle>
+          <DialogDescription>{t("resource.batchDelete.description")}</DialogDescription>
         </DialogHeader>
         <ul className="max-h-72 overflow-y-auto rounded-md border text-sm">
           {props.refs.map((r, i) => {
@@ -61,16 +60,16 @@ export function BatchDeleteDialog(props: { kind: string; refs: ObjectRef[]; onCl
         <DialogFooter>
           {finished ? (
             <>
-              {failed > 0 && <span className="mr-auto self-center text-sm text-destructive">{failed} failed</span>}
-              <Button onClick={props.onClose}>Close</Button>
+              {failed > 0 && <span className="mr-auto self-center text-sm text-destructive">{t("resource.batchDelete.failed", { count: failed })}</span>}
+              <Button onClick={props.onClose}>{t("common.close")}</Button>
             </>
           ) : (
             <>
               <Button variant="outline" disabled={running} onClick={props.onClose}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button variant="destructive" disabled={running} onClick={() => void run()}>
-                {running ? "Deleting…" : "Delete"}
+                {running ? t("resource.batchDelete.deleting") : t("common.delete")}
               </Button>
             </>
           )}

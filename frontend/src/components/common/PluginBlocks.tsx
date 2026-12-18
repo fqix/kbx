@@ -5,6 +5,7 @@ import { Fragment, type ReactNode } from "react";
 import { Browser } from "@wailsio/runtime";
 import { Line, LineChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
+import { t, useT } from "@/i18n";
 import type { ObjectTarget } from "@/utils/k8s";
 
 type Block = Record<string, any>;
@@ -18,6 +19,7 @@ const TONES: Record<string, "success" | "warning" | "destructive" | "info" | "ou
 };
 
 export function PluginBlocks({ blocks, onOpen }: { blocks: (Block | null)[]; onOpen: (t: ObjectTarget) => void }) {
+  useT();
   return (
     <div className="flex flex-col gap-3">
       {blocks.filter((b): b is Block => !!b).map((b, i) => (
@@ -93,7 +95,7 @@ function renderBlock(b: Block, onOpen: (t: ObjectTarget) => void): ReactNode {
       );
     }
     default:
-      return <p className="text-xs text-muted-foreground">Unknown block type {str(b.type)}.</p>;
+      return <p className="text-xs text-muted-foreground">{t("shell.unknownBlock", { type: str(b.type) })}</p>;
   }
 }
 

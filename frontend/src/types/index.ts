@@ -1,5 +1,6 @@
 // Types owned by the frontend (backend types come from @/api).
 import type { TestResult } from "@/api";
+import { t } from "@/i18n";
 
 export const MODES = ["direct", "ssh-remote", "tsh-remote"] as const;
 export type Mode = (typeof MODES)[number];
@@ -7,16 +8,29 @@ export type Mode = (typeof MODES)[number];
 export const AUTH_TYPES = ["token", "client_cert", "exec"] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
 
+// Getters, so each read is in the current UI language.
 export const MODE_LABELS: Record<Mode, string> = {
-  direct: "Direct",
-  "ssh-remote": "SSH",
-  "tsh-remote": "Teleport",
+  get direct() {
+    return t("connection.modes.direct");
+  },
+  get "ssh-remote"() {
+    return t("connection.modes.ssh");
+  },
+  get "tsh-remote"() {
+    return t("connection.modes.teleport");
+  },
 };
 
 export const AUTH_LABELS: Record<AuthType, string> = {
-  token: "Bearer token",
-  client_cert: "Client certificate",
-  exec: "Exec plugin",
+  get token() {
+    return t("connection.auth.token");
+  },
+  get client_cert() {
+    return t("connection.auth.clientCert");
+  },
+  get exec() {
+    return t("connection.auth.exec");
+  },
 };
 
 /** Result of the last connection test, shown as the status dot. */

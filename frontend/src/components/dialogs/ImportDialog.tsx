@@ -7,9 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useT } from "@/i18n";
 import { AUTH_LABELS, type AuthType } from "@/types";
 
 export function ImportDialog(props: { onClose: () => void; onImported: (names: string[]) => void }) {
+  const t = useT();
   const [path, setPath] = useState("");
   const [cands, setCands] = useState<CandidateView[]>([]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -54,14 +56,14 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent className="sm:max-w-[760px]">
         <DialogHeader>
-          <DialogTitle>Import kubeconfig</DialogTitle>
-          <DialogDescription>The file is only read. Tokens and keys are encrypted with kbx's master key; ~/.kube/config is not changed.</DialogDescription>
+          <DialogTitle>{t("connection.import.title")}</DialogTitle>
+          <DialogDescription>{t("connection.import.description")}</DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={() => void choose()}>
-            <FileIcon /> Choose file…
+            <FileIcon /> {t("connection.import.choose")}
           </Button>
-          <code className="selectable truncate font-mono text-xs text-muted-foreground">{path || "no file chosen"}</code>
+          <code className="selectable truncate font-mono text-xs text-muted-foreground">{path || t("connection.import.noFile")}</code>
         </div>
         {cands.length > 0 && (
           <div className="max-h-[360px] overflow-y-auto rounded-md border">
@@ -69,9 +71,9 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
               <thead className="sticky top-0 bg-muted/80 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="w-8 px-3 py-2" />
-                  <th className="px-2 py-2 font-medium">Context</th>
-                  <th className="px-2 py-2 font-medium">Server</th>
-                  <th className="px-2 py-2 font-medium">Auth</th>
+                  <th className="px-2 py-2 font-medium">{t("connection.import.context")}</th>
+                  <th className="px-2 py-2 font-medium">{t("connection.import.server")}</th>
+                  <th className="px-2 py-2 font-medium">{t("connection.import.auth")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -82,7 +84,7 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
                     </td>
                     <td className="px-2 py-2 align-top">
                       <div className="flex items-center gap-2 font-medium">
-                        {c.context} {c.name_taken && <Badge>renamed on import</Badge>}
+                        {c.context} {c.name_taken && <Badge>{t("connection.import.renamed")}</Badge>}
                       </div>
                       {c.unsupported && <div className="text-xs text-destructive">{c.unsupported}</div>}
                       {(c.warnings ?? []).map((w) => (
@@ -102,10 +104,10 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
         {error && <Notice kind="error">{error}</Notice>}
         <DialogFooter>
           <Button variant="outline" onClick={props.onClose}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button disabled={busy || picked.size === 0} onClick={() => void doImport()}>
-            Import{picked.size ? ` ${picked.size}` : ""}
+            {picked.size ? t("connection.import.importCount", { count: picked.size }) : t("connection.import.import")}
           </Button>
         </DialogFooter>
       </DialogContent>

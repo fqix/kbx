@@ -24,11 +24,28 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
+import { useT, type MessageKey } from "@/i18n";
 import type { ConnStatus } from "@/types";
 import { cn, groupBy } from "@/utils";
 import { inMenu, SIDEBAR_MENU, typeKey, MENU_TYPES, type MenuLeaf } from "@/utils/sidebarMenu";
 
-const NO_ENV = "No environment";
+const NO_ENV = "No environment"; // the group key; shown translated
+
+// translated headers of the sidebar menu, by their label in SIDEBAR_MENU;
+// other labels are resource type names and stay as they are
+const MENU_LABELS: Record<string, MessageKey> = {
+  Cluster: "shell.menu.cluster",
+  Workloads: "shell.menu.workloads",
+  Overview: "shell.menu.overview",
+  Config: "shell.menu.config",
+  Network: "shell.menu.network",
+  Storage: "shell.menu.storage",
+  Charts: "shell.menu.charts",
+  Releases: "shell.menu.releases",
+  "Access Control": "shell.menu.accessControl",
+  "Custom Resources": "shell.menu.customResources",
+  Definitions: "shell.menu.definitions",
+};
 
 /** Resource types of a connection as loaded for the tree. */
 export interface TypesState {
@@ -55,6 +72,7 @@ export function AppSidebar(props: {
   onOpenHelm: (c: ConnectionView, view: "releases" | "charts") => void;
   onOpenTerminal: (c: ConnectionView) => void;
 }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set()); // connection IDs
@@ -100,10 +118,10 @@ export function AppSidebar(props: {
     <aside className="flex h-full w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
       <div className="flex h-9 items-center gap-1 px-2">
         <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={props.onImport}>
-          <ArrowDownUpIcon /> Import
+          <ArrowDownUpIcon /> {t("shell.sidebar.import")}
         </Button>
         <div className="flex-1" />
-        <Tip label="Collapse all">
+        <Tip label={t("shell.sidebar.collapseAll")}>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -115,12 +133,12 @@ export function AppSidebar(props: {
             <ChevronsDownUpIcon />
           </Button>
         </Tip>
-        <Tip label="Reload">
+        <Tip label={t("common.reload")}>
           <Button variant="ghost" size="icon-sm" onClick={props.onRefresh}>
             <RefreshCwIcon />
           </Button>
         </Tip>
-        <Tip label="Hide sidebar">
+        <Tip label={t("shell.sidebar.hide")}>
           <Button variant="ghost" size="icon-sm" onClick={props.onCollapse}>
             <ChevronsLeftIcon />
           </Button>
@@ -129,11 +147,11 @@ export function AppSidebar(props: {
       <div className="px-2 pb-2">
         <div className="flex h-8 items-center gap-2 rounded-md border bg-background px-2">
           <SearchIcon className="size-3.5 text-muted-foreground" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search…" className="h-full w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("common.search")} className="h-full w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
         </div>
       </div>
       <nav className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
-        {groups.length === 0 && <p className="px-3 py-6 text-center text-xs text-muted-foreground">{query ? "No matches." : "No connections yet."}</p>}
+        {groups.length === 0 && <p className="px-3 py-6 text-center text-xs text-muted-foreground">{query ? t("shell.sidebar.noMatches") : t("shell.sidebar.noConnections")}</p>}
         {groups.map(([env, items]) => {
           const open = !collapsed.has(env);
           return (
@@ -141,7 +159,7 @@ export function AppSidebar(props: {
               <button className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-sidebar-accent" onClick={() => toggle(env)}>
                 {open ? <ChevronDownIcon className="size-3.5 text-muted-foreground" /> : <ChevronRightIcon className="size-3.5 text-muted-foreground" />}
                 <FolderIcon className={cn("size-4", env === NO_ENV ? "text-muted-foreground" : "text-amber-500")} />
-                <span className="truncate font-medium">{env}</span>
+                <span className="truncate font-medium">{env === NO_ENV ? t("shell.sidebar.noEnvironment") : env}</span>
               </button>
               {open &&
                 items.map((c) => {
@@ -163,7 +181,7 @@ export function AppSidebar(props: {
                             e.stopPropagation();
                             toggleConn(c);
                           }}
-                          aria-label={connOpen ? "Collapse" : "Expand"}
+                          aria-label={connOpen ? t("shell.sidebar.collapse") : t("shell.sidebar.expand")}
                         >
                           {connOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
                         </button>
@@ -171,7 +189,7 @@ export function AppSidebar(props: {
                         <span className="truncate">{c.name}</span>
                         {c.production && (
                           <Badge variant="destructive" className="px-1 py-0 text-[10px]">
-                            prod
+                            {t("shell.sidebar.prod")}
                           </Badge>
                         )}
                         <div className="flex-1" />
@@ -184,20 +202,20 @@ export function AppSidebar(props: {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="start">
                             <DropdownMenuItem onSelect={() => props.onTest(c)}>
-                              <PlugZapIcon /> Test connection
+                              <PlugZapIcon /> {t("shell.sidebar.testConnection")}
                             </DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => props.onOpenTerminal(c)}>
-                              <SquareTerminalIcon /> Open terminal
+                              <SquareTerminalIcon /> {t("shell.sidebar.openTerminal")}
                             </DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => props.onEdit(c)}>
-                              <PencilIcon /> Edit
+                              <PencilIcon /> {t("common.edit")}
                             </DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => props.onExpand(c)}>
-                              <RefreshCwIcon /> Reload resource types
+                              <RefreshCwIcon /> {t("shell.sidebar.reloadTypes")}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem variant="destructive" onSelect={() => props.onDelete(c)}>
-                              <Trash2Icon /> Delete
+                              <Trash2Icon /> {t("common.delete")}
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -206,7 +224,7 @@ export function AppSidebar(props: {
                         <div className="pl-6">
                           {ts?.loading && (
                             <div className="flex h-7 items-center gap-1.5 pl-3 text-xs text-muted-foreground">
-                              <LoaderCircleIcon className="size-3 animate-spin" /> connecting…
+                              <LoaderCircleIcon className="size-3 animate-spin" /> {t("shell.sidebar.connecting")}
                             </div>
                           )}
                           {ts?.error && (
@@ -227,7 +245,7 @@ export function AppSidebar(props: {
                           {ts?.items && ts.items.some((rt) => !rt.allowed && inMenu(rt)) && (
                             <button
                               className="flex h-6 w-full items-center pl-1 text-left text-[11px] text-muted-foreground hover:text-foreground"
-                              title="Resource types this connection may not list"
+                              title={t("shell.sidebar.deniedTitle")}
                               onClick={() =>
                                 setShowDenied((s) => {
                                   const n = new Set(s);
@@ -237,7 +255,7 @@ export function AppSidebar(props: {
                                 })
                               }
                             >
-                              {showDenied.has(c.id) ? "Hide" : "Show"} {ts.items.filter((rt) => !rt.allowed && inMenu(rt)).length} types without list permission
+                              {t(showDenied.has(c.id) ? "shell.sidebar.hideDenied" : "shell.sidebar.showDenied", { count: ts.items.filter((rt) => !rt.allowed && inMenu(rt)).length })}
                             </button>
                           )}
                         </div>
@@ -264,6 +282,8 @@ function ConnectionMenu(props: {
   onOpenOverview: () => void;
   onOpenHelm: (view: "releases" | "charts") => void;
 }) {
+  const t = useT();
+  const label = (l: string) => (MENU_LABELS[l] ? t(MENU_LABELS[l]) : l);
   const byKey = new Map(props.items.map((rt) => [typeKey(rt), rt]));
   // custom resources the fixed entries do not use, by API group
   const crdGroups = groupBy(
@@ -305,7 +325,7 @@ function ConnectionMenu(props: {
         const header = (
           <>
             <Icon className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">{m.label}</span>
+            <span className="truncate">{label(m.label)}</span>
           </>
         );
         if (!("items" in m)) {
@@ -320,7 +340,7 @@ function ConnectionMenu(props: {
         }
         const leaves = m.items.flatMap((l) => {
           const run = action(l);
-          return run ? [leaf(l.label, l.label, run, "pl-8", titleOf(l))] : [];
+          return run ? [leaf(l.label, label(l.label), run, "pl-8", titleOf(l))] : [];
         });
         const crds = m.crds
           ? crdGroups.map(([g, rts]) =>

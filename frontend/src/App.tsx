@@ -2,7 +2,7 @@
 // the left, tabs (connection, overview, resource list, Helm releases) or the welcome dashboard
 // in the middle with the terminal panel below, status bar at the bottom.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BotIcon, ChevronsRightIcon, FileInputIcon, LayoutDashboardIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
+import { BotIcon, ChevronsRightIcon, FileInputIcon, LanguagesIcon, LayoutDashboardIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
 import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
 import { Browser } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
@@ -20,6 +20,7 @@ import { TerminalContext, TerminalPanel, type TerminalEntry, type TerminalOpener
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useLoad, useProgressOp, useTheme } from "@/hooks";
+import { useI18n, useT, type LangSetting } from "@/i18n";
 import { THEMES } from "@/styles/themes";
 import { ConnectionPage } from "@/pages/connection/ConnectionPage";
 import { HelmPage } from "@/pages/helm/HelmPage";
@@ -39,6 +40,8 @@ type DialogState =
   | null;
 
 export default function App() {
+  const t = useT();
+  const { lang, setting: langSetting, setLang } = useI18n();
   const { dark, toggle, theme, setTheme } = useTheme();
   const list = useLoad(() => ConnectionService.List());
   const secrets = useLoad(() => ConnectionService.Secrets());
@@ -236,16 +239,16 @@ export default function App() {
 
   const commands = useMemo<Command[]>(() => {
     const out: Command[] = [
-      { id: "new", label: "New connection", group: "Command", icon: <PlusIcon />, run: () => setDialog({ kind: "connection" }) },
-      { id: "import", label: "Import kubeconfig", group: "Command", icon: <FileInputIcon />, run: () => setDialog({ kind: "import" }) },
-      { id: "mcp", label: "MCP access settings", group: "Command", icon: <BotIcon />, run: () => openSettings("mcp") },
-      { id: "settings", label: "Settings", group: "Command", icon: <SettingsIcon />, run: () => openSettings("general") },
-      { id: "theme", label: dark ? "Light theme" : "Dark theme", group: "Command", icon: <MoonIcon />, run: toggle },
+      { id: "new", label: t("shell.commands.newConnection"), group: t("shell.commands.groups.command"), icon: <PlusIcon />, run: () => setDialog({ kind: "connection" }) },
+      { id: "import", label: t("shell.toolbar.importKubeconfig"), group: t("shell.commands.groups.command"), icon: <FileInputIcon />, run: () => setDialog({ kind: "import" }) },
+      { id: "mcp", label: t("shell.commands.mcpSettings"), group: t("shell.commands.groups.command"), icon: <BotIcon />, run: () => openSettings("mcp") },
+      { id: "settings", label: t("common.settings"), group: t("shell.commands.groups.command"), icon: <SettingsIcon />, run: () => openSettings("general") },
+      { id: "theme", label: dark ? t("shell.toolbar.lightTheme") : t("shell.toolbar.darkTheme"), group: t("shell.commands.groups.command"), icon: <MoonIcon />, run: toggle },
       ...pluginCommands.map((pc) => ({
         id: `plugin:${pc.plugin}:${pc.id}`,
         label: pc.title,
         hint: pc.plugin,
-        group: "Plugin",
+        group: t("shell.commands.groups.plugin"),
         icon: <PuzzleIcon />,
         run: () =>
           void PluginService.RunCommand(pc.plugin, pc.id, selected?.id ?? "")
@@ -255,23 +258,28 @@ export default function App() {
             })
             .catch((e) => setError(errorMessage(e))),
       })),
-      ...THEMES.map((t) => ({ id: `theme:${t.id}`, label: t.name, hint: t.id === theme.id ? "current" : undefined, group: "Theme", icon: <PaletteIcon />, run: () => setTheme(t.id) })),
+      ...THEMES.map((th) => ({ id: `theme:${th.id}`, label: th.name, hint: th.id === theme.id ? t("shell.commands.current") : undefined, group: t("shell.commands.groups.theme"), icon: <PaletteIcon />, run: () => setTheme(th.id) })),
+      ...([
+        ["system", t("settings.general.languageSystem")],
+        ["en", "English"],
+        ["zh-CN", "简体中文"],
+      ] as [LangSetting, string][]).map(([id, label]) => ({ id: `lang:${id}`, label, hint: id === langSetting ? t("shell.commands.current") : undefined, group: t("shell.commands.groups.language"), icon: <LanguagesIcon />, run: () => setLang(id) })),
     ];
     for (const c of conns) {
       out.push(
-        { id: `conn:${c.id}`, label: c.name, group: "Connection", icon: <ServerIcon />, run: () => openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id }) },
-        { id: `ov:${c.id}`, label: "Overview", hint: c.name, group: "Overview", icon: <LayoutDashboardIcon />, run: () => openOverview(c) },
-        { id: `helm:${c.id}`, label: "Helm", hint: c.name, group: "Helm", icon: <PackageIcon />, run: () => openHelm(c) },
-        { id: `term:${c.id}`, label: "Open terminal", hint: c.name, group: "Terminal", icon: <SquareTerminalIcon />, run: () => openTerminal(c) },
+        { id: `conn:${c.id}`, label: c.name, group: t("shell.commands.groups.connection"), icon: <ServerIcon />, run: () => openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id }) },
+        { id: `ov:${c.id}`, label: t("shell.menu.overview"), hint: c.name, group: t("shell.commands.groups.overview"), icon: <LayoutDashboardIcon />, run: () => openOverview(c) },
+        { id: `helm:${c.id}`, label: "Helm", hint: c.name, group: t("shell.commands.groups.helm"), icon: <PackageIcon />, run: () => openHelm(c) },
+        { id: `term:${c.id}`, label: t("shell.sidebar.openTerminal"), hint: c.name, group: t("shell.commands.groups.terminal"), icon: <SquareTerminalIcon />, run: () => openTerminal(c) },
       );
       for (const rt of types[c.id]?.items ?? []) {
         if (!rt.allowed) continue;
         const Icon = resourceIcon(rt.name, rt.group);
-        out.push({ id: `rt:${c.id}:${rt.resource}`, label: rt.name, hint: `${rt.kind} in ${c.name}`, group: "Resource", icon: <Icon />, run: () => openResource(c, rt) });
+        out.push({ id: `rt:${c.id}:${rt.resource}`, label: rt.name, hint: t("shell.commands.resourceHint", { kind: rt.kind, conn: c.name }), group: t("shell.commands.groups.resource"), icon: <Icon />, run: () => openResource(c, rt) });
       }
     }
     return out;
-  }, [conns, types, dark, theme, pluginCommands, selected]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [conns, types, dark, theme, pluginCommands, selected, lang, langSetting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderTab = (t: Tab) => {
     const c = connById(t.connId);
@@ -352,7 +360,7 @@ export default function App() {
               {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
                 <div className="flex flex-col gap-2 px-4 pt-3">
                   {secrets.data && !secrets.data.available && (
-                    <Notice kind="warning">Credentials kept by kbx are unavailable: {secrets.data.error}. Remote kubeconfigs and exec plugins still work.</Notice>
+                    <Notice kind="warning">{t("shell.app.secretsUnavailable", { error: secrets.data.error })}</Notice>
                   )}
                   {list.error && <Notice kind="error">{list.error}</Notice>}
                   {error && <Notice kind="error">{error}</Notice>}

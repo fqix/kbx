@@ -7,8 +7,10 @@ import { Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useT } from "@/i18n";
 
 export function AskpassDialog() {
+  const t = useT();
   const [queue, setQueue] = useState<AskpassEvent[]>([]);
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
@@ -36,9 +38,9 @@ export function AskpassDialog() {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {confirm ? <ShieldQuestionIcon className="size-4" /> : <KeyRoundIcon className="size-4" />}
-            {confirm ? "Unknown SSH host" : "SSH asks for input"}
+            {confirm ? t("connection.askpass.unknownHost") : t("connection.askpass.input")}
           </DialogTitle>
-          <DialogDescription>{confirm ? "Only trust the host if its fingerprint matches the one its administrator published." : "Typed here and passed straight to ssh; kbx does not store it."}</DialogDescription>
+          <DialogDescription>{confirm ? t("connection.askpass.unknownHostHint") : t("connection.askpass.inputHint")}</DialogDescription>
         </DialogHeader>
         {error && <Notice kind="error">{error}</Notice>}
         <pre className="selectable rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{current.prompt}</pre>
@@ -56,16 +58,16 @@ export function AskpassDialog() {
           {confirm ? (
             <>
               <Button variant="outline" onClick={() => void reply("no", true)}>
-                Reject
+                {t("connection.askpass.reject")}
               </Button>
-              <Button onClick={() => void reply("yes", true)}>Trust this host</Button>
+              <Button onClick={() => void reply("yes", true)}>{t("connection.askpass.trust")}</Button>
             </>
           ) : (
             <>
               <Button variant="outline" onClick={() => void reply("", false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
-              <Button onClick={() => void reply(answer, true)}>Send</Button>
+              <Button onClick={() => void reply(answer, true)}>{t("connection.askpass.send")}</Button>
             </>
           )}
         </DialogFooter>

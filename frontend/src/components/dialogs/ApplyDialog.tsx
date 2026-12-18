@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { YamlEditor } from "@/components/common/YamlEditor";
-import { TEMPLATES } from "@/utils/templates";
+import { useT } from "@/i18n";
+import { TEMPLATES, templateLabel } from "@/utils/templates";
 
 /** The manifest and default namespace being applied to conn; editing either drops the preview. */
 export function useApply(conn: ConnectionView, initialNamespace: string) {
@@ -48,23 +49,24 @@ export function useApply(conn: ConnectionView, initialNamespace: string) {
 
 /** Picks a template to start from; it replaces the manifest. */
 export function TemplatePicker(props: { onPick: (yaml: string) => void }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-2">
-      <span className="text-sm whitespace-nowrap text-muted-foreground">Start from</span>
+      <span className="text-sm whitespace-nowrap text-muted-foreground">{t("resource.apply.startFrom")}</span>
       <Select
         value=""
         onValueChange={(v) => {
-          const t = TEMPLATES.find((x) => x.name === v);
-          if (t) props.onPick(t.yaml);
+          const tpl = TEMPLATES.find((x) => x.name === v);
+          if (tpl) props.onPick(tpl.yaml);
         }}
       >
         <SelectTrigger className="h-8 w-60">
-          <SelectValue placeholder="a template…" />
+          <SelectValue placeholder={t("resource.apply.templatePlaceholder")} />
         </SelectTrigger>
         <SelectContent>
-          {TEMPLATES.map((t) => (
-            <SelectItem key={t.name} value={t.name}>
-              {t.name}
+          {TEMPLATES.map((tpl) => (
+            <SelectItem key={tpl.name} value={tpl.name}>
+              {templateLabel(tpl.name)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -76,24 +78,25 @@ export function TemplatePicker(props: { onPick: (yaml: string) => void }) {
 export const MANIFEST_PLACEHOLDER = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\ndata:\n  key: value";
 
 export function ApplyDialog(props: { conn: ConnectionView; namespace: string; onClose: () => void }) {
+  const t = useT();
   const { manifest, setManifest, namespace, setNamespace, preview, done, busy, error, run } = useApply(props.conn, props.namespace);
 
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Apply YAML to {props.conn.name}</DialogTitle>
-          <DialogDescription>Creates or updates the objects with server-side apply. Preview shows what would change; nothing is stored until you apply.</DialogDescription>
+          <DialogTitle>{t("resource.apply.title", { name: props.conn.name })}</DialogTitle>
+          <DialogDescription>{t("resource.apply.description")}</DialogDescription>
         </DialogHeader>
         {done ? (
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-auto">
-            <Notice kind="success">Applied.</Notice>
+            <Notice kind="success">{t("common.applied")}</Notice>
             <ChangeList changes={done} />
           </div>
         ) : (
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-auto">
             <TemplatePicker onPick={setManifest} />
-            <Field label="Manifest" hint="YAML or JSON; separate several objects with ---.">
+            <Field label={t("resource.apply.manifest")} hint={t("resource.apply.manifestHint")}>
               <YamlEditor
                 className="h-72 rounded-md border"
                 value={manifest}
@@ -102,7 +105,7 @@ export function ApplyDialog(props: { conn: ConnectionView; namespace: string; on
                 onChange={setManifest}
               />
             </Field>
-            <Field label="Default namespace" hint="For objects that do not set one.">
+            <Field label={t("resource.apply.defaultNamespace")} hint={t("resource.apply.defaultNamespaceHint")}>
               <Input
                 className="w-60"
                 value={namespace}
@@ -115,17 +118,17 @@ export function ApplyDialog(props: { conn: ConnectionView; namespace: string; on
         )}
         <DialogFooter>
           {done ? (
-            <Button onClick={props.onClose}>Close</Button>
+            <Button onClick={props.onClose}>{t("common.close")}</Button>
           ) : (
             <>
               <Button variant="outline" onClick={props.onClose}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button variant="outline" disabled={busy || !manifest.trim()} onClick={() => void run(true)}>
-                Preview
+                {t("common.preview")}
               </Button>
               <Button disabled={busy || !preview} onClick={() => void run(false)}>
-                Apply
+                {t("common.apply")}
               </Button>
             </>
           )}

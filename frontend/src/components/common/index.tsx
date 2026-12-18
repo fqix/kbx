@@ -2,6 +2,7 @@
 import { ReactNode } from "react";
 import { AlertCircleIcon, CheckCircle2Icon, LoaderCircleIcon, ServerIcon, ShieldCheckIcon, TerminalSquareIcon, TriangleAlertIcon } from "lucide-react";
 import { Label } from "@/components/ui/label";
+import { t, useT } from "@/i18n";
 import { cn } from "@/utils";
 import type { Change } from "@/api";
 import type { Mode } from "@/types";
@@ -39,6 +40,7 @@ export function Notice(props: { kind: "error" | "warning" | "success" | "info"; 
 
 /** Lists the steps of a running or finished operation. */
 export function ProgressSteps(props: { steps: string[]; running: boolean }) {
+  useT();
   if (props.steps.length === 0 && !props.running) return null;
   return (
     <ol className="space-y-1 text-xs text-muted-foreground">
@@ -51,7 +53,7 @@ export function ProgressSteps(props: { steps: string[]; running: boolean }) {
       {props.running && (
         <li className="flex items-center gap-2">
           <LoaderCircleIcon className="size-3.5 animate-spin" />
-          working…
+          {t("common.working")}
         </li>
       )}
     </ol>
@@ -117,6 +119,7 @@ export function DiffView(props: { diff: string; className?: string }) {
 
 /** What a write did (or would do, in a dry run) to each object. */
 export function ChangeList(props: { changes: Change[] }) {
+  useT();
   return (
     <div className="flex flex-col gap-3">
       {props.changes.map((c, i) => (
@@ -125,8 +128,8 @@ export function ChangeList(props: { changes: Change[] }) {
             <span className="font-medium">
               {c.kind}/{c.name}
             </span>
-            {c.namespace && <span className="text-muted-foreground"> in {c.namespace}</span>}
-            <span className="text-muted-foreground">: {c.action}{c.dry_run ? " (preview)" : ""}</span>
+            {c.namespace && <span className="text-muted-foreground">{t("shell.change.inNamespace", { namespace: c.namespace })}</span>}
+            <span className="text-muted-foreground">: {c.action}{c.dry_run ? t("shell.change.preview") : ""}</span>
           </div>
           {c.diff && <DiffView diff={c.diff} className="max-h-72" />}
         </div>

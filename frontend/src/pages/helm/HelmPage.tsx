@@ -13,17 +13,19 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tip } from "@/components/ui/tooltip";
-import { DrawerShell, ObjectDrawer, PRODUCTION_TIP } from "@/pages/object/ObjectDrawer";
+import { DrawerShell, ObjectDrawer } from "@/pages/object/ObjectDrawer";
 import { ChartsView, HelmConfirmDialog, ReposView, UpgradeDialog } from "./HelmActions";
 import { MiniTable, Mono, Rows, Section, Status } from "@/pages/object/details/parts";
 import { NamespacePicker } from "@/pages/resource/ResourceListPage";
 import { YamlEditor } from "@/components/common/YamlEditor";
+import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { age, timeWithAge, type ObjectTarget } from "@/utils/k8s";
 
 const key = (r: { namespace: string; name: string }) => `${r.namespace}/${r.name}`;
 
 export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialView: "releases" | "charts" }) {
+  const t = useT();
   const [view, setView] = useState<"releases" | "charts" | "repos">(initialView);
   const [installing, setInstalling] = useState<{ chart: string; version: string } | null>(null);
   const [changed, setChanged] = useState(0); // bumped after a Helm change, to reload
@@ -74,7 +76,7 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
         <div className="flex rounded-md border p-0.5">
           {(["releases", "charts", "repos"] as const).map((v) => (
             <Button key={v} variant={view === v ? "secondary" : "ghost"} size="xs" onClick={() => setView(v)}>
-              {v === "releases" ? "Releases" : v === "charts" ? "Charts" : "Repositories"}
+              {t(`helm.views.${v}`)}
             </Button>
           ))}
         </div>
@@ -82,12 +84,12 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
         {view === "releases" && (
           <div className="flex h-8 items-center gap-1.5 rounded-md border px-2">
             <SearchIcon className="size-3.5 text-muted-foreground" />
-            <input className="w-44 bg-transparent text-sm outline-none" placeholder="Filter by name or chart" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <input className="w-44 bg-transparent text-sm outline-none" placeholder={t("helm.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} />
           </div>
         )}
         <div className="flex-1" />
-        <span className="text-xs text-muted-foreground">changes run helm on this computer</span>
-        <Tip label="Reload">
+        <span className="text-xs text-muted-foreground">{t("helm.runsLocally")}</span>
+        <Tip label={t("common.reload")}>
           <Button variant="ghost" size="icon-sm" onClick={() => void load()}>
             {loading ? <LoaderCircleIcon className="animate-spin" /> : <RefreshCwIcon />}
           </Button>
@@ -97,7 +99,7 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
         <div className="min-h-0 flex-1">
           <ChartsView
             onInstall={(c) => {
-              if (conn.production) setError(PRODUCTION_TIP);
+              if (conn.production) setError(t("object.productionTip"));
               else setInstalling({ chart: c.name, version: c.version });
             }}
           />
@@ -126,7 +128,7 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
                 <tr>
-                  {["Name", "Namespace", "Revision", "Status", "Chart", "App version", "Updated"].map((h) => (
+                  {[t("helm.columns.name"), t("common.namespace"), t("helm.columns.revision"), t("helm.columns.status"), t("helm.columns.chart"), t("helm.columns.appVersion"), t("helm.columns.updated")].map((h) => (
                     <th key={h} className="px-3 py-2 font-medium whitespace-nowrap">
                       {h}
                     </th>
@@ -161,7 +163,7 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
               </tbody>
             </table>
           )}
-          {releases && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">No Helm releases found.</p>}
+          {releases && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">{t("helm.noReleases")}</p>}
         </div>
         {open && (
           // Escape closes the object drawer first when one is open on top
@@ -177,13 +179,13 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
                 setChanged((n) => n + 1);
               }}
               onClose={() => setOpen(null)}
-              onOpenObject={(t) => setObjects([t])}
+              onOpenObject={(o) => setObjects([o])}
             />
           </DrawerShell>
         )}
         <ObjectDrawer conn={conn} stack={objects} version={0} onNavigate={setObjects} />
       </div>
-      {view === "releases" && <div className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground">{releases ? `${rows.length} releases` : ""}</div>}
+      {view === "releases" && <div className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground">{releases ? t("helm.releaseCount", { count: rows.length }) : ""}</div>}
     </div>
   );
 }
@@ -197,6 +199,7 @@ function ReleaseBody(props: {
   onClose: () => void;
   onOpenObject: (t: ObjectTarget) => void;
 }) {
+  const t = useT();
   const { conn, release } = props;
   const readOnly = !!conn.production;
   const [upgrading, setUpgrading] = useState(false);
@@ -221,9 +224,9 @@ function ReleaseBody(props: {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <Badge>Helm release</Badge>
+        <Badge>{t("helm.release.badge")}</Badge>
         <span className="selectable min-w-0 truncate font-semibold">{release.name}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">in {release.namespace}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{t("helm.release.inNamespace", { namespace: release.namespace })}</span>
         <div className="flex-1" />
         {d && (
           <Select value={String(revision)} onValueChange={(v) => setRevision(Number(v))}>
@@ -231,30 +234,30 @@ function ReleaseBody(props: {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="0">Latest (revision {d.history?.[0]?.revision ?? release.revision})</SelectItem>
+              <SelectItem value="0">{t("helm.release.latest", { revision: d.history?.[0]?.revision ?? release.revision })}</SelectItem>
               {(d.history ?? []).slice(1).map((h) => (
                 <SelectItem key={h.revision} value={String(h.revision)}>
-                  Revision {h.revision}
+                  {t("helm.release.revision", { revision: h.revision })}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         )}
-        <Tip label={readOnly ? PRODUCTION_TIP : "Upgrade with another chart version or values"}>
+        <Tip label={readOnly ? t("object.productionTip") : t("helm.release.upgradeTip")}>
           <span>
             <Button variant="ghost" size="xs" disabled={readOnly || !d} onClick={() => setUpgrading(true)}>
-              <ArrowUpCircleIcon /> Upgrade
+              <ArrowUpCircleIcon /> {t("helm.release.upgrade")}
             </Button>
           </span>
         </Tip>
-        <Tip label={readOnly ? PRODUCTION_TIP : "Uninstall the release"}>
+        <Tip label={readOnly ? t("object.productionTip") : t("helm.release.uninstallTip")}>
           <span>
             <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setConfirm({ kind: "uninstall" })}>
-              <Trash2Icon /> Uninstall
+              <Trash2Icon /> {t("helm.release.uninstall")}
             </Button>
           </span>
         </Tip>
-        <Tip label="Close (Esc)">
+        <Tip label={t("helm.release.closeTip")}>
           <Button variant="ghost" size="icon-sm" onClick={props.onClose}>
             <XIcon />
           </Button>
@@ -289,45 +292,45 @@ function ReleaseBody(props: {
       {error && <Notice kind="error" className="m-3">{error}</Notice>}
       {!d && !error && (
         <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
-          <LoaderCircleIcon className="size-4 animate-spin" /> Loading…
+          <LoaderCircleIcon className="size-4 animate-spin" /> {t("common.loading")}
         </div>
       )}
       {d && (
         <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
           <div className="shrink-0 px-3 pt-2">
             <TabsList>
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="values">Values</TabsTrigger>
-              <TabsTrigger value="manifest">Manifest</TabsTrigger>
-              <TabsTrigger value="history">History</TabsTrigger>
+              <TabsTrigger value="overview">{t("helm.tabs.overview")}</TabsTrigger>
+              <TabsTrigger value="values">{t("helm.tabs.values")}</TabsTrigger>
+              <TabsTrigger value="manifest">{t("helm.tabs.manifest")}</TabsTrigger>
+              <TabsTrigger value="history">{t("helm.tabs.history")}</TabsTrigger>
             </TabsList>
           </div>
           <TabsContent value="overview" className="min-h-0 overflow-y-auto">
-            <Section title="Release">
+            <Section title={t("helm.overview.release")}>
               <Rows
                 rows={[
-                  ["Status", <Status value={d.status} />],
-                  ["Revision", d.revision],
-                  ["Chart", `${d.chart} ${d.chart_version}`],
-                  ["App version", d.app_version],
-                  ["Updated", timeWithAge(d.updated)],
-                  ["First deployed", timeWithAge(d.first_deployed)],
-                  ["Description", d.description],
-                  ["Chart description", d.chart_info?.description],
-                  ["Home", d.chart_info?.home],
-                  ["Sources", d.chart_info?.sources],
-                  ["Kubernetes", d.chart_info?.kube_version],
+                  [t("helm.columns.status"), <Status value={d.status} />],
+                  [t("helm.columns.revision"), d.revision],
+                  [t("helm.columns.chart"), `${d.chart} ${d.chart_version}`],
+                  [t("helm.columns.appVersion"), d.app_version],
+                  [t("helm.columns.updated"), timeWithAge(d.updated)],
+                  [t("helm.overview.firstDeployed"), timeWithAge(d.first_deployed)],
+                  [t("helm.columns.description"), d.description],
+                  [t("helm.overview.chartDescription"), d.chart_info?.description],
+                  [t("helm.overview.home"), d.chart_info?.home],
+                  [t("helm.overview.sources"), d.chart_info?.sources],
+                  [t("helm.overview.kubernetes"), d.chart_info?.kube_version],
                 ]}
               />
             </Section>
             {d.notes && (
-              <Section title="Notes" collapsed>
+              <Section title={t("helm.overview.notes")} collapsed>
                 <pre className="selectable overflow-x-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap">{d.notes}</pre>
               </Section>
             )}
-            <Section title={`Resources (${d.resources?.length ?? 0})`}>
+            <Section title={t("helm.overview.resources", { count: d.resources?.length ?? 0 })}>
               <MiniTable
-                head={["Kind", "Name", "Namespace"]}
+                head={[t("common.kind"), t("helm.columns.name"), t("common.namespace")]}
                 rows={(d.resources ?? []).map((r) => [
                   r.kind,
                   <button className="text-left text-info hover:underline" onClick={() => props.onOpenObject({ resource: r.resource, kind: r.kind, namespace: r.namespace, name: r.name })}>
@@ -338,8 +341,8 @@ function ReleaseBody(props: {
               />
             </Section>
             {(d.hooks?.length ?? 0) > 0 && (
-              <Section title="Hooks" collapsed>
-                <MiniTable head={["Name", "Kind", "Events", "Last run"]} rows={(d.hooks ?? []).map((h) => [h.name, h.kind, (h.events ?? []).join(", "), <Status value={h.last_run} />])} />
+              <Section title={t("helm.overview.hooks")} collapsed>
+                <MiniTable head={[t("helm.columns.name"), t("common.kind"), t("helm.overview.events"), t("helm.overview.lastRun")]} rows={(d.hooks ?? []).map((h) => [h.name, h.kind, (h.events ?? []).join(", "), <Status value={h.last_run} />])} />
               </Section>
             )}
           </TabsContent>
@@ -351,10 +354,10 @@ function ReleaseBody(props: {
               <div className="flex shrink-0 items-center gap-2 px-3 py-2">
                 {!showSecrets && (
                   <Button variant="ghost" size="xs" onClick={() => setConfirming(true)}>
-                    <EyeIcon /> Show Secret values
+                    <EyeIcon /> {t("helm.secrets.show")}
                   </Button>
                 )}
-                <span className="text-xs text-muted-foreground">{showSecrets ? "Secret values shown" : "Secret values masked"}</span>
+                <span className="text-xs text-muted-foreground">{showSecrets ? t("helm.secrets.shown") : t("helm.secrets.masked")}</span>
               </div>
               <YamlEditor className="flex-1 border-t" value={d.manifest} connId={conn.id} />
             </div>
@@ -377,12 +380,12 @@ function ReleaseBody(props: {
         <Dialog open onOpenChange={(o) => !o && setConfirming(false)}>
           <DialogContent showClose={false}>
             <DialogHeader>
-              <DialogTitle>Show Secret values?</DialogTitle>
-              <DialogDescription>The decoded values of the release's Secrets will be on screen. Make sure nobody is looking over your shoulder or sharing your screen.</DialogDescription>
+              <DialogTitle>{t("helm.secrets.confirmTitle")}</DialogTitle>
+              <DialogDescription>{t("helm.secrets.confirmText")}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirming(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 onClick={() => {
@@ -390,7 +393,7 @@ function ReleaseBody(props: {
                   setShowSecrets(true);
                 }}
               >
-                Show values
+                {t("helm.secrets.confirm")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -401,22 +404,23 @@ function ReleaseBody(props: {
 }
 
 function ValuesView({ values, defaults }: { values: string; defaults: string }) {
+  const t = useT();
   const [which, setWhich] = useState<"user" | "defaults">("user");
   const text = which === "user" ? values : defaults;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-1 px-3 py-2">
         <Button variant={which === "user" ? "secondary" : "ghost"} size="xs" onClick={() => setWhich("user")}>
-          Your values
+          {t("helm.values.user")}
         </Button>
         <Button variant={which === "defaults" ? "secondary" : "ghost"} size="xs" onClick={() => setWhich("defaults")}>
-          Chart defaults
+          {t("helm.values.defaults")}
         </Button>
       </div>
       {text ? (
         <YamlEditor className="flex-1 border-t" value={text} />
       ) : (
-        <p className="border-t px-4 py-3 text-xs text-muted-foreground">{which === "user" ? "No values were given; the chart defaults apply." : "The chart has no default values."}</p>
+        <p className="border-t px-4 py-3 text-xs text-muted-foreground">{which === "user" ? t("helm.values.noUser") : t("helm.values.noDefaults")}</p>
       )}
     </div>
   );
@@ -429,6 +433,7 @@ function HistoryView(props: {
   onView: (revision: number) => void;
   onRollback?: (revision: number) => void;
 }) {
+  const t = useT();
   const { history } = props;
   const [from, setFrom] = useState(history[1]?.revision ?? 0);
   const [to, setTo] = useState(history[0]?.revision ?? 0);
@@ -450,7 +455,7 @@ function HistoryView(props: {
       <SelectContent>
         {history.map((h) => (
           <SelectItem key={h.revision} value={String(h.revision)}>
-            Revision {h.revision}
+            {t("helm.release.revision", { revision: h.revision })}
           </SelectItem>
         ))}
       </SelectContent>
@@ -458,9 +463,9 @@ function HistoryView(props: {
   );
   return (
     <>
-      <Section title={`Revisions (${history.length})`}>
+      <Section title={t("helm.history.revisions", { count: history.length })}>
         <MiniTable
-          head={["Revision", "Updated", "Status", "Chart", "App version", "Description", ""]}
+          head={[t("helm.columns.revision"), t("helm.columns.updated"), t("helm.columns.status"), t("helm.columns.chart"), t("helm.columns.appVersion"), t("helm.columns.description"), ""]}
           rows={history.map((h, i) => [
             <button className="text-info hover:underline" onClick={() => props.onView(h.revision)}>
               {h.revision}
@@ -472,7 +477,7 @@ function HistoryView(props: {
             <span className="text-xs">{h.description}</span>,
             i > 0 && props.onRollback ? (
               <Button variant="ghost" size="xs" onClick={() => props.onRollback!(h.revision)}>
-                <Undo2Icon /> Roll back
+                <Undo2Icon /> {t("helm.history.rollBack")}
               </Button>
             ) : (
               ""
@@ -481,18 +486,18 @@ function HistoryView(props: {
         />
       </Section>
       {history.length > 1 && (
-        <Section title="Compare">
+        <Section title={t("helm.history.compare")}>
           <div className="mb-2 flex items-center gap-2 text-sm">
             {revSelect(from, setFrom)}
-            <span className="text-muted-foreground">to</span>
+            <span className="text-muted-foreground">{t("helm.history.to")}</span>
             {revSelect(to, setTo)}
             <Button variant="outline" size="xs" disabled={from === to} onClick={() => void compare()}>
-              Compare values and manifest
+              {t("helm.history.compareButton")}
             </Button>
           </div>
           {error && <Notice kind="error">{error}</Notice>}
-          {diff !== null && (diff ? <DiffView diff={diff} /> : <p className="text-sm text-muted-foreground">No differences.</p>)}
-          {diff !== null && <Mono className="mt-1 block text-muted-foreground">Secret values are masked in the comparison.</Mono>}
+          {diff !== null && (diff ? <DiffView diff={diff} /> : <p className="text-sm text-muted-foreground">{t("helm.history.noDiff")}</p>)}
+          {diff !== null && <Mono className="mt-1 block text-muted-foreground">{t("helm.history.masked")}</Mono>}
         </Section>
       )}
     </>

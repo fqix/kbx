@@ -9,6 +9,7 @@ import { Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
 import { ObjectDrawer } from "@/pages/object/ObjectDrawer";
 import { MetricsCharts } from "@/pages/object/details/MetricsCharts";
 import { cn } from "@/utils";
@@ -18,6 +19,7 @@ const ALL = "__all__";
 const REFRESH_MS = 30_000;
 
 // Colors of the overview's statuses (see workloadStatuses in the backend).
+// The status words come from the backend and are shown as they are.
 const STATUS_TONE: Record<string, Tone> = {
   Running: "success",
   Ready: "success",
@@ -34,6 +36,7 @@ const STATUS_TONE: Record<string, Tone> = {
 };
 
 export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resource: string, title: string) => void }) {
+  const t = useT();
   const { conn } = props;
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [ns, setNs] = useState(ALL);
@@ -69,8 +72,8 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
 
   useEffect(() => {
     void load();
-    const t = window.setInterval(() => document.visibilityState === "visible" && void load(), REFRESH_MS);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => document.visibilityState === "visible" && void load(), REFRESH_MS);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   const shownNS = ov && ov.namespace === namespace ? ov : null; // hide a result for another namespace while loading
@@ -78,13 +81,13 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
-        <span className="font-semibold">Overview</span>
+        <span className="font-semibold">{t("overview.title")}</span>
         <Select value={ns} onValueChange={setNs}>
           <SelectTrigger className="h-8 w-52">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All namespaces</SelectItem>
+            <SelectItem value={ALL}>{t("common.allNamespaces")}</SelectItem>
             {namespaces.map((n) => (
               <SelectItem key={n} value={n}>
                 {n}
@@ -93,8 +96,8 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
           </SelectContent>
         </Select>
         <div className="flex-1" />
-        <span className="text-xs text-muted-foreground">refreshes every 30s</span>
-        <Tip label="Reload">
+        <span className="text-xs text-muted-foreground">{t("overview.refreshes")}</span>
+        <Tip label={t("common.reload")}>
           <Button variant="ghost" size="icon-sm" onClick={() => void load()}>
             {loading ? <LoaderCircleIcon className="animate-spin" /> : <RefreshCwIcon />}
           </Button>
@@ -105,28 +108,28 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
           {error && <Notice kind="error" className="mb-3">{error}</Notice>}
           {!shownNS && !error && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <LoaderCircleIcon className="size-4 animate-spin" /> Loading…
+              <LoaderCircleIcon className="size-4 animate-spin" /> {t("common.loading")}
             </div>
           )}
           {shownNS && (
             <div className="flex flex-col gap-4">
               {(shownNS.errors ?? []).map((e) => (
                 <Notice key={e} kind="warning">
-                  Could not load {e}
+                  {t("overview.couldNotLoad", { what: e })}
                 </Notice>
               ))}
-              {shownNS.truncated && <Notice kind="info">Some lists are large; only their first 20000 objects are counted.</Notice>}
+              {shownNS.truncated && <Notice kind="info">{t("overview.truncated")}</Notice>}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <NodesCard ov={shownNS} onOpen={() => props.onOpenList("nodes", "nodes")} />
-                <UsageCard title="CPU" usage={shownNS.cpu} live={shownNS.metrics} format={(v) => `${formatCores(v)}${v >= 1 ? " cores" : ""}`} />
-                <UsageCard title="Memory" usage={shownNS.memory} live={shownNS.metrics} format={formatBytes} />
+                <UsageCard title="CPU" usage={shownNS.cpu} live={shownNS.metrics} format={(v) => (v >= 1 ? t("overview.cores", { value: formatCores(v) }) : formatCores(v))} />
+                <UsageCard title={t("overview.memory")} usage={shownNS.memory} live={shownNS.metrics} format={formatBytes} />
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {(shownNS.workloads ?? []).map((w) => (
                   <WorkloadCard key={w.kind} w={w} onOpen={() => props.onOpenList(w.resource, w.resource.split(".")[0])} />
                 ))}
               </div>
-              <Card title={shownNS.namespace ? `Metrics of ${shownNS.namespace}` : "Cluster metrics"}>
+              <Card title={shownNS.namespace ? t("overview.namespaceMetrics", { namespace: shownNS.namespace }) : t("overview.clusterMetrics")}>
                 <MetricsCharts
                   request={{ conn_id: conn.id, kind: shownNS.namespace ? "namespace" : "cluster", namespace: shownNS.namespace, name: "", pods: [] }}
                 />
@@ -161,11 +164,12 @@ function Card(props: { title: string; children: ReactNode; aside?: ReactNode; on
 }
 
 function NodesCard({ ov, onOpen }: { ov: Overview; onOpen: () => void }) {
+  const t = useT();
   const n = ov.nodes;
   if (!n) {
     return (
       <Card title="Nodes">
-        <p className="text-sm text-muted-foreground">{ov.namespace ? "Node totals are shown for all namespaces." : "Nodes cannot be listed with this connection."}</p>
+        <p className="text-sm text-muted-foreground">{ov.namespace ? t("overview.nodes.totalsForAll") : t("overview.nodes.cannotList")}</p>
       </Card>
     );
   }
@@ -174,18 +178,19 @@ function NodesCard({ ov, onOpen }: { ov: Overview; onOpen: () => void }) {
     <Card title="Nodes" onTitle={onOpen} aside={<ServerIcon className="size-4 text-muted-foreground" />}>
       <div className="flex items-baseline gap-2">
         <span className="text-3xl font-semibold tabular-nums">{n.ready}</span>
-        <span className="text-muted-foreground">/ {n.total} ready</span>
+        <span className="text-muted-foreground">{t("overview.nodes.ready", { total: n.total })}</span>
       </div>
       <div className="mt-2 flex flex-col gap-0.5 text-sm">
-        {notReady > 0 && <span className="text-destructive">{notReady} not ready</span>}
-        {n.unschedulable > 0 && <span className="text-warning">{n.unschedulable} cordoned</span>}
-        {notReady === 0 && n.unschedulable === 0 && <span className="text-success">All nodes healthy</span>}
+        {notReady > 0 && <span className="text-destructive">{t("overview.nodes.notReady", { count: notReady })}</span>}
+        {n.unschedulable > 0 && <span className="text-warning">{t("overview.nodes.cordoned", { count: n.unschedulable })}</span>}
+        {notReady === 0 && n.unschedulable === 0 && <span className="text-success">{t("overview.nodes.healthy")}</span>}
       </div>
     </Card>
   );
 }
 
 function UsageCard({ title, usage, live, format }: { title: string; usage: Usage; live: boolean; format: (v: number) => string }) {
+  const t = useT();
   const base = usage.allocatable;
   const pct = (v: number) => (base > 0 ? Math.round((v / base) * 100) : 0);
   // rings from the inside out (recharts stacks them in data order): usage, requests, limits
@@ -194,7 +199,7 @@ function UsageCard({ title, usage, live, format }: { title: string; usage: Usage
     { name: "Requests", value: Math.min(pct(usage.requests), 100), fill: "var(--info)" },
     { name: "Limits", value: Math.min(pct(usage.limits), 100), fill: pct(usage.limits) > 100 ? "var(--warning)" : "var(--muted-foreground)" },
   ];
-  const headline = live ? { value: pct(usage.usage), label: "used" } : { value: pct(usage.requests), label: "requested" };
+  const headline = live ? { value: pct(usage.usage), label: t("overview.usage.used") } : { value: pct(usage.requests), label: t("overview.usage.requested") };
   return (
     <Card title={title}>
       <div className="flex items-center gap-4">
@@ -214,7 +219,7 @@ function UsageCard({ title, usage, live, format }: { title: string; usage: Usage
           {live && (
             <>
               <dt className="flex items-center gap-1.5 text-muted-foreground">
-                <span className="size-2 rounded-full bg-success" /> Usage
+                <span className="size-2 rounded-full bg-success" /> {t("overview.usage.usage")}
               </dt>
               <dd className="tabular-nums">
                 {format(usage.usage)}
@@ -223,14 +228,14 @@ function UsageCard({ title, usage, live, format }: { title: string; usage: Usage
             </>
           )}
           <dt className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-2 rounded-full bg-info" /> Requests
+            <span className="size-2 rounded-full bg-info" /> {t("overview.usage.requests")}
           </dt>
           <dd className="tabular-nums">
             {format(usage.requests)}
             {base > 0 && <span className="text-muted-foreground"> ({pct(usage.requests)}%)</span>}
           </dd>
           <dt className="flex items-center gap-1.5 text-muted-foreground">
-            <span className={cn("size-2 rounded-full", pct(usage.limits) > 100 ? "bg-warning" : "bg-muted-foreground")} /> Limits
+            <span className={cn("size-2 rounded-full", pct(usage.limits) > 100 ? "bg-warning" : "bg-muted-foreground")} /> {t("overview.usage.limits")}
           </dt>
           <dd className={cn("tabular-nums", pct(usage.limits) > 100 && "text-warning")}>
             {format(usage.limits)}
@@ -238,15 +243,15 @@ function UsageCard({ title, usage, live, format }: { title: string; usage: Usage
           </dd>
           {base > 0 && (
             <>
-              <dt className="text-muted-foreground">Allocatable</dt>
+              <dt className="text-muted-foreground">{t("overview.usage.allocatable")}</dt>
               <dd className="tabular-nums">{format(usage.allocatable)}</dd>
-              <dt className="text-muted-foreground">Capacity</dt>
+              <dt className="text-muted-foreground">{t("overview.usage.capacity")}</dt>
               <dd className="tabular-nums">{format(usage.capacity)}</dd>
             </>
           )}
         </dl>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">{live ? "Usage is live, from metrics-server." : "No live usage: metrics-server is not reachable."}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{live ? t("overview.usage.live") : t("overview.usage.notLive")}</p>
     </Card>
   );
 }
@@ -296,17 +301,25 @@ function plural(kind: string): string {
 }
 
 function Warnings({ ov, onOpen }: { ov: Overview; onOpen: (t: ObjectTarget) => void }) {
+  const t = useT();
   const ws = ov.warnings ?? [];
   return (
-    <Card title={`Warnings${ws.length ? ` (${ws.length})` : ""}`} className="p-0 [&>div:first-child]:px-4 [&>div:first-child]:pt-4">
+    <Card title={ws.length ? t("overview.warnings.titleCount", { count: ws.length }) : t("overview.warnings.title")} className="p-0 [&>div:first-child]:px-4 [&>div:first-child]:pt-4">
       {ws.length === 0 ? (
-        <p className="px-4 pb-4 text-sm text-success">No warning events.</p>
+        <p className="px-4 pb-4 text-sm text-success">{t("overview.warnings.none")}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-muted-foreground">
               <tr>
-                {["Last seen", "Object", ...(ov.namespace ? [] : ["Namespace"]), "Reason", "Count", "Message"].map((h) => (
+                {[
+                  t("overview.warnings.lastSeen"),
+                  t("overview.warnings.object"),
+                  ...(ov.namespace ? [] : [t("common.namespace")]),
+                  t("common.reason"),
+                  t("overview.warnings.count"),
+                  t("common.message"),
+                ].map((h) => (
                   <th key={h} className="px-4 py-1.5 font-medium whitespace-nowrap">
                     {h}
                   </th>

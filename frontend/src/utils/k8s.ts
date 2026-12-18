@@ -1,4 +1,5 @@
 // Kubernetes display helpers: status colors, ages, quantities and object links.
+import { t } from "@/i18n";
 
 /** How a status reads at a glance. */
 export type Tone = "success" | "warning" | "error" | "info" | "muted";
@@ -77,7 +78,7 @@ export function age(iso: string | undefined | null): string {
 /** A timestamp with its age, for detail rows. */
 export function timeWithAge(iso: string | undefined | null): string {
   if (!iso) return "";
-  return `${new Date(iso).toLocaleString()} (${age(iso)} ago)`;
+  return t("common.timeWithAge", { time: new Date(iso).toLocaleString(), age: age(iso) });
 }
 
 export function formatCores(cores: number): string {

@@ -10,6 +10,7 @@ import { BrowseService, errorMessage, newOpId, onProgress, onTerm, type Connecti
 import { Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useT } from "@/i18n";
 import { currentTheme, THEME_EVENT, type Theme } from "@/styles/themes";
 
 function decode(b64: string): Uint8Array {
@@ -25,6 +26,7 @@ export type StartTerminal = (stream: string, cols: number, rows: number, log: (l
  * changed reopen starts another only if this one has ended.
  */
 export function TerminalSession(props: { start: StartTerminal; sessionKey: string; reopen?: number; toolbar?: ReactNode; hint?: string }) {
+  const t = useT();
   const [session, setSession] = useState(0);
   const [state, setState] = useState<"connecting" | "open" | "ended">("connecting");
   const [error, setError] = useState("");
@@ -66,7 +68,7 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
         if (e.error) {
           setError(e.error);
           term.write(`\r\n\x1b[31m${e.error}\x1b[0m\r\n`);
-        } else term.write(`\r\n\x1b[90m[session ended${e.code ? `, exit code ${e.code}` : ""}]\x1b[0m\r\n`);
+        } else term.write(`\r\n\x1b[90m${e.code ? t("object.terminal.sessionEndedCode", { code: e.code }) : t("object.terminal.sessionEnded")}\x1b[0m\r\n`);
       }
     });
     start
@@ -105,9 +107,9 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
       <div className="flex shrink-0 items-center gap-3 px-3 py-2">
         {props.toolbar}
         <Button variant="ghost" size="xs" onClick={() => setSession((n) => n + 1)}>
-          <RotateCcwIcon /> {state === "ended" ? "Reconnect" : "Restart"}
+          <RotateCcwIcon /> {state === "ended" ? t("object.terminal.reconnect") : t("object.terminal.restart")}
         </Button>
-        <span className="text-xs text-muted-foreground">{state === "connecting" ? "connecting…" : state === "open" ? props.hint : "ended"}</span>
+        <span className="text-xs text-muted-foreground">{state === "connecting" ? t("object.terminal.connecting") : state === "open" ? props.hint : t("object.terminal.ended")}</span>
       </div>
       {error && state === "ended" && <Notice kind="error" className="mx-3 mb-2">{error}</Notice>}
       <div className="min-h-0 flex-1 border-t bg-terminal p-1">
@@ -119,6 +121,7 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
 
 /** A shell in a pod's container, or an attach to its main process. */
 export function TerminalView({ conn, namespace, pod, reopen }: { conn: ConnectionView; namespace: string; pod: string; reopen?: number }) {
+  const t = useT();
   const [containers, setContainers] = useState<ContainerInfo[]>([]);
   const [container, setContainer] = useState("");
   const [mode, setMode] = useState<"shell" | "attach">("shell");
@@ -145,18 +148,17 @@ export function TerminalView({ conn, namespace, pod, reopen }: { conn: Connectio
       start={(stream, cols, rows) =>
         BrowseService.StartExec(stream, { conn_id: conn.id, namespace, pod, container, command: [], attach: mode === "attach", cols, rows })
       }
-      hint={mode === "shell" ? "bash, or sh if the image has no bash" : "attached to the container's process; it needs stdin and a TTY to take input"}
+      hint={mode === "shell" ? t("object.terminal.shellHint") : t("object.terminal.attachHint")}
       toolbar={
         <>
           <Select value={container} onValueChange={setContainer}>
             <SelectTrigger className="h-8 w-48">
-              <SelectValue placeholder="container" />
+              <SelectValue placeholder={t("object.logs.container")} />
             </SelectTrigger>
             <SelectContent>
               {containers.map((c) => (
                 <SelectItem key={c.name} value={c.name}>
-                  {c.name}
-                  {c.init ? " (init)" : ""}
+                  {c.init ? t("object.logs.initContainer", { name: c.name }) : c.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -166,8 +168,8 @@ export function TerminalView({ conn, namespace, pod, reopen }: { conn: Connectio
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="shell">Shell</SelectItem>
-              <SelectItem value="attach">Attach</SelectItem>
+              <SelectItem value="shell">{t("object.terminal.shell")}</SelectItem>
+              <SelectItem value="attach">{t("object.terminal.attach")}</SelectItem>
             </SelectContent>
           </Select>
         </>
@@ -178,6 +180,7 @@ export function TerminalView({ conn, namespace, pod, reopen }: { conn: Connectio
 
 /** A root shell on a node, through a privileged pod that kbx deletes afterwards. */
 export function NodeTerminal({ conn, node, reopen }: { conn: ConnectionView; node: string; reopen?: number }) {
+  const t = useT();
   return (
     <TerminalSession
       sessionKey={`${conn.id}/${node}`}
@@ -191,7 +194,7 @@ export function NodeTerminal({ conn, node, reopen }: { conn: ConnectionView; nod
           off();
         }
       }}
-      hint="root on the node (nsenter into the host); the helper pod is deleted when the session ends"
+      hint={t("object.terminal.nodeHint")}
     />
   );
 }

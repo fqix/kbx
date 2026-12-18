@@ -9,19 +9,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useT } from "@/i18n";
 
 export type ObjectAction = "scale" | "restart" | "delete" | "cordon" | "uncordon" | "trigger" | "suspend" | "resume";
 
-const TEXT: Record<ObjectAction, { title: string; desc: string; button: string }> = {
-  scale: { title: "Scale", desc: "Sets the number of replicas.", button: "Scale" },
-  restart: { title: "Restart", desc: "Replaces the pods one by one with a rolling update, like kubectl rollout restart.", button: "Restart" },
-  delete: { title: "Delete", desc: "Deletes the object; objects it owns (such as a Deployment's pods) are deleted in the background. This cannot be undone.", button: "Delete" },
-  cordon: { title: "Cordon", desc: "Marks the node unschedulable: new pods are not placed on it; running pods stay.", button: "Cordon" },
-  uncordon: { title: "Uncordon", desc: "Marks the node schedulable again.", button: "Uncordon" },
-  trigger: { title: "Trigger", desc: "Runs the CronJob now: creates a Job from its template, like kubectl create job --from=cronjob.", button: "Run now" },
-  suspend: { title: "Suspend", desc: "Stops scheduling new runs; running Jobs continue.", button: "Suspend" },
-  resume: { title: "Resume", desc: "Schedules runs again.", button: "Resume" },
-};
 
 function callFor(action: ObjectAction, objRef: ObjectRef, replicas: number): Promise<Change> {
   switch (action) {
@@ -43,12 +34,12 @@ function callFor(action: ObjectAction, objRef: ObjectRef, replicas: number): Pro
 }
 
 export function ObjectActionDialog(props: { action: ObjectAction; objRef: ObjectRef; kind: string; onClose: () => void; onDone: (action: ObjectAction) => void }) {
+  const t = useT();
   const { action, objRef } = props;
   const [replicas, setReplicas] = useState("");
   const [result, setResult] = useState<Change | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const text = TEXT[action];
   const n = Number(replicas);
   const valid = action !== "scale" || (replicas.trim() !== "" && Number.isInteger(n) && n >= 0);
 
@@ -70,16 +61,14 @@ export function ObjectActionDialog(props: { action: ObjectAction; objRef: Object
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent showClose={false}>
         <DialogHeader>
-          <DialogTitle>
-            {text.title} {props.kind} {objRef.name}?
-          </DialogTitle>
+          <DialogTitle>{t(`object.dialog.${action}.title`, { kind: props.kind, name: objRef.name })}</DialogTitle>
           <DialogDescription>
-            {text.desc}
-            {objRef.namespace ? ` Namespace: ${objRef.namespace}.` : ""}
+            {t(`object.dialog.${action}.desc`)}
+            {objRef.namespace ? ` ${t("object.dialog.inNamespace", { namespace: objRef.namespace })}` : ""}
           </DialogDescription>
         </DialogHeader>
         {action === "scale" && !result && (
-          <Field label="Replicas">
+          <Field label={t("object.dialog.replicas")}>
             <Input autoFocus className="w-32" inputMode="numeric" value={replicas} onChange={(e) => setReplicas(e.target.value)} />
           </Field>
         )}
@@ -87,14 +76,14 @@ export function ObjectActionDialog(props: { action: ObjectAction; objRef: Object
         {result && <ChangeList changes={[result]} />}
         <DialogFooter>
           {result ? (
-            <Button onClick={props.onClose}>Close</Button>
+            <Button onClick={props.onClose}>{t("common.close")}</Button>
           ) : (
             <>
               <Button variant="outline" onClick={props.onClose}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button variant={action === "delete" ? "destructive" : "default"} disabled={busy || !valid} onClick={() => void run()}>
-                {text.button}
+                {t(`object.dialog.${action}.button`)}
               </Button>
             </>
           )}
@@ -106,6 +95,7 @@ export function ObjectActionDialog(props: { action: ObjectAction; objRef: Object
 
 /** Drains a node: cordons it and evicts its pods, showing each step. */
 export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onDone: () => void }) {
+  const t = useT();
   const { objRef } = props;
   const [force, setForce] = useState(false);
   const [emptyDir, setEmptyDir] = useState(false);
@@ -114,7 +104,7 @@ export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onD
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Change | null>(null);
-  const t = Number(timeout);
+  const secs = Number(timeout);
   const run = async () => {
     setBusy(true);
     setError("");
@@ -122,7 +112,7 @@ export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onD
     const op = newOpId("drain");
     const off = onProgress(op, (s) => setSteps((x) => [...x, s]));
     try {
-      setResult(await BrowseService.Drain({ conn_id: objRef.conn_id, node: objRef.name, op, force, delete_empty_dir: emptyDir, timeout_seconds: t }));
+      setResult(await BrowseService.Drain({ conn_id: objRef.conn_id, node: objRef.name, op, force, delete_empty_dir: emptyDir, timeout_seconds: secs }));
       props.onDone();
     } catch (e) {
       setError(errorMessage(e));
@@ -136,22 +126,20 @@ export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onD
     <Dialog open onOpenChange={(o) => !o && !busy && props.onClose()}>
       <DialogContent showClose={false} className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Drain node {objRef.name}?</DialogTitle>
-          <DialogDescription>
-            Cordons the node and evicts its pods through the Eviction API, so disruption budgets are respected. DaemonSet and static pods stay, like kubectl drain --ignore-daemonsets.
-          </DialogDescription>
+          <DialogTitle>{t("object.drain.title", { name: objRef.name })}</DialogTitle>
+          <DialogDescription>{t("object.drain.desc")}</DialogDescription>
         </DialogHeader>
         {!result && (
           <div className="flex flex-col gap-2 text-sm">
             <Label className="font-normal">
               <Checkbox checked={force} onCheckedChange={(v) => setForce(v === true)} disabled={busy} />
-              Also delete pods no controller manages (they are not recreated)
+              {t("object.drain.force")}
             </Label>
             <Label className="font-normal">
               <Checkbox checked={emptyDir} onCheckedChange={(v) => setEmptyDir(v === true)} disabled={busy} />
-              Also evict pods with emptyDir volumes (their data is lost)
+              {t("object.drain.emptyDir")}
             </Label>
-            <Field label="Timeout (seconds)">
+            <Field label={t("object.drain.timeout")}>
               <Input className="w-32" inputMode="numeric" value={timeout} onChange={(e) => setTimeoutSec(e.target.value)} disabled={busy} />
             </Field>
           </div>
@@ -163,14 +151,14 @@ export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onD
         {result && <ChangeList changes={[result]} />}
         <DialogFooter>
           {result ? (
-            <Button onClick={props.onClose}>Close</Button>
+            <Button onClick={props.onClose}>{t("common.close")}</Button>
           ) : (
             <>
               <Button variant="outline" disabled={busy} onClick={props.onClose}>
-                Cancel
+                {t("common.cancel")}
               </Button>
-              <Button variant="destructive" disabled={busy || !(Number.isInteger(t) && t > 0)} onClick={() => void run()}>
-                {busy ? "Draining…" : "Drain"}
+              <Button variant="destructive" disabled={busy || !(Number.isInteger(secs) && secs > 0)} onClick={() => void run()}>
+                {busy ? t("object.drain.draining") : t("object.drain.drain")}
               </Button>
             </>
           )}
@@ -185,6 +173,7 @@ export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onD
  * result lists what kbx changed for the plugin.
  */
 export function PluginActionDialog(props: { action: PluginAction; objRef: ObjectRef; kind: string; onClose: () => void; onDone: () => void }) {
+  const t = useT();
   const { action, objRef } = props;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -214,13 +203,9 @@ export function PluginActionDialog(props: { action: PluginAction; objRef: Object
       <DialogContent showClose={false}>
         <DialogHeader>
           <DialogTitle>
-            {action.title} {props.kind} {objRef.name}
-            {action.write && !result ? "?" : ""}
+            {t(action.write && !result ? "object.pluginAction.confirmTitle" : "object.pluginAction.title", { title: action.title, kind: props.kind, name: objRef.name })}
           </DialogTitle>
-          <DialogDescription>
-            From plugin {action.plugin}.
-            {action.write ? " It changes the cluster, within the permissions you approved for the plugin." : ""}
-          </DialogDescription>
+          <DialogDescription>{t(action.write ? "object.pluginAction.fromWrite" : "object.pluginAction.from", { plugin: action.plugin })}</DialogDescription>
         </DialogHeader>
         {steps.length > 0 && <pre className="max-h-32 overflow-y-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs">{steps.join("\n")}</pre>}
         {error && <Notice kind="error">{error}</Notice>}
@@ -229,15 +214,15 @@ export function PluginActionDialog(props: { action: PluginAction; objRef: Object
         <DialogFooter>
           {result || error || !action.write ? (
             <Button disabled={busy} onClick={props.onClose}>
-              Close
+              {t("common.close")}
             </Button>
           ) : (
             <>
               <Button variant="outline" disabled={busy} onClick={props.onClose}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button disabled={busy} onClick={() => void run()}>
-                {busy ? "Running…" : "Run"}
+                {busy ? t("object.pluginAction.running") : t("object.pluginAction.run")}
               </Button>
             </>
           )}

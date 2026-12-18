@@ -5,6 +5,7 @@ import { LoaderCircleIcon } from "lucide-react";
 import { BrowseService, PluginService, errorMessage, type ObjectRef, type PluginPanel, type RelatedGroup } from "@/api";
 import { PluginBlocks } from "@/components/common/PluginBlocks";
 import { Notice } from "@/components/common";
+import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { cellTone, TONE_TEXT, timeWithAge, type ObjectTarget } from "@/utils/k8s";
 import { BindingDetails, RoleDetails, ServiceAccountDetails } from "./access";
@@ -64,6 +65,7 @@ function detailsFor(obj: K8sObject): ComponentType<DetailProps> | undefined {
  * mounts a new one per object.
  */
 export function ObjectDetails(props: { objRef: ObjectRef; version: number; onOpen: OpenFn }) {
+  const t = useT();
   const { objRef } = props;
   const [obj, setObj] = useState<K8sObject | null>(null);
   const [related, setRelated] = useState<RelatedGroup[]>([]);
@@ -97,7 +99,7 @@ export function ObjectDetails(props: { objRef: ObjectRef; version: number; onOpe
   if (!obj) {
     return (
       <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
-        <LoaderCircleIcon className="size-4 animate-spin" /> Loading…
+        <LoaderCircleIcon className="size-4 animate-spin" /> {t("common.loading")}
       </div>
     );
   }
@@ -108,14 +110,14 @@ export function ObjectDetails(props: { objRef: ObjectRef; version: number; onOpe
       <Metadata obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} />
       {Details ? <Details obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} /> : <GenericDetails obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} />}
       {panels.map((p) => (
-        <Section key={p.plugin + p.title} title={p.title} aside={<span className="text-[10px] text-muted-foreground">plugin {p.plugin}</span>}>
+        <Section key={p.plugin + p.title} title={p.title} aside={<span className="text-[10px] text-muted-foreground">{t("object.details.plugin", { name: p.plugin })}</span>}>
           {p.error ? <Notice kind="error">{p.error}</Notice> : <PluginBlocks blocks={p.blocks ?? []} onOpen={props.onOpen} />}
         </Section>
       ))}
       <ObjectMetrics obj={obj} connId={objRef.conn_id} related={related} />
-      {relatedError && <Notice kind="warning" className="m-3">Related objects: {relatedError}</Notice>}
+      {relatedError && <Notice kind="warning" className="m-3">{t("object.details.relatedError", { error: relatedError })}</Notice>}
       {related.map((g) => (
-        <Section key={g.title} title={`${g.title} (${g.table.rows?.length ?? 0})`}>
+        <Section key={g.title} title={t("object.details.groupCount", { title: g.title, count: g.table.rows?.length ?? 0 })}>
           <RelatedTable group={g} onOpen={props.onOpen} />
         </Section>
       ))}
@@ -124,16 +126,17 @@ export function ObjectDetails(props: { objRef: ObjectRef; version: number; onOpe
 }
 
 function Metadata({ obj, onOpen }: DetailProps) {
+  const t = useT();
   const md = obj.metadata ?? {};
   const owners: K8sObject[] = md.ownerReferences ?? [];
   return (
-    <Section title="Metadata">
+    <Section title={t("object.details.metadata")}>
       <Rows
         rows={[
-          ["Created", timeWithAge(md.creationTimestamp)],
-          ["Deleting", md.deletionTimestamp && <span className="text-warning">since {timeWithAge(md.deletionTimestamp)}</span>],
+          [t("object.details.created"), timeWithAge(md.creationTimestamp)],
+          [t("object.details.deleting"), md.deletionTimestamp && <span className="text-warning">{t("object.details.since", { time: timeWithAge(md.deletionTimestamp) })}</span>],
           [
-            "Controlled by",
+            t("object.details.controlledBy"),
             owners.length > 0 && (
               <div className="flex flex-col">
                 {owners.map((o) => (
@@ -142,10 +145,10 @@ function Metadata({ obj, onOpen }: DetailProps) {
               </div>
             ),
           ],
-          ["Labels", <KeyValues map={md.labels} />],
-          ["Annotations", <Annotations map={md.annotations} />],
-          ["Finalizers", list(md.finalizers)],
-          ["UID", <Mono className="text-muted-foreground">{md.uid}</Mono>],
+          [t("object.details.labels"), <KeyValues map={md.labels} />],
+          [t("object.details.annotations"), <Annotations map={md.annotations} />],
+          [t("object.details.finalizers"), list(md.finalizers)],
+          [t("object.details.uid"), <Mono className="text-muted-foreground">{md.uid}</Mono>],
         ]}
       />
     </Section>
@@ -155,18 +158,19 @@ function Metadata({ obj, onOpen }: DetailProps) {
 const MAX_RELATED_COLUMNS = 6;
 
 function RelatedTable({ group, onOpen }: { group: RelatedGroup; onOpen: OpenFn }) {
-  const t = group.table;
-  const rows = t.rows ?? [];
-  if (rows.length === 0) return <p className="text-sm text-muted-foreground">None.</p>;
-  const cols = (t.columns ?? []).slice(0, MAX_RELATED_COLUMNS);
+  const t = useT();
+  const tbl = group.table;
+  const rows = tbl.rows ?? [];
+  if (rows.length === 0) return <p className="text-sm text-muted-foreground">{t("object.details.none")}</p>;
+  const cols = (tbl.columns ?? []).slice(0, MAX_RELATED_COLUMNS);
   const showNS = rows.some((r) => r.namespace !== rows[0].namespace);
-  const open = (ns: string, name: string): ObjectTarget => ({ resource: group.resource, kind: t.kind, namespace: ns, name });
+  const open = (ns: string, name: string): ObjectTarget => ({ resource: group.resource, kind: tbl.kind, namespace: ns, name });
   return (
     <div className="-mx-1 overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-muted-foreground">
           <tr>
-            {showNS && <th className="px-1 py-1 font-medium">Namespace</th>}
+            {showNS && <th className="px-1 py-1 font-medium">{t("common.namespace")}</th>}
             {cols.map((c) => (
               <th key={c} className="px-1 py-1 font-medium whitespace-nowrap">
                 {c}
@@ -191,7 +195,7 @@ function RelatedTable({ group, onOpen }: { group: RelatedGroup; onOpen: OpenFn }
           ))}
         </tbody>
       </table>
-      {t.more && <p className="mt-1 text-xs text-warning">Only the first 2000 are shown.</p>}
+      {tbl.more && <p className="mt-1 text-xs text-warning">{t("object.details.onlyFirst")}</p>}
     </div>
   );
 }
@@ -201,22 +205,23 @@ const SKIP = new Set(["apiVersion", "kind", "metadata", "status"]);
 
 /** Conditions, then the payload (spec, or data-like top-level fields) and the rest of the status. */
 function GenericDetails({ obj }: DetailProps) {
+  const t = useT();
   const payload = Object.fromEntries(Object.entries(obj).filter(([k]) => !SKIP.has(k)));
   const { conditions, ...status } = (obj.status ?? {}) as K8sObject;
   return (
     <>
       {conditions?.length > 0 && (
-        <Section title="Conditions">
+        <Section title={t("object.details.conditions")}>
           <Conditions conditions={conditions} />
         </Section>
       )}
       {Object.keys(payload).length > 0 && (
-        <Section title={Object.keys(payload).length === 1 && payload.spec ? "Spec" : "Fields"}>
+        <Section title={Object.keys(payload).length === 1 && payload.spec ? t("object.details.spec") : t("object.details.fields")}>
           <ValueTree value={Object.keys(payload).length === 1 && payload.spec ? payload.spec : payload} />
         </Section>
       )}
       {Object.keys(status).length > 0 && (
-        <Section title="Status">
+        <Section title={t("object.details.status")}>
           <ValueTree value={status} />
         </Section>
       )}
@@ -228,6 +233,7 @@ const WORKLOADS = new Set(["Deployment", "StatefulSet", "DaemonSet", "ReplicaSet
 
 /** Metrics history for the kinds that have it: pods, workloads (their pods), nodes and namespaces. */
 function ObjectMetrics({ obj, connId, related }: { obj: K8sObject; connId: string; related: RelatedGroup[] }) {
+  const t = useT();
   const ns: string = obj.metadata?.namespace ?? "";
   const name: string = obj.metadata?.name ?? "";
   let request: Parameters<typeof MetricsCharts>[0]["request"] | null = null;
@@ -240,7 +246,7 @@ function ObjectMetrics({ obj, connId, related }: { obj: K8sObject; connId: strin
   }
   if (!request) return null;
   return (
-    <Section title="Metrics" collapsed>
+    <Section title={t("object.details.metrics")} collapsed>
       <MetricsCharts request={request} />
     </Section>
   );

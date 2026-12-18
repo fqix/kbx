@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { YamlEditor } from "@/components/common/YamlEditor";
 import { Tip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
 import { useTerminals } from "@/components/layout/TerminalPanel";
 import { cn } from "@/utils";
 import { groupOfResource, targetKey, type ObjectTarget } from "@/utils/k8s";
@@ -25,7 +26,6 @@ import { ObjectDetails } from "./details";
 
 export const SCALABLE = ["Deployment", "StatefulSet", "ReplicaSet", "ReplicationController"];
 export const RESTARTABLE = ["Deployment", "StatefulSet", "DaemonSet"];
-export const PRODUCTION_TIP = "Production connections are read-only";
 
 const WIDTH_KEY = "kbx.drawer.width";
 const MIN_WIDTH = 420;
@@ -113,6 +113,7 @@ function DrawerBody(props: {
   onOpen: (t: ObjectTarget) => void;
   onDeleted: () => void;
 }) {
+  const t = useT();
   const { target } = props;
   const ref: ObjectRef = { conn_id: props.conn.id, resource: target.resource, namespace: target.namespace, name: target.name };
   const isPod = target.kind === "Pod";
@@ -144,7 +145,7 @@ function DrawerBody(props: {
       .catch(() => setToggled(null));
   }, [props.conn.id, target.resource, target.namespace, target.name, props.version, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const actionButton = (a: ObjectAction, label: string, Icon: typeof RotateCwIcon) => (
-    <Tip label={readOnly ? PRODUCTION_TIP : label}>
+    <Tip label={readOnly ? t("object.productionTip") : label}>
       <span>
         <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setAction(a)}>
           <Icon /> {label}
@@ -156,7 +157,7 @@ function DrawerBody(props: {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
         {props.onBack && (
-          <Tip label="Back">
+          <Tip label={t("object.back")}>
             <Button variant="ghost" size="icon-sm" onClick={props.onBack}>
               <ArrowLeftIcon />
             </Button>
@@ -166,24 +167,24 @@ function DrawerBody(props: {
         <span className="selectable min-w-0 truncate font-semibold" title={target.name}>
           {target.name}
         </span>
-        {target.namespace && <span className="shrink-0 text-xs text-muted-foreground">in {target.namespace}</span>}
+        {target.namespace && <span className="shrink-0 text-xs text-muted-foreground">{t("object.inNamespace", { namespace: target.namespace })}</span>}
         <div className="flex-1" />
-        {SCALABLE.includes(target.kind) && actionButton("scale", "Scale", ScalingIcon)}
-        {RESTARTABLE.includes(target.kind) && actionButton("restart", "Restart", RotateCwIcon)}
-        {isNode && toggled !== null && (toggled ? actionButton("uncordon", "Uncordon", PlayIcon) : actionButton("cordon", "Cordon", PauseIcon))}
+        {SCALABLE.includes(target.kind) && actionButton("scale", t("object.actions.scale"), ScalingIcon)}
+        {RESTARTABLE.includes(target.kind) && actionButton("restart", t("object.actions.restart"), RotateCwIcon)}
+        {isNode && toggled !== null && (toggled ? actionButton("uncordon", t("object.actions.uncordon"), PlayIcon) : actionButton("cordon", t("object.actions.cordon"), PauseIcon))}
         {isNode && (
-          <Tip label={readOnly ? PRODUCTION_TIP : "Cordon and evict its pods"}>
+          <Tip label={readOnly ? t("object.productionTip") : t("object.actions.drainTip")}>
             <span>
               <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setDraining(true)}>
-                <ArrowDownToLineIcon /> Drain
+                <ArrowDownToLineIcon /> {t("object.actions.drain")}
               </Button>
             </span>
           </Tip>
         )}
-        {isCronJob && actionButton("trigger", "Run now", PlayIcon)}
-        {isCronJob && toggled !== null && (toggled ? actionButton("resume", "Resume", PlayIcon) : actionButton("suspend", "Suspend", PauseIcon))}
+        {isCronJob && actionButton("trigger", t("object.actions.runNow"), PlayIcon)}
+        {isCronJob && toggled !== null && (toggled ? actionButton("resume", t("object.actions.resume"), PlayIcon) : actionButton("suspend", t("object.actions.suspend"), PauseIcon))}
         {hasShell && (
-          <Tip label={readOnly ? PRODUCTION_TIP : isNode ? "Root shell on the node, in the terminal panel" : "Shell in a container, in the terminal panel"}>
+          <Tip label={readOnly ? t("object.productionTip") : isNode ? t("object.actions.nodeShellTip") : t("object.actions.podShellTip")}>
             <span>
               <Button
                 variant="ghost"
@@ -191,16 +192,16 @@ function DrawerBody(props: {
                 disabled={readOnly}
                 onClick={() => (isNode ? terminals.openNodeShell(props.conn, target.name) : terminals.openPodShell(props.conn, target.namespace, target.name))}
               >
-                <SquareTerminalIcon /> Shell
+                <SquareTerminalIcon /> {t("object.actions.shell")}
               </Button>
             </span>
           </Tip>
         )}
         {forwardable && (
-          <Tip label={readOnly ? PRODUCTION_TIP : "Forward a local port to it"}>
+          <Tip label={readOnly ? t("object.productionTip") : t("object.actions.forwardTip")}>
             <span>
               <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setForwarding(true)}>
-                <ArrowRightLeftIcon /> Forward
+                <ArrowRightLeftIcon /> {t("object.actions.forward")}
               </Button>
             </span>
           </Tip>
@@ -209,7 +210,7 @@ function DrawerBody(props: {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="xs">
-                <PuzzleIcon /> Plugins
+                <PuzzleIcon /> {t("object.plugins")}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -222,8 +223,8 @@ function DrawerBody(props: {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {actionButton("delete", "Delete", Trash2Icon)}
-        <Tip label="Close (Esc)">
+        {actionButton("delete", t("common.delete"), Trash2Icon)}
+        <Tip label={t("object.closeEsc")}>
           <Button variant="ghost" size="icon-sm" onClick={props.onClose}>
             <XIcon />
           </Button>
@@ -258,10 +259,10 @@ function DrawerBody(props: {
       <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
         <div className="shrink-0 px-3 pt-2">
           <TabsList>
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="yaml">YAML</TabsTrigger>
-            <TabsTrigger value="events">Events</TabsTrigger>
-            {isPod && <TabsTrigger value="logs">Logs</TabsTrigger>}
+            <TabsTrigger value="overview">{t("object.tabs.overview")}</TabsTrigger>
+            <TabsTrigger value="yaml">{t("object.tabs.yaml")}</TabsTrigger>
+            <TabsTrigger value="events">{t("object.tabs.events")}</TabsTrigger>
+            {isPod && <TabsTrigger value="logs">{t("object.tabs.logs")}</TabsTrigger>}
           </TabsList>
         </div>
         <TabsContent value="overview" className="min-h-0">
@@ -284,6 +285,7 @@ function DrawerBody(props: {
 }
 
 function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind: string; readOnly: boolean; version: number }) {
+  const t = useT();
   const [yaml, setYaml] = useState("");
   const [error, setError] = useState("");
   const [showSecrets, setShowSecrets] = useState(false);
@@ -329,7 +331,7 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex shrink-0 items-center gap-2 px-3 py-2">
-          <span className="text-xs text-muted-foreground">Editing. Only the fields you change are sent; preview shows the result.</span>
+          <span className="text-xs text-muted-foreground">{t("object.yaml.editingHint")}</span>
           <div className="flex-1" />
           <Button
             variant="ghost"
@@ -340,13 +342,13 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
               setError("");
             }}
           >
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button variant="outline" size="xs" disabled={busy} onClick={() => void edit(true)}>
-            Preview
+            {t("common.preview")}
           </Button>
           <Button size="xs" disabled={busy || !preview || preview.action === "unchanged"} onClick={() => void edit(false)}>
-            Apply
+            {t("common.apply")}
           </Button>
         </div>
         {error && <Notice kind="error" className="mx-3 mb-2">{error}</Notice>}
@@ -362,7 +364,7 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
           />
           {preview && (
             <div className="w-1/2 shrink-0 overflow-auto border-l p-3">
-              {preview.action === "unchanged" ? <p className="text-sm text-muted-foreground">No changes.</p> : <ChangeList changes={[preview]} />}
+              {preview.action === "unchanged" ? <p className="text-sm text-muted-foreground">{t("object.yaml.noChanges")}</p> : <ChangeList changes={[preview]} />}
             </div>
           )}
         </div>
@@ -374,9 +376,9 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 px-3 py-2">
         <Button variant="ghost" size="xs" onClick={() => void load(showSecrets)}>
-          <RefreshCwIcon /> Reload
+          <RefreshCwIcon /> {t("common.reload")}
         </Button>
-        <Tip label={readOnly ? PRODUCTION_TIP : masked ? "Show the values to edit a Secret" : "Edit the YAML"}>
+        <Tip label={readOnly ? t("object.productionTip") : masked ? t("object.yaml.showToEdit") : t("object.yaml.editTip")}>
           <span>
             <Button
               variant="ghost"
@@ -387,21 +389,21 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
                 setDraft({ original: yaml, text: yaml });
               }}
             >
-              <PencilIcon /> Edit
+              <PencilIcon /> {t("common.edit")}
             </Button>
           </span>
         </Tip>
         {kind === "Secret" && !showSecrets && (
           <Button variant="ghost" size="xs" onClick={() => setConfirming(true)}>
-            <EyeIcon /> Show values
+            <EyeIcon /> {t("object.yaml.showValues")}
           </Button>
         )}
-        <span className="text-xs text-muted-foreground">managedFields hidden{kind === "Secret" && !showSecrets ? "; values masked" : ""}</span>
+        <span className="text-xs text-muted-foreground">{kind === "Secret" && !showSecrets ? t("object.yaml.managedFieldsHiddenMasked") : t("object.yaml.managedFieldsHidden")}</span>
       </div>
       {error && <Notice kind="error" className="mx-3">{error}</Notice>}
       {saved && (
         <Notice kind="success" className="mx-3 mb-2">
-          {saved.action === "unchanged" ? "Nothing changed." : "Saved."}
+          {saved.action === "unchanged" ? t("object.yaml.nothingChanged") : t("common.saved")}
         </Notice>
       )}
       <YamlEditor className="flex-1 border-t" value={yaml} connId={objRef.conn_id} />
@@ -409,12 +411,12 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
         <Dialog open onOpenChange={(o) => !o && setConfirming(false)}>
           <DialogContent showClose={false}>
             <DialogHeader>
-              <DialogTitle>Show Secret values?</DialogTitle>
-              <DialogDescription>The decoded values will be on screen. Make sure nobody is looking over your shoulder or sharing your screen.</DialogDescription>
+              <DialogTitle>{t("object.yaml.showSecretsTitle")}</DialogTitle>
+              <DialogDescription>{t("object.yaml.showSecretsDesc")}</DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirming(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 onClick={() => {
@@ -422,7 +424,7 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
                   setShowSecrets(true);
                 }}
               >
-                Show values
+                {t("object.yaml.showValues")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -433,6 +435,7 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
 }
 
 function EventsView({ objRef }: { objRef: ObjectRef }) {
+  const t = useT();
   const [events, setEvents] = useState<EventView[] | null>(null);
   const [error, setError] = useState("");
   const load = async () => {
@@ -451,17 +454,17 @@ function EventsView({ objRef }: { objRef: ObjectRef }) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center px-3 py-2">
         <Button variant="ghost" size="xs" onClick={() => void load()}>
-          <RefreshCwIcon /> Reload
+          <RefreshCwIcon /> {t("common.reload")}
         </Button>
       </div>
       {error && <Notice kind="error" className="mx-3">{error}</Notice>}
       <div className="min-h-0 flex-1 overflow-auto border-t">
-        {events && events.length === 0 && <p className="p-6 text-center text-muted-foreground">No events.</p>}
+        {events && events.length === 0 && <p className="p-6 text-center text-muted-foreground">{t("object.events.none")}</p>}
         {events && events.length > 0 && (
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
               <tr>
-                {["Last seen", "Type", "Reason", "Count", "From", "Message"].map((h) => (
+                {[t("object.events.lastSeen"), t("common.type"), t("common.reason"), t("object.events.count"), t("object.events.from"), t("common.message")].map((h) => (
                   <th key={h} className="px-3 py-2 font-medium whitespace-nowrap">
                     {h}
                   </th>
@@ -491,6 +494,7 @@ const MAX_LOG_CHARS = 2_000_000; // keep the view responsive on chatty pods
 const ALL_CONTAINERS = "__all__";
 
 function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: string; pod: string }) {
+  const t = useT();
   const [containers, setContainers] = useState<ContainerInfo[]>([]);
   const [container, setContainer] = useState("");
   const [previous, setPrevious] = useState(false);
@@ -524,7 +528,7 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
     setError("");
     setRunning(true);
     const off = onLog(stream, (e) => {
-      if (e.text) setText((t) => (t + e.text).slice(-MAX_LOG_CHARS));
+      if (e.text) setText((prev) => (prev + e.text).slice(-MAX_LOG_CHARS));
       if (e.error) setError(e.error);
       if (e.done) setRunning(false);
     });
@@ -564,47 +568,46 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
       <div className="flex shrink-0 flex-wrap items-center gap-3 px-3 py-2">
         <Select value={container} onValueChange={setContainer}>
           <SelectTrigger className="h-8 w-48">
-            <SelectValue placeholder="container" />
+            <SelectValue placeholder={t("object.logs.container")} />
           </SelectTrigger>
           <SelectContent>
-            {containers.length > 1 && <SelectItem value={ALL_CONTAINERS}>All containers</SelectItem>}
+            {containers.length > 1 && <SelectItem value={ALL_CONTAINERS}>{t("object.logs.allContainers")}</SelectItem>}
             {containers.map((c) => (
               <SelectItem key={c.name} value={c.name}>
-                {c.name}
-                {c.init ? " (init)" : ""}
+                {c.init ? t("object.logs.initContainer", { name: c.name }) : c.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <Label className="font-normal">
           <Checkbox checked={previous} onCheckedChange={(v) => setPrevious(v === true)} />
-          Previous
+          {t("object.logs.previous")}
         </Label>
         <Label className="font-normal">
           <Checkbox checked={timestamps} onCheckedChange={(v) => setTimestamps(v === true)} />
-          Timestamps
+          {t("object.logs.timestamps")}
         </Label>
         <div className="flex h-8 items-center gap-1.5 rounded-md border px-2">
           <SearchIcon className="size-3.5 text-muted-foreground" />
-          <input className="w-32 bg-transparent text-sm outline-none" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
-          {shown && <span className="text-xs whitespace-nowrap text-muted-foreground">{shown.length} lines</span>}
+          <input className="w-32 bg-transparent text-sm outline-none" placeholder={t("object.logs.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          {shown && <span className="text-xs whitespace-nowrap text-muted-foreground">{t("object.logs.lines", { count: shown.length })}</span>}
         </div>
         <Button variant="ghost" size="xs" onClick={() => setFollowing((f) => !f)}>
-          {following ? <PauseIcon /> : <PlayIcon />} {following ? "Pause" : "Resume"}
+          {following ? <PauseIcon /> : <PlayIcon />} {following ? t("object.logs.pause") : t("object.logs.resume")}
         </Button>
-        <Tip label="Save the whole log to a file">
+        <Tip label={t("object.logs.saveTip")}>
           <Button variant="ghost" size="xs" onClick={() => void save()}>
-            <DownloadIcon /> Save
+            <DownloadIcon /> {t("common.save")}
           </Button>
         </Tip>
         {running && (
           <span className="flex items-center gap-1 text-xs text-success">
-            <LoaderCircleIcon className="size-3 animate-spin" /> following
+            <LoaderCircleIcon className="size-3 animate-spin" /> {t("object.logs.following")}
           </span>
         )}
       </div>
       {error && <Notice kind="error" className="mx-3">{error}</Notice>}
-      {saved && <Notice kind="success" className="mx-3 mb-2">Saved to {saved}</Notice>}
+      {saved && <Notice kind="success" className="mx-3 mb-2">{t("object.logs.savedTo", { path: saved })}</Notice>}
       <pre
         ref={pre}
         onScroll={(e) => {
@@ -613,7 +616,7 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
         }}
         className="selectable min-h-0 flex-1 overflow-auto border-t bg-terminal px-4 py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-terminal-foreground [font-variant-ligatures:none]"
       >
-        {shown ? <Highlighted lines={shown} query={q} /> : text || (running ? "" : "(no log lines)")}
+        {shown ? <Highlighted lines={shown} query={q} /> : text || (running ? "" : t("object.logs.noLines"))}
       </pre>
     </div>
   );

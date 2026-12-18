@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { YamlEditor } from "@/components/common/YamlEditor";
+import { useT } from "@/i18n";
 
 function Output({ text }: { text: string }) {
   if (!text) return null;
@@ -34,6 +35,7 @@ export function UpgradeDialog(props: {
   onClose: () => void;
   onDone: () => void;
 }) {
+  const t = useT();
   const [name, setName] = useState(props.name ?? "");
   const [namespace, setNamespace] = useState(props.namespace);
   const [chart, setChart] = useState(props.chart.includes("/") ? props.chart : "");
@@ -105,30 +107,28 @@ export function UpgradeDialog(props: {
     }
   };
 
-  const title = props.install ? `Install ${chart || "a chart"}` : `Upgrade ${props.name}`;
+  const title = props.install ? (chart ? t("helm.upgrade.installTitle", { chart }) : t("helm.upgrade.installTitleNoChart")) : t("helm.upgrade.upgradeTitle", { name: props.name });
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && props.onClose()}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            Runs helm on this computer against {props.conn.name}. Preview renders the chart and validates it with the API server without changing anything.
-          </DialogDescription>
+          <DialogDescription>{t("helm.upgrade.description", { connection: props.conn.name })}</DialogDescription>
         </DialogHeader>
         {!done && (
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
             <div className="grid grid-cols-2 gap-3">
               {props.install && (
-                <Field label="Release name">
+                <Field label={t("helm.upgrade.releaseName")}>
                   <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-release" />
                 </Field>
               )}
               {props.install && (
-                <Field label="Namespace">
+                <Field label={t("common.namespace")}>
                   <Input value={namespace} onChange={(e) => setNamespace(e.target.value)} />
                 </Field>
               )}
-              <Field label="Chart" hint={candidates.length > 1 ? `Found in ${candidates.length} repositories` : "repo/chart or an oci:// reference"}>
+              <Field label={t("helm.upgrade.chart")} hint={candidates.length > 1 ? t("helm.upgrade.foundIn", { count: candidates.length }) : t("helm.upgrade.chartHint")}>
                 {candidates.length > 1 ? (
                   <Select value={chart} onValueChange={setChart}>
                     <SelectTrigger className="h-9">
@@ -146,17 +146,17 @@ export function UpgradeDialog(props: {
                   <Input value={chart} onChange={(e) => setChart(e.target.value.trim())} placeholder="bitnami/nginx" />
                 )}
               </Field>
-              <Field label="Version" hint="Empty is the latest">
+              <Field label={t("helm.upgrade.version")} hint={t("helm.upgrade.versionHint")}>
                 {versions.length > 0 ? (
                   <Select value={version || "__latest__"} onValueChange={(v) => setVersion(v === "__latest__" ? "" : v)}>
                     <SelectTrigger className="h-9">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__latest__">Latest</SelectItem>
+                      <SelectItem value="__latest__">{t("helm.upgrade.latest")}</SelectItem>
                       {versions.map((v) => (
                         <SelectItem key={v.version} value={v.version}>
-                          {v.version} {v.app_version ? `(app ${v.app_version})` : ""}
+                          {v.version} {v.app_version ? t("helm.upgrade.appVersion", { version: v.app_version }) : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -167,36 +167,36 @@ export function UpgradeDialog(props: {
               </Field>
             </div>
             {!props.install && !chart && !error && (
-              <Notice kind="warning">No added repository has a chart named {props.chart}. Add its repository (Repositories), or type an oci:// reference.</Notice>
+              <Notice kind="warning">{t("helm.upgrade.noChart", { chart: props.chart })}</Notice>
             )}
             {props.install && (
               <Label className="font-normal">
                 <Checkbox checked={createNS} onCheckedChange={(v) => setCreateNS(v === true)} />
-                Create the namespace if it does not exist
+                {t("helm.upgrade.createNamespace")}
               </Label>
             )}
-            <Field label="Values" hint={props.install ? "The chart's defaults; change what you need." : "The release's values; they replace the current ones."}>
+            <Field label={t("helm.upgrade.values")} hint={props.install ? t("helm.upgrade.valuesInstallHint") : t("helm.upgrade.valuesUpgradeHint")}>
               <YamlEditor className="h-64 rounded-md border" value={values} onChange={setValues} />
             </Field>
           </div>
         )}
         {error && <Notice kind="error" className="whitespace-pre-wrap">{error}</Notice>}
-        {done && <Notice kind="success">{props.install ? "Installed." : "Upgraded."}</Notice>}
+        {done && <Notice kind="success">{props.install ? t("helm.upgrade.installed") : t("helm.upgrade.upgraded")}</Notice>}
         <Output text={output} />
         <DialogFooter>
           {done ? (
-            <Button onClick={props.onClose}>Close</Button>
+            <Button onClick={props.onClose}>{t("common.close")}</Button>
           ) : (
             <>
               <Button variant="outline" disabled={busy} onClick={props.onClose}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button variant="outline" disabled={busy || !chart || !name} onClick={() => void run(true)}>
-                Preview
+                {t("common.preview")}
               </Button>
               <Button disabled={busy || !chart || !name} onClick={() => void run(false)}>
                 {busy && <LoaderCircleIcon className="animate-spin" />}
-                {props.install ? "Install" : "Upgrade"}
+                {props.install ? t("helm.upgrade.install") : t("helm.upgrade.upgrade")}
               </Button>
             </>
           )}
@@ -215,6 +215,7 @@ export function HelmConfirmDialog(props: {
   onClose: () => void;
   onDone: () => void;
 }) {
+  const t = useT();
   const [keepHistory, setKeepHistory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [output, setOutput] = useState("");
@@ -242,32 +243,32 @@ export function HelmConfirmDialog(props: {
     <Dialog open onOpenChange={(o) => !o && !busy && props.onClose()}>
       <DialogContent showClose={false}>
         <DialogHeader>
-          <DialogTitle>{a.kind === "uninstall" ? `Uninstall ${props.name}?` : `Roll ${props.name} back to revision ${a.revision}?`}</DialogTitle>
+          <DialogTitle>{a.kind === "uninstall" ? t("helm.confirm.uninstallTitle", { name: props.name }) : t("helm.confirm.rollbackTitle", { name: props.name, revision: a.revision })}</DialogTitle>
           <DialogDescription>
             {a.kind === "uninstall"
-              ? "Deletes everything the release installed. This cannot be undone, except by installing it again."
-              : "Installs that revision's chart and values again as a new revision."}
+              ? t("helm.confirm.uninstallText")
+              : t("helm.confirm.rollbackText")}
           </DialogDescription>
         </DialogHeader>
         {a.kind === "uninstall" && !done && (
           <Label className="font-normal">
             <Checkbox checked={keepHistory} onCheckedChange={(v) => setKeepHistory(v === true)} />
-            Keep the release history (helm uninstall --keep-history)
+            {t("helm.confirm.keepHistory")}
           </Label>
         )}
         {error && <Notice kind="error" className="whitespace-pre-wrap">{error}</Notice>}
         <Output text={output} />
         <DialogFooter>
           {done ? (
-            <Button onClick={props.onClose}>Close</Button>
+            <Button onClick={props.onClose}>{t("common.close")}</Button>
           ) : (
             <>
               <Button variant="outline" disabled={busy} onClick={props.onClose}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button variant={a.kind === "uninstall" ? "destructive" : "default"} disabled={busy} onClick={() => void run()}>
                 {busy && <LoaderCircleIcon className="animate-spin" />}
-                {a.kind === "uninstall" ? "Uninstall" : "Roll back"}
+                {a.kind === "uninstall" ? t("helm.confirm.uninstall") : t("helm.confirm.rollBack")}
               </Button>
             </>
           )}
@@ -279,6 +280,7 @@ export function HelmConfirmDialog(props: {
 
 /** Searches the added repositories; a chart opens the install dialog. */
 export function ChartsView({ onInstall }: { onInstall: (c: HelmChart) => void }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [charts, setCharts] = useState<HelmChart[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -308,18 +310,18 @@ export function ChartsView({ onInstall }: { onInstall: (c: HelmChart) => void })
       >
         <div className="flex h-8 items-center gap-1.5 rounded-md border px-2">
           <SearchIcon className="size-3.5 text-muted-foreground" />
-          <input className="w-64 bg-transparent text-sm outline-none" placeholder="Search charts in your repositories" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="w-64 bg-transparent text-sm outline-none" placeholder={t("helm.charts.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         {busy && <LoaderCircleIcon className="size-4 animate-spin text-muted-foreground" />}
       </form>
       {error && <Notice kind="error" className="m-3 whitespace-pre-wrap">{error}</Notice>}
       <div className="min-h-0 flex-1 overflow-auto">
-        {charts && charts.length === 0 && <p className="p-6 text-center text-muted-foreground">No charts. Add a repository first.</p>}
+        {charts && charts.length === 0 && <p className="p-6 text-center text-muted-foreground">{t("helm.charts.none")}</p>}
         {charts && charts.length > 0 && (
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
               <tr>
-                {["Chart", "Version", "App version", "Description"].map((h) => (
+                {[t("helm.columns.chart"), t("helm.columns.version"), t("helm.columns.appVersion"), t("helm.columns.description")].map((h) => (
                   <th key={h} className="px-3 py-2 font-medium">
                     {h}
                   </th>
@@ -328,7 +330,7 @@ export function ChartsView({ onInstall }: { onInstall: (c: HelmChart) => void })
             </thead>
             <tbody>
               {charts.map((c) => (
-                <tr key={c.name} className="cursor-default border-b border-border/60 align-top hover:bg-accent/60" onClick={() => onInstall(c)} title="Install">
+                <tr key={c.name} className="cursor-default border-b border-border/60 align-top hover:bg-accent/60" onClick={() => onInstall(c)} title={t("helm.charts.installTip")}>
                   <td className="px-3 py-1.5 font-medium whitespace-nowrap">{c.name}</td>
                   <td className="px-3 py-1.5 whitespace-nowrap">{c.version}</td>
                   <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{c.app_version}</td>
@@ -345,6 +347,7 @@ export function ChartsView({ onInstall }: { onInstall: (c: HelmChart) => void })
 
 /** Helm's chart repositories: add, remove, update. */
 export function ReposView() {
+  const t = useT();
   const [repos, setRepos] = useState<HelmRepo[] | null>(null);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -373,7 +376,7 @@ export function ReposView() {
   };
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-4">
-      <p className="text-sm text-muted-foreground">These are helm's own repositories on this computer, the same as helm repo list.</p>
+      <p className="text-sm text-muted-foreground">{t("helm.repos.hint")}</p>
       <form
         className="flex items-end gap-2"
         onSubmit={(e) => {
@@ -384,17 +387,17 @@ export function ReposView() {
           });
         }}
       >
-        <Field label="Name">
+        <Field label={t("helm.columns.name")}>
           <Input className="w-40" value={name} onChange={(e) => setName(e.target.value)} placeholder="bitnami" />
         </Field>
-        <Field label="URL" className="flex-1">
+        <Field label={t("helm.repos.url")} className="flex-1">
           <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://charts.bitnami.com/bitnami" />
         </Field>
         <Button type="submit" disabled={busy || !name.trim() || !url.trim()}>
-          <PlusIcon /> Add
+          <PlusIcon /> {t("helm.repos.add")}
         </Button>
         <Button type="button" variant="outline" disabled={busy} onClick={() => void act(() => BrowseService.HelmRepoUpdate())}>
-          <RefreshCwIcon className={busy ? "animate-spin" : ""} /> Update all
+          <RefreshCwIcon className={busy ? "animate-spin" : ""} /> {t("helm.repos.updateAll")}
         </Button>
       </form>
       {error && <Notice kind="error" className="whitespace-pre-wrap">{error}</Notice>}
@@ -407,7 +410,7 @@ export function ReposView() {
                 <td className="py-1.5 pr-3 font-medium">{r.name}</td>
                 <td className="py-1.5 pr-3 font-mono text-xs text-muted-foreground">{r.url}</td>
                 <td className="w-10 py-1.5">
-                  <Button variant="ghost" size="icon-sm" disabled={busy} title="Remove" onClick={() => void act(() => BrowseService.HelmRepoRemove(r.name))}>
+                  <Button variant="ghost" size="icon-sm" disabled={busy} title={t("common.remove")} onClick={() => void act(() => BrowseService.HelmRepoRemove(r.name))}>
                     <Trash2Icon className="text-destructive" />
                   </Button>
                 </td>
@@ -416,7 +419,7 @@ export function ReposView() {
           </tbody>
         </table>
       )}
-      {repos && repos.length === 0 && <p className="text-sm text-muted-foreground">No repositories yet.</p>}
+      {repos && repos.length === 0 && <p className="text-sm text-muted-foreground">{t("helm.repos.none")}</p>}
     </div>
   );
 }

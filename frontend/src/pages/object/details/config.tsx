@@ -2,41 +2,44 @@
 // stay masked), autoscalers, quotas, limit ranges, disruption budgets and
 // priority classes.
 import { useState, type ReactNode } from "react";
+import { t, useT } from "@/i18n";
 import { kindResource } from "@/utils/k8s";
 import { labelSelectorText } from "./network";
 import { Conditions, list, MiniTable, Mono, ObjectLink, Rows, Section, type DetailProps, type K8sObject } from "./parts";
 
 export function ConfigMapDetails({ obj }: DetailProps) {
+  const t = useT();
   const data: Record<string, string> = obj.data ?? {};
   const binary: Record<string, string> = obj.binaryData ?? {};
   const keys = Object.keys(data);
   return (
-    <Section title={`Data (${keys.length + Object.keys(binary).length})`}>
+    <Section title={t("details.config.data", { n: keys.length + Object.keys(binary).length })}>
       <div className="flex flex-col gap-2">
         {keys.map((k) => (
           <DataValue key={k} name={k} value={data[k]} />
         ))}
         {Object.entries(binary).map(([k, v]) => (
           <div key={k} className="text-sm">
-            <span className="font-medium">{k}</span> <span className="text-muted-foreground">binary, {Math.floor((v.length * 3) / 4)} bytes</span>
+            <span className="font-medium">{k}</span> <span className="text-muted-foreground">{t("details.config.binary", { n: Math.floor((v.length * 3) / 4) })}</span>
           </div>
         ))}
-        {keys.length === 0 && Object.keys(binary).length === 0 && <p className="text-sm text-muted-foreground">No data.</p>}
+        {keys.length === 0 && Object.keys(binary).length === 0 && <p className="text-sm text-muted-foreground">{t("common.noData")}</p>}
       </div>
     </Section>
   );
 }
 
 function DataValue({ name, value }: { name: string; value: string }) {
+  const t = useT();
   const [open, setOpen] = useState(value.length <= 400);
   return (
     <div className="min-w-0">
       <div className="mb-1 flex items-center gap-2 text-sm">
         <span className="font-medium">{name}</span>
-        <span className="text-xs text-muted-foreground">{value.length} chars</span>
+        <span className="text-xs text-muted-foreground">{t("details.config.chars", { n: value.length })}</span>
         {!open && (
           <button className="text-xs text-info hover:underline" onClick={() => setOpen(true)}>
-            show
+            {t("common.show")}
           </button>
         )}
       </div>
@@ -46,20 +49,26 @@ function DataValue({ name, value }: { name: string; value: string }) {
 }
 
 export function SecretDetails({ obj }: DetailProps) {
+  const t = useT();
   const data: Record<string, string> = obj.data ?? {};
   const keys = Object.keys(data);
   return (
     <>
       <Section title="Secret">
-        <Rows rows={[["Type", obj.type ?? "Opaque"], ["Immutable", obj.immutable ? "yes" : ""]]} />
+        <Rows
+          rows={[
+            [t("details.shared.type"), obj.type ?? "Opaque"],
+            [t("details.config.immutable"), obj.immutable ? t("common.yes") : ""],
+          ]}
+        />
       </Section>
-      <Section title={`Data (${keys.length})`}>
+      <Section title={t("details.config.data", { n: keys.length })}>
         {keys.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No data.</p>
+          <p className="text-sm text-muted-foreground">{t("common.noData")}</p>
         ) : (
           <Rows rows={keys.map((k) => [k, <Mono className="text-muted-foreground">{data[k]}</Mono>])} />
         )}
-        <p className="mt-2 text-xs text-muted-foreground">Values are masked; the YAML tab can show them.</p>
+        <p className="mt-2 text-xs text-muted-foreground">{t("details.config.masked")}</p>
       </Section>
     </>
   );
@@ -70,20 +79,21 @@ function metricText(m: K8sObject | undefined, current: boolean): string {
   if (!m) return "";
   const src = m.resource ?? m.containerResource ?? m.pods ?? m.object ?? m.external ?? {};
   const name = src.name ?? src.metric?.name ?? "";
-  const t = current ? src.current : src.target;
-  if (!t) return name;
+  const v = current ? src.current : src.target;
+  if (!v) return name;
   const value =
-    t.averageUtilization !== undefined
-      ? `${t.averageUtilization}%`
-      : t.averageValue !== undefined
-        ? `${t.averageValue} avg`
-        : t.value !== undefined
-          ? `${t.value}`
+    v.averageUtilization !== undefined
+      ? `${v.averageUtilization}%`
+      : v.averageValue !== undefined
+        ? t("details.hpa.average", { value: v.averageValue })
+        : v.value !== undefined
+          ? `${v.value}`
           : "";
   return current ? value : `${m.type?.toLowerCase() ?? ""} ${name}${src.container ? ` (${src.container})` : ""}: ${value}`;
 }
 
 export function HPADetails({ obj, onOpen }: DetailProps) {
+  const t = useT();
   const spec = obj.spec ?? {};
   const st = obj.status ?? {};
   const target = spec.scaleTargetRef;
@@ -95,7 +105,7 @@ export function HPADetails({ obj, onOpen }: DetailProps) {
         <Rows
           rows={[
             [
-              "Target",
+              t("details.shared.target"),
               target && (
                 <span>
                   <span className="text-muted-foreground">{target.kind} </span>
@@ -106,17 +116,23 @@ export function HPADetails({ obj, onOpen }: DetailProps) {
                 </span>
               ),
             ],
-            ["Replicas", `${st.currentReplicas ?? 0} current, ${st.desiredReplicas ?? 0} desired (min ${spec.minReplicas ?? 1}, max ${spec.maxReplicas})`],
-            ["Last scaled", st.lastScaleTime && new Date(st.lastScaleTime).toLocaleString()],
+            [
+              t("details.shared.replicas"),
+              t("details.hpa.replicasText", { current: st.currentReplicas ?? 0, desired: st.desiredReplicas ?? 0, min: spec.minReplicas ?? 1, max: spec.maxReplicas }),
+            ],
+            [t("details.hpa.lastScaled"), st.lastScaleTime && new Date(st.lastScaleTime).toLocaleString()],
           ]}
         />
       </Section>
       {metrics.length > 0 && (
-        <Section title="Metrics">
-          <MiniTable head={["Metric", "Current"]} rows={metrics.map((m, i) => [metricText(m, false), metricText(currents[i], true) || "unknown"])} />
+        <Section title={t("details.hpa.metrics")}>
+          <MiniTable
+            head={[t("details.hpa.metric"), t("details.hpa.current")]}
+            rows={metrics.map((m, i) => [metricText(m, false), metricText(currents[i], true) || t("common.unknown")])}
+          />
         </Section>
       )}
-      <Section title="Conditions">
+      <Section title={t("details.shared.conditions")}>
         <Conditions conditions={st.conditions} />
       </Section>
     </>
@@ -124,20 +140,21 @@ export function HPADetails({ obj, onOpen }: DetailProps) {
 }
 
 export function ResourceQuotaDetails({ obj }: DetailProps) {
+  const t = useT();
   const hard: Record<string, string> = obj.status?.hard ?? obj.spec?.hard ?? {};
   const used: Record<string, string> = obj.status?.used ?? {};
   return (
     <>
-      <Section title="Quota">
-        <MiniTable head={["Resource", "Used", "Hard"]} rows={Object.keys(hard).map((k) => [k, used[k] ?? "0", hard[k]])} />
+      <Section title={t("details.quota.title")}>
+        <MiniTable head={[t("details.shared.resource"), t("details.quota.used"), t("details.quota.hard")]} rows={Object.keys(hard).map((k) => [k, used[k] ?? "0", hard[k]])} />
       </Section>
       {(obj.spec?.scopes?.length > 0 || obj.spec?.scopeSelector) && (
-        <Section title="Scopes">
+        <Section title={t("details.quota.scopes")}>
           <Rows
             rows={[
-              ["Scopes", list(obj.spec.scopes)],
+              [t("details.quota.scopes"), list(obj.spec.scopes)],
               [
-                "Scope selector",
+                t("details.quota.scopeSelector"),
                 list(((obj.spec.scopeSelector?.matchExpressions ?? []) as K8sObject[]).map((e) => `${e.scopeName} ${e.operator} ${list(e.values)}`)),
               ],
             ]}
@@ -149,6 +166,7 @@ export function ResourceQuotaDetails({ obj }: DetailProps) {
 }
 
 export function LimitRangeDetails({ obj }: DetailProps) {
+  const t = useT();
   const rows: ReactNode[][] = [];
   for (const l of (obj.spec?.limits ?? []) as K8sObject[]) {
     const names = new Set([
@@ -163,13 +181,25 @@ export function LimitRangeDetails({ obj }: DetailProps) {
     }
   }
   return (
-    <Section title="Limits">
-      <MiniTable head={["Type", "Resource", "Min", "Max", "Default request", "Default limit", "Max ratio"]} rows={rows} />
+    <Section title={t("details.limitRange.title")}>
+      <MiniTable
+        head={[
+          t("details.shared.type"),
+          t("details.shared.resource"),
+          t("details.limitRange.min"),
+          t("details.limitRange.max"),
+          t("details.limitRange.defaultRequest"),
+          t("details.limitRange.defaultLimit"),
+          t("details.limitRange.maxRatio"),
+        ]}
+        rows={rows}
+      />
     </Section>
   );
 }
 
 export function PDBDetails({ obj }: DetailProps) {
+  const t = useT();
   const spec = obj.spec ?? {};
   const st = obj.status ?? {};
   return (
@@ -177,16 +207,16 @@ export function PDBDetails({ obj }: DetailProps) {
       <Section title="PodDisruptionBudget">
         <Rows
           rows={[
-            ["Selector", <Mono>{spec.selector ? labelSelectorText(spec.selector) || "all pods in the namespace" : "none"}</Mono>],
-            ["Min available", spec.minAvailable],
-            ["Max unavailable", spec.maxUnavailable],
-            ["Pods", `${st.currentHealthy ?? 0} healthy of ${st.expectedPods ?? 0}, ${st.desiredHealthy ?? 0} needed`],
-            ["Disruptions allowed", <span className={(st.disruptionsAllowed ?? 0) > 0 ? "text-success" : "text-warning"}>{st.disruptionsAllowed ?? 0}</span>],
-            ["Unhealthy pod eviction", spec.unhealthyPodEvictionPolicy],
+            [t("details.shared.selector"), <Mono>{spec.selector ? labelSelectorText(spec.selector) || t("details.shared.allPods") : t("common.none")}</Mono>],
+            [t("details.pdb.minAvailable"), spec.minAvailable],
+            [t("details.pdb.maxUnavailable"), spec.maxUnavailable],
+            [t("details.shared.pods"), t("details.pdb.podsText", { healthy: st.currentHealthy ?? 0, expected: st.expectedPods ?? 0, needed: st.desiredHealthy ?? 0 })],
+            [t("details.pdb.disruptionsAllowed"), <span className={(st.disruptionsAllowed ?? 0) > 0 ? "text-success" : "text-warning"}>{st.disruptionsAllowed ?? 0}</span>],
+            [t("details.pdb.unhealthyEviction"), spec.unhealthyPodEvictionPolicy],
           ]}
         />
       </Section>
-      <Section title="Conditions">
+      <Section title={t("details.shared.conditions")}>
         <Conditions conditions={st.conditions} />
       </Section>
     </>
@@ -194,14 +224,15 @@ export function PDBDetails({ obj }: DetailProps) {
 }
 
 export function PriorityClassDetails({ obj }: DetailProps) {
+  const t = useT();
   return (
     <Section title="PriorityClass">
       <Rows
         rows={[
-          ["Value", obj.value ?? 0],
-          ["Global default", obj.globalDefault ? "yes" : "no"],
-          ["Preemption", obj.preemptionPolicy ?? "PreemptLowerPriority"],
-          ["Description", obj.description],
+          [t("details.shared.value"), obj.value ?? 0],
+          [t("details.priorityClass.globalDefault"), obj.globalDefault ? t("common.yes") : t("common.no")],
+          [t("details.priorityClass.preemption"), obj.preemptionPolicy ?? "PreemptLowerPriority"],
+          [t("details.shared.description"), obj.description],
         ]}
       />
     </Section>

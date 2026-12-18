@@ -1,0 +1,13 @@
+// English dictionary, assembled from one file per UI area.
+import { common } from "./common";
+import { shell } from "./shell";
+import { welcome } from "./welcome";
+import { connection } from "./connection";
+import { settings } from "./settings";
+import { resource } from "./resource";
+import { object } from "./object";
+import { details } from "./details";
+import { overview } from "./overview";
+import { helm } from "./helm";
+
+export const en = { common, shell, welcome, connection, settings, resource, object, details, overview, helm };

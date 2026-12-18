@@ -1,6 +1,7 @@
 // Live usage from metrics-server for the details panel, refreshed every 30s.
 import { useEffect, useState } from "react";
 import { BrowseService, type UsageList, type UsageValue } from "@/api";
+import { t } from "@/i18n";
 import { formatBytes, formatCores } from "@/utils/k8s";
 
 const REFRESH_MS = 30_000;
@@ -36,8 +37,9 @@ export function useNodeUsage(connId: string): UsageList | null {
 
 /** "120m CPU, 64 MiB memory", with shares of a base when given. */
 export function usageText(u: UsageValue, of?: UsageValue): string {
-  const share = (v: number, base: number | undefined, format: (n: number) => string) => (base ? ` of ${format(base)} (${Math.round((v / base) * 100)}%)` : "");
-  return `${formatCores(u.cpu)} CPU${share(u.cpu, of?.cpu, formatCores)}, ${formatBytes(u.memory)} memory${share(u.memory, of?.memory, formatBytes)}`;
+  const part = (v: number, base: number | undefined, format: (n: number) => string) =>
+    base ? t("details.usage.share", { value: format(v), base: format(base), percent: Math.round((v / base) * 100) }) : format(v);
+  return t("details.usage.text", { cpu: part(u.cpu, of?.cpu, formatCores), memory: part(u.memory, of?.memory, formatBytes) });
 }
 
 /** Usage by name, as the bindings type a Go map. */

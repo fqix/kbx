@@ -8,6 +8,7 @@ import { Field, Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { t, tx, useT } from "@/i18n";
 
 interface PortChoice {
   port: number;
@@ -27,7 +28,7 @@ function portsOf(kind: string, obj: Obj): PortChoice[] {
   const out: PortChoice[] = [];
   for (const c of [...(obj.spec?.containers ?? []), ...(obj.spec?.initContainers ?? [])] as Obj[]) {
     for (const p of (c.ports ?? []) as Obj[]) {
-      out.push({ port: p.containerPort, label: `${p.containerPort}${p.name ? ` (${p.name})` : ""} in ${c.name}` });
+      out.push({ port: p.containerPort, label: t("object.portForward.portInContainer", { port: `${p.containerPort}${p.name ? ` (${p.name})` : ""}`, container: c.name }) });
     }
   }
   return out;
@@ -38,6 +39,7 @@ export function forwardURL(f: PortForwardView): string {
 }
 
 export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "Service"; resource: string; namespace: string; name: string; onClose: () => void }) {
+  useT();
   const [choices, setChoices] = useState<PortChoice[]>([]);
   const [port, setPort] = useState("");
   const [local, setLocal] = useState("");
@@ -75,23 +77,20 @@ export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Port forward</DialogTitle>
-          <DialogDescription>
-            Forwards a port on this computer (127.0.0.1 only) to {props.kind === "Service" ? "a ready pod behind service" : "pod"} {props.name}. It runs until you stop it in the
-            status bar or quit kbx.
-          </DialogDescription>
+          <DialogTitle>{t("object.portForward.title")}</DialogTitle>
+          <DialogDescription>{t(props.kind === "Service" ? "object.portForward.descService" : "object.portForward.descPod", { name: props.name })}</DialogDescription>
         </DialogHeader>
         {started ? (
           <div className="flex flex-col gap-3">
             <Notice kind="success">
-              Forwarding <span className="font-mono">{started.address}</span> to port {started.port}.
+              {tx("object.portForward.forwarding", { address: <span className="font-mono">{started.address}</span>, port: started.port })}
             </Notice>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={() => void Browser.OpenURL(forwardURL(started))}>
-                <ExternalLinkIcon /> Open in browser
+                <ExternalLinkIcon /> {t("object.portForward.openInBrowser")}
               </Button>
               <Button variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(started.address)}>
-                <CopyIcon /> Copy address
+                <CopyIcon /> {t("object.portForward.copyAddress")}
               </Button>
             </div>
           </div>
@@ -107,11 +106,11 @@ export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">
-              <Field label={props.kind === "Service" ? "Service port" : "Pod port"}>
+              <Field label={props.kind === "Service" ? t("object.portForward.servicePort") : t("object.portForward.podPort")}>
                 <Input value={port} onChange={(e) => setPort(e.target.value)} placeholder="8080" />
               </Field>
-              <Field label="Local port" hint="Empty picks a free port">
-                <Input value={local} onChange={(e) => setLocal(e.target.value)} placeholder="auto" />
+              <Field label={t("object.portForward.localPort")} hint={t("object.portForward.localPortHint")}>
+                <Input value={local} onChange={(e) => setLocal(e.target.value)} placeholder={t("object.portForward.auto")} />
               </Field>
             </div>
           </div>
@@ -119,14 +118,14 @@ export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "
         {error && <Notice kind="error">{error}</Notice>}
         <DialogFooter>
           {started ? (
-            <Button onClick={props.onClose}>Done</Button>
+            <Button onClick={props.onClose}>{t("object.portForward.done")}</Button>
           ) : (
             <>
               <Button variant="outline" onClick={props.onClose}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button disabled={!valid || busy} onClick={() => void start()}>
-                {busy ? "Starting…" : "Start"}
+                {busy ? t("object.portForward.starting") : t("object.portForward.start")}
               </Button>
             </>
           )}

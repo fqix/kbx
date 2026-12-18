@@ -14,20 +14,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useLoad } from "@/hooks";
+import { useI18n, useT, type LangSetting, type MessageKey } from "@/i18n";
 import { THEMES, type Theme } from "@/styles/themes";
 import { cn, joinList, splitList } from "@/utils";
 
 export type SettingsSection = "general" | "plugins" | "mcp" | "tools" | "about";
 
-const SECTIONS: { id: SettingsSection; label: string; icon: React.ReactNode }[] = [
-  { id: "general", label: "General", icon: <SlidersHorizontalIcon /> },
-  { id: "plugins", label: "Plugins", icon: <PuzzleIcon /> },
-  { id: "mcp", label: "MCP access", icon: <BotIcon /> },
-  { id: "tools", label: "MCP tools", icon: <WrenchIcon /> },
-  { id: "about", label: "About", icon: <InfoIcon /> },
+const SECTIONS: { id: SettingsSection; label: MessageKey; icon: React.ReactNode }[] = [
+  { id: "general", label: "settings.sections.general", icon: <SlidersHorizontalIcon /> },
+  { id: "plugins", label: "settings.sections.plugins", icon: <PuzzleIcon /> },
+  { id: "mcp", label: "settings.sections.mcp", icon: <BotIcon /> },
+  { id: "tools", label: "settings.sections.tools", icon: <WrenchIcon /> },
+  { id: "about", label: "settings.sections.about", icon: <InfoIcon /> },
 ];
 
 export function SettingsDialog(props: { section: SettingsSection; theme: Theme; onTheme: (id: string) => void; onClose: () => void; onSaved: () => void }) {
+  const t = useT();
   const [section, setSection] = useState<SettingsSection>(props.section);
   const settings = useLoad(() => MCPService.Settings());
   const status = useLoad(() => MCPService.Status());
@@ -65,7 +67,7 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
       <DialogContent className="h-[620px] gap-0 p-0 sm:max-w-[880px]">
         <div className="flex min-h-0 flex-1">
           <nav className="flex w-48 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-2 pt-4">
-            <DialogTitle className="px-2 pb-3 text-sm">Settings</DialogTitle>
+            <DialogTitle className="px-2 pb-3 text-sm">{t("common.settings")}</DialogTitle>
             {SECTIONS.map((s) => (
               <button
                 key={s.id}
@@ -73,7 +75,7 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
                 className={cn("flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-sidebar-accent [&_svg]:size-4 [&_svg]:text-muted-foreground", section === s.id && "bg-sidebar-accent font-medium")}
               >
                 {s.icon}
-                {s.label}
+                {t(s.label)}
               </button>
             ))}
           </nav>
@@ -84,7 +86,7 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
               ) : section === "plugins" ? (
                 <PluginsSection onChanged={props.onSaved} />
               ) : !policy || !settings.data ? (
-                settings.error ? <Notice kind="error">{settings.error}</Notice> : <p className="text-muted-foreground">Loading…</p>
+                settings.error ? <Notice kind="error">{settings.error}</Notice> : <p className="text-muted-foreground">{t("common.loading")}</p>
               ) : section === "mcp" ? (
                 <AccessSection policy={policy} settings={settings.data} change={change} />
               ) : section === "tools" ? (
@@ -96,13 +98,13 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
             {section !== "about" && section !== "general" && section !== "plugins" && (
               <div className="flex items-center gap-2 border-t px-6 py-3">
                 {error && <Notice kind="error" className="flex-1 py-1">{error}</Notice>}
-                {saved && !error && <span className="flex-1 text-xs text-success">Saved. kbx-mcp applies it on its next call; tool changes need a reconnect in the client.</span>}
-                {!saved && !error && <span className="flex-1 text-xs text-muted-foreground">{dirty ? "Unsaved changes" : ""}</span>}
+                {saved && !error && <span className="flex-1 text-xs text-success">{t("settings.savedMCP")}</span>}
+                {!saved && !error && <span className="flex-1 text-xs text-muted-foreground">{dirty ? t("settings.unsaved") : ""}</span>}
                 <Button variant="outline" onClick={props.onClose}>
-                  Close
+                  {t("common.close")}
                 </Button>
                 <Button disabled={!dirty} onClick={() => void save()}>
-                  Save
+                  {t("common.save")}
                 </Button>
               </div>
             )}
@@ -114,6 +116,7 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
 }
 
 function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnType<typeof useLoad<Awaited<ReturnType<typeof MCPService.Settings>>>>["data"]>; change: (p: Partial<MCPPolicy>) => void }) {
+  const t = useT();
   const { policy, settings, change } = props;
   const allowed = policy.allowed_connections ?? [];
   const connPolicy = (id: string): ConnPolicy => policy.connections?.[id] ?? {};
@@ -123,11 +126,11 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h3 className="font-semibold">Access mode</h3>
+        <h3 className="font-semibold">{t("settings.access.mode")}</h3>
         <div className="mt-2 grid grid-cols-2 gap-2">
           {[
-            { v: "read_only", t: "Read-only", d: "Recommended. Every tool is read-only." },
-            { v: "read_write", t: "Read-write", d: "Lets the write tools you enable under Tools change clusters. Production and read-only connections stay read-only." },
+            { v: "read_only", t: t("settings.access.readOnly"), d: t("settings.access.readOnlyHint") },
+            { v: "read_write", t: t("settings.access.readWrite"), d: t("settings.access.readWriteHint") },
           ].map((o) => {
             const active = (policy.mode || "read_only") === o.v;
             return (
@@ -141,10 +144,10 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
       </div>
 
       <div>
-        <h3 className="font-semibold">Connections</h3>
-        <p className="text-xs text-muted-foreground">Only enabled connections are visible to MCP clients. New connections are never exposed automatically.</p>
+        <h3 className="font-semibold">{t("settings.access.connections")}</h3>
+        <p className="text-xs text-muted-foreground">{t("settings.access.connectionsHint")}</p>
         <div className="mt-2 divide-y rounded-lg border">
-          {(settings.connections ?? []).length === 0 && <p className="p-4 text-sm text-muted-foreground">No connections yet.</p>}
+          {(settings.connections ?? []).length === 0 && <p className="p-4 text-sm text-muted-foreground">{t("settings.access.noConnections")}</p>}
           {(settings.connections ?? []).map((c) => {
             const on = allowed.includes(c.id);
             const cp = connPolicy(c.id);
@@ -154,25 +157,25 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
                   <Switch checked={on} onCheckedChange={(v) => toggleConn(c.id, v)} />
                   <span className="font-medium">{c.name}</span>
                   {c.env && <Badge>{c.env}</Badge>}
-                  {c.production && <Badge variant="destructive">production · read-only</Badge>}
+                  {c.production && <Badge variant="destructive">{t("settings.access.productionBadge")}</Badge>}
                 </div>
                 {on && (
                   <div className="mt-3 grid grid-cols-2 gap-3 pl-11">
-                    <Field label="Namespaces" hint="Comma separated; empty allows all.">
-                      <ListInput value={cp.namespaces} placeholder="all" onChange={(v) => setConn(c.id, { namespaces: v })} />
+                    <Field label={t("settings.access.namespaces")} hint={t("settings.access.namespacesHint")}>
+                      <ListInput value={cp.namespaces} placeholder={t("settings.access.namespacesPlaceholder")} onChange={(v) => setConn(c.id, { namespaces: v })} />
                     </Field>
-                    <Field label="Denied resources" hint="e.g. secrets, widgets.example.com">
-                      <ListInput value={cp.denied_resources} placeholder="none" onChange={(v) => setConn(c.id, { denied_resources: v })} />
+                    <Field label={t("settings.access.denied")} hint={t("settings.access.deniedHint")}>
+                      <ListInput value={cp.denied_resources} placeholder={t("settings.access.deniedPlaceholder")} onChange={(v) => setConn(c.id, { denied_resources: v })} />
                     </Field>
                     {!c.production && (
                       <Label className="font-normal">
                         <Checkbox checked={!!cp.read_only} onCheckedChange={(v) => setConn(c.id, { read_only: v === true })} />
-                        Read-only
+                        {t("settings.access.connReadOnly")}
                       </Label>
                     )}
                     <Label className="font-normal">
                       <Checkbox checked={!!cp.show_secret_values} onCheckedChange={(v) => setConn(c.id, { show_secret_values: v === true })} />
-                      Show Secret values (masked by default)
+                      {t("settings.access.showSecrets")}
                     </Label>
                   </div>
                 )}
@@ -180,7 +183,7 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
             );
           })}
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">With namespaces set, cluster-scoped reads are limited to {joinList(settings.default_cluster_scoped)}.</p>
+        <p className="mt-2 text-xs text-muted-foreground">{t("settings.access.clusterScoped", { list: joinList(settings.default_cluster_scoped) })}</p>
       </div>
     </div>
   );
@@ -202,21 +205,22 @@ function ListInput(props: { value?: string[] | null; placeholder: string; onChan
 }
 
 function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools: string[]; change: (p: Partial<MCPPolicy>) => void }) {
+  const t = useT();
   const tools = props.policy.allowed_tools ?? null;
-  const readTools = props.allTools.filter((t) => !props.writeTools.includes(t));
-  const toggle = (t: string, on: boolean) => {
+  const readTools = props.allTools.filter((tool) => !props.writeTools.includes(tool));
+  const toggle = (tool: string, on: boolean) => {
     const cur = tools ?? [...readTools];
-    props.change({ allowed_tools: on ? [...cur, t] : cur.filter((x) => x !== t) });
+    props.change({ allowed_tools: on ? [...cur, tool] : cur.filter((x) => x !== tool) });
   };
-  const writeEnabled = (tools ?? []).some((t) => props.writeTools.includes(t));
+  const writeEnabled = (tools ?? []).some((tool) => props.writeTools.includes(tool));
   const group = (title: string, list: string[]) => (
     <div className="flex flex-col gap-2">
       <h4 className="text-xs font-medium text-muted-foreground">{title}</h4>
       <div className="grid grid-cols-2 gap-2">
-        {list.map((t) => (
-          <Label key={t} className="rounded-md border px-3 py-2 font-mono text-xs font-normal">
-            <Checkbox disabled={tools === null} checked={tools === null ? readTools.includes(t) : tools.includes(t)} onCheckedChange={(v) => toggle(t, v === true)} />
-            {t}
+        {list.map((tool) => (
+          <Label key={tool} className="rounded-md border px-3 py-2 font-mono text-xs font-normal">
+            <Checkbox disabled={tools === null} checked={tools === null ? readTools.includes(tool) : tools.includes(tool)} onCheckedChange={(v) => toggle(tool, v === true)} />
+            {tool}
           </Label>
         ))}
       </div>
@@ -225,26 +229,27 @@ function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h3 className="font-semibold">Tools</h3>
-        <p className="text-xs text-muted-foreground">Tools that are switched off are not offered to MCP clients at all.</p>
+        <h3 className="font-semibold">{t("settings.tools.title")}</h3>
+        <p className="text-xs text-muted-foreground">{t("settings.tools.hint")}</p>
       </div>
       <Label className="font-normal">
         <Switch checked={tools === null} onCheckedChange={(v) => props.change({ allowed_tools: v ? null : [...readTools] })} />
-        Default tool set (all read-only tools)
+        {t("settings.tools.defaultSet")}
       </Label>
-      {group("Read", readTools)}
-      {group("Write: change clusters, on connections that are not read-only", props.writeTools)}
+      {group(t("settings.tools.read"), readTools)}
+      {group(t("settings.tools.write"), props.writeTools)}
       {writeEnabled && (props.policy.mode || "read_only") !== "read_write" && (
-        <Notice kind="warning">Write tools are enabled but the access mode is read-only, so every write is refused. Switch to read-write under MCP access.</Notice>
+        <Notice kind="warning">{t("settings.tools.writeButReadOnly")}</Notice>
       )}
     </div>
   );
 }
 
 function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: () => void }) {
+  const t = useT();
   const [installing, setInstalling] = useState(false);
   const [installError, setInstallError] = useState("");
-  if (!status) return <p className="text-muted-foreground">Checking…</p>;
+  if (!status) return <p className="text-muted-foreground">{t("settings.about.checking")}</p>;
   const needsInstall = !status.installed || !status.version_matches;
   const install = async () => {
     setInstalling(true);
@@ -266,32 +271,32 @@ function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: ()
       </div>
       <div className="flex flex-col gap-2 text-sm">
         <div className="flex items-center gap-2">
-          kbx-mcp {status.installed ? <Badge variant="success">installed {status.version}</Badge> : <Badge variant="destructive">not installed</Badge>}
-          {status.installed && !status.version_matches && <Badge>differs from this app</Badge>}
+          kbx-mcp {status.installed ? <Badge variant="success">{t("settings.about.installed", { version: status.version })}</Badge> : <Badge variant="destructive">{t("settings.about.notInstalled")}</Badge>}
+          {status.installed && !status.version_matches && <Badge>{t("settings.about.differs")}</Badge>}
           <code className="selectable font-mono text-xs text-muted-foreground">{status.path}</code>
         </div>
         <div className="flex items-center gap-2">
-          Agent packages {status.agents_found ? <Badge variant="success">found</Badge> : <Badge variant="destructive">missing</Badge>}
+          {t("settings.about.agentPackages")} {status.agents_found ? <Badge variant="success">{t("settings.about.found")}</Badge> : <Badge variant="destructive">{t("settings.about.missing")}</Badge>}
           <code className="selectable font-mono text-xs text-muted-foreground">{status.agent_dir}</code>
         </div>
         {status.error && <Notice kind="warning">{status.error}</Notice>}
         {status.can_install && needsInstall && (
           <div className="flex items-center gap-2">
             <Button size="sm" disabled={installing} onClick={() => void install()}>
-              {status.installed ? "Update kbx-mcp" : "Install kbx-mcp"}
+              {status.installed ? t("settings.about.update") : t("settings.about.install")}
             </Button>
-            <span className="text-xs text-muted-foreground">Copies kbx-mcp to ~/.kbx/bin and the agent packages to ~/.kbx/agent.</span>
+            <span className="text-xs text-muted-foreground">{t("settings.about.installHint")}</span>
           </div>
         )}
-        {!status.can_install && needsInstall && <p className="text-xs text-muted-foreground">This is a development build without a bundled kbx-mcp; build it with scripts/package-macos.sh.</p>}
+        {!status.can_install && needsInstall && <p className="text-xs text-muted-foreground">{t("settings.about.devBuild")}</p>}
         {installError && <Notice kind="error">{installError}</Notice>}
       </div>
       <div className="flex flex-col gap-2">
-        <p className="text-sm text-muted-foreground">To use kbx from Claude Code, run this in a terminal (kbx does not change your Claude Code settings itself):</p>
+        <p className="text-sm text-muted-foreground">{t("settings.about.register")}</p>
         <div className="flex items-center gap-2">
           <code className="selectable min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1.5 font-mono text-xs">{status.command}</code>
           <Button variant="outline" size="sm" onClick={() => void Clipboard.SetText(status.command)}>
-            <CopyIcon /> Copy
+            <CopyIcon /> {t("common.copy")}
           </Button>
         </div>
       </div>
@@ -301,6 +306,8 @@ function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: ()
 
 /** kbx's own settings: the node shell image and the kubeconfigs to keep in sync. */
 function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; theme: Theme; onTheme: (id: string) => void }) {
+  const t = useT();
+  const { setting: langSetting, setLang } = useI18n();
   const settings = useLoad(() => AppService.Settings());
   const [image, setImage] = useState("");
   const [paths, setPaths] = useState("");
@@ -344,24 +351,37 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
   };
 
   if (settings.error) return <Notice kind="error">{settings.error}</Notice>;
-  if (!settings.data) return <p className="text-muted-foreground">Loading…</p>;
+  if (!settings.data) return <p className="text-muted-foreground">{t("common.loading")}</p>;
+  const langs: { id: LangSetting; label: string }[] = [
+    { id: "system", label: t("settings.general.languageSystem") },
+    { id: "en", label: "English" },
+    { id: "zh-CN", label: "简体中文" },
+  ];
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h3 className="font-semibold">Theme</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Colors the whole app, the charts, the terminals and the logs. It applies at once.</p>
-        <div className="mt-2 grid grid-cols-4 gap-2">
-          {THEMES.map((t) => (
-            <ThemeSwatch key={t.id} theme={t} selected={t.id === theme.id} onSelect={() => onTheme(t.id)} />
+        <h3 className="font-semibold">{t("settings.general.language")}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.languageHint")}</p>
+        <div className="mt-2 flex gap-2">
+          {langs.map((l) => (
+            <Button key={l.id} variant={langSetting === l.id ? "default" : "outline"} size="sm" onClick={() => setLang(l.id)}>
+              {l.label}
+            </Button>
           ))}
         </div>
       </div>
       <div>
-        <h3 className="font-semibold">Kubeconfig sync</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Files or folders (one per line). Every context in them becomes a connection, kept up to date every 30 seconds: new contexts are added, changed ones updated,
-          removed ones removed. Connections you created or imported yourself are not touched.
-        </p>
+        <h3 className="font-semibold">{t("settings.general.theme")}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.themeHint")}</p>
+        <div className="mt-2 grid grid-cols-4 gap-2">
+          {THEMES.map((th) => (
+            <ThemeSwatch key={th.id} theme={th} selected={th.id === theme.id} onSelect={() => onTheme(th.id)} />
+          ))}
+        </div>
+      </div>
+      <div>
+        <h3 className="font-semibold">{t("settings.general.sync")}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.syncHint")}</p>
         <textarea
           className="mt-2 h-24 w-full rounded-md border bg-transparent px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           placeholder={"~/.kube/config\n~/.kube/clusters"}
@@ -374,11 +394,11 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
         />
         <div className="mt-2 flex items-center gap-2">
           <Button variant="outline" size="sm" disabled={syncing} onClick={() => void sync()}>
-            <RefreshCwIcon className={cn(syncing && "animate-spin")} /> Sync now
+            <RefreshCwIcon className={cn(syncing && "animate-spin")} /> {t("settings.general.syncNow")}
           </Button>
           {result && (
             <span className="text-xs text-muted-foreground">
-              {result.added?.length ?? 0} added, {result.updated?.length ?? 0} updated, {result.removed?.length ?? 0} removed
+              {t("settings.general.syncResult", { added: result.added?.length ?? 0, updated: result.updated?.length ?? 0, removed: result.removed?.length ?? 0 })}
             </span>
           )}
         </div>
@@ -389,8 +409,8 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
         ))}
       </div>
       <div>
-        <h3 className="font-semibold">Node shell image</h3>
-        <p className="mt-1 text-sm text-muted-foreground">The image of the privileged pod a node shell runs in; it needs sh and nsenter. Empty uses {settings.data.default_node_shell_image}.</p>
+        <h3 className="font-semibold">{t("settings.general.nodeShellImage")}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.nodeShellImageHint", { image: settings.data.default_node_shell_image })}</p>
         <Input
           className="mt-2 font-mono text-xs"
           placeholder={settings.data.default_node_shell_image}
@@ -404,10 +424,10 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
       </div>
       <div className="flex items-center gap-2 border-t pt-4">
         {error && <Notice kind="error" className="flex-1 py-1">{error}</Notice>}
-        {saved && !error && <span className="flex-1 text-xs text-success">Saved.</span>}
-        {!saved && !error && <span className="flex-1 text-xs text-muted-foreground">{dirty ? "Unsaved changes" : ""}</span>}
+        {saved && !error && <span className="flex-1 text-xs text-success">{t("common.saved")}</span>}
+        {!saved && !error && <span className="flex-1 text-xs text-muted-foreground">{dirty ? t("settings.unsaved") : ""}</span>}
         <Button disabled={!dirty} onClick={() => void save()}>
-          Save
+          {t("common.save")}
         </Button>
       </div>
     </div>
@@ -441,6 +461,7 @@ function ThemeSwatch({ theme, selected, onSelect }: { theme: Theme; selected: bo
 
 /** Installed plugins: install from a folder, approve their permissions, turn them on or off, remove. */
 function PluginsSection({ onChanged }: { onChanged: () => void }) {
+  const t = useT();
   const plugins = useLoad(() => PluginService.List());
   const [error, setError] = useState("");
   const [approving, setApproving] = useState<PluginView | null>(null);
@@ -466,67 +487,64 @@ function PluginsSection({ onChanged }: { onChanged: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h3 className="font-semibold">Plugins</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Plugins are programs that add details panels, actions and commands. They reach the cluster only through kbx, within the permissions you approve, never on
-          production connections for changes, and never see credentials. They run as you on this computer, so install only plugins you trust.
-        </p>
+        <h3 className="font-semibold">{t("settings.plugins.title")}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{t("settings.plugins.hint")}</p>
         <Button variant="outline" size="sm" className="mt-2" onClick={() => void install()}>
-          <FolderOpenIcon /> Install from a folder
+          <FolderOpenIcon /> {t("settings.plugins.install")}
         </Button>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       {plugins.error && <Notice kind="error">{plugins.error}</Notice>}
-      {(plugins.data ?? []).length === 0 && plugins.data && <p className="text-sm text-muted-foreground">No plugins installed.</p>}
+      {(plugins.data ?? []).length === 0 && plugins.data && <p className="text-sm text-muted-foreground">{t("settings.plugins.none")}</p>}
       {(plugins.data ?? []).map((p) => (
         <div key={p.name} className="rounded-lg border p-3">
           <div className="flex items-center gap-2">
             <span className="font-medium">{p.name}</span>
             <span className="text-xs text-muted-foreground">{p.version}</span>
             {p.error ? (
-              <Badge variant="destructive">broken</Badge>
+              <Badge variant="destructive">{t("settings.plugins.broken")}</Badge>
             ) : p.needs_approval ? (
-              <Badge variant="warning">needs approval</Badge>
+              <Badge variant="warning">{t("settings.plugins.needsApproval")}</Badge>
             ) : p.enabled ? (
-              <Badge variant="success">on</Badge>
+              <Badge variant="success">{t("settings.plugins.on")}</Badge>
             ) : (
-              <Badge>off</Badge>
+              <Badge>{t("settings.plugins.off")}</Badge>
             )}
             <div className="flex-1" />
             {!p.error && p.needs_approval && (
               <Button size="xs" onClick={() => setApproving(p)}>
-                Review and approve
+                {t("settings.plugins.review")}
               </Button>
             )}
             {!p.error && !p.needs_approval && <Switch checked={p.enabled} onCheckedChange={(v) => void act(() => PluginService.SetEnabled(p.name, v))} />}
             <Button variant="ghost" size="xs" onClick={() => void PluginService.Logs(p.name).then((l) => setLogs({ name: p.name, lines: l ?? [] }))}>
-              Logs
+              {t("settings.plugins.logs")}
             </Button>
-            <Button variant="ghost" size="icon-sm" title="Remove" onClick={() => void act(() => PluginService.Remove(p.name))}>
+            <Button variant="ghost" size="icon-sm" title={t("common.remove")} onClick={() => void act(() => PluginService.Remove(p.name))}>
               <Trash2Icon className="text-destructive" />
             </Button>
           </div>
           {p.error ? <p className="mt-1 text-xs text-destructive">{p.error}</p> : <p className="mt-1 text-sm text-muted-foreground">{p.description}</p>}
           {logs?.name === p.name && (
-            <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs">{logs.lines.join("\n") || "(no output)"}</pre>
+            <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs">{logs.lines.join("\n") || t("settings.plugins.noOutput")}</pre>
           )}
         </div>
       ))}
       {approving && (
         <Dialog open onOpenChange={(o) => !o && setApproving(null)}>
           <DialogContent>
-            <DialogTitle>Approve {approving.name}?</DialogTitle>
+            <DialogTitle>{t("settings.plugins.approveTitle", { name: approving.name })}</DialogTitle>
             <div className="flex flex-col gap-2 text-sm">
               <p className="text-muted-foreground">{approving.description}</p>
-              <PermList title="It may read" items={approving.permissions?.read} />
-              <PermList title="It may change (only in actions you confirm, never on production)" items={approving.permissions?.write} />
-              <PermList title="It adds panels for" items={(approving.contributes?.details ?? []).map((d) => (d.group ? `${d.group}/` : "") + d.kind)} />
-              <PermList title="Actions" items={(approving.contributes?.actions ?? []).map((a) => `${a.title}${a.write ? " (changes the cluster)" : ""}`)} />
-              <PermList title="Commands" items={(approving.contributes?.commands ?? []).map((c) => c.title)} />
+              <PermList title={t("settings.plugins.mayRead")} items={approving.permissions?.read} />
+              <PermList title={t("settings.plugins.mayChange")} items={approving.permissions?.write} />
+              <PermList title={t("settings.plugins.panels")} items={(approving.contributes?.details ?? []).map((d) => (d.group ? `${d.group}/` : "") + d.kind)} />
+              <PermList title={t("settings.plugins.actions")} items={(approving.contributes?.actions ?? []).map((a) => (a.write ? t("settings.plugins.changesCluster", { title: a.title }) : a.title))} />
+              <PermList title={t("settings.plugins.commands")} items={(approving.contributes?.commands ?? []).map((c) => c.title)} />
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setApproving(null)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 onClick={() =>
@@ -535,7 +553,7 @@ function PluginsSection({ onChanged }: { onChanged: () => void }) {
                   })
                 }
               >
-                Approve and turn on
+                {t("settings.plugins.approve")}
               </Button>
             </div>
           </DialogContent>

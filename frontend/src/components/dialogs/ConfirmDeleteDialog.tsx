@@ -2,21 +2,23 @@
 import type { ConnectionView } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useT } from "@/i18n";
 
 export function ConfirmDeleteDialog(props: { conn: ConnectionView; onCancel: () => void; onConfirm: () => void }) {
+  const t = useT();
   return (
     <Dialog open onOpenChange={(o) => !o && props.onCancel()}>
       <DialogContent showClose={false}>
         <DialogHeader>
-          <DialogTitle>Delete {props.conn.name}?</DialogTitle>
-          <DialogDescription>This removes the connection, its stored credentials and its MCP settings. It cannot be undone.</DialogDescription>
+          <DialogTitle>{t("connection.delete.title", { name: props.conn.name })}</DialogTitle>
+          <DialogDescription>{t("connection.delete.description")}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={props.onCancel}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button variant="destructive" onClick={props.onConfirm}>
-            Delete
+            {t("common.delete")}
           </Button>
         </DialogFooter>
       </DialogContent>

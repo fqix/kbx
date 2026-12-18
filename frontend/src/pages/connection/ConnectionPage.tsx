@@ -6,6 +6,7 @@ import { ModeIcon, Notice, ProgressSteps, StatusDot } from "@/components/common"
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { useT } from "@/i18n";
 import { AUTH_LABELS, MODE_LABELS, type AuthType, type ConnStatus, type Mode } from "@/types";
 import { describeTarget } from "@/utils/connection";
 
@@ -28,6 +29,7 @@ export function ConnectionPage(props: {
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const t = useT();
   const c = props.conn;
   const res = props.status?.result;
   const auth = c.cluster?.auth.type as AuthType | undefined;
@@ -37,7 +39,7 @@ export function ConnectionPage(props: {
         <ModeIcon mode={c.mode} className="size-5" />
         <h1 className="text-xl font-semibold">{c.name}</h1>
         <StatusDot status={props.status?.state} />
-        {c.production && <Badge variant="destructive">production</Badge>}
+        {c.production && <Badge variant="destructive">{t("connection.page.production")}</Badge>}
         {c.exposed_to_mcp && (
           <Badge variant="success">
             <BotIcon /> MCP
@@ -45,10 +47,10 @@ export function ConnectionPage(props: {
         )}
         <div className="flex-1" />
         <Button variant="outline" size="sm" onClick={props.onTest} disabled={props.testing}>
-          <PlugZapIcon /> Test Connection
+          <PlugZapIcon /> {t("connection.page.test")}
         </Button>
         <Button variant="outline" size="sm" onClick={props.onEdit}>
-          <PencilIcon /> Edit
+          <PencilIcon /> {t("common.edit")}
         </Button>
         <Button variant="ghost" size="sm" className="text-destructive" onClick={props.onDelete}>
           <Trash2Icon />
@@ -57,12 +59,12 @@ export function ConnectionPage(props: {
 
       {(props.testing || props.steps.length > 0 || res) && (
         <Card>
-          <CardHeader>Connection test</CardHeader>
+          <CardHeader>{t("connection.page.testTitle")}</CardHeader>
           <CardContent className="flex flex-col gap-3">
             <ProgressSteps steps={props.steps} running={props.testing} />
             {res?.ok && (
               <Notice kind="success">
-                Connected: Kubernetes {res.version} ({res.platform}) in {res.seconds.toFixed(1)}s
+                {t("connection.page.connectedIn", { version: res.version, platform: res.platform, seconds: res.seconds.toFixed(1) })}
               </Notice>
             )}
             {res && !res.ok && (
@@ -75,25 +77,28 @@ export function ConnectionPage(props: {
       )}
 
       <Card>
-        <CardHeader>Connection</CardHeader>
+        <CardHeader>{t("connection.page.title")}</CardHeader>
         <CardContent className="divide-y py-1">
-          <Row label="Mode" value={MODE_LABELS[c.mode as Mode] ?? c.mode} />
-          <Row label="Target" value={<span className="font-mono text-xs">{describeTarget(c)}</span>} />
-          <Row label="Environment" value={c.env} />
-          <Row label="Default namespace" value={c.default_namespace} />
+          <Row label={t("connection.page.mode")} value={MODE_LABELS[c.mode as Mode] ?? c.mode} />
+          <Row label={t("connection.page.target")} value={<span className="font-mono text-xs">{describeTarget(c)}</span>} />
+          <Row label={t("connection.page.environment")} value={c.env} />
+          <Row label={t("connection.page.defaultNamespace")} value={c.default_namespace} />
           {c.mode !== "direct" && (
-            <Row label="Cluster credentials" value={c.remote?.cred_source === "kbx" ? "kept by kbx" : `remote kubeconfig ${c.remote?.kubeconfig_path || "(default)"}`} />
+            <Row
+              label={t("connection.page.clusterCredentials")}
+              value={c.remote?.cred_source === "kbx" ? t("connection.page.keptByKbx") : t("connection.page.remoteKubeconfig", { path: c.remote?.kubeconfig_path || t("connection.page.remoteKubeconfigDefault") })}
+            />
           )}
-          {auth && <Row label="Authentication" value={AUTH_LABELS[auth] ?? auth} />}
-          {c.cluster?.auth.exec && <Row label="Exec command" value={<span className="font-mono text-xs">{[c.cluster.auth.exec.command, ...(c.cluster.auth.exec.args ?? [])].join(" ")}</span>} />}
-          {c.cluster?.insecure_skip_tls && <Row label="TLS" value={<span className="text-warning">verification disabled</span>} />}
-          {c.cluster?.proxy_url && <Row label="Proxy" value={c.cluster.proxy_url} />}
-          <Row label="kbx-mcp credentials" value={c.mcp_auth ? `separate (${AUTH_LABELS[c.mcp_auth.type as AuthType]})` : undefined} />
-          <Row label="Note" value={c.note} />
+          {auth && <Row label={t("connection.page.authentication")} value={AUTH_LABELS[auth] ?? auth} />}
+          {c.cluster?.auth.exec && <Row label={t("connection.page.execCommand")} value={<span className="font-mono text-xs">{[c.cluster.auth.exec.command, ...(c.cluster.auth.exec.args ?? [])].join(" ")}</span>} />}
+          {c.cluster?.insecure_skip_tls && <Row label={t("connection.page.tls")} value={<span className="text-warning">{t("connection.page.verificationDisabled")}</span>} />}
+          {c.cluster?.proxy_url && <Row label={t("connection.page.proxy")} value={c.cluster.proxy_url} />}
+          <Row label={t("connection.page.mcpCredentials")} value={c.mcp_auth ? t("connection.page.separate", { auth: AUTH_LABELS[c.mcp_auth.type as AuthType] }) : undefined} />
+          <Row label={t("connection.page.note")} value={c.note} />
         </CardContent>
       </Card>
 
-      <Notice kind="info">Expand the connection in the sidebar to browse its resources.</Notice>
+      <Notice kind="info">{t("connection.page.browseHint")}</Notice>
     </div>
   );
 }

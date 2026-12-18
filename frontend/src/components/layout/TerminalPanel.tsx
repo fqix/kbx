@@ -8,6 +8,7 @@ import { BrowseService, type ConnectionView } from "@/api";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
+import { t, useT } from "@/i18n";
 import { NodeTerminal, TerminalSession, TerminalView } from "@/pages/object/TerminalView";
 import { CreateResourceView } from "@/pages/resource/CreateResourceView";
 import { cn } from "@/utils";
@@ -28,9 +29,9 @@ export interface TerminalOpener {
 export const TerminalContext = createContext<TerminalOpener | null>(null);
 
 export function useTerminals(): TerminalOpener {
-  const t = useContext(TerminalContext);
-  if (!t) throw new Error("useTerminals outside TerminalContext");
-  return t;
+  const opener = useContext(TerminalContext);
+  if (!opener) throw new Error("useTerminals outside TerminalContext");
+  return opener;
 }
 
 export const TOGGLE_SHORTCUT = "Ctrl+`";
@@ -38,16 +39,16 @@ export const TOGGLE_SHORTCUT = "Ctrl+`";
 const HEIGHT_KEY = "kbx.terminal.height";
 const MIN_HEIGHT = 120;
 
-function entryTitle(t: TerminalEntry, conn: string): string {
-  switch (t.kind) {
+function entryTitle(e: TerminalEntry, conn: string): string {
+  switch (e.kind) {
     case "local":
-      return `Terminal ${t.n} · ${conn}`;
+      return t("shell.terminal.local", { n: e.n, conn });
     case "create":
-      return `Create resource${t.n > 1 ? ` ${t.n}` : ""} · ${conn}`;
+      return e.n > 1 ? t("shell.terminal.createN", { n: e.n, conn }) : t("shell.terminal.create", { conn });
     case "pod":
-      return `${t.pod} · ${conn}`;
+      return `${e.pod} · ${conn}`;
     case "node":
-      return `Node ${t.node} · ${conn}`;
+      return t("shell.terminal.node", { node: e.node, conn });
   }
 }
 
@@ -65,6 +66,7 @@ export function TerminalPanel(props: {
   onToggle: () => void;
   onToggleMaximized: () => void;
 }) {
+  useT();
   const [height, setHeight] = useState(() => Number(localStorage.getItem(HEIGHT_KEY)) || 280);
   const panel = useRef<HTMLDivElement>(null);
   const connById = (id: string) => props.connections.find((c) => c.id === id);
@@ -99,15 +101,15 @@ export function TerminalPanel(props: {
       {props.open && !full && <div className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-row-resize" onPointerDown={startResize} />}
       <div className={cn("flex h-8 shrink-0 items-center gap-px bg-sidebar px-1", props.open && "border-b")}>
         <div className="flex min-w-0 flex-1 items-center gap-px overflow-x-auto">
-          {props.entries.map((t) => {
-            const conn = connById(t.connId);
-            const active = t.id === props.activeId;
-            const Icon = t.kind === "local" ? SquareTerminalIcon : t.kind === "create" ? FilePlusIcon : ServerIcon;
+          {props.entries.map((entry) => {
+            const conn = connById(entry.connId);
+            const active = entry.id === props.activeId;
+            const Icon = entry.kind === "local" ? SquareTerminalIcon : entry.kind === "create" ? FilePlusIcon : ServerIcon;
             return (
               <div
-                key={t.id}
-                onClick={() => props.onActivate(t.id)}
-                onAuxClick={(e) => e.button === 1 && props.onClose(t.id)}
+                key={entry.id}
+                onClick={() => props.onActivate(entry.id)}
+                onAuxClick={(e) => e.button === 1 && props.onClose(entry.id)}
                 className={cn(
                   "group flex h-7 max-w-[260px] min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md px-2 text-xs",
                   active ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:bg-sidebar-accent",
@@ -115,14 +117,14 @@ export function TerminalPanel(props: {
                 )}
               >
                 <Icon className="size-3.5 shrink-0" />
-                <span className="truncate">{entryTitle(t, conn?.name ?? "?")}</span>
+                <span className="truncate">{entryTitle(entry, conn?.name ?? "?")}</span>
                 <button
                   className={cn("rounded-sm p-0.5 hover:bg-accent", active ? "opacity-70" : "opacity-0 group-hover:opacity-70")}
                   onClick={(e) => {
                     e.stopPropagation();
-                    props.onClose(t.id);
+                    props.onClose(entry.id);
                   }}
-                  aria-label="Close tab"
+                  aria-label={t("shell.terminal.closeTab")}
                 >
                   <XIcon className="size-3" />
                 </button>
@@ -130,33 +132,33 @@ export function TerminalPanel(props: {
             );
           })}
           <DropdownMenu>
-            <Tip label={props.newFor ? `New in ${props.newFor.name}` : "Select a connection first"}>
+            <Tip label={props.newFor ? t("shell.terminal.newIn", { name: props.newFor.name }) : t("shell.terminal.selectFirst")}>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" disabled={!props.newFor} aria-label="New">
+                <Button variant="ghost" size="icon-sm" disabled={!props.newFor} aria-label={t("shell.terminal.new")}>
                   <PlusIcon />
                 </Button>
               </DropdownMenuTrigger>
             </Tip>
             <DropdownMenuContent align="start" side="top">
               <DropdownMenuItem onSelect={props.onNewTerminal}>
-                <SquareTerminalIcon /> Terminal Session
+                <SquareTerminalIcon /> {t("shell.terminal.session")}
               </DropdownMenuItem>
               <DropdownMenuItem disabled={readOnly} onSelect={props.onCreateResource}>
-                <FilePlusIcon /> Create resource
-                {readOnly && <span className="ml-auto pl-3 text-[10px] text-muted-foreground">read-only</span>}
+                <FilePlusIcon /> {t("shell.terminal.createResource")}
+                {readOnly && <span className="ml-auto pl-3 text-[10px] text-muted-foreground">{t("common.readOnly")}</span>}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
         {props.open && (
-          <Tip label={props.maximized ? "Restore panel size" : "Maximize panel"}>
-            <Button variant="ghost" size="icon-sm" onClick={props.onToggleMaximized} aria-label={props.maximized ? "Restore panel size" : "Maximize panel"}>
+          <Tip label={props.maximized ? t("shell.terminal.restore") : t("shell.terminal.maximize")}>
+            <Button variant="ghost" size="icon-sm" onClick={props.onToggleMaximized} aria-label={props.maximized ? t("shell.terminal.restore") : t("shell.terminal.maximize")}>
               {props.maximized ? <Minimize2Icon /> : <Maximize2Icon />}
             </Button>
           </Tip>
         )}
-        <Tip label={`${props.open ? "Collapse" : "Expand"} panel (${TOGGLE_SHORTCUT})`}>
-          <Button variant="ghost" size="icon-sm" onClick={props.onToggle} aria-label={props.open ? "Collapse terminal panel" : "Expand terminal panel"}>
+        <Tip label={t(props.open ? "shell.terminal.collapse" : "shell.terminal.expand", { shortcut: TOGGLE_SHORTCUT })}>
+          <Button variant="ghost" size="icon-sm" onClick={props.onToggle} aria-label={props.open ? t("shell.terminal.collapseAria") : t("shell.terminal.expandAria")}>
             {props.open ? <ChevronDownIcon /> : <ChevronUpIcon />}
           </Button>
         </Tip>
@@ -164,26 +166,26 @@ export function TerminalPanel(props: {
       <div hidden={!props.open} className="relative min-h-0 flex-1">
         {props.entries.length === 0 && (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-            No terminals. Use + for a terminal session, or Shell on a pod or node.
+            {t("shell.terminal.empty")}
           </div>
         )}
-        {props.entries.map((t) => {
-          const conn = connById(t.connId);
+        {props.entries.map((entry) => {
+          const conn = connById(entry.connId);
           if (!conn) return null;
           return (
-            <div key={t.id} className={cn("absolute inset-0", t.id !== props.activeId && "invisible")}>
-              {t.kind === "local" ? (
+            <div key={entry.id} className={cn("absolute inset-0", entry.id !== props.activeId && "invisible")}>
+              {entry.kind === "local" ? (
                 <TerminalSession
-                  sessionKey={t.id}
+                  sessionKey={entry.id}
                   start={(stream, cols, rows) => BrowseService.StartLocalTerminal(stream, conn.id, cols, rows)}
-                  hint="your shell, with KUBECONFIG pointing at this connection through kbx"
+                  hint={t("shell.terminal.localHint")}
                 />
-              ) : t.kind === "create" ? (
+              ) : entry.kind === "create" ? (
                 <CreateResourceView conn={conn} />
-              ) : t.kind === "pod" ? (
-                <TerminalView conn={conn} namespace={t.namespace} pod={t.pod} reopen={t.reopen} />
+              ) : entry.kind === "pod" ? (
+                <TerminalView conn={conn} namespace={entry.namespace} pod={entry.pod} reopen={entry.reopen} />
               ) : (
-                <NodeTerminal conn={conn} node={t.node} reopen={t.reopen} />
+                <NodeTerminal conn={conn} node={entry.node} reopen={entry.reopen} />
               )}
             </div>
           );

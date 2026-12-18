@@ -5,6 +5,7 @@ import { UpdateBadge } from "@/components/common/Updates";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
 import { cn } from "@/utils";
 
 // Only the macOS window hides its title bar (cmd/kbx/main.go); elsewhere the
@@ -20,36 +21,37 @@ export function AppToolbar(props: {
   onSettings: () => void;
   onRefresh: () => void;
 }) {
+  const t = useT();
   return (
     <header className={cn("flex h-10 shrink-0 items-center gap-1 border-b bg-background px-2", isMac && "drag-region pl-[78px]")}>
       <Button variant="ghost" size="xs" onClick={props.onNewConnection}>
-        <PlusIcon /> New Connection
+        <PlusIcon /> {t("shell.toolbar.newConnection")}
       </Button>
       <Button variant="ghost" size="xs" onClick={props.onImport}>
-        <FileDownIcon /> Import kubeconfig
+        <FileDownIcon /> {t("shell.toolbar.importKubeconfig")}
       </Button>
       <Button variant="ghost" size="xs" onClick={props.onMCP}>
-        <BotIcon /> MCP
+        <BotIcon /> {t("shell.toolbar.mcp")}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="xs">
-            More <ChevronDownIcon className="size-3" />
+            {t("shell.toolbar.more")} <ChevronDownIcon className="size-3" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <DropdownMenuItem onSelect={props.onRefresh}>Reload connections</DropdownMenuItem>
-          <DropdownMenuItem onSelect={props.onSettings}>Settings…</DropdownMenuItem>
+          <DropdownMenuItem onSelect={props.onRefresh}>{t("shell.toolbar.reloadConnections")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={props.onSettings}>{t("shell.toolbar.settings")}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="flex-1" />
       <UpdateBadge onClick={props.onSettings} />
-      <Tip label={props.dark ? "Light theme" : "Dark theme"}>
+      <Tip label={props.dark ? t("shell.toolbar.lightTheme") : t("shell.toolbar.darkTheme")}>
         <Button variant="ghost" size="icon-sm" onClick={props.onToggleTheme}>
           {props.dark ? <SunIcon /> : <MoonIcon />}
         </Button>
       </Tip>
-      <Tip label="Settings">
+      <Tip label={t("common.settings")}>
         <Button variant="ghost" size="icon-sm" onClick={props.onSettings}>
           <SettingsIcon />
         </Button>

@@ -1,0 +1,38 @@
+// English UI strings: the cluster overview page.
+export const overview = {
+  title: "Overview",
+  refreshes: "refreshes every 30s",
+  couldNotLoad: "Could not load {what}",
+  truncated: "Some lists are large; only their first 20000 objects are counted.",
+  memory: "Memory",
+  cores: "{value} cores",
+  namespaceMetrics: "Metrics of {namespace}",
+  clusterMetrics: "Cluster metrics",
+  nodes: {
+    totalsForAll: "Node totals are shown for all namespaces.",
+    cannotList: "Nodes cannot be listed with this connection.",
+    ready: "/ {total} ready",
+    notReady: "{count} not ready",
+    cordoned: "{count} cordoned",
+    healthy: "All nodes healthy",
+  },
+  usage: {
+    used: "used",
+    requested: "requested",
+    usage: "Usage",
+    requests: "Requests",
+    limits: "Limits",
+    allocatable: "Allocatable",
+    capacity: "Capacity",
+    live: "Usage is live, from metrics-server.",
+    notLive: "No live usage: metrics-server is not reachable.",
+  },
+  warnings: {
+    title: "Warnings",
+    titleCount: "Warnings ({count})",
+    none: "No warning events.",
+    lastSeen: "Last seen",
+    object: "Object",
+    count: "Count",
+  },
+};

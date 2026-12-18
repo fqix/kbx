@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import { BrowseService, errorMessage, type MetricsRequest, type MetricsResult, type MetricSeries } from "@/api";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { formatBytes, formatCores } from "@/utils/k8s";
 
@@ -18,6 +19,7 @@ const REFRESH_MS = 60_000;
 type Req = Omit<MetricsRequest, "minutes">;
 
 export function MetricsCharts({ request, className }: { request: Req; className?: string }) {
+  const t = useT();
   const [minutes, setMinutes] = useState(60);
   const [result, setResult] = useState<MetricsResult | null>(null);
   const [error, setError] = useState("");
@@ -34,16 +36,16 @@ export function MetricsCharts({ request, className }: { request: Req; className?
         })
         .catch((e) => alive && setError(errorMessage(e)));
     void load();
-    const t = window.setInterval(() => document.visibilityState === "visible" && void load(), REFRESH_MS);
+    const timer = window.setInterval(() => document.visibilityState === "visible" && void load(), REFRESH_MS);
     return () => {
       alive = false;
-      window.clearInterval(t);
+      window.clearInterval(timer);
     };
   }, [key, minutes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <p className="text-sm text-destructive">{error}</p>;
-  if (!result) return <p className="text-sm text-muted-foreground">Loading metrics…</p>;
-  if (!result.available) return <p className="text-sm text-muted-foreground">No metrics history: {result.error}</p>;
+  if (!result) return <p className="text-sm text-muted-foreground">{t("details.metrics.loading")}</p>;
+  if (!result.available) return <p className="text-sm text-muted-foreground">{t("details.metrics.unavailable", { error: result.error })}</p>;
   const series = (name: string) => result.series?.find((s) => s.name === name);
   const time = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], minutes > 1440 ? { month: "numeric", day: "numeric" } : { hour: "2-digit", minute: "2-digit" });
   return (
@@ -54,15 +56,15 @@ export function MetricsCharts({ request, className }: { request: Req; className?
             {r.label}
           </Button>
         ))}
-        <span className="ml-auto text-[11px] text-muted-foreground">from {result.source}</span>
+        <span className="ml-auto text-[11px] text-muted-foreground">{t("details.metrics.from", { source: result.source })}</span>
       </div>
-      <Chart title="CPU" lines={[{ s: series("cpu"), color: "var(--info)", label: "used" }]} format={formatCores} time={time} />
-      <Chart title="Memory" lines={[{ s: series("memory"), color: "var(--success)", label: "working set" }]} format={formatBytes} time={time} />
+      <Chart title="CPU" lines={[{ s: series("cpu"), color: "var(--info)", label: t("details.metrics.used") }]} format={formatCores} time={time} />
+      <Chart title={t("details.metrics.memory")} lines={[{ s: series("memory"), color: "var(--success)", label: t("details.metrics.workingSet") }]} format={formatBytes} time={time} />
       <Chart
-        title="Network"
+        title={t("details.metrics.network")}
         lines={[
-          { s: series("net_rx"), color: "var(--info)", label: "received" },
-          { s: series("net_tx"), color: "var(--warning)", label: "sent" },
+          { s: series("net_rx"), color: "var(--info)", label: t("details.metrics.received") },
+          { s: series("net_tx"), color: "var(--warning)", label: t("details.metrics.sent") },
         ]}
         format={(v) => `${formatBytes(v)}/s`}
         time={time}
@@ -72,6 +74,7 @@ export function MetricsCharts({ request, className }: { request: Req; className?
 }
 
 function Chart(props: { title: string; lines: { s?: MetricSeries; color: string; label: string }[]; format: (v: number) => string; time: (ts: number) => string }) {
+  const t = useT();
   // merge the series on their timestamps
   const rows = new Map<number, Record<string, number>>();
   props.lines.forEach((l, i) => {
@@ -98,7 +101,7 @@ function Chart(props: { title: string; lines: { s?: MetricSeries; color: string;
         ))}
       </div>
       {data.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No data in this range.</p>
+        <p className="text-xs text-muted-foreground">{t("details.metrics.noData")}</p>
       ) : (
         <ResponsiveContainer width="100%" height={110}>
         <AreaChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>

@@ -6,6 +6,7 @@ import { ModeIcon, StatusDot } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tip } from "@/components/ui/tooltip";
+import { useT } from "@/i18n";
 import type { ConnStatus } from "@/types";
 import { MODE_LABELS, type Mode } from "@/types";
 import { maskedTarget } from "@/utils/connection";
@@ -32,21 +33,22 @@ export function WelcomePage(props: {
   onMCP: () => void;
   onSettings: () => void;
 }) {
+  const t = useT();
   const conns = props.connections;
   const remoteHosts = new Set(conns.filter((c) => c.mode !== "direct").map((c) => c.ssh?.host ?? c.tsh?.node)).size;
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5 px-8 py-10">
       <div className="grid grid-cols-3 gap-4">
-        <Stat icon={<LayersIcon className="size-3.5" />} label="Connections" value={conns.length} />
-        <Stat icon={<BotIcon className="size-3.5" />} label="Exposed to MCP" value={conns.filter((c) => c.exposed_to_mcp).length} />
-        <Stat icon={<ServerCogIcon className="size-3.5" />} label="Remote hosts" value={remoteHosts} />
+        <Stat icon={<LayersIcon className="size-3.5" />} label={t("welcome.connections")} value={conns.length} />
+        <Stat icon={<BotIcon className="size-3.5" />} label={t("welcome.exposed")} value={conns.filter((c) => c.exposed_to_mcp).length} />
+        <Stat icon={<ServerCogIcon className="size-3.5" />} label={t("welcome.remoteHosts")} value={remoteHosts} />
       </div>
 
       <div className="grid grid-cols-[1.6fr_1fr] gap-4">
         <Card>
-          <CardHeader>Quick Start</CardHeader>
+          <CardHeader>{t("welcome.quickStart")}</CardHeader>
           {conns.length === 0 ? (
-            <CardContent className="text-muted-foreground">No connections yet. Create one, or import a kubeconfig.</CardContent>
+            <CardContent className="text-muted-foreground">{t("welcome.noConnections")}</CardContent>
           ) : (
             <ul className="divide-y">
               {conns.slice(0, 6).map((c) => (
@@ -61,7 +63,7 @@ export function WelcomePage(props: {
                       {MODE_LABELS[c.mode as Mode] ?? c.mode} · {maskedTarget(c)}
                     </div>
                   </div>
-                  <Tip label="Open">
+                  <Tip label={t("welcome.open")}>
                     <Button variant="ghost" size="icon-sm">
                       <PlugIcon />
                     </Button>
@@ -73,22 +75,22 @@ export function WelcomePage(props: {
         </Card>
 
         <Card>
-          <CardHeader>Shortcuts</CardHeader>
+          <CardHeader>{t("welcome.shortcuts")}</CardHeader>
           <CardContent className="flex flex-col gap-1 p-2">
             <Button variant="ghost" className="justify-start" onClick={props.onNewConnection}>
-              <PlusIcon /> New Connection
+              <PlusIcon /> {t("shell.toolbar.newConnection")}
             </Button>
             <Button variant="ghost" className="justify-start" onClick={props.onImport}>
-              <FileDownIcon /> Import kubeconfig
+              <FileDownIcon /> {t("shell.toolbar.importKubeconfig")}
             </Button>
             <Button variant="ghost" className="justify-start" onClick={props.onMCP}>
-              <BotIcon /> MCP permissions
+              <BotIcon /> {t("welcome.mcpPermissions")}
             </Button>
             <Button variant="ghost" className="justify-start" onClick={props.onSettings}>
-              <SettingsIcon /> Settings
+              <SettingsIcon /> {t("common.settings")}
             </Button>
             <p className="mt-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-              Select a connection on the left to test it; double-click tests it right away.
+              {t("welcome.testHint")}
             </p>
           </CardContent>
         </Card>
@@ -97,29 +99,29 @@ export function WelcomePage(props: {
       <Card>
         <CardContent className="flex flex-col gap-2">
           <div className="flex items-center gap-2 font-medium">
-            <BotIcon className="size-4 text-muted-foreground" /> AI Agent Integration
+            <BotIcon className="size-4 text-muted-foreground" /> {t("welcome.aiTitle")}
           </div>
           <p className="text-sm text-muted-foreground">
-            Let Claude Code query the clusters you expose under MCP, within the limits you set (read-only unless you allow writes). Register kbx-mcp once:
+            {t("welcome.aiHint")}
           </p>
           {props.mcp && !props.mcp.installed && (
             <p className="text-xs text-warning">
-              kbx-mcp is not installed yet.{" "}
+              {t("welcome.notInstalled")}{" "}
               <Button variant="link" size="xs" className="h-auto p-0 text-xs" onClick={props.onSettings}>
-                {props.mcp.can_install ? "Install it from Settings" : "See Settings"}
+                {props.mcp.can_install ? t("welcome.installFromSettings") : t("welcome.seeSettings")}
               </Button>
             </p>
           )}
           {props.mcp && (
             <div className="flex items-center gap-2">
               <code className="selectable min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1 font-mono text-xs">{props.mcp.command}</code>
-              <Tip label="Copy">
+              <Tip label={t("common.copy")}>
                 <Button variant="ghost" size="icon-sm" onClick={() => void Clipboard.SetText(props.mcp!.command)}>
                   <CopyIcon />
                 </Button>
               </Tip>
               <Button variant="link" size="xs" onClick={props.onMCP}>
-                Permissions
+                {t("welcome.permissions")}
               </Button>
             </div>
           )}

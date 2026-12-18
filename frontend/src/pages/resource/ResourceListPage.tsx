@@ -34,7 +34,8 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Input } from "@/components/ui/input";
 import { Tip } from "@/components/ui/tooltip";
 import { useTerminals } from "@/components/layout/TerminalPanel";
-import { ObjectDrawer, PRODUCTION_TIP, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
+import { useT } from "@/i18n";
+import { ObjectDrawer, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
 import { cn } from "@/utils";
 import { cellTone, formatBytes, formatCores, targetKey, TONE_TEXT, type DrawerTab, type ObjectTarget } from "@/utils/k8s";
 
@@ -58,6 +59,7 @@ const USAGE_KINDS: Record<string, "pods" | "nodes"> = { pods: "pods", nodes: "no
 const USAGE_REFRESH_MS = 30_000;
 
 export function ResourceListPage(props: { conn: ConnectionView; resource: string; title: string; namespaced: boolean }) {
+  const t = useT();
   const { conn, resource } = props;
   const readOnly = !!conn.production;
   const terminals = useTerminals();
@@ -158,8 +160,8 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
   useEffect(() => {
     setUsage(null);
     void loadUsage();
-    const t = window.setInterval(() => document.visibilityState === "visible" && void loadUsage(), USAGE_REFRESH_MS);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => document.visibilityState === "visible" && void loadUsage(), USAGE_REFRESH_MS);
+    return () => window.clearInterval(timer);
   }, [loadUsage]);
   // a changed list (a new pod, say) refreshes usage too, at most every 10s
   useEffect(() => {
@@ -231,14 +233,14 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
         <span className="font-semibold">{props.title}</span>
         {props.namespaced && nsError && (
-          <Tip label={`Namespaces cannot be listed (${nsError}); type one or more, comma separated, or leave empty for all`}>
+          <Tip label={t("resource.list.nsUnlistable", { error: nsError })}>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 setSelectedNS(splitNS(nsInput));
               }}
             >
-              <Input className="h-8 w-44" placeholder="namespace" value={nsInput} onChange={(e) => setNsInput(e.target.value)} onBlur={() => setSelectedNS(splitNS(nsInput))} />
+              <Input className="h-8 w-44" placeholder={t("resource.list.nsPlaceholder")} value={nsInput} onChange={(e) => setNsInput(e.target.value)} onBlur={() => setSelectedNS(splitNS(nsInput))} />
             </form>
           </Tip>
         )}
@@ -250,44 +252,44 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
             setLabels(labelInput.trim());
           }}
         >
-          <Input className="h-8 w-56 font-mono text-xs" placeholder="label selector, e.g. app=web" value={labelInput} onChange={(e) => setLabelInput(e.target.value)} />
+          <Input className="h-8 w-56 font-mono text-xs" placeholder={t("resource.list.labelPlaceholder")} value={labelInput} onChange={(e) => setLabelInput(e.target.value)} />
         </form>
         <div className="flex h-8 items-center gap-1.5 rounded-md border px-2">
           <SearchIcon className="size-3.5 text-muted-foreground" />
-          <input className="w-36 bg-transparent text-sm outline-none" placeholder="Filter by name" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input className="w-36 bg-transparent text-sm outline-none" placeholder={t("resource.list.filterPlaceholder")} value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
         <div className="flex-1" />
         {picked.size > 0 && (
           <>
-            <span className="text-xs text-muted-foreground">{picked.size} selected</span>
-            <Tip label={readOnly ? PRODUCTION_TIP : "Delete the selected objects"}>
+            <span className="text-xs text-muted-foreground">{t("resource.list.selected", { count: picked.size })}</span>
+            <Tip label={readOnly ? t("object.productionTip") : t("resource.list.deleteSelected")}>
               <span>
                 <Button variant="ghost" size="xs" className="text-destructive" disabled={readOnly} onClick={() => setBatchDelete(true)}>
-                  <Trash2Icon /> Delete
+                  <Trash2Icon /> {t("common.delete")}
                 </Button>
               </span>
             </Tip>
             <Button variant="ghost" size="xs" onClick={() => setPicked(new Set())}>
-              Clear
+              {t("resource.list.clear")}
             </Button>
           </>
         )}
-        <Tip label={readOnly ? PRODUCTION_TIP : "Create or update objects from YAML"}>
+        <Tip label={readOnly ? t("object.productionTip") : t("resource.list.applyTip")}>
           <span>
             <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setApplying(true)}>
-              <FilePlus2Icon /> Apply YAML
+              <FilePlus2Icon /> {t("resource.list.applyYaml")}
             </Button>
           </span>
         </Tip>
         {applying && <ApplyDialog conn={conn} namespace={scope.length === 1 ? scope[0] : ""} onClose={() => setApplying(false)} />}
         {live && (
-          <Tip label="Updates live through a watch">
+          <Tip label={t("resource.list.liveTip")}>
             <span className="flex items-center gap-1 text-xs text-success">
-              <RadioIcon className="size-3.5" /> live
+              <RadioIcon className="size-3.5" /> {t("resource.list.live")}
             </span>
           </Tip>
         )}
-        <Tip label="Reload">
+        <Tip label={t("common.reload")}>
           <Button variant="ghost" size="icon-sm" onClick={() => void load()}>
             {loading ? <LoaderCircleIcon className="animate-spin" /> : <RefreshCwIcon />}
           </Button>
@@ -302,7 +304,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
               <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
                 <tr>
                   <th className="w-8 pl-3">
-                    <Checkbox checked={allPicked} onCheckedChange={(v) => setPicked(v === true ? new Set(rows.map(rowKey)) : new Set())} aria-label="Select all" />
+                    <Checkbox checked={allPicked} onCheckedChange={(v) => setPicked(v === true ? new Set(rows.map(rowKey)) : new Set())} aria-label={t("resource.list.selectAll")} />
                   </th>
                   {showNS && header("Namespace", -1)}
                   {columns.map((c, i) => header(c, i))}
@@ -323,7 +325,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                         onClick={() => setDrawer([target(r)])}
                       >
                         <td className="w-8 pl-3" onClick={(e) => e.stopPropagation()}>
-                          <Checkbox checked={picked.has(rowKey(r))} onCheckedChange={() => togglePick(r)} aria-label={`Select ${r.name}`} />
+                          <Checkbox checked={picked.has(rowKey(r))} onCheckedChange={() => togglePick(r)} aria-label={t("resource.list.selectRow", { name: r.name })} />
                         </td>
                         {showNS && <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{r.namespace}</td>}
                         {r.cells.map((c, i) => {
@@ -339,11 +341,11 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                     </ContextMenuTrigger>
                     <ContextMenuContent>
                       <ContextMenuItem onSelect={() => setDrawer([target(r)])}>
-                        <InfoIcon /> Details
+                        <InfoIcon /> {t("resource.list.details")}
                       </ContextMenuItem>
                       {kind === "Pod" && (
                         <ContextMenuItem onSelect={() => setDrawer([target(r, "logs")])}>
-                          <ScrollTextIcon /> Logs
+                          <ScrollTextIcon /> {t("resource.list.logs")}
                         </ContextMenuItem>
                       )}
                       {kind === "Pod" && (
@@ -355,24 +357,24 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                         <FileCode2Icon /> YAML
                       </ContextMenuItem>
                       <ContextMenuItem onSelect={() => setDrawer([target(r, "events")])}>
-                        <ListIcon /> Events
+                        <ListIcon /> {t("resource.list.events")}
                       </ContextMenuItem>
                       <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(r.name)}>
-                        <CopyIcon /> Copy name
+                        <CopyIcon /> {t("resource.list.copyName")}
                       </ContextMenuItem>
                       <ContextMenuSeparator />
                       {SCALABLE.includes(kind) && (
                         <ContextMenuItem disabled={readOnly} onSelect={() => setAction({ action: "scale", ref: objRef(r) })}>
-                          <ScalingIcon /> Scale
+                          <ScalingIcon /> {t("resource.list.scale")}
                         </ContextMenuItem>
                       )}
                       {RESTARTABLE.includes(kind) && (
                         <ContextMenuItem disabled={readOnly} onSelect={() => setAction({ action: "restart", ref: objRef(r) })}>
-                          <RotateCwIcon /> Restart
+                          <RotateCwIcon /> {t("resource.list.restart")}
                         </ContextMenuItem>
                       )}
                       <ContextMenuItem variant="destructive" disabled={readOnly} onSelect={() => setAction({ action: "delete", ref: objRef(r) })}>
-                        <Trash2Icon /> Delete
+                        <Trash2Icon /> {t("common.delete")}
                       </ContextMenuItem>
                     </ContextMenuContent>
                   </ContextMenu>
@@ -380,11 +382,15 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
               </tbody>
             </table>
           )}
-          {table && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">No {props.title.toLowerCase()} found.</p>}
+          {table && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">{t("resource.list.empty", { title: props.title.toLowerCase() })}</p>}
         </div>
         <div className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground">
-          {table ? `${rows.length}${rows.length !== table.rows.length ? ` of ${table.rows.length}` : ""} items` : ""}
-          {table?.more && <span className="ml-2 text-warning">only the first 2000 per namespace are shown; narrow the namespace or label selector</span>}
+          {table
+            ? rows.length !== table.rows.length
+              ? t("resource.list.itemsOf", { count: rows.length, total: table.rows.length })
+              : t("resource.list.items", { count: rows.length })
+            : ""}
+          {table?.more && <span className="ml-2 text-warning">{t("resource.list.more")}</span>}
         </div>
         <ObjectDrawer conn={conn} stack={drawer} version={listVersion} onNavigate={setDrawer} />
       </div>
@@ -418,8 +424,9 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
 
 /** Picks namespaces: all, or any set of them. */
 export function NamespacePicker(props: { all: string[]; selected: string[]; onChange: (ns: string[]) => void }) {
+  const t = useT();
   const { selected } = props;
-  const label = selected.length === 0 ? "All namespaces" : selected.length === 1 ? selected[0] : `${selected.length} namespaces`;
+  const label = selected.length === 0 ? t("common.allNamespaces") : selected.length === 1 ? selected[0] : t("resource.list.namespacesCount", { count: selected.length });
   const toggle = (ns: string) => props.onChange(selected.includes(ns) ? selected.filter((n) => n !== ns) : [...selected, ns].sort());
   return (
     <DropdownMenu>
@@ -430,7 +437,7 @@ export function NamespacePicker(props: { all: string[]; selected: string[]; onCh
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-80 w-56 overflow-y-auto">
-        <DropdownMenuItem onSelect={() => props.onChange([])}>All namespaces</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => props.onChange([])}>{t("common.allNamespaces")}</DropdownMenuItem>
         <DropdownMenuSeparator />
         {props.all.map((ns) => (
           <DropdownMenuCheckboxItem
