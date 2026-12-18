@@ -43,6 +43,10 @@ jobs:
             os: ubuntu-24.04-arm
           # cross-compiled: Wails needs no cgo on Windows
           - target: windows
+            arch: amd64
+            os: ubuntu-24.04
+          - target: windows
+            arch: arm64
             os: ubuntu-24.04
     runs-on: ${{ matrix.os }}
     defaults:
@@ -93,12 +97,10 @@ jobs:
       - name: Windows packages
         if: matrix.target == 'windows'
         run: |
-          KBX_AGENT_PKG_DIR=rel/agent KBX_MCP_DIR=rel scripts/package-windows.sh "$VERSION" amd64 arm64
-          for arch in amd64 arm64; do
-            name="dist/package/kbx-$VERSION-windows-$arch"
-            gh release upload "$GITHUB_REF_NAME" "$name-setup.exe" "$name.zip" "$name-update.zip" \
-              "dist/package/kbx-mcp-$VERSION-windows-$arch.exe"
-          done
+          KBX_AGENT_PKG_DIR=rel/agent KBX_MCP_DIR=rel scripts/package-windows.sh "$VERSION" "${{ matrix.arch }}"
+          name="dist/package/kbx-$VERSION-windows-${{ matrix.arch }}"
+          gh release upload "$GITHUB_REF_NAME" "$name-setup.exe" "$name.zip" "$name-update.zip" \
+            "dist/package/kbx-mcp-$VERSION-windows-${{ matrix.arch }}.exe"
 
   # The manifest in-app updates read: every update archive and every file kbx
   # installs next to its executable, signed with the release key. kbx finds it

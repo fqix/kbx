@@ -20,12 +20,23 @@ jobs:
         run: go vet ./internal/... ./cmd/kbx-mcp ./cmd/kbx-agent
       - name: go test
         run: go test -race ./internal/...
+
+  # kbx-mcp and kbx-agent ship for every platform, so they must build without cgo
+  cross:
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [darwin, linux, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - name: cross-compile kbx-mcp and kbx-agent
         run: |
-          for os in darwin linux windows; do
-            for arch in amd64 arm64; do
-              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./cmd/kbx-mcp ./cmd/kbx-agent
-            done
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=$arch go build ./cmd/kbx-mcp ./cmd/kbx-agent
           done
 
   gui:
