@@ -149,6 +149,7 @@ type AuthConfig struct {
 type SSHTarget struct {
     Host        string   // ~/.ssh/config 里的别名，或 user@host
     Port        int      // 0 表示由 ssh 配置决定
+    ProxyCommand string  // 空表示由 ssh 配置决定；单独成字段，因为 ExtraArgs 在界面上按空格切分
     ExtraArgs   []string // 例如 -J jump；GUI 里高级选项
 }
 
@@ -298,7 +299,7 @@ agent 启动后从 stdin 读取一行 JSON：
 - `cluster.Factory` 按连接 ID 缓存 `rest.Config`、`kubernetes.Interface`、`dynamic.Interface`、缓存型 discovery client；连接配置变更（按内容哈希）时重建。远端会话按 `Launcher.Key()` 复用。
 - direct 模式：
   - `Proxy` **必须显式设置**：有 `ProxyURL` 时用它，`UseEnvProxy` 为 true 时用 `http.ProxyFromEnvironment`，否则返回 `nil`。client-go 注释写明 Proxy 为 nil 时会用 `http.ProxyFromEnvironment`（依据：`client-go/rest/config.go:165-170`），不显式设置的话继承的 `HTTPS_PROXY` 会让请求悄悄绕到别处。
-  - kubeconfig 注释写明 socks5 不支持 spdy 流式接口（exec / attach / port-forward），v1 不涉及。
+  - SOCKS5 代理（`ProxyURL` 为 `socks5://`）下 exec、attach、port-forward 也可用：client-go v0.38 的 WebSocket 和 SPDY 传输都支持它（kubeconfig 注释里「不支持」的说法已过时），集成测试覆盖。集群域名由代理解析。代理地址里的密码和 kubeconfig 的 `proxy-url` 一样明文存在 `config.json`（0600），界面上打码。
 - 资源列表用服务端 Table（`Accept: application/json;as=Table;v=v1;g=meta.k8s.io`），列与 `kubectl get` 一致。
 - GUI 列表刷新用 list + watch（每个视图一个 watch，离开即停），不用 informer。
 - 「测试连接」：direct 请求 `/version`；远端模式逐步显示引导进度（会话建立 → 平台 → 安装 / 复用 agent → 就绪）再请求 `/version`。
@@ -471,7 +472,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 | 页面 | 内容 |
 |---|---|
-| 连接 | 按环境分组，生产红色标识；新建（粘贴 YAML 或 JSON 格式的 kubeconfig，选 context 和隧道：不使用 / SSH 端口转发 / SSH + kbx-agent；用 agent 时也可以改用远端主机上的 kubeconfig）/ 编辑（表单可切换成 YAML / JSON 文本，已存的密钥不显示）/ 导入 kubeconfig / 测试连接（逐步进度） |
+| 连接 | 按环境分组，生产红色标识；新建（粘贴 YAML 或 JSON 格式的 kubeconfig，选 context 和隧道：不使用 / SOCKS5 代理（存成 direct 加 `proxy_url`）/ SSH 端口转发 / SSH + kbx-agent；用 agent 时也可以改用远端主机上的 kubeconfig）/ 编辑（表单可切换成 YAML / JSON 文本，已存的密钥不显示）/ 导入 kubeconfig / 测试连接（逐步进度） |
 | 远端选择 | ssh-remote：从 `~/.ssh/config` 列出 Host 别名；再列出远端 kubeconfig 的 context |
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
 | 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换） |

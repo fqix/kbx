@@ -330,6 +330,11 @@ export interface RemoteKube {
 export interface SSHTarget {
     "host": string;
     "port"?: number;
+
+    /**
+     * connects ssh to the host, like in ssh_config; empty uses the ssh config
+     */
+    "proxy_command"?: string;
     "extra_args"?: string[] | null;
 }
 

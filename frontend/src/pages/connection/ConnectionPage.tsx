@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useT } from "@/i18n";
 import { AUTH_LABELS, MODE_LABELS, type AuthType, type ConnStatus, type Mode } from "@/types";
-import { connLabel, describeTarget } from "@/utils/connection";
+import { connLabel, describeTarget, withoutPassword } from "@/utils/connection";
 
 function Row(props: { label: string; value?: React.ReactNode }) {
   if (props.value === undefined || props.value === "" || props.value === null) return null;
@@ -105,7 +105,8 @@ export function ConnectionPage(props: {
           {auth && <Row label={t("connection.page.authentication")} value={AUTH_LABELS[auth] ?? auth} />}
           {c.cluster?.auth.exec && <Row label={t("connection.page.execCommand")} value={<span className="font-mono text-xs">{[c.cluster.auth.exec.command, ...(c.cluster.auth.exec.args ?? [])].join(" ")}</span>} />}
           {c.cluster?.insecure_skip_tls && <Row label={t("connection.page.tls")} value={<span className="text-warning">{t("connection.page.verificationDisabled")}</span>} />}
-          {c.cluster?.proxy_url && <Row label={t("connection.page.proxy")} value={c.cluster.proxy_url} />}
+          {c.cluster?.proxy_url && <Row label={t("connection.page.proxy")} value={withoutPassword(c.cluster.proxy_url)} />}
+          {c.ssh?.proxy_command && <Row label={t("connection.dialog.proxyCommand")} value={<span className="font-mono text-xs">{c.ssh.proxy_command}</span>} />}
           <Row label={t("connection.page.mcpCredentials")} value={c.mcp_auth ? t("connection.page.separate", { auth: AUTH_LABELS[c.mcp_auth.type as AuthType] }) : undefined} />
           <Row label={t("connection.page.note")} value={c.note} />
         </CardContent>

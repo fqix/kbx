@@ -84,7 +84,7 @@ func (s *termSink) waitEnd(t *testing.T, stream string) (string, service.TermEve
 }
 
 // TestStreams covers exec, port-forward, live usage and Helm releases over a
-// direct, an ssh-remote and an ssh-tunnel connection.
+// direct, an ssh-remote and an ssh-tunnel connection, and through a SOCKS5 proxy.
 func TestStreams(t *testing.T) {
 	dist, err := remote.LoadDist("it", "", env(t, "KBX_IT_AGENT_DIR"))
 	if err != nil {
@@ -104,6 +104,12 @@ func TestStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {
+		t.Fatal(err)
+	}
+	socks := tunnelConnection(t)
+	socks.Connection.Name, socks.Connection.Mode, socks.Connection.SSH = "socks5", model.ModeDirect, nil
+	socks.Connection.Cluster.ProxyURL = "socks5://" + socksProxy(t)
+	if _, err := conns.Save(socks); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := conns.List()

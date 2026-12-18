@@ -431,6 +431,9 @@ func (l *SSHLauncher) target() []string {
 	if l.Target.Port > 0 {
 		args = append(args, "-p", strconv.Itoa(l.Target.Port))
 	}
+	if l.Target.ProxyCommand != "" {
+		args = append(args, "-o", "ProxyCommand="+l.Target.ProxyCommand)
+	}
 	return append(args, l.Target.ExtraArgs...)
 }
 

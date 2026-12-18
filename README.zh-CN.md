@@ -132,11 +132,11 @@ flowchart LR
 
 | 模式 | 路径 | 凭据 |
 |---|---|---|
-| `direct` | kbx 直接访问 API server | 从 kubeconfig 导入 |
+| `direct` | kbx 直接访问 API server，也可以经 SOCKS5 或 HTTP 代理 | 从 kubeconfig 导入 |
 | `ssh-tunnel` | 经 SSH 主机的端口转发，把它当跳板机 | 从 kubeconfig 导入 |
 | `ssh-remote` | 经 SSH 主机上的 `kbx-agent` | 该主机上的 kubeconfig，或导入的凭据 |
 
-两种 SSH 方式都用系统的 `ssh`，你的配置、密钥和跳板机照常生效。`ssh-tunnel` 不在主机上运行任何程序；`ssh-remote` 会通过你自己的会话在主机上启动一个小 agent（`kbx-agent`），并经该会话的标准输入输出用 HTTP/2 与它通信。
+两种 SSH 方式都用系统的 `ssh`，你的配置、密钥和跳板机照常生效，也可以给单个连接设置 `ProxyCommand`。`ssh-tunnel` 不在主机上运行任何程序；`ssh-remote` 会通过你自己的会话在主机上启动一个小 agent（`kbx-agent`），并经该会话的标准输入输出用 HTTP/2 与它通信。
 
 ## 安全模型
 

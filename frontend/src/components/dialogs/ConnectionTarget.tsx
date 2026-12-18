@@ -63,6 +63,14 @@ export function HostFields({ conn, set }: Props) {
       <Field label={t("connection.dialog.port")} hint={t("connection.dialog.portHint")}>
         <Input inputMode="numeric" value={conn.ssh?.port || ""} onChange={(e) => set({ ssh: { ...conn.ssh!, port: Number(e.target.value) || 0 } })} />
       </Field>
+      <Field label={t("connection.dialog.proxyCommand")} hint={t("connection.dialog.proxyCommandHint")} className="col-span-2">
+        <Input
+          className="font-mono text-xs"
+          placeholder="nc -X 5 -x 127.0.0.1:1080 %h %p"
+          value={conn.ssh?.proxy_command ?? ""}
+          onChange={(e) => set({ ssh: { ...conn.ssh!, proxy_command: e.target.value } })}
+        />
+      </Field>
       <Field label={t("connection.dialog.sshArgs")} hint={t("connection.dialog.sshArgsHint")} className="col-span-2">
         <Input
           value={args}

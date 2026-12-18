@@ -115,9 +115,10 @@ type EnvVar struct {
 
 // SSHTarget is the remote host for ssh-remote and ssh-tunnel mode.
 type SSHTarget struct {
-	Host      string   `json:"host"`
-	Port      int      `json:"port,omitempty"`
-	ExtraArgs []string `json:"extra_args,omitempty"`
+	Host         string   `json:"host"`
+	Port         int      `json:"port,omitempty"`
+	ProxyCommand string   `json:"proxy_command,omitempty"` // connects ssh to the host, like in ssh_config; empty uses the ssh config
+	ExtraArgs    []string `json:"extra_args,omitempty"`
 }
 
 // RemoteKube describes the credentials the remote agent uses to reach the cluster.

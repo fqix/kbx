@@ -132,11 +132,11 @@ flowchart LR
 
 | Mode | Path | Credentials |
 |---|---|---|
-| `direct` | kbx talks to the API server | Imported from a kubeconfig |
+| `direct` | kbx talks to the API server, through a SOCKS5 or HTTP proxy if you set one | Imported from a kubeconfig |
 | `ssh-tunnel` | Through the port forwarding of an SSH host, like a jump host | Imported from a kubeconfig |
 | `ssh-remote` | Through `kbx-agent` on an SSH host | The kubeconfig on that host, or an imported one |
 
-Both SSH modes use the system `ssh` with your config, keys and jump hosts. With `ssh-tunnel` nothing runs on the host. With `ssh-remote` kbx starts a small agent, `kbx-agent`, there over your own session and speaks HTTP/2 to it over that session's standard input and output.
+Both SSH modes use the system `ssh` with your config, keys and jump hosts; a `ProxyCommand` can be set per connection. With `ssh-tunnel` nothing runs on the host. With `ssh-remote` kbx starts a small agent, `kbx-agent`, there over your own session and speaks HTTP/2 to it over that session's standard input and output.
 
 ## Security model
 

@@ -149,7 +149,8 @@ func TestSaveValidation(t *testing.T) {
 		"cluster server":       {Name: "a", Mode: model.ModeDirect},
 		"need a direct connection or SSH port forwarding": {Name: "a", Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "x"}, Remote: &model.RemoteKube{CredSource: model.CredKbx},
 			Cluster: &model.ClusterAccess{Server: "https://a", Auth: model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "kubelogin"}}}},
-		"unknown mode": {Name: "a", Mode: "telnet"},
+		"unknown mode":  {Name: "a", Mode: "telnet"},
+		"invalid proxy": {Name: "a", Mode: model.ModeDirect, Cluster: &model.ClusterAccess{Server: "https://a", ProxyURL: "127.0.0.1:1080", Auth: model.AuthConfig{Type: model.AuthToken}}},
 	}
 	for want, c := range cases {
 		if _, err := svc.Save(SaveInput{Connection: c}); err == nil || !strings.Contains(err.Error(), want) {

@@ -21,7 +21,7 @@ func fullConnection() model.Connection {
 			},
 		},
 		MCPAuth:    &model.AuthConfig{Type: model.AuthToken, TokenRef: "ref-mcp-token", KeyRef: "ref-mcp-key"},
-		SSH:        &model.SSHTarget{Host: "bastion", Port: 2222, ExtraArgs: []string{"-J", "jump"}},
+		SSH:        &model.SSHTarget{Host: "bastion", Port: 2222, ProxyCommand: "nc %h %p", ExtraArgs: []string{"-J", "jump"}},
 		Remote:     &model.RemoteKube{CredSource: model.CredKbx},
 		Prometheus: &model.PrometheusConfig{Service: "monitoring/prometheus:web"},
 		Synced:     &model.SyncSource{Path: "/kube/config", Context: "a", Hash: "ref-hash"},

@@ -5,6 +5,7 @@ package integration
 import (
 	"bytes"
 	"context"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/fqix/kbx/internal/cluster"
 	"github.com/fqix/kbx/internal/kubeimport"
 	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/secret"
 	"github.com/fqix/kbx/internal/service"
 	"github.com/fqix/kbx/internal/store"
@@ -38,6 +40,62 @@ func tunnelConnection(t *testing.T) service.SaveInput {
 	}
 	t.Fatal("context not found")
 	return service.SaveInput{}
+}
+
+// socksProxy runs a SOCKS5 proxy on the SSH host (ssh -D) and returns its address.
+func socksProxy(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	target := sshTarget(t)
+	args := append([]string{"-N", "-D", addr, "-p", env(t, "KBX_IT_SSH_PORT")}, target.ExtraArgs...)
+	cmd := exec.Command("ssh", append(args, target.Host)...)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if c, err := net.Dial("tcp", addr); err == nil {
+			c.Close()
+			return addr
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the SOCKS5 proxy did not start")
+		}
+	}
+}
+
+// A ProxyCommand gets ssh to a host that has no address of its own.
+func TestSSHProxyCommand(t *testing.T) {
+	if _, err := exec.LookPath("nc"); err != nil {
+		t.Skip("needs nc")
+	}
+	dist, err := remote.LoadDist("it", "", env(t, "KBX_IT_AGENT_DIR"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := secret.NewCipher(bytes.Repeat([]byte{9}, secret.KeySize))
+	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Dist: dist, Home: t.TempDir()})
+	conns := service.NewConnectionService(core)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	for _, mode := range []string{model.ModeSSHTunnel, model.ModeSSHRemote} {
+		in := tunnelConnection(t)
+		port := env(t, "KBX_IT_SSH_PORT")
+		in.Connection.Mode = mode
+		in.Connection.SSH = &model.SSHTarget{Host: "root@bastion.invalid", ProxyCommand: "nc 127.0.0.1 " + port,
+			ExtraArgs: append(sshTarget(t).ExtraArgs, "-o", "HostKeyAlias=[127.0.0.1]:"+port)}
+		if mode == model.ModeSSHRemote {
+			in.Connection.Remote = &model.RemoteKube{CredSource: model.CredKbx}
+		}
+		if res, err := conns.TestDraft(ctx, "op", in); err != nil || !res.OK {
+			t.Errorf("%s: %+v, %v", mode, res, err)
+		}
+	}
 }
 
 func TestSSHTunnel(t *testing.T) {

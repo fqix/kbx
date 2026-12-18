@@ -242,6 +242,12 @@ func validate(c *model.Connection) error {
 			return fmt.Errorf("unknown auth type %q", c.Cluster.Auth.Type)
 		}
 	}
+	if c.SSH != nil {
+		c.SSH.ProxyCommand = strings.TrimSpace(c.SSH.ProxyCommand)
+	}
+	if needCluster && c.Cluster.ProxyURL != "" && !isURL(c.Cluster.ProxyURL, "http", "https", "socks5") {
+		return fmt.Errorf("invalid proxy %q: it must start with http://, https:// or socks5://", c.Cluster.ProxyURL)
+	}
 	if c.MCPAuth != nil && !needCluster {
 		return errors.New("MCP credentials need kbx-held cluster settings")
 	}

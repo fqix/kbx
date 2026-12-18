@@ -30,3 +30,8 @@ export function maskedTarget(c: ConnectionView): string {
       return maskHost(c.cluster?.server ?? "");
   }
 }
+
+/** A URL with its password hidden. */
+export function withoutPassword(url: string): string {
+  return url.replace(/^(\w+:\/\/[^:@/]*):.*@/, "$1:***@");
+}

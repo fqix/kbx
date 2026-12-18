@@ -54,7 +54,7 @@ func (l *SSHLauncher) Command(remoteCmd string) *exec.Cmd {
 }
 
 func (l *SSHLauncher) Key() string {
-	return fmt.Sprintf("ssh:%s:%d:%s", l.Target.Host, l.Target.Port, strings.Join(l.Target.ExtraArgs, " "))
+	return fmt.Sprintf("ssh:%s:%d:%s:%s", l.Target.Host, l.Target.Port, l.Target.ProxyCommand, strings.Join(l.Target.ExtraArgs, " "))
 }
 
 func (l *SSHLauncher) Kind() string { return "ssh" }

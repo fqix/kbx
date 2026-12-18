@@ -31,6 +31,14 @@ func TestSSHArgs(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("wrong non-interactive args:\n%v\n%v", got, want)
 	}
+	key := l.Key()
+	l.Target.ProxyCommand = "nc -X 5 -x 127.0.0.1:1080 %h %p"
+	if got := l.Args("CMD"); !strings.Contains(strings.Join(got, "|"), "|-p|2222|-o|ProxyCommand=nc -X 5 -x 127.0.0.1:1080 %h %p|-J|bastion|--|jump|CMD") {
+		t.Fatalf("wrong args with a ProxyCommand: %v", got)
+	}
+	if l.Key() == key {
+		t.Fatal("another way to the host needs a session of its own")
+	}
 	l.Interactive = true
 	for _, a := range l.Args("CMD") {
 		if a == "BatchMode=yes" {

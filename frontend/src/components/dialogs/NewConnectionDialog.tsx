@@ -22,6 +22,9 @@ clusters: …
 users: …
 contexts: …`;
 
+/** The modes, and direct through a SOCKS5 proxy. */
+type Route = Mode | "socks5";
+
 /** The context to connect to: the chosen one, else the current one, else the first that works. */
 function pick(contexts: PastedContext[], chosen: string): PastedContext | undefined {
   const ok = contexts.filter((c) => !c.unsupported);
@@ -45,12 +48,18 @@ export function NewConnectionDialog(props: { env?: string; envs: string[]; onClo
     ssh: { host: "" },
     remote: { cred_source: "kbx" },
   });
+  const [route, setRoute] = useState<Route>("direct");
+  const [socks, setSocks] = useState(""); // the proxy's address
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const testOp = useProgressOp();
   const [direct, ...sshModes] = useModeOptions();
-  const routes = [{ ...direct, label: t("connection.new.noTunnel") }, ...sshModes];
+  const routes: { value: Route; label: string; hint: string }[] = [
+    { ...direct, label: t("connection.new.noTunnel") },
+    { value: "socks5", label: t("connection.new.socks5"), hint: t("connection.new.socks5Hint") },
+    ...sshModes,
+  ];
 
   const set = (patch: Partial<Connection>) => setConn((c) => ({ ...c, ...patch }));
   const pasted = !usesAgent(conn.mode) || conn.remote?.cred_source === "kbx"; // the credentials are in the text
@@ -97,6 +106,11 @@ export function NewConnectionDialog(props: { env?: string; envs: string[]; onClo
     if (!c) throw new Error(t("connection.new.empty"));
     if (c.unsupported) throw new Error(`${c.context}: ${c.unsupported}`);
     const connection: Connection = { ...c.input.connection, ...target, name: name ?? c.context };
+    if (route === "socks5") {
+      const addr = socks.trim();
+      if (!addr) throw new Error(t("connection.new.socks5Empty"));
+      connection.cluster = { ...connection.cluster!, proxy_url: addr.includes("://") ? addr : `socks5://${addr}` };
+    }
     return { ...c.input, connection };
   };
 
@@ -175,8 +189,20 @@ export function NewConnectionDialog(props: { env?: string; envs: string[]; onClo
           </div>
 
           <Field label={t("connection.new.tunnel")}>
-            <RoutePicker value={conn.mode as Mode} options={routes} onChange={(m) => set({ mode: m })} />
+            <RoutePicker
+              value={route}
+              options={routes}
+              onChange={(r) => {
+                setRoute(r);
+                set({ mode: r === "socks5" ? "direct" : r });
+              }}
+            />
           </Field>
+          {route === "socks5" && (
+            <Field label={t("connection.new.socks5Address")} hint={t("connection.new.socks5AddressHint")}>
+              <Input className="font-mono text-xs" placeholder="127.0.0.1:1080" value={socks} onChange={(e) => setSocks(e.target.value)} />
+            </Field>
+          )}
           <HostFields conn={conn} set={set} />
           {usesAgent(conn.mode) && <AgentCredentials conn={conn} set={set} kbxLabel={t("connection.new.credPasted")} />}
 
