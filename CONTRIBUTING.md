@@ -32,14 +32,6 @@ Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go ins
 
 `wails3 dev` and a plain `go build` use your real data directory; set `KBX_DATA_DIR` to try things out elsewhere. Development builds look for agent packages in `KBX_AGENT_DIR` (default `~/.kbx/agent`).
 
-## Signing (macOS)
-
-`scripts/package-macos.sh` signs ad hoc by default. To sign and notarize for distribution:
-
-```bash
-KBX_SIGN_IDENTITY="Developer ID Application: …" KBX_NOTARY_PROFILE=<notarytool profile> scripts/package-macos.sh 1.0.0
-```
-
 ## Releasing
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `kbx-mcp` for all platforms and the `kbx-agent` packages (remote hosts download them from the release, falling back to an upload from kbx), then the desktop app is packaged for macOS (universal), Linux and Windows (amd64 and arm64; Windows is cross-compiled on Linux) with those same files bundled and attached to the (draft) release. A last job signs the update archives and the files next to the executable and uploads `kbx-update.json`; installed apps see the release once the draft is published.

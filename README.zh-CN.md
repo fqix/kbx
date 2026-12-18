@@ -78,6 +78,7 @@ irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
 | 其他 Linux（amd64、arm64） | `kbx-<version>-linux-<arch>.tar.gz` | 解压后运行 `kbx`；需要 GTK 4 和 WebKitGTK 6.0 |
 
 - **macOS** 会拦截下载的、没有 Developer ID 签名的构建首次打开：到「系统设置 → 隐私与安全性 → 仍要打开」放行。用安装脚本安装不需要这一步。
+- **Windows** 的安装包还没有代码签名，运行下载的安装包时可能弹出「Windows 已保护你的电脑」（SmartScreen）：点「更多信息 → 仍要运行」。Windows 11 开启了「智能应用控制」时，可能会直接阻止运行。
 - **更新**：kbx 每天检查一次，经你确认后更新自身；deb 和 rpm 包则用包管理器更新。
 
 ## 快速开始

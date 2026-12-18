@@ -78,6 +78,7 @@ Or download a package from the [releases page](https://github.com/fqix/kbx/relea
 | Other Linux (amd64, arm64) | `kbx-<version>-linux-<arch>.tar.gz` | Unpack and run `kbx`; needs GTK 4 and WebKitGTK 6.0 |
 
 - **macOS** blocks the first launch of a downloaded build without a Developer ID signature: allow it under System Settings → Privacy & Security → Open Anyway. The install script needs no such step.
+- **Windows** may show “Windows protected your PC” (SmartScreen) for the downloaded installer, because it is not code-signed yet: choose More info → Run anyway. Windows 11 with Smart App Control turned on can block it outright.
 - **Updates**: kbx checks daily and updates itself after you confirm. The deb and rpm packages are updated with your package manager instead.
 
 ## Quick start

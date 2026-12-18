@@ -6,8 +6,6 @@
 # Environment:
 #   KBX_AGENT_PKG_DIR   use prebuilt agent packages (e.g. from the GitHub release) instead of building them
 #   KBX_MCP_BIN         use a prebuilt universal kbx-mcp instead of building it
-#   KBX_SIGN_IDENTITY   "Developer ID Application: ..." to sign for distribution; ad-hoc signing otherwise
-#   KBX_NOTARY_PROFILE  notarytool keychain profile; notarizes and staples the dmg (needs KBX_SIGN_IDENTITY)
 set -euo pipefail
 VERSION=${1:-dev}
 cd "$(dirname "$0")/.."
@@ -87,30 +85,19 @@ cat > "$APP/Contents/Info.plist" <<EOF
 EOF
 ok 5 "assemble KBX.app"
 
-step 6 "sign"
-if [ -n "${KBX_SIGN_IDENTITY:-}" ]; then
-  codesign --force --options runtime --timestamp -s "$KBX_SIGN_IDENTITY" "$APP/Contents/Resources/kbx-mcp"
-  codesign --force --options runtime --timestamp -s "$KBX_SIGN_IDENTITY" "$APP"
-  SIGNED="Developer ID"
-else
-  codesign --force -s - "$APP/Contents/Resources/kbx-mcp"
-  codesign --force -s - "$APP"
-  SIGNED="ad-hoc (runs on this Mac; Gatekeeper blocks it elsewhere)"
-fi
+step 6 "sign (ad hoc)"
+# Apple silicon only runs signed code; without a Developer ID, Gatekeeper still blocks the first
+# launch of a downloaded copy.
+codesign --force -s - "$APP/Contents/Resources/kbx-mcp"
+codesign --force -s - "$APP"
 codesign --verify --strict "$APP"
-ok 6 "sign: $SIGNED"
+ok 6 "sign (ad hoc)"
 
 step 7 "dmg"
 DMG=$OUT/kbx-$VERSION-macos-universal.dmg
 rm -f "$DMG"
 mkdir -p "$WORK/dmg" && cp -R "$APP" "$WORK/dmg/" && ln -s /Applications "$WORK/dmg/Applications"
 hdiutil create -volname "KBX $VERSION" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG" >/dev/null
-if [ -n "${KBX_NOTARY_PROFILE:-}" ] && [ -n "${KBX_SIGN_IDENTITY:-}" ]; then
-  codesign --force --timestamp -s "$KBX_SIGN_IDENTITY" "$DMG"
-  xcrun notarytool submit "$DMG" --keychain-profile "$KBX_NOTARY_PROFILE" --wait
-  xcrun stapler staple "$DMG"
-  xcrun stapler staple "$APP" # notarizing the dmg covered the app inside it
-fi
 ok 7 "dmg: $DMG ($(( $(wc -c < "$DMG") / 1024 / 1024 ))MB)"
 
 step 8 "update archive"
