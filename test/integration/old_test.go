@@ -48,7 +48,7 @@ func TestOldCluster(t *testing.T) {
 	terms := &termSink{out: map[string]*strings.Builder{}, end: map[string]service.TermEvent{}}
 	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: t.TempDir(), Emit: terms.emit})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(kubeconfig, []string{ctxName}); err != nil {
+	if _, err := conns.Import(kubeconfig, []string{ctxName}, nil); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := conns.List()

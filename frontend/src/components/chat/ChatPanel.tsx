@@ -17,6 +17,7 @@ import { Tip } from "@/components/ui/tooltip";
 import { useLoad } from "@/hooks";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
+import { connLabel } from "@/utils/connection";
 
 const WIDTH_KEY = "kbx.chat.width";
 const MIN_WIDTH = 340;
@@ -284,7 +285,7 @@ export function ChatPanel(props: {
         <Dialog open onOpenChange={(o) => !o && setAllowing(null)}>
           <DialogContent showClose={false}>
             <DialogHeader>
-              <DialogTitle>{t(allowing.write ? "chat.allow.writeTitle" : "chat.allow.title", { name: allowing.conn.name })}</DialogTitle>
+              <DialogTitle>{t(allowing.write ? "chat.allow.writeTitle" : "chat.allow.title", { name: connLabel(allowing.conn) })}</DialogTitle>
               <DialogDescription>{t(allowing.write ? "chat.allow.writeDescription" : "chat.allow.description", { service: active?.name ?? t("chat.models.service") })}</DialogDescription>
             </DialogHeader>
             {allowing.conn.production && <Notice kind="warning">{t("chat.allow.production")}</Notice>}

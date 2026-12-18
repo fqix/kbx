@@ -9,7 +9,7 @@ import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import type { ConnStatus } from "@/types";
 import { MODE_LABELS, type Mode } from "@/types";
-import { maskedTarget } from "@/utils/connection";
+import { connLabel, maskedTarget } from "@/utils/connection";
 
 function Stat(props: { icon: React.ReactNode; label: string; value: number }) {
   return (
@@ -57,7 +57,7 @@ export function WelcomePage(props: {
                   <span className="h-6 w-0.5 rounded bg-border" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 font-medium">
-                      {c.name} <StatusDot status={props.statuses[c.id]?.state} />
+                      {connLabel(c)} <StatusDot status={props.statuses[c.id]?.state} />
                     </div>
                     <div className="truncate text-xs text-muted-foreground">
                       {MODE_LABELS[c.mode as Mode] ?? c.mode} · {maskedTarget(c)}

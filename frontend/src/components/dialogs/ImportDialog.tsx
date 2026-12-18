@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n";
 import { AUTH_LABELS, type AuthType } from "@/types";
 
@@ -15,6 +16,7 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
   const [path, setPath] = useState("");
   const [cands, setCands] = useState<CandidateView[]>([]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [aliases, setAliases] = useState<Record<string, string>>({}); // by context
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -26,6 +28,7 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
       setPath(p);
       const list = (await ConnectionService.ParseKubeconfig(p)) ?? [];
       setCands(list);
+      setAliases({});
       setPicked(new Set(list.filter((c) => !c.unsupported).map((c) => c.context)));
     } catch (e) {
       setError(errorMessage(e));
@@ -44,7 +47,7 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
     setBusy(true);
     setError("");
     try {
-      props.onImported((await ConnectionService.Import(path, [...picked])) ?? []);
+      props.onImported((await ConnectionService.Import(path, [...picked], aliases)) ?? []);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -67,13 +70,14 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
         </div>
         {cands.length > 0 && (
           <div className="max-h-[360px] overflow-y-auto rounded-md border">
-            <table className="w-full text-sm">
+            <table className="w-full table-fixed text-sm">
               <thead className="sticky top-0 bg-muted/80 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="w-8 px-3 py-2" />
                   <th className="px-2 py-2 font-medium">{t("connection.import.context")}</th>
-                  <th className="px-2 py-2 font-medium">{t("connection.import.server")}</th>
-                  <th className="px-2 py-2 font-medium">{t("connection.import.auth")}</th>
+                  <th className="w-32 px-2 py-2 font-medium">{t("connection.import.alias")}</th>
+                  <th className="w-44 px-2 py-2 font-medium">{t("connection.import.server")}</th>
+                  <th className="w-24 px-2 py-2 font-medium">{t("connection.import.auth")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -82,8 +86,8 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
                     <td className="px-3 py-2 align-top">
                       <Checkbox disabled={!!c.unsupported} checked={picked.has(c.context)} onCheckedChange={() => toggle(c.context)} />
                     </td>
-                    <td className="px-2 py-2 align-top">
-                      <div className="flex items-center gap-2 font-medium">
+                    <td className="px-2 py-2 align-top break-all">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                         {c.context} {c.name_taken && <Badge>{t("connection.import.renamed")}</Badge>}
                       </div>
                       {c.unsupported && <div className="text-xs text-destructive">{c.unsupported}</div>}
@@ -93,7 +97,17 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
                         </div>
                       ))}
                     </td>
-                    <td className="px-2 py-2 align-top font-mono text-xs">{c.server}</td>
+                    <td className="px-2 py-1 align-top">
+                      <Input
+                        className="h-7 text-xs"
+                        aria-label={`${t("connection.import.alias")} ${c.context}`}
+                        placeholder={t("connection.import.aliasPlaceholder")}
+                        disabled={!picked.has(c.context)}
+                        value={aliases[c.context] ?? ""}
+                        onChange={(e) => setAliases((s) => ({ ...s, [c.context]: e.target.value }))}
+                      />
+                    </td>
+                    <td className="px-2 py-2 align-top font-mono text-xs break-all">{c.server}</td>
                     <td className="px-2 py-2 align-top">{AUTH_LABELS[c.auth_type as AuthType] ?? c.auth_type}</td>
                   </tr>
                 ))}

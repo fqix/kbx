@@ -8,6 +8,7 @@ import { forwardURL } from "@/components/dialogs/PortForwardDialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
+import { connLabel } from "@/utils/connection";
 
 export function PortForwards({ connections }: { connections: ConnectionView[] }) {
   const t = useT();
@@ -21,7 +22,10 @@ export function PortForwards({ connections }: { connections: ConnectionView[] })
     return onForwards(load);
   }, []);
   if (list.length === 0) return null;
-  const connName = (id: string) => connections.find((c) => c.id === id)?.name ?? "?";
+  const connName = (id: string) => {
+    const c = connections.find((c) => c.id === id);
+    return c ? connLabel(c) : "?";
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

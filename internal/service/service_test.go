@@ -203,7 +203,7 @@ func TestImport(t *testing.T) {
 	if len(cands) != 2 || !cands[1].NameTaken || cands[0].Unsupported == "" || cands[1].Namespace != "app" {
 		t.Fatalf("unexpected candidates: %+v", cands)
 	}
-	names, err := svc.Import(path, []string{"dev"})
+	names, err := svc.Import(path, []string{"dev"}, map[string]string{"dev": " Team dev ", "other": "x"})
 	if err != nil || !reflect.DeepEqual(names, []string{"dev (2)"}) {
 		t.Fatalf("import should rename on conflict: %v %v", names, err)
 	}
@@ -211,7 +211,10 @@ func TestImport(t *testing.T) {
 	if got, _ := st.GetSecret(list[1].Cluster.Auth.TokenRef); string(got) != "tok" {
 		t.Fatal("imported token not stored")
 	}
-	if _, err := svc.Import(path, []string{"basic"}); err == nil {
+	if list[0].Alias != "" || list[1].Alias != "Team dev" {
+		t.Fatalf("aliases: %q, %q", list[0].Alias, list[1].Alias)
+	}
+	if _, err := svc.Import(path, []string{"basic"}, nil); err == nil {
 		t.Fatal("importing an unsupported context should fail")
 	}
 }

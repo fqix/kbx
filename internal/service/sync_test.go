@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,6 +66,12 @@ func TestSyncKubeconfigs(t *testing.T) {
 		t.Fatalf("synced connection: %+v", a)
 	}
 	id, name := a.ID, a.Name
+	if err := core.update(func(cfg *store.Config) error {
+		cfg.Connections[slices.IndexFunc(cfg.Connections, func(c model.Connection) bool { return c.ID == id })].Alias = "Shop"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	// nothing changed: nothing happens
 	if res, err = app.SyncKubeconfigs(); err != nil || len(res.Added)+len(res.Updated)+len(res.Removed) != 0 {
@@ -83,7 +90,7 @@ func TestSyncKubeconfigs(t *testing.T) {
 		t.Fatalf("connections: %+v", cfg.Connections)
 	}
 	for _, c := range cfg.Connections {
-		if c.Synced != nil && (c.ID != id || c.Name != name || c.Cluster.Server != "https://a2.example:6443") {
+		if c.Synced != nil && (c.ID != id || c.Name != name || c.Alias != "Shop" || c.Cluster.Server != "https://a2.example:6443") {
 			t.Errorf("updated connection: %+v", c)
 		}
 	}

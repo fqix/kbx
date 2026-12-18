@@ -5,10 +5,12 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { t, useT } from "@/i18n";
 import type { Tab } from "@/types";
 import { cn } from "@/utils";
+import { connLabel } from "@/utils/connection";
 import { resourceIconOf } from "@/utils/resourceIcons";
 
 export function tabTitle(tab: Tab, conns: ConnectionView[]): string {
-  const conn = conns.find((c) => c.id === tab.connId)?.name ?? "?";
+  const found = conns.find((c) => c.id === tab.connId);
+  const conn = found ? connLabel(found) : "?";
   switch (tab.kind) {
     case "connection":
       return conn;
@@ -69,7 +71,7 @@ export function AppTabBar(props: { tabs: Tab[]; activeId: string | null; connect
               <ContextMenuItem disabled={right.length === 0} onSelect={() => props.onClose(right, tab.id)}>
                 {t("shell.tabs.closeRight")}
               </ContextMenuItem>
-              <ContextMenuItem onSelect={() => props.onClose(sameConn, tab.id)}>{t("shell.tabs.closeOfConn", { name: conn?.name ?? t("shell.tabs.thisConnection") })}</ContextMenuItem>
+              <ContextMenuItem onSelect={() => props.onClose(sameConn, tab.id)}>{t("shell.tabs.closeOfConn", { name: conn ? connLabel(conn) : t("shell.tabs.thisConnection") })}</ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem onSelect={() => props.onClose(ids(() => true))}>{t("shell.tabs.closeAll")}</ContextMenuItem>
             </ContextMenuContent>

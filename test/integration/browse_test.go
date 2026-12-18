@@ -72,7 +72,7 @@ func TestBrowse(t *testing.T) {
 	sink := &eventSink{}
 	core := service.NewCore(service.Options{Store: st, Dist: dist, Home: t.TempDir(), Emit: sink.emit})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}); err != nil {
+	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(service.SaveInput{Connection: model.Connection{

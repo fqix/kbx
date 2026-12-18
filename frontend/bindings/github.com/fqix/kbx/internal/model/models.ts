@@ -211,6 +211,11 @@ export interface ConnPolicy {
 export interface Connection {
     "id": string;
     "name": string;
+
+    /**
+     * what the GUI shows instead of the name; MCP clients use the name
+     */
+    "alias"?: string;
     "note"?: string;
     "env"?: string;
     "production"?: boolean;

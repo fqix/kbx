@@ -57,10 +57,10 @@ export function FormatSource(c: model$0.Connection, format: string): $Cancellabl
 
 /**
  * Import imports the chosen contexts as direct connections and returns their
- * names (made unique with a suffix if needed).
+ * names (made unique with a suffix if needed). aliases, by context, are optional.
  */
-export function Import(path: string, contexts: string[] | null): $CancellablePromise<string[] | null> {
-    return $Call.ByID(2543537886, path, contexts);
+export function Import(path: string, contexts: string[] | null, aliases: { [_ in string]?: string } | null): $CancellablePromise<string[] | null> {
+    return $Call.ByID(2543537886, path, contexts, aliases);
 }
 
 /**

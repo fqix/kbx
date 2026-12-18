@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { YamlEditor } from "@/components/common/YamlEditor";
 import { useT } from "@/i18n";
+import { connLabel } from "@/utils/connection";
 
 function Output({ text }: { text: string }) {
   if (!text) return null;
@@ -113,7 +114,7 @@ export function UpgradeDialog(props: {
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{t("helm.upgrade.description", { connection: props.conn.name })}</DialogDescription>
+          <DialogDescription>{t("helm.upgrade.description", { connection: connLabel(props.conn) })}</DialogDescription>
         </DialogHeader>
         {!done && (
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">

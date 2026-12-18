@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Tip } from "@/components/ui/tooltip";
 import { useT, type MessageKey } from "@/i18n";
 import { cn } from "@/utils";
+import { connLabel } from "@/utils/connection";
 import { useOpenObject } from "@/utils/openObject";
 
 /** Whether execute mode can be used with the connection: "ask" when the user has to allow it first. */
@@ -162,7 +163,7 @@ export function ChatComposer(props: {
           />
           <div className="flex items-center gap-0.5">
             <AddMenu {...props} onAttach={() => picker.current?.click()} />
-            <ModeMenu execute={props.execute} state={props.canExecute} conn={props.target.conn?.name} onChange={props.onExecute} />
+            <ModeMenu execute={props.execute} state={props.canExecute} conn={props.target.conn && connLabel(props.target.conn)} onChange={props.onExecute} />
             <ConnectionMenu {...props} />
             <div className="flex-1" />
             <ModelMenu settings={props.settings} active={active} rev={props.settingsRev} open={props.open} onActive={props.onActive} onSettings={props.onSettings} />
@@ -483,7 +484,7 @@ function ConnectionMenu(props: { target: ChatTarget; connections: ConnectionView
   const t = useT();
   const { conn, pinned } = props.target;
   return (
-    <BarMenu icon={pinned ? <AtSignIcon /> : <ServerIcon />} label={conn?.name ?? t("chat.target.none")} title={t("chat.target.title")} className={conn?.production ? "text-destructive" : undefined}>
+    <BarMenu icon={pinned ? <AtSignIcon /> : <ServerIcon />} label={conn ? connLabel(conn) : t("chat.target.none")} title={t("chat.target.title")} className={conn?.production ? "text-destructive" : undefined}>
       <Choice checked={!pinned} label={t("chat.target.follow")} title={t("chat.target.followHint")} onSelect={() => props.onPin(null)} />
       {props.connections.length > 0 && <DropdownMenuSeparator />}
       {props.connections.map((c) => {
@@ -492,7 +493,7 @@ function ConnectionMenu(props: { target: ChatTarget; connections: ConnectionView
           <Choice
             key={c.id}
             checked={pinned && c.id === conn?.id}
-            label={c.name}
+            label={connLabel(c)}
             note={[c.env, c.production && t("common.production"), !allowed && t("chat.target.notAllowed")].filter(Boolean).join(" · ") || undefined}
             onSelect={() => (allowed ? props.onPin(c.id) : props.onAllow(c))}
           />

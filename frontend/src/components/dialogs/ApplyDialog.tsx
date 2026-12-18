@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { YamlEditor } from "@/components/common/YamlEditor";
 import { useT } from "@/i18n";
 import { TEMPLATES, templateLabel } from "@/utils/templates";
+import { connLabel } from "@/utils/connection";
 
 /** The manifest and default namespace being applied to conn; editing either drops the preview. */
 export function useApply(conn: ConnectionView, initialNamespace: string, initialManifest = "") {
@@ -85,7 +86,7 @@ export function ApplyDialog(props: { conn: ConnectionView; namespace: string; on
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{t("resource.apply.title", { name: props.conn.name })}</DialogTitle>
+          <DialogTitle>{t("resource.apply.title", { name: connLabel(props.conn) })}</DialogTitle>
           <DialogDescription>{t("resource.apply.description")}</DialogDescription>
         </DialogHeader>
         {done ? (

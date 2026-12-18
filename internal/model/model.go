@@ -30,6 +30,7 @@ type SecretRef string
 type Connection struct {
 	ID               string `json:"id"`
 	Name             string `json:"name"`
+	Alias            string `json:"alias,omitempty"` // what the GUI shows instead of the name; MCP clients use the name
 	Note             string `json:"note,omitempty"`
 	Env              string `json:"env,omitempty"`
 	Production       bool   `json:"production,omitempty"`

@@ -11,7 +11,7 @@ import (
 // fullConnection sets every part of a connection, with stored secrets.
 func fullConnection() model.Connection {
 	return model.Connection{
-		ID: "conn-id", Name: "prod a", Note: "a < b & c", Env: "prod", Production: true,
+		ID: "conn-id", Name: "prod a", Alias: "Shop", Note: "a < b & c", Env: "prod", Production: true,
 		Mode: model.ModeSSHRemote, DefaultNamespace: "web",
 		Cluster: &model.ClusterAccess{
 			Server: "https://k8s.example:6443", CAData: []byte("CA-PEM"), TLSServerName: "k8s", ProxyURL: "socks5://127.0.0.1:1080",

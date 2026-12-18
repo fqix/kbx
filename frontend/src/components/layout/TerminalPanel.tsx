@@ -12,6 +12,7 @@ import { t, useT } from "@/i18n";
 import { NodeTerminal, TerminalSession, TerminalView } from "@/pages/object/TerminalView";
 import { CreateResourceView } from "@/pages/resource/CreateResourceView";
 import { cn } from "@/utils";
+import { connLabel } from "@/utils/connection";
 
 /** A tab in the panel. */
 export type TerminalEntry =
@@ -117,7 +118,7 @@ export function TerminalPanel(props: {
                 )}
               >
                 <Icon className="size-3.5 shrink-0" />
-                <span className="truncate">{entryTitle(entry, conn?.name ?? "?")}</span>
+                <span className="truncate">{entryTitle(entry, conn ? connLabel(conn) : "?")}</span>
                 <button
                   className={cn("rounded-sm p-0.5 hover:bg-accent", active ? "opacity-70" : "opacity-0 group-hover:opacity-70")}
                   onClick={(e) => {

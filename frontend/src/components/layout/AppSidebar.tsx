@@ -30,6 +30,7 @@ import { Tip } from "@/components/ui/tooltip";
 import { useT, type MessageKey } from "@/i18n";
 import type { ConnStatus } from "@/types";
 import { cn, groupBy } from "@/utils";
+import { connLabel } from "@/utils/connection";
 import { inMenu, SIDEBAR_MENU, typeKey, MENU_TYPES, type MenuLeaf } from "@/utils/sidebarMenu";
 
 const DEFAULT_ENV = "default"; // the group of connections without an environment; the name is reserved (see environments.go)
@@ -114,7 +115,7 @@ export function AppSidebar(props: {
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const items = props.connections.filter((c) => !q || [c.name, c.env, c.note, c.ssh?.host, c.tsh?.node, c.cluster?.server].some((s) => s?.toLowerCase().includes(q)));
+    const items = props.connections.filter((c) => !q || [c.name, c.alias, c.env, c.note, c.ssh?.host, c.tsh?.node, c.cluster?.server].some((s) => s?.toLowerCase().includes(q)));
     const used = groupBy(items, (c) => c.env || DEFAULT_ENV);
     const empty = q ? [] : props.environments.filter((e) => !used.some(([env]) => env === e));
     return [...used, ...empty.map((e): [string, ConnectionView[]] => [e, []])];
@@ -224,7 +225,9 @@ export function AppSidebar(props: {
                                   {connOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
                                 </button>
                                 <ModeIcon mode={c.mode} className="size-3.5" />
-                                <span className="truncate">{c.name}</span>
+                                <span className="truncate" title={c.alias ? c.name : undefined}>
+                                  {connLabel(c)}
+                                </span>
                                 {c.production && (
                                   <Badge variant="destructive" className="px-1 py-0 text-[10px]">
                                     {t("shell.sidebar.prod")}

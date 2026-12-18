@@ -522,6 +522,7 @@ export interface CommandResult {
 export interface ConnRef {
     "id": string;
     "name": string;
+    "alias"?: string;
     "env": string;
     "production": boolean;
     "mode": string;
@@ -534,6 +535,11 @@ export interface ConnRef {
 export interface ConnectionView {
     "id": string;
     "name": string;
+
+    /**
+     * what the GUI shows instead of the name; MCP clients use the name
+     */
+    "alias"?: string;
     "note"?: string;
     "env"?: string;
     "production"?: boolean;

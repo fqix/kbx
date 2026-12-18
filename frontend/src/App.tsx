@@ -31,6 +31,7 @@ import { ResourceListPage } from "@/pages/resource/ResourceListPage";
 import { WelcomePage } from "@/pages/welcome/WelcomePage";
 import type { ConnStatus, Tab } from "@/types";
 import { resourceIcon } from "@/utils/resourceIcons";
+import { connLabel } from "@/utils/connection";
 
 const PANEL_MAX_KEY = "kbx.terminal.maximized";
 const CHAT_OPEN_KEY = "kbx.chat.open";
@@ -359,15 +360,15 @@ export default function App() {
     ];
     for (const c of conns) {
       out.push(
-        { id: `conn:${c.id}`, label: c.name, group: t("shell.commands.groups.connection"), icon: <ServerIcon />, run: () => openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id }) },
-        { id: `ov:${c.id}`, label: t("shell.menu.overview"), hint: c.name, group: t("shell.commands.groups.overview"), icon: <LayoutDashboardIcon />, run: () => openOverview(c) },
-        { id: `helm:${c.id}`, label: "Helm", hint: c.name, group: t("shell.commands.groups.helm"), icon: <PackageIcon />, run: () => openHelm(c) },
-        { id: `term:${c.id}`, label: t("shell.sidebar.openTerminal"), hint: c.name, group: t("shell.commands.groups.terminal"), icon: <SquareTerminalIcon />, run: () => openTerminal(c) },
+        { id: `conn:${c.id}`, label: connLabel(c), group: t("shell.commands.groups.connection"), icon: <ServerIcon />, run: () => openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id }) },
+        { id: `ov:${c.id}`, label: t("shell.menu.overview"), hint: connLabel(c), group: t("shell.commands.groups.overview"), icon: <LayoutDashboardIcon />, run: () => openOverview(c) },
+        { id: `helm:${c.id}`, label: "Helm", hint: connLabel(c), group: t("shell.commands.groups.helm"), icon: <PackageIcon />, run: () => openHelm(c) },
+        { id: `term:${c.id}`, label: t("shell.sidebar.openTerminal"), hint: connLabel(c), group: t("shell.commands.groups.terminal"), icon: <SquareTerminalIcon />, run: () => openTerminal(c) },
       );
       for (const rt of types[c.id]?.items ?? []) {
         if (!rt.allowed) continue;
         const Icon = resourceIcon(rt.name, rt.group);
-        out.push({ id: `rt:${c.id}:${rt.resource}`, label: rt.name, hint: t("shell.commands.resourceHint", { kind: rt.kind, conn: c.name }), group: t("shell.commands.groups.resource"), icon: <Icon />, run: () => openResource(c, rt) });
+        out.push({ id: `rt:${c.id}:${rt.resource}`, label: rt.name, hint: t("shell.commands.resourceHint", { kind: rt.kind, conn: connLabel(c) }), group: t("shell.commands.groups.resource"), icon: <Icon />, run: () => openResource(c, rt) });
       }
     }
     return out;

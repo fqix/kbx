@@ -79,7 +79,7 @@ type SaveInput struct {
 // Save creates or updates a connection and returns its ID.
 func (s *ConnectionService) Save(in SaveInput) (string, error) {
 	c := in.Connection
-	c.Name = strings.TrimSpace(c.Name)
+	c.Name, c.Alias = strings.TrimSpace(c.Name), strings.TrimSpace(c.Alias)
 	if err := validate(&c); err != nil {
 		return "", err
 	}
@@ -317,8 +317,8 @@ func (s *ConnectionService) ParseKubeconfig(path string) ([]CandidateView, error
 }
 
 // Import imports the chosen contexts as direct connections and returns their
-// names (made unique with a suffix if needed).
-func (s *ConnectionService) Import(path string, contexts []string) ([]string, error) {
+// names (made unique with a suffix if needed). aliases, by context, are optional.
+func (s *ConnectionService) Import(path string, contexts []string, aliases map[string]string) ([]string, error) {
 	cands, err := kubeimport.ParseFile(path)
 	if err != nil {
 		return nil, err
@@ -336,7 +336,7 @@ func (s *ConnectionService) Import(path string, contexts []string) ([]string, er
 			if err != nil {
 				return err
 			}
-			conn.Name = uniqueName(cfg, conn.Name)
+			conn.Name, conn.Alias = uniqueName(cfg, conn.Name), strings.TrimSpace(aliases[cand.ContextName])
 			cfg.Connections = append(cfg.Connections, conn)
 			names = append(names, conn.Name)
 		}

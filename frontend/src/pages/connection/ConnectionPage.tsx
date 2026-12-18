@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { useT } from "@/i18n";
 import { AUTH_LABELS, MODE_LABELS, type AuthType, type ConnStatus, type Mode } from "@/types";
-import { describeTarget } from "@/utils/connection";
+import { connLabel, describeTarget } from "@/utils/connection";
 
 function Row(props: { label: string; value?: React.ReactNode }) {
   if (props.value === undefined || props.value === "" || props.value === null) return null;
@@ -40,7 +40,7 @@ export function ConnectionPage(props: {
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5 px-8 py-8">
       <div className="flex items-center gap-3">
         <ModeIcon mode={c.mode} className="size-5" />
-        <h1 className="text-xl font-semibold">{c.name}</h1>
+        <h1 className="text-xl font-semibold">{connLabel(c)}</h1>
         <StatusDot status={props.status?.state} />
         {c.production && <Badge variant="destructive">{t("connection.page.production")}</Badge>}
         {c.exposed_to_mcp && (
@@ -91,6 +91,7 @@ export function ConnectionPage(props: {
       <Card>
         <CardHeader>{t("connection.page.title")}</CardHeader>
         <CardContent className="divide-y py-1">
+          {c.alias && <Row label={t("connection.page.name")} value={c.name} />}
           <Row label={t("connection.page.mode")} value={MODE_LABELS[c.mode as Mode] ?? c.mode} />
           <Row label={t("connection.page.target")} value={<span className="font-mono text-xs">{describeTarget(c)}</span>} />
           <Row label={t("connection.page.environment")} value={c.env} />

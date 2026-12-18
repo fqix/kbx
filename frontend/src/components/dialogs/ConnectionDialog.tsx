@@ -29,6 +29,7 @@ import { useLoad, useProgressOp } from "@/hooks";
 import { useT } from "@/i18n";
 import { AUTH_LABELS, MODES, MODE_LABELS, type AuthType, type Mode } from "@/types";
 import { base64ToText, cn, joinList, splitArgs, splitList, textToBase64 } from "@/utils";
+import { connLabel } from "@/utils/connection";
 
 interface Secrets {
   token: string;
@@ -166,7 +167,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent className="h-[540px] sm:max-w-[640px]" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>{editing ? t("connection.dialog.editTitle", { name: view!.name }) : t("connection.dialog.newTitle")}</DialogTitle>
+          <DialogTitle>{editing ? t("connection.dialog.editTitle", { name: connLabel(view!) }) : t("connection.dialog.newTitle")}</DialogTitle>
         </DialogHeader>
 
         <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
@@ -201,8 +202,14 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                 <Field label={t("connection.dialog.name")}>
                   <Input value={conn.name} autoFocus onChange={(e) => set({ name: e.target.value })} />
                 </Field>
+                <Field label={t("connection.dialog.alias")} hint={t("connection.dialog.aliasHint")}>
+                  <Input value={conn.alias ?? ""} onChange={(e) => set({ alias: e.target.value })} />
+                </Field>
                 <Field label={t("connection.dialog.environment")} hint={t("connection.dialog.environmentHint")}>
                   <SuggestInput id="envs" value={conn.env ?? ""} options={[...new Set([...props.envs, "dev", "test", "staging", "prod"])]} onChange={(v) => set({ env: v })} />
+                </Field>
+                <Field label={t("connection.dialog.defaultNamespace")}>
+                  <Input value={conn.default_namespace ?? ""} placeholder="default" onChange={(e) => set({ default_namespace: e.target.value })} />
                 </Field>
               </div>
               <Field label={t("connection.dialog.mode")}>
@@ -221,17 +228,10 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                   ))}
                 </div>
               </Field>
-              <div className="grid grid-cols-2 gap-4">
-                <Field label={t("connection.dialog.defaultNamespace")}>
-                  <Input value={conn.default_namespace ?? ""} placeholder="default" onChange={(e) => set({ default_namespace: e.target.value })} />
-                </Field>
-                <div className="flex items-end pb-2">
-                  <Label className="font-normal">
-                    <Switch checked={!!conn.production} onCheckedChange={(v) => set({ production: v })} />
-                    {t("connection.dialog.production")}
-                  </Label>
-                </div>
-              </div>
+              <Label className="font-normal">
+                <Switch checked={!!conn.production} onCheckedChange={(v) => set({ production: v })} />
+                {t("connection.dialog.production")}
+              </Label>
               <Field label={t("connection.dialog.note")} hint={t("connection.dialog.noteHint")}>
                 <Input value={conn.note ?? ""} onChange={(e) => set({ note: e.target.value })} />
               </Field>

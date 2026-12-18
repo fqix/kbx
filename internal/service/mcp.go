@@ -34,6 +34,7 @@ type MCPSettings struct {
 type ConnRef struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
+	Alias      string `json:"alias,omitempty"`
 	Env        string `json:"env"`
 	Production bool   `json:"production"`
 	Mode       string `json:"mode"`
@@ -51,7 +52,7 @@ func (s *MCPService) Settings() (MCPSettings, error) {
 func connRefs(cfg *store.Config) []ConnRef {
 	var out []ConnRef
 	for _, c := range cfg.Connections {
-		out = append(out, ConnRef{ID: c.ID, Name: c.Name, Env: c.Env, Production: c.Production, Mode: c.Mode})
+		out = append(out, ConnRef{ID: c.ID, Name: c.Name, Alias: c.Alias, Env: c.Env, Production: c.Production, Mode: c.Mode})
 	}
 	return out
 }

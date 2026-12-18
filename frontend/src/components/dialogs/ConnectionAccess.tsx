@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { joinList, splitList } from "@/utils";
+import { connLabel } from "@/utils/connection";
 
 type Policies = { [id: string]: ConnPolicy | undefined };
 
@@ -44,7 +45,8 @@ export function ConnectionAccess(props: {
             <div key={c.id} className="p-3">
               <div className="flex items-center gap-2">
                 <Switch checked={on} onCheckedChange={(v) => toggleConn(c.id, v)} />
-                <span className="font-medium">{c.name}</span>
+                <span className="font-medium">{connLabel(c)}</span>
+                {c.alias && <span className="truncate text-xs text-muted-foreground">{c.name}</span>}
                 {c.env && <Badge>{c.env}</Badge>}
                 {c.production && <Badge variant="destructive">{t("settings.access.productionBadge")}</Badge>}
               </div>
