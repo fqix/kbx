@@ -1,6 +1,6 @@
 // Detail view of the selected connection: settings summary and connection test.
 // M4 adds the resource browser here.
-import { BotIcon, PencilIcon, PlugZapIcon, Trash2Icon } from "lucide-react";
+import { BotIcon, PencilIcon, PlugIcon, PlugZapIcon, Trash2Icon, UnplugIcon } from "lucide-react";
 import type { ConnectionView } from "@/api";
 import { ModeIcon, Notice, ProgressSteps, StatusDot } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +25,9 @@ export function ConnectionPage(props: {
   status?: ConnStatus;
   steps: string[];
   testing: boolean;
+  connected: boolean;
+  onConnect: () => void;
+  onDisconnect: () => void;
   onTest: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -46,6 +49,15 @@ export function ConnectionPage(props: {
           </Badge>
         )}
         <div className="flex-1" />
+        {props.connected ? (
+          <Button variant="outline" size="sm" title={t("shell.sidebar.disconnectTip")} onClick={props.onDisconnect}>
+            <UnplugIcon /> {t("shell.sidebar.disconnect")}
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm" onClick={props.onConnect}>
+            <PlugIcon /> {t("shell.sidebar.connect")}
+          </Button>
+        )}
         <Button variant="outline" size="sm" onClick={props.onTest} disabled={props.testing}>
           <PlugZapIcon /> {t("connection.page.test")}
         </Button>

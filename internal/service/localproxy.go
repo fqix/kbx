@@ -30,6 +30,7 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
 	"github.com/fqix/kbx/internal/agent"
+	"github.com/fqix/kbx/internal/cluster"
 )
 
 // Local tools (helm, the kubectl terminal) reach a connection through a proxy
@@ -62,11 +63,15 @@ func (s *BrowseService) toolKubeconfig(ctx context.Context, connID string) (stri
 	if !ok {
 		return "", fmt.Errorf("connection %s not found", connID)
 	}
+	lc := s.live(connID)
 	if _, err := s.clients(ctx, connID); err != nil { // fail here rather than on the tool's first request
 		return "", err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if lc.ctx.Err() != nil {
+		return "", errDisconnected
+	}
 	if p, ok := s.proxies[connID]; ok {
 		return p.kubeconfig, writeToolKubeconfig(p, c.Name, c.DefaultNamespace)
 	}
@@ -216,7 +221,7 @@ func (s *BrowseService) proxyHandler(p *localProxy) http.Handler {
 				"exec, attach and port-forward cannot pass through a remote kbx-agent from local tools; use the Shell and Forward buttons in kbx")
 			return
 		}
-		target, rt, err := upstreamFor(cl.Config, upgrade)
+		target, rt, err := upstreamFor(cl, upgrade)
 		if err != nil {
 			writeProxyStatus(w, http.StatusBadGateway, "KbxError", err.Error())
 			return
@@ -236,11 +241,11 @@ func (s *BrowseService) proxyHandler(p *localProxy) http.Handler {
 	})
 }
 
-// upstreamFor returns the API server URL and the transport of a connection's
-// REST config. Upgrades need HTTP/1.1 to the API server, so they get a
-// transport that offers only that.
-func upstreamFor(rc *rest.Config, upgrade bool) (*url.URL, http.RoundTripper, error) {
-	host := rc.Host
+// upstreamFor returns the API server URL of a connection and the transport to
+// it: the one its clients share. Upgrades need HTTP/1.1 to the API server, so
+// they get a transport that offers only that.
+func upstreamFor(cl *cluster.Clients, upgrade bool) (*url.URL, http.RoundTripper, error) {
+	host := cl.Config.Host
 	if !strings.Contains(host, "://") {
 		host = "https://" + host
 	}
@@ -248,10 +253,11 @@ func upstreamFor(rc *rest.Config, upgrade bool) (*url.URL, http.RoundTripper, er
 	if err != nil {
 		return nil, nil, err
 	}
-	c := rest.CopyConfig(rc)
-	if upgrade {
-		c.TLSClientConfig.NextProtos = []string{"http/1.1"}
+	if !upgrade {
+		return target, cl.HTTP.Transport, nil
 	}
+	c := rest.CopyConfig(cl.Config)
+	c.TLSClientConfig.NextProtos = []string{"http/1.1"}
 	rt, err := rest.TransportFor(c)
 	return target, rt, err
 }

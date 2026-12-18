@@ -107,15 +107,16 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 	if err != nil {
 		return err
 	}
-	cl, err := s.clients(ctx, r.ConnID)
-	if err != nil {
-		return err
-	}
-	// registered before the pod exists, so that StopStream reaches it from here on
-	st := s.startStream(streamID)
+	// registered before connecting, so that StopStream and Disconnect reach it from here on
+	st := s.startStream(streamID, r.ConnID)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(st.ctx, cancel)()
+	cl, err := s.clients(ctx, r.ConnID)
+	if err != nil {
+		s.endStream(streamID, st)
+		return err
+	}
 	progress := s.core.progress(r.Op)
 	suffix := make([]byte, 3)
 	_, _ = rand.Read(suffix)
@@ -137,9 +138,17 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 			}},
 		},
 	}
-	s.cleanups.Add(1)
+	// Disconnect and quitting cancel the stream under s.mu before they wait for the cleanups
+	s.mu.Lock()
+	if st.ctx.Err() != nil {
+		s.mu.Unlock()
+		s.endStream(streamID, st)
+		return errDisconnected
+	}
+	st.conn.cleanups.Add(1)
+	s.mu.Unlock()
 	cleanup := func() {
-		defer s.cleanups.Done()
+		defer st.conn.cleanups.Done()
 		dctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		_ = cl.Kube.CoreV1().Pods(nodeShellNS).Delete(dctx, name, metav1.DeleteOptions{GracePeriodSeconds: ptr(int64(0))})
@@ -150,7 +159,7 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 		if ctx.Err() != nil { // cancelled halfway: the API server may have created it
 			cleanup()
 		} else {
-			s.cleanups.Done()
+			st.conn.cleanups.Done()
 		}
 		return fmt.Errorf("create the node shell pod: %w", err)
 	}

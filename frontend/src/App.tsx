@@ -129,15 +129,47 @@ export default function App() {
     });
   };
 
+  const disconnects = useRef<Record<string, number>>({}); // per connection; results from before one are dropped
   const loadTypes = async (c: ConnectionView) => {
+    const before = disconnects.current[c.id];
+    const stale = () => disconnects.current[c.id] !== before;
     setTypes((s) => ({ ...s, [c.id]: { loading: true } }));
     try {
       const items = (await BrowseService.ResourceTypes(c.id)) ?? [];
+      if (stale()) return;
       setTypes((s) => ({ ...s, [c.id]: { loading: false, items } }));
       setStatuses((s) => (s[c.id]?.state === "testing" ? s : { ...s, [c.id]: { state: "ok", result: s[c.id]?.result } }));
     } catch (e) {
+      if (stale()) return;
       setTypes((s) => ({ ...s, [c.id]: { loading: false, error: errorMessage(e) } }));
       setStatuses((s) => ({ ...s, [c.id]: { state: "error", result: { ok: false, error: errorMessage(e), seconds: 0 } } }));
+    }
+  };
+
+  // what keeps a connection in use: loaded types, pages that read the cluster, and shells
+  const usesCluster = (t: Tab) => t.kind !== "connection";
+  const isShell = (t: TerminalEntry) => t.kind !== "create"; // an editor only holds text, which may be unsaved
+  const connected = new Set([...Object.keys(types), ...tabs.filter(usesCluster).map((t) => t.connId), ...terms.filter(isShell).map((t) => t.connId)]);
+  const disconnect = async (c: ConnectionView) => {
+    disconnects.current[c.id] = (disconnects.current[c.id] ?? 0) + 1;
+    closeTabs(
+      tabs.filter((t) => t.connId === c.id && usesCluster(t)).map((t) => t.id),
+      `conn:${c.id}`,
+    );
+    const left = terms.filter((t) => t.connId !== c.id || !isShell(t));
+    setTerms(left);
+    if (left.length === 0) setPanelOpen(false);
+    const drop = <T,>(s: Record<string, T>) => {
+      const n = { ...s };
+      delete n[c.id];
+      return n;
+    };
+    setTypes(drop);
+    setStatuses(drop);
+    try {
+      await BrowseService.Disconnect(c.id);
+    } catch (e) {
+      setError(errorMessage(e));
     }
   };
 
@@ -340,6 +372,9 @@ export default function App() {
               status={statuses[c.id]}
               steps={lastTestedId === c.id ? testOp.steps : []}
               testing={testingId === c.id}
+              connected={connected.has(c.id)}
+              onConnect={() => void loadTypes(c)}
+              onDisconnect={() => void disconnect(c)}
               onTest={() => void runTest(c)}
               onEdit={() => setDialog({ kind: "connection", conn: c })}
               onDelete={() => setDialog({ kind: "delete", conn: c })}
@@ -392,7 +427,9 @@ export default function App() {
                 onRefresh={reload}
                 onCollapse={() => setSidebarOpen(false)}
                 types={types}
+                connected={connected}
                 onExpand={(c) => void loadTypes(c)}
+                onDisconnect={(c) => void disconnect(c)}
                 onOpenResource={openResource}
                 onOpenOverview={openOverview}
                 onOpenHelm={openHelm}

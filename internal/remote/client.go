@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync"
 
@@ -15,9 +16,12 @@ type Client struct {
 	cfg      agent.SessionConfig
 	progress Progress
 
-	mu   sync.Mutex
-	sess *Session
+	mu     sync.Mutex
+	sess   *Session
+	closed bool
 }
+
+var errClosed = errors.New("the remote session was closed")
 
 // NewClient creates a Client; cfg holds every connection on this remote host. progress may be nil.
 func NewClient(l Launcher, d *Dist, cfg agent.SessionConfig, progress Progress) *Client {
@@ -43,6 +47,9 @@ func (c *Client) RoundTrip(req *http.Request) (*http.Response, error) {
 func (c *Client) session(req *http.Request) (*Session, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.closed {
+		return nil, errClosed
+	}
 	if c.sess != nil && c.sess.Alive() {
 		return c.sess, nil
 	}
@@ -65,6 +72,14 @@ func (c *Client) drop(s *Session) {
 	}
 	c.mu.Unlock()
 	go s.Close()
+}
+
+// Disconnect closes the current session; later requests fail instead of opening a new one.
+func (c *Client) Disconnect() error {
+	c.mu.Lock()
+	c.closed = true
+	c.mu.Unlock()
+	return c.Close()
 }
 
 // Close closes the current session.

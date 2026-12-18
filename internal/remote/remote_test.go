@@ -263,6 +263,17 @@ func TestClientReconnect(t *testing.T) {
 	}
 }
 
+// A session closed because the host's connections changed can still be reopened
+// by what holds the old client, e.g. to delete a node shell's pod.
+func TestClientReopensAfterClose(t *testing.T) {
+	l := &localLauncher{home: t.TempDir()}
+	c := NewClient(l, &Dist{Version: "test", sha: map[string]string{}}, agent.SessionConfig{}, nil)
+	_ = c.Close()
+	if err := c.Ensure(context.Background()); err == nil || len(l.procs) == 0 {
+		t.Fatalf("want an attempt to connect, got %v", err)
+	}
+}
+
 func TestListContextsRemote(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("requires Linux")

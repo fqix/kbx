@@ -483,8 +483,8 @@ func TestCategoryFor(t *testing.T) {
 func TestStreamReuse(t *testing.T) {
 	core, _ := newCore(t, nil)
 	b := NewBrowseService(core)
-	first := b.startStream("w")
-	second := b.startStream("w")
+	first := b.startStream("w", "c1")
+	second := b.startStream("w", "c1")
 	if first.ctx.Err() == nil {
 		t.Fatal("starting a stream with the same ID should cancel the earlier one")
 	}

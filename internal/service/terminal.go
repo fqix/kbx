@@ -51,11 +51,14 @@ func (s *BrowseService) StartExec(ctx context.Context, streamID string, r ExecRe
 	if err := s.notProduction(r.ConnID); err != nil {
 		return err
 	}
-	cl, err := s.clients(ctx, r.ConnID)
+	// registered before connecting, so that StopStream and Disconnect reach it
+	st := s.startStream(streamID, r.ConnID)
+	cl, err := s.clients(st.ctx, r.ConnID)
 	if err != nil {
+		s.endStream(streamID, st)
 		return err
 	}
-	s.startTerminal(streamID, s.startStream(streamID), cl, r, nil)
+	s.startTerminal(streamID, st, cl, r, nil)
 	return nil
 }
 

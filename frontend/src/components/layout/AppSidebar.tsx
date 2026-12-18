@@ -8,21 +8,22 @@ import {
   ChevronsDownUpIcon,
   ChevronsLeftIcon,
   ChevronUpIcon,
-  EllipsisIcon,
   FolderIcon,
   LoaderCircleIcon,
   PencilIcon,
+  PlugIcon,
   PlugZapIcon,
   RefreshCwIcon,
   SearchIcon,
   SquareTerminalIcon,
   Trash2Icon,
+  UnplugIcon,
 } from "lucide-react";
 import type { ConnectionView, ResourceType } from "@/api";
 import { ModeIcon, StatusDot } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tip } from "@/components/ui/tooltip";
 import { useT, type MessageKey } from "@/i18n";
 import type { ConnStatus } from "@/types";
@@ -66,7 +67,9 @@ export function AppSidebar(props: {
   onRefresh: () => void;
   onCollapse: () => void;
   types: Record<string, TypesState>;
+  connected: Set<string>; // IDs of the connections in use
   onExpand: (c: ConnectionView) => void;
+  onDisconnect: (c: ConnectionView) => void;
   onOpenResource: (c: ConnectionView, rt: ResourceType) => void;
   onOpenOverview: (c: ConnectionView) => void;
   onOpenHelm: (c: ConnectionView, view: "releases" | "charts") => void;
@@ -79,8 +82,10 @@ export function AppSidebar(props: {
   const [openCats, setOpenCats] = useState<Set<string>>(new Set()); // connID/category
   const [showDenied, setShowDenied] = useState<Set<string>>(new Set()); // connIDs showing types they may not list
 
+  // without types (disconnected, or its settings changed) there is nothing to show
+  const isOpen = (c: ConnectionView) => expanded.has(c.id) && !!props.types[c.id];
   const toggleConn = (c: ConnectionView) => {
-    const open = !expanded.has(c.id);
+    const open = !isOpen(c);
     setExpanded((s) => {
       const n = new Set(s);
       if (open) n.add(c.id);
@@ -163,65 +168,71 @@ export function AppSidebar(props: {
               </button>
               {open &&
                 items.map((c) => {
-                  const connOpen = expanded.has(c.id);
+                  const connOpen = isOpen(c);
                   const ts = props.types[c.id];
                   return (
                     <div key={c.id}>
-                      <div
-                        className={cn(
-                          "group flex h-7 cursor-default items-center gap-1 rounded-md pr-1 pl-4 hover:bg-sidebar-accent",
-                          props.selectedId === c.id && "bg-sidebar-accent",
-                        )}
-                        onClick={() => props.onSelect(c.id)}
-                        onDoubleClick={() => toggleConn(c)}
-                      >
-                        <button
-                          className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleConn(c);
-                          }}
-                          aria-label={connOpen ? t("shell.sidebar.collapse") : t("shell.sidebar.expand")}
-                        >
-                          {connOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
-                        </button>
-                        <ModeIcon mode={c.mode} className="size-3.5" />
-                        <span className="truncate">{c.name}</span>
-                        {c.production && (
-                          <Badge variant="destructive" className="px-1 py-0 text-[10px]">
-                            {t("shell.sidebar.prod")}
-                          </Badge>
-                        )}
-                        <div className="flex-1" />
-                        <StatusDot status={props.statuses[c.id]?.state} />
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon-sm" className="size-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100" onClick={(e) => e.stopPropagation()}>
-                              <EllipsisIcon />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="start">
-                            <DropdownMenuItem onSelect={() => props.onTest(c)}>
-                              <PlugZapIcon /> {t("shell.sidebar.testConnection")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => props.onOpenTerminal(c)}>
-                              <SquareTerminalIcon /> {t("shell.sidebar.openTerminal")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => props.onEdit(c)}>
-                              <PencilIcon /> {t("common.edit")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => props.onExpand(c)}>
-                              <RefreshCwIcon /> {t("shell.sidebar.reloadTypes")}
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem variant="destructive" onSelect={() => props.onDelete(c)}>
-                              <Trash2Icon /> {t("common.delete")}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
+                      <ContextMenu>
+                        <ContextMenuTrigger asChild>
+                          <div
+                            className={cn(
+                              "flex h-7 cursor-default items-center gap-1 rounded-md pr-2 pl-4 hover:bg-sidebar-accent",
+                              props.selectedId === c.id && "bg-sidebar-accent",
+                            )}
+                            onClick={() => props.onSelect(c.id)}
+                            onDoubleClick={() => toggleConn(c)}
+                          >
+                            <button
+                              className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleConn(c);
+                              }}
+                              aria-label={connOpen ? t("shell.sidebar.collapse") : t("shell.sidebar.expand")}
+                            >
+                              {connOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
+                            </button>
+                            <ModeIcon mode={c.mode} className="size-3.5" />
+                            <span className="truncate">{c.name}</span>
+                            {c.production && (
+                              <Badge variant="destructive" className="px-1 py-0 text-[10px]">
+                                {t("shell.sidebar.prod")}
+                              </Badge>
+                            )}
+                            <div className="flex-1" />
+                            <StatusDot status={props.statuses[c.id]?.state} />
+                          </div>
+                        </ContextMenuTrigger>
+                        <ContextMenuContent>
+                          {props.connected.has(c.id) ? (
+                            <ContextMenuItem title={t("shell.sidebar.disconnectTip")} onSelect={() => props.onDisconnect(c)}>
+                              <UnplugIcon /> {t("shell.sidebar.disconnect")}
+                            </ContextMenuItem>
+                          ) : (
+                            <ContextMenuItem onSelect={() => toggleConn(c)}>
+                              <PlugIcon /> {t("shell.sidebar.connect")}
+                            </ContextMenuItem>
+                          )}
+                          <ContextMenuItem onSelect={() => props.onTest(c)}>
+                            <PlugZapIcon /> {t("shell.sidebar.testConnection")}
+                          </ContextMenuItem>
+                          <ContextMenuItem onSelect={() => props.onOpenTerminal(c)}>
+                            <SquareTerminalIcon /> {t("shell.sidebar.openTerminal")}
+                          </ContextMenuItem>
+                          <ContextMenuItem onSelect={() => props.onEdit(c)}>
+                            <PencilIcon /> {t("common.edit")}
+                          </ContextMenuItem>
+                          <ContextMenuItem onSelect={() => props.onExpand(c)}>
+                            <RefreshCwIcon /> {t("shell.sidebar.reloadTypes")}
+                          </ContextMenuItem>
+                          <ContextMenuSeparator />
+                          <ContextMenuItem variant="destructive" onSelect={() => props.onDelete(c)}>
+                            <Trash2Icon /> {t("common.delete")}
+                          </ContextMenuItem>
+                        </ContextMenuContent>
+                      </ContextMenu>
                       {connOpen && (
-                        <div className="pl-6">
+                        <div className="pl-6" onContextMenu={(e) => e.preventDefault()}>
                           {ts?.loading && (
                             <div className="flex h-7 items-center gap-1.5 pl-3 text-xs text-muted-foreground">
                               <LoaderCircleIcon className="size-3 animate-spin" /> {t("shell.sidebar.connecting")}

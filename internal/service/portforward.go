@@ -72,6 +72,7 @@ func (s *BrowseService) StartPortForward(ctx context.Context, r PortForwardReque
 	if r.Port <= 0 || r.Port > 65535 || r.LocalPort < 0 || r.LocalPort > 65535 {
 		return PortForwardView{}, errors.New("ports must be between 1 and 65535")
 	}
+	lc := s.live(r.ConnID)
 	cl, err := s.clients(ctx, r.ConnID)
 	if err != nil {
 		return PortForwardView{}, err
@@ -91,6 +92,11 @@ func (s *BrowseService) StartPortForward(ctx context.Context, r PortForwardReque
 		Port: r.Port, LocalPort: local, Address: ln.Addr().String(), Started: time.Now().UTC().Format(time.RFC3339),
 	}}
 	s.mu.Lock()
+	if lc.ctx.Err() != nil {
+		s.mu.Unlock()
+		f.stop()
+		return PortForwardView{}, errDisconnected
+	}
 	if s.forwards == nil {
 		s.forwards = map[string]*forward{}
 	}
@@ -108,7 +114,7 @@ func (s *BrowseService) StartPortForward(ctx context.Context, r PortForwardReque
 		for {
 			conn, err := ln.Accept()
 			if err != nil {
-				return // closed by StopPortForward
+				return // closed by StopPortForward or Disconnect
 			}
 			go func() {
 				f.active.Add(1)

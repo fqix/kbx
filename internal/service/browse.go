@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -54,24 +56,113 @@ type BrowseService struct {
 
 	mu       sync.Mutex
 	factory  *cluster.Factory
-	streams  map[string]*stream  // watches, log follows and terminals, by ID
-	cleanups sync.WaitGroup      // node shell pods to delete when their terminal ends
-	forwards map[string]*forward // port forwards, by ID
+	conns    map[string]*liveConn // connections in use, by ID
+	streams  map[string]*stream   // watches, log follows and terminals, by ID
+	forwards map[string]*forward  // port forwards, by ID
 	proxies  map[string]*localProxy
 	tmpDir   string // kubeconfigs of the local proxies
 
 	proxyCertPEM, proxyKeyPEM []byte // the local proxies' certificate, made once per process
 
 	localResize map[string]chan [2]int // resizes of local terminals, by stream ID
+
+	onDisconnect func(connID string) // closes what others hold for a connection; set before the app runs
 }
 
 // NewBrowseService creates a BrowseService.
 func NewBrowseService(c *Core) *BrowseService {
-	return &BrowseService{core: c, streams: map[string]*stream{}, localResize: map[string]chan [2]int{}}
+	return &BrowseService{core: c, conns: map[string]*liveConn{}, streams: map[string]*stream{}, localResize: map[string]chan [2]int{}}
 }
 
-// shutdownCleanup is how long quitting waits for node shell pods to be deleted.
+// shutdownCleanup is how long quitting and disconnecting wait for node shell pods to be deleted.
 const shutdownCleanup = 5 * time.Second
+
+// liveConn is the use of a connection from its first request until Disconnect.
+type liveConn struct {
+	ctx      context.Context // done on Disconnect
+	cancel   context.CancelFunc
+	cleanups sync.WaitGroup // node shell pods to delete when their terminal ends
+}
+
+var errDisconnected = errors.New("disconnected")
+
+// live returns the current use of a connection. Work that registers something
+// for Disconnect to stop takes it first and checks it, under s.mu, when it registers.
+func (s *BrowseService) live(connID string) *liveConn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.liveLocked(connID)
+}
+
+func (s *BrowseService) liveLocked(connID string) *liveConn {
+	lc, ok := s.conns[connID]
+	if !ok {
+		lc = &liveConn{}
+		lc.ctx, lc.cancel = context.WithCancel(context.Background())
+		s.conns[connID] = lc
+	}
+	return lc
+}
+
+// waitCleanups waits a moment for node shell pods to be deleted.
+func waitCleanups(conns ...*liveConn) {
+	cleaned := make(chan struct{})
+	go func() {
+		for _, lc := range conns {
+			lc.cleanups.Wait()
+		}
+		close(cleaned)
+	}()
+	select {
+	case <-cleaned:
+	case <-time.After(shutdownCleanup):
+	}
+}
+
+// Disconnect closes everything kbx has open to a connection's cluster: watches,
+// log follows, terminals, port forwards, the local proxy, the AI chat's clients
+// and the remote session, unless another connection on that host uses it. Using
+// the connection again connects it again.
+func (s *BrowseService) Disconnect(connID string) {
+	s.mu.Lock()
+	lc, used := s.conns[connID]
+	if used {
+		lc.cancel() // its streams
+		delete(s.conns, connID)
+	}
+	var forwards []*forward
+	for id, fw := range s.forwards {
+		if fw.view.ConnID == connID {
+			forwards = append(forwards, fw)
+			delete(s.forwards, id)
+		}
+	}
+	proxy := s.proxies[connID]
+	delete(s.proxies, connID)
+	closeConns := func() {}
+	if s.factory != nil {
+		closeConns = s.factory.Disconnect(connID)
+	}
+	s.mu.Unlock()
+
+	for _, fw := range forwards {
+		fw.stop()
+	}
+	if len(forwards) > 0 {
+		s.core.opts.Emit(EventForwards, ForwardsEvent{})
+	}
+	if proxy != nil {
+		_ = proxy.srv.Close()
+		_ = os.Remove(proxy.kubeconfig)
+	}
+	if used {
+		waitCleanups(lc) // while the connection is still up
+	}
+	closeConns()
+	if s.onDisconnect != nil {
+		s.onDisconnect(connID)
+	}
+}
 
 // ServiceShutdown stops all streams, port forwards, local proxies and remote sessions. Wails calls it when
 // the app quits; lifecycle methods are not exposed to the frontend.
@@ -86,17 +177,9 @@ func (s *BrowseService) ServiceShutdown() error {
 		delete(s.forwards, id)
 	}
 	f := s.factory
+	conns := slices.Collect(maps.Values(s.conns))
 	s.mu.Unlock()
-	// while the remote sessions are still up
-	cleaned := make(chan struct{})
-	go func() {
-		s.cleanups.Wait()
-		close(cleaned)
-	}()
-	select {
-	case <-cleaned:
-	case <-time.After(shutdownCleanup):
-	}
+	waitCleanups(conns...) // while the remote sessions are still up
 	s.stopProxies()
 	if f != nil {
 		f.Close()
@@ -122,6 +205,7 @@ func (s *BrowseService) clients(ctx context.Context, connID string) (*cluster.Cl
 	} else {
 		s.factory.Update(cfg)
 	}
+	lc := s.liveLocked(connID)
 	cl, err := s.factory.Get(connID)
 	s.mu.Unlock()
 	if err != nil {
@@ -129,7 +213,11 @@ func (s *BrowseService) clients(ctx context.Context, connID string) (*cluster.Cl
 	}
 	wctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
+	defer context.AfterFunc(lc.ctx, cancel)()
 	if err := cl.Warm(wctx); err != nil {
+		if lc.ctx.Err() != nil {
+			return nil, errDisconnected
+		}
 		return nil, err
 	}
 	return cl, nil
@@ -611,7 +699,7 @@ func scanLogs(streams []logStream, prefix bool, lines chan<- string) <-chan erro
 // EventLog events with the given stream ID until StopStream or the end of the
 // log. It returns once the stream has started.
 func (s *BrowseService) FollowLogs(ctx context.Context, stream string, o LogOptions) error {
-	st := s.startStream(stream)
+	st := s.startStream(stream, o.ConnID)
 	sctx := st.ctx
 	streams, err := s.openLogs(sctx, o, true)
 	if err != nil {
@@ -706,20 +794,23 @@ func (s *BrowseService) SaveLogs(ctx context.Context, o LogOptions) (string, err
 // Watch emits EventChanged with the given watch ID whenever objects of the
 // resource type change, until StopStream. It returns once the watch started.
 func (s *BrowseService) Watch(ctx context.Context, watch, connID, resource, namespace, labelSelector string) error {
-	cl, err := s.clients(ctx, connID)
+	// registered before connecting, so that StopStream and Disconnect reach it
+	st := s.startStream(watch, connID)
+	sctx := st.ctx
+	cl, err := s.clients(sctx, connID)
 	if err != nil {
+		s.endStream(watch, st)
 		return err
 	}
 	r, err := kube.Resolve(cl, resource)
 	if err != nil {
+		s.endStream(watch, st)
 		return err
 	}
 	var ri dynamic.ResourceInterface = cl.Dynamic.Resource(r.GVR)
 	if r.Namespaced && namespace != "" {
 		ri = cl.Dynamic.Resource(r.GVR).Namespace(namespace)
 	}
-	st := s.startStream(watch)
-	sctx := st.ctx
 	w, err := ri.Watch(sctx, metav1.ListOptions{LabelSelector: labelSelector})
 	if err != nil {
 		s.endStream(watch, st)
@@ -756,7 +847,8 @@ func (s *BrowseService) Watch(ctx context.Context, watch, connID, resource, name
 }
 
 type stream struct {
-	ctx    context.Context
+	conn   *liveConn
+	ctx    context.Context // also done when conn is disconnected
 	cancel context.CancelFunc
 
 	// terminals only
@@ -764,12 +856,13 @@ type stream struct {
 	resize chan kstream.Size
 }
 
-// startStream registers a stream under id, cancelling any earlier stream with
-// the same id.
-func (s *BrowseService) startStream(id string) *stream {
-	ctx, cancel := context.WithCancel(context.Background())
-	st := &stream{ctx: ctx, cancel: cancel}
+// startStream registers a stream of a connection under id, cancelling any
+// earlier stream with the same id.
+func (s *BrowseService) startStream(id, connID string) *stream {
 	s.mu.Lock()
+	lc := s.liveLocked(connID)
+	ctx, cancel := context.WithCancel(lc.ctx)
+	st := &stream{conn: lc, ctx: ctx, cancel: cancel}
 	if old, ok := s.streams[id]; ok {
 		old.cancel()
 	}

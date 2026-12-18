@@ -29,15 +29,18 @@ func (s *BrowseService) StartLocalTerminal(ctx context.Context, streamID, connID
 	if !ok {
 		return fmt.Errorf("connection %s not found", connID)
 	}
-	kc, err := s.toolKubeconfig(ctx, connID)
+	// registered before connecting, so that StopStream and Disconnect reach it
+	st := s.startStream(streamID, connID)
+	kc, err := s.toolKubeconfig(st.ctx, connID)
 	if err != nil {
+		s.endStream(streamID, st)
 		return err
 	}
 	pty, err := gopty.New()
 	if err != nil {
+		s.endStream(streamID, st)
 		return fmt.Errorf("open a terminal: %w", err)
 	}
-	st := s.startStream(streamID)
 	shell, args := localShell()
 	cmd := pty.CommandContext(st.ctx, shell, args...)
 	cmd.Dir = s.core.opts.Home

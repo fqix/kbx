@@ -94,6 +94,9 @@ func New(opts Options) *Server {
 // Close closes all remote sessions.
 func (s *Server) Close() { s.factory.Close() }
 
+// Disconnect closes the network connections of one connection; the next call that uses it opens them again.
+func (s *Server) Disconnect(connID string) { s.factory.Disconnect(connID)() }
+
 // MCPServer builds the MCP server, registering the tools the current policy
 // enables.
 func (s *Server) MCPServer(version string) (*mcp.Server, error) {

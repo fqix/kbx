@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/version"
@@ -20,6 +23,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
+	"k8s.io/client-go/util/connrotation"
 	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
 
 	"github.com/fqix/kbx/internal/agent"
@@ -169,7 +173,9 @@ type Clients struct {
 	Discovery discovery.CachedDiscoveryInterface
 	Mapper    meta.ResettableRESTMapper
 	Metrics   metricsclient.Interface
+	HTTP      *http.Client // shared by the clients above, with the connection's credentials
 
+	conns  *connTracker   // the open connections in direct mode
 	remote *remote.Client // the session used in remote modes
 	connID string         // the connection, as the agent knows it in remote modes
 }
@@ -181,6 +187,36 @@ func (cl *Clients) Warm(ctx context.Context) error {
 		return nil
 	}
 	return cl.remote.Ensure(ctx)
+}
+
+// connTracker dials for direct-mode clients and remembers their open connections, to close them all.
+type connTracker struct {
+	dialer *connrotation.Dialer
+	closed atomic.Bool
+}
+
+func newConnTracker() *connTracker {
+	// the dialer client-go uses when none is set
+	return &connTracker{dialer: connrotation.NewDialer((&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext)}
+}
+
+var errDisconnected = errors.New("the connection was closed")
+
+func (t *connTracker) dial(ctx context.Context, network, address string) (net.Conn, error) {
+	if t.closed.Load() {
+		return nil, errDisconnected
+	}
+	c, err := t.dialer.DialContext(ctx, network, address)
+	if err == nil && t.closed.Load() { // closed while dialing
+		c.Close()
+		return nil, errDisconnected
+	}
+	return c, err
+}
+
+func (t *connTracker) close() {
+	t.closed.Store(true)
+	t.dialer.CloseAll()
 }
 
 // Factory caches clients per connection; remote connections on the same host share one session.
@@ -244,10 +280,11 @@ func (f *Factory) Get(id string) (*Clients, error) {
 		return nil, fmt.Errorf("connection %s not found", id)
 	}
 	var (
-		rc   *rest.Config
-		rt   *remote.Client
-		hash string
-		err  error
+		rc    *rest.Config
+		rt    *remote.Client
+		conns *connTracker
+		hash  string
+		err   error
 	)
 	if c.IsRemote() {
 		rt, hash, err = f.remoteTransport(c)
@@ -264,6 +301,8 @@ func (f *Factory) Get(id string) (*Clients, error) {
 		if rc, err = DirectConfig(c, f.opts.Secrets, f.opts.Interactive); err != nil {
 			return nil, err
 		}
+		conns = newConnTracker()
+		rc.Dial = conns.dial
 	}
 	if cached, ok := f.clients[id]; ok && cached.hash == hash {
 		return cached.clients, nil
@@ -272,7 +311,7 @@ func (f *Factory) Get(id string) (*Clients, error) {
 	if err != nil {
 		return nil, err
 	}
-	cl.remote, cl.connID = rt, c.ID
+	cl.conns, cl.remote, cl.connID = conns, rt, c.ID
 	f.clients[id] = cachedClients{hash: hash, clients: cl}
 	return cl, nil
 }
@@ -323,6 +362,35 @@ func (f *Factory) remoteTransport(c *model.Connection) (*remote.Client, string, 
 	return client, hash, nil
 }
 
+// Disconnect forgets the clients of a connection, so that the next Get starts
+// afresh, and returns what closes their network connections: the caller may
+// still have something to finish. A remote session that another connection on
+// the host uses stays open.
+func (f *Factory) Disconnect(id string) (closeConns func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cached, ok := f.clients[id]
+	if !ok {
+		return func() {}
+	}
+	delete(f.clients, id)
+	cl := cached.clients
+	if cl.remote == nil {
+		return cl.conns.close
+	}
+	for _, other := range f.clients {
+		if other.clients.remote == cl.remote {
+			return func() {}
+		}
+	}
+	for key, e := range f.remotes {
+		if e.client == cl.remote {
+			delete(f.remotes, key)
+		}
+	}
+	return func() { _ = cl.remote.Disconnect() }
+}
+
 // Close closes all remote sessions.
 func (f *Factory) Close() {
 	f.mu.Lock()
@@ -370,15 +438,23 @@ func (f *Factory) readOnly(c *model.Connection) bool {
 }
 
 func newClients(rc *rest.Config) (*Clients, error) {
-	kube, err := kubernetes.NewForConfig(rc)
+	if rc.UserAgent == "" {
+		rc.UserAgent = rest.DefaultKubernetesUserAgent()
+	}
+	// one client for all: client-go does not share transports between configs that set Dial
+	hc, err := rest.HTTPClientFor(rc)
 	if err != nil {
 		return nil, fmt.Errorf("create client: %w", err)
 	}
-	dyn, err := dynamic.NewForConfig(rc)
+	kube, err := kubernetes.NewForConfigAndClient(rc, hc)
+	if err != nil {
+		return nil, fmt.Errorf("create client: %w", err)
+	}
+	dyn, err := dynamic.NewForConfigAndClient(dynamic.ConfigFor(rc), hc)
 	if err != nil {
 		return nil, fmt.Errorf("create dynamic client: %w", err)
 	}
-	met, err := metricsclient.NewForConfig(rc)
+	met, err := metricsclient.NewForConfigAndClient(rc, hc)
 	if err != nil {
 		return nil, fmt.Errorf("create metrics client: %w", err)
 	}
@@ -390,5 +466,6 @@ func newClients(rc *rest.Config) (*Clients, error) {
 		Discovery: disc,
 		Mapper:    restmapper.NewDeferredDiscoveryRESTMapper(disc),
 		Metrics:   met,
+		HTTP:      hc,
 	}, nil
 }

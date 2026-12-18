@@ -122,6 +122,10 @@ func NewChatService(c *Core, b *BrowseService) *ChatService {
 		})
 	}
 	s.plan, s.execute = tools(false), tools(true)
+	b.onDisconnect = func(connID string) {
+		s.plan.Disconnect(connID)
+		s.execute.Disconnect(connID)
+	}
 	return s
 }
 

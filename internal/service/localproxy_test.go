@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,5 +161,54 @@ func TestLocalTerminal(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatalf("the shell did not exit; output:\n%s", out.String())
+	}
+}
+
+// Requests of local tools share the connection's transport instead of each
+// connecting to the API server anew.
+func TestLocalProxyReusesConnections(t *testing.T) {
+	var opened atomic.Int32
+	api := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"kind":"Namespace","apiVersion":"v1","metadata":{"name":"default"}}`)
+	}))
+	api.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			opened.Add(1)
+		}
+	}
+	api.Start()
+	defer api.Close()
+	core, st := newCore(t, nil)
+	ref := store.NewSecretRef()
+	if err := st.PutSecret(ref, []byte("t")); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.update(func(cfg *store.Config) error {
+		cfg.Connections = append(cfg.Connections, model.Connection{ID: "c1", Name: "fake", Mode: model.ModeDirect,
+			Cluster: &model.ClusterAccess{Server: api.URL, Auth: model.AuthConfig{Type: "token", TokenRef: ref}}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBrowseService(core)
+	defer b.ServiceShutdown()
+	ctx := context.Background()
+	path, err := b.toolKubeconfig(ctx, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc, err := clientcmd.BuildConfigFromFlags("", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kc := kubernetes.NewForConfigOrDie(rc)
+	for range 5 {
+		if _, err := kc.CoreV1().Namespaces().Get(ctx, "default", metav1.GetOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := opened.Load(); n != 1 {
+		t.Fatalf("5 requests in a row opened %d connections to the API server, want 1", n)
 	}
 }

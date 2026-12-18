@@ -3,14 +3,20 @@ package cluster
 import (
 	"context"
 	"encoding/pem"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/store"
 )
 
@@ -146,5 +152,99 @@ func TestRemoteRestConfig(t *testing.T) {
 	u, _ := url.Parse(rc.Host)
 	if !strings.HasSuffix(u.Path, "/k8s/c1") {
 		t.Fatalf("wrong path prefix: %s", rc.Host)
+	}
+}
+
+func TestDisconnectDirect(t *testing.T) {
+	var open atomic.Int32
+	release := make(chan struct{})
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/hang" {
+			w.(http.Flusher).Flush()
+			select {
+			case <-r.Context().Done():
+			case <-release:
+			}
+			return
+		}
+		fmt.Fprint(w, `{"gitVersion":"v1.38.0"}`)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		switch st {
+		case http.StateNew:
+			open.Add(1)
+		case http.StateClosed:
+			open.Add(-1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+	defer close(release)
+	f := NewFactory(&store.Config{Connections: []model.Connection{{ID: "c1", Name: "x", Mode: model.ModeDirect, Cluster: &model.ClusterAccess{
+		Server: srv.URL, Auth: model.AuthConfig{Type: model.AuthToken, TokenRef: "t1"},
+	}}}}, Options{Secrets: memSecrets{"t1": []byte("tok")}})
+	defer f.Close()
+	cl, err := f.Get("c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ServerVersion(context.Background(), cl); err != nil {
+		t.Fatal(err)
+	}
+	// one more connection, in the middle of a response
+	stream, err := cl.Kube.Discovery().RESTClient().Get().AbsPath("/hang").Stream(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if open.Load() == 0 {
+		t.Fatal("expected open connections")
+	}
+
+	f.Disconnect("c1")()
+	if _, err := io.ReadAll(stream); err == nil {
+		t.Error("a running response should be cut off")
+	}
+	for deadline := time.Now().Add(5 * time.Second); open.Load() > 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d connections still open", open.Load())
+		}
+	}
+	if _, err := ServerVersion(context.Background(), cl); !errors.Is(err, errDisconnected) {
+		t.Errorf("the old clients should not connect again: %v", err)
+	}
+	again, err := f.Get("c1")
+	if err != nil || again == cl {
+		t.Fatalf("want new clients: %v", err)
+	}
+	if _, err := ServerVersion(context.Background(), again); err != nil {
+		t.Errorf("connecting again: %v", err)
+	}
+	f.Disconnect("unknown")()
+}
+
+// Connections on the same remote host share a session, which closes with the last one.
+func TestDisconnectSharedSession(t *testing.T) {
+	conn := func(id string) model.Connection {
+		return model.Connection{ID: id, Name: id, Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "h"}, Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig, Context: id}}
+	}
+	f := NewFactory(&store.Config{Connections: []model.Connection{conn("a"), conn("b")}}, Options{Secrets: memSecrets{}, Dist: &remote.Dist{}})
+	a, err := f.Get("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := f.Get("b"); err != nil || b.remote != a.remote {
+		t.Fatalf("want one session for both: %v", err)
+	}
+	f.Disconnect("a")()
+	if len(f.remotes) != 1 {
+		t.Fatal("the session must stay while b uses it")
+	}
+	f.Disconnect("b")()
+	if len(f.remotes) != 0 {
+		t.Fatal("the session should go with its last connection")
+	}
+	if err := a.Warm(context.Background()); err == nil || !strings.Contains(err.Error(), "session was closed") {
+		t.Fatalf("a closed session must not be opened again: %v", err)
 	}
 }
