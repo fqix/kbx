@@ -1,8 +1,8 @@
 // Welcome dashboard shown when no connection is selected (DBX welcome screen layout).
-import { BotIcon, CopyIcon, FileDownIcon, LayersIcon, PlugIcon, PlusIcon, ServerCogIcon, SettingsIcon } from "lucide-react";
-import { Clipboard } from "@wailsio/runtime";
+import { BotIcon, FileDownIcon, LayersIcon, PlugIcon, PlusIcon, ServerCogIcon, SettingsIcon } from "lucide-react";
 import type { ConnectionView, MCPStatus } from "@/api";
 import { ModeIcon, StatusDot } from "@/components/common";
+import { MCPClientSetup } from "@/components/common/MCPClientSetup";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tip } from "@/components/ui/tooltip";
@@ -113,17 +113,11 @@ export function WelcomePage(props: {
             </p>
           )}
           {props.mcp && (
-            <div className="flex items-center gap-2">
-              <code className="selectable min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1 font-mono text-xs">{props.mcp.command}</code>
-              <Tip label={t("common.copy")}>
-                <Button variant="ghost" size="icon-sm" onClick={() => void Clipboard.SetText(props.mcp!.command)}>
-                  <CopyIcon />
-                </Button>
-              </Tip>
+            <MCPClientSetup clients={props.mcp.clients ?? []}>
               <Button variant="link" size="xs" onClick={props.onMCP}>
                 {t("welcome.permissions")}
               </Button>
-            </div>
+            </MCPClientSetup>
           )}
         </CardContent>
       </Card>

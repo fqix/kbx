@@ -34,6 +34,7 @@ export type {
   TableView,
   ConnRef,
   ConnectionView,
+  MCPClient,
   MCPSettings,
   MCPStatus,
   NodeStats,

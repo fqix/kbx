@@ -308,6 +308,35 @@ export interface LogOptions {
 }
 
 /**
+ * MCPClient is an AI agent that can use kbx-mcp, with how to register it
+ * there for all the user's projects: a command to run, or a config file to
+ * edit. kbx only shows these; the user applies them.
+ */
+export interface MCPClient {
+    "id": string;
+
+    /**
+     * empty for "other"
+     */
+    "name": string;
+
+    /**
+     * a shell command
+     */
+    "command"?: string;
+
+    /**
+     * JSON, when there is no command
+     */
+    "config"?: string;
+
+    /**
+     * ConfigPath is the file Config goes in; empty when it depends on the client.
+     */
+    "config_path"?: string;
+}
+
+/**
  * MCPSettings is the MCP page's data.
  */
 export interface MCPSettings {
@@ -334,9 +363,9 @@ export interface MCPStatus {
     "agents_found": boolean;
 
     /**
-     * Command registers kbx-mcp with Claude Code; the user runs it.
+     * Clients are the AI agents kbx-mcp can be registered with.
      */
-    "command": string;
+    "clients": MCPClient[] | null;
     "error"?: string;
     "app_version": string;
 

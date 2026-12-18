@@ -49,7 +49,7 @@ export const settings = {
     install: "Install kbx-mcp",
     installHint: "Copies kbx-mcp to ~/.kbx/bin and the agent packages to ~/.kbx/agent.",
     devBuild: "This is a development build without a bundled kbx-mcp; build it with scripts/package-macos.sh.",
-    register: "To use kbx from Claude Code, run this in a terminal (kbx does not change your Claude Code settings itself):",
+    register: "To use kbx from an AI agent, pick it and run its command in a terminal, or add the config it shows (kbx does not change the agent's settings itself):",
   },
   general: {
     language: "Language",

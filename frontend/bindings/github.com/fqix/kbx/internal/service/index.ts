@@ -43,6 +43,7 @@ export type {
     HelmUpgradeRequest,
     LogEvent,
     LogOptions,
+    MCPClient,
     MCPSettings,
     MCPStatus,
     MetricsRequest,

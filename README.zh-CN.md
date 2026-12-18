@@ -27,11 +27,17 @@ Windows（amd64 或 arm64）：运行 `kbx-<version>-windows-<arch>-setup.exe`�
 
 Linux（amd64 或 arm64）：安装 `kbx-<version>-linux-<arch>.deb`（`sudo apt install ./kbx-….deb`）或 `.rpm`（`sudo dnf install ./kbx-….rpm`）。它们把 kbx 装到 `/opt/kbx`，并自动装上 GTK 4 和 WebKitGTK 6.0；升级也用同样的方式，此时 kbx 不会自己更新。也可以解压 `kbx-<version>-linux-<arch>.tar.gz` 后运行 `kbx`（需要 GTK 4 和 WebKitGTK 6.0，可以自己更新）。
 
-然后在 kbx 里打开 **Settings → About → Install kbx-mcp**。它会把 `kbx-mcp` 复制到 `~/.kbx/bin`、把 agent 包复制到 `~/.kbx/agent`，并显示把它注册到 Claude Code 的命令：
+然后在 kbx 里打开 **Settings → About → Install kbx-mcp**。它会把 `kbx-mcp` 复制到 `~/.kbx/bin`、把 agent 包复制到 `~/.kbx/agent`，并显示把它注册到所选 AI agent 的方法：
 
-```bash
-claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp
-```
+| Agent | 注册 kbx-mcp |
+|---|---|
+| Claude Code | `claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp` |
+| Codex | `codex mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+| GitHub Copilot CLI | `copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+| Gemini CLI | `gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
+| opencode | `opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+| Qwen Code | `qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
+| VS Code、Cursor、其他 | 在 kbx 里复制命令或 JSON 配置，里面是完整路径 |
 
 在 **Settings → MCP access** 里选择向 MCP 开放哪些连接；默认一个都不开放。
 

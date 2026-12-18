@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -103,10 +104,10 @@ type MCPStatus struct {
 	VersionMatches bool   `json:"version_matches"`
 	AgentDir       string `json:"agent_dir"`
 	AgentsFound    bool   `json:"agents_found"`
-	// Command registers kbx-mcp with Claude Code; the user runs it.
-	Command    string `json:"command"`
-	Error      string `json:"error,omitempty"`
-	AppVersion string `json:"app_version"`
+	// Clients are the AI agents kbx-mcp can be registered with.
+	Clients    []MCPClient `json:"clients"`
+	Error      string      `json:"error,omitempty"`
+	AppVersion string      `json:"app_version"`
 	// CanInstall is true when this app ships kbx-mcp, so Install works.
 	CanInstall bool `json:"can_install"`
 }
@@ -123,7 +124,7 @@ func (s *MCPService) Status() MCPStatus {
 	if s.core.opts.Dist != nil {
 		st.AgentDir = s.core.opts.Dist.Dir
 	}
-	st.Command = fmt.Sprintf("claude mcp add --scope user kbx -- %s", quoteArg(st.Path))
+	st.Clients = mcpClients(st.Path, runtime.GOOS)
 	if _, err := os.Stat(st.Path); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			st.Error = err.Error()
@@ -139,13 +140,6 @@ func (s *MCPService) Status() MCPStatus {
 	st.Version = strings.TrimSpace(string(out))
 	st.VersionMatches = st.Version == s.core.opts.Version
 	return st
-}
-
-func quoteArg(s string) string {
-	if strings.ContainsAny(s, " \t'\"") {
-		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-	}
-	return s
 }
 
 // AskpassService receives the user's answers to ssh prompts.

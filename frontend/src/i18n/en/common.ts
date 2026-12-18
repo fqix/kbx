@@ -48,4 +48,11 @@ export const common = {
   hoursAgo: "{n} h ago",
   /** a timestamp with its age, e.g. "1/2/2026, 10:00:00 (3d ago)" */
   timeWithAge: "{time} ({age} ago)",
+  // registering kbx-mcp with an AI agent
+  mcpClient: {
+    label: "AI agent",
+    other: "Other (JSON config)",
+    addToFile: "Add this to {path}; if the file exists, merge it into what is there:",
+    addToConfig: "Add this to the agent's MCP config; most agents use this format:",
+  },
 };

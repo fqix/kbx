@@ -48,4 +48,10 @@ export const common: Messages["common"] = {
   minutesAgo: "{n} 分钟前",
   hoursAgo: "{n} 小时前",
   timeWithAge: "{time}（{age} 前）",
+  mcpClient: {
+    label: "AI agent",
+    other: "其他（JSON 配置）",
+    addToFile: "把下面的内容加到 {path}；文件已存在时与原内容合并：",
+    addToConfig: "把下面的内容加到该 agent 的 MCP 配置里；多数 agent 使用这种格式：",
+  },
 };

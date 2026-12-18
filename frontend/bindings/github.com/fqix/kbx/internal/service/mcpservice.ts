@@ -21,7 +21,7 @@ import * as $models from "./models.js";
 /**
  * Install copies the bundled kbx-mcp to ~/.kbx/bin and the bundled agent
  * packages to ~/.kbx/agent, replacing older versions, and returns the new
- * status. Registering kbx-mcp with Claude Code is left to the user.
+ * status. Registering kbx-mcp with an AI agent is left to the user.
  */
 export function Install(): $CancellablePromise<$models.MCPStatus> {
     return $Call.ByID(2673704554);

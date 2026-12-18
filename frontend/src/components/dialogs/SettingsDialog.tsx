@@ -1,10 +1,10 @@
 // Settings dialog with a sidebar of sections: General (kbx's own settings),
 // MCP (the kbx-mcp permissions) and About (DBX settings layout).
 import { useEffect, useState } from "react";
-import { BotIcon, CopyIcon, FolderOpenIcon, InfoIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
-import { Clipboard } from "@wailsio/runtime";
+import { BotIcon, FolderOpenIcon, InfoIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
 import { AppService, MCPService, PluginService, errorMessage, type PluginView, type ConnPolicy, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
 import { Field, Notice } from "@/components/common";
+import { MCPClientSetup } from "@/components/common/MCPClientSetup";
 import { UpdatesPanel } from "@/components/common/Updates";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -293,12 +293,7 @@ function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: ()
       </div>
       <div className="flex flex-col gap-2">
         <p className="text-sm text-muted-foreground">{t("settings.about.register")}</p>
-        <div className="flex items-center gap-2">
-          <code className="selectable min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1.5 font-mono text-xs">{status.command}</code>
-          <Button variant="outline" size="sm" onClick={() => void Clipboard.SetText(status.command)}>
-            <CopyIcon /> {t("common.copy")}
-          </Button>
-        </div>
+        <MCPClientSetup clients={status.clients ?? []} />
       </div>
     </div>
   );

@@ -27,11 +27,17 @@ Windows (amd64 or arm64): run `kbx-<version>-windows-<arch>-setup.exe`. It insta
 
 Linux (amd64 or arm64): install `kbx-<version>-linux-<arch>.deb` (`sudo apt install ./kbx-….deb`) or `.rpm` (`sudo dnf install ./kbx-….rpm`). They put kbx in `/opt/kbx` and pull in GTK 4 and WebKitGTK 6.0; update them the same way, as kbx does not update itself then. Or unpack `kbx-<version>-linux-<arch>.tar.gz` and run `kbx` (it needs GTK 4 and WebKitGTK 6.0, and updates itself).
 
-Then, in kbx, open **Settings → About → Install kbx-mcp**. It copies `kbx-mcp` to `~/.kbx/bin` and the agent packages to `~/.kbx/agent`, and shows the command that registers it with Claude Code:
+Then, in kbx, open **Settings → About → Install kbx-mcp**. It copies `kbx-mcp` to `~/.kbx/bin` and the agent packages to `~/.kbx/agent`, and shows how to register it with the AI agent you pick:
 
-```bash
-claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp
-```
+| Agent | Register kbx-mcp |
+|---|---|
+| Claude Code | `claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp` |
+| Codex | `codex mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+| GitHub Copilot CLI | `copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+| Gemini CLI | `gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
+| opencode | `opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
+| Qwen Code | `qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
+| VS Code, Cursor, others | Copy the command or JSON config from kbx; it holds the full path |
 
 Expose connections to MCP under **Settings → MCP access**; none are exposed by default.
 

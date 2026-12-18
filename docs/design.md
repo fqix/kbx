@@ -446,7 +446,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 分发（M5 实现）：
 - macOS：`scripts/package-macos.sh` 生成通用二进制（arm64 + x86_64）的 kbx.app 与 dmg，`Contents/Resources` 内置 kbx-mcp 与 agent 包；默认 ad-hoc 签名，设置 `KBX_SIGN_IDENTITY` / `KBX_NOTARY_PROFILE` 时走 Developer ID 签名与公证。
-- GUI「设置 → About → Install kbx-mcp」把内置的 kbx-mcp 复制到 `~/.kbx/bin`、agent 包复制到 `~/.kbx/agent`（临时文件 + 改名，清理旧版本的包）；注册到 Claude Code 的命令只展示，由用户执行。
+- GUI「设置 → About → Install kbx-mcp」把内置的 kbx-mcp 复制到 `~/.kbx/bin`、agent 包复制到 `~/.kbx/agent`（临时文件 + 改名，清理旧版本的包）；注册到 AI agent 的方法只展示，由用户执行：可选 Claude Code、Codex、VS Code、GitHub Copilot CLI、Gemini CLI、opencode、Qwen Code（给一条命令，用户级生效；Windows 上 VS Code 改给 `mcp.json` 的内容，因为 PowerShell 和 cmd 对 JSON 的引号规则不同），Cursor 和其他 agent（给 `mcpServers` JSON）；列表在 `internal/service/mcpclients.go`，欢迎页和设置页共用。
 - Windows：`scripts/package-windows.sh` 交叉编译 amd64 / arm64（Wails 在 Windows 上不需要 cgo），每个架构出 NSIS 安装包（`-setup.exe`）、zip、更新包和单独的 kbx-mcp。安装包按用户安装到 `%LOCALAPPDATA%\Programs\kbx`，不需要管理员，目录可写，应用内更新照常工作；建开始菜单快捷方式，在「应用和功能」里登记卸载项（HKCU），卸载不删数据目录和 `~/.kbx`。arm64 安装包在非 ARM 的 Windows 上拒绝安装。NSIS 在 Linux 上直接用 `makensis`，其他系统在 podman 的 Ubuntu 容器里跑（Homebrew 的 makensis 3.13 在当前 macOS 上一启动就崩溃）。
 - Linux：`scripts/package-linux.sh` 出 deb、rpm（`wails3 tool package`，即 nfpm）、tar.gz、更新包和单独的 kbx-mcp。GUI 需要 cgo（GTK 4、WebKitGTK 6.0）：同架构的 Linux 上直接编译，否则在 podman 的 Ubuntu 24.04 容器里编译（与 CI 同一 glibc 基线），异架构靠模拟，很慢。deb / rpm 装到 `/opt/kbx`（`/usr/bin/kbx` 是链接，带 .desktop 和图标），依赖分别写 `libgtk-4-1 libwebkitgtk-6.0-4` 和 `gtk4 webkitgtk6.0`（Fedora 的包名）。包里的 `/opt/kbx/packaged-by` 标记由包管理器安装，kbx 读到它就关闭应用内更新，提示用包管理器升级。
 - 发布：GoReleaser（`.goreleaser.yaml`）发布各平台 kbx-mcp 与 `kbx-agent-<ver>-linux-<arch>.gz`；`release.yml` 再构建 GUI：macOS 通用包在 macos-latest，Linux amd64 / arm64 分别在 ubuntu-24.04 / ubuntu-24.04-arm 原生编译，Windows 两个架构都在 ubuntu-24.04 上交叉编译，内置同一份 agent 包（远端下载与本地校验的 sha256 一致）。发布版的远端下载地址为 `https://github.com/fqix/kbx/releases/download/v<ver>`（`remote.ReleaseURLBase`），开发版不下载、直接上传。
@@ -471,7 +471,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
 | 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换） |
 | 概览 | 节点健康、CPU / 内存 requests 与 limits 占比、各类工作负载按状态计数、最近 Warning 事件 |
-| MCP 设置 | 模式、允许的连接、每连接 namespace / 资源类型、工具白名单；`kbx-mcp` 安装状态；显示注册到 Claude Code 的完整命令，由用户执行 |
+| MCP 设置 | 模式、允许的连接、每连接 namespace / 资源类型、工具白名单；`kbx-mcp` 安装状态；按所选 AI agent 显示完整的注册命令或配置，由用户执行 |
 | 认证弹框 | ssh 的 askpass：密码、OTP、主机密钥确认 |
 
 ---

@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -251,7 +252,7 @@ func TestMCPStatus(t *testing.T) {
 	})
 	svc := NewMCPService(core)
 	st := svc.Status()
-	if st.Installed || !strings.HasPrefix(st.Command, "claude mcp add --scope user kbx -- ") {
+	if st.Installed || len(st.Clients) == 0 || !strings.HasPrefix(st.Clients[0].Command, "claude mcp add --scope user kbx -- ") {
 		t.Fatalf("not installed yet: %+v", st)
 	}
 	if err := os.MkdirAll(filepath.Dir(st.Path), 0o755); err != nil {
@@ -263,6 +264,47 @@ func TestMCPStatus(t *testing.T) {
 	st = svc.Status()
 	if !st.Installed || st.Version != "v1" || !st.VersionMatches {
 		t.Fatalf("installed with a matching version: %+v", st)
+	}
+}
+
+func TestMCPClients(t *testing.T) {
+	byID := func(path, goos string) map[string]MCPClient {
+		m := map[string]MCPClient{}
+		for _, c := range mcpClients(path, goos) {
+			if (c.Command == "") == (c.Config == "") {
+				t.Errorf("%s needs either a command or a config: %+v", c.ID, c)
+			}
+			if c.Config != "" && !json.Valid([]byte(c.Config)) {
+				t.Errorf("%s: invalid JSON %s", c.ID, c.Config)
+			}
+			m[c.ID] = c
+		}
+		return m
+	}
+	for _, c := range []struct{ path, goos, id, want string }{
+		{"/h/.kbx/bin/kbx-mcp", "darwin", "claude-code", "claude mcp add --scope user kbx -- /h/.kbx/bin/kbx-mcp"},
+		{"/h/.kbx/bin/kbx-mcp", "darwin", "codex", "codex mcp add kbx -- /h/.kbx/bin/kbx-mcp"},
+		{"/h/.kbx/bin/kbx-mcp", "darwin", "gemini-cli", "gemini mcp add --scope user kbx /h/.kbx/bin/kbx-mcp"},
+		{"/h/.kbx/bin/kbx-mcp", "darwin", "vscode", `code --add-mcp '{"name":"kbx","command":"/h/.kbx/bin/kbx-mcp"}'`},
+		{"/h/.kbx/bin/kbx-mcp", "darwin", "copilot-cli", "copilot mcp add kbx -- /h/.kbx/bin/kbx-mcp"},
+		{"/h/.kbx/bin/kbx-mcp", "darwin", "opencode", "opencode mcp add kbx -- /h/.kbx/bin/kbx-mcp"},
+		{"/h/.kbx/bin/kbx-mcp", "darwin", "qwen-code", "qwen mcp add --scope user kbx /h/.kbx/bin/kbx-mcp"},
+		{"/h/it's me/kbx-mcp", "linux", "codex", `codex mcp add kbx -- '/h/it'\''s me/kbx-mcp'`},
+		{`C:\Users\A B\kbx-mcp.exe`, "windows", "codex", `codex mcp add kbx -- "C:\Users\A B\kbx-mcp.exe"`},
+		{"/h/a&b/kbx-mcp", "darwin", "codex", "codex mcp add kbx -- '/h/a&b/kbx-mcp'"},
+		{`C:\k\kbx-mcp.exe`, "windows", "codex", `codex mcp add kbx -- C:\k\kbx-mcp.exe`},
+		{`C:\k\kbx-mcp.exe`, "windows", "vscode", ""}, // PowerShell and cmd.exe quote JSON differently
+	} {
+		if got := byID(c.path, c.goos)[c.id].Command; got != c.want {
+			t.Errorf("%s on %s:\n got %s\nwant %s", c.id, c.goos, got, c.want)
+		}
+	}
+	for id, key := range map[string]string{"cursor": "mcpServers", "vscode": "servers", "other": "mcpServers"} {
+		var cfg map[string]map[string]struct{ Command string }
+		c := byID(`C:\k\kbx-mcp.exe`, "windows")[id]
+		if err := json.Unmarshal([]byte(c.Config), &cfg); err != nil || cfg[key]["kbx"].Command != `C:\k\kbx-mcp.exe` {
+			t.Errorf("%s config: %v %s", id, err, c.Config)
+		}
 	}
 }
 

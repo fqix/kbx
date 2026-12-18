@@ -51,7 +51,7 @@ export const settings: Messages["settings"] = {
     install: "安装 kbx-mcp",
     installHint: "把 kbx-mcp 复制到 ~/.kbx/bin，把 agent 包复制到 ~/.kbx/agent。",
     devBuild: "这是开发构建，没有内置 kbx-mcp；请用 scripts/package-macos.sh 构建。",
-    register: "要在 Claude Code 里使用 kbx，请在终端运行下面的命令（kbx 不会自己改你的 Claude Code 设置）：",
+    register: "要在 AI agent 里使用 kbx，选择对应的 agent，在终端运行它的命令，或者加入它显示的配置（kbx 不会自己改 agent 的设置）：",
   },
   general: {
     language: "语言",

@@ -33,7 +33,7 @@ func (c *Core) bundledMCP() string {
 
 // Install copies the bundled kbx-mcp to ~/.kbx/bin and the bundled agent
 // packages to ~/.kbx/agent, replacing older versions, and returns the new
-// status. Registering kbx-mcp with Claude Code is left to the user.
+// status. Registering kbx-mcp with an AI agent is left to the user.
 func (s *MCPService) Install() (MCPStatus, error) {
 	src := s.core.bundledMCP()
 	if src == "" {
@@ -95,7 +95,7 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	if err := os.Rename(tmp.Name(), dst); err != nil {
 		// Windows refuses to replace a running executable (access denied)
 		if runtime.GOOS == "windows" && errors.Is(err, fs.ErrPermission) {
-			return fmt.Errorf("%w (quit Claude Code, or whatever runs kbx-mcp, and try again)", err)
+			return fmt.Errorf("%w (quit the AI agents that run kbx-mcp, and try again)", err)
 		}
 		return err
 	}
