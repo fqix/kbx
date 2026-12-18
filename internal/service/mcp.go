@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/fqix/kbx/internal/askpass"
 	"github.com/fqix/kbx/internal/model"
@@ -16,7 +17,10 @@ import (
 )
 
 // MCPService reads and writes the kbx-mcp permissions.
-type MCPService struct{ core *Core }
+type MCPService struct {
+	core    *Core
+	install sync.Mutex // held while kbx-mcp is replaced, so that Status reports the result
+}
 
 // NewMCPService creates an MCPService.
 func NewMCPService(c *Core) *MCPService { return &MCPService{core: c} }
@@ -124,6 +128,12 @@ type MCPStatus struct {
 
 // Status checks ~/.kbx/bin/kbx-mcp and the agent packages; it changes nothing.
 func (s *MCPService) Status() MCPStatus {
+	s.install.Lock()
+	defer s.install.Unlock()
+	return s.statusLocked()
+}
+
+func (s *MCPService) statusLocked() MCPStatus {
 	st := MCPStatus{
 		Path:        filepath.Join(s.core.opts.Home, ".kbx", "bin", exeName("kbx-mcp")),
 		AgentDir:    filepath.Join(s.core.opts.Home, ".kbx", "agent"),

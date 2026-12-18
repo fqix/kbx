@@ -464,7 +464,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 签名：每个更新包和附带文件都带 SHA-256 和对该摘要的 ed25519 签名。公钥编译进 kbx（`internal/update/update_key.pub`），私钥只在 Actions secret `KBX_UPDATE_SIGNING_KEY` 里。配置了公钥后，没有签名的清单一律拒绝；没有公钥的构建和开发版不开放更新。
 - 更新包：macOS 是 `kbx-<ver>-macos-universal.app.zip`（`ditto --norsrc --noextattr`，否则 `._` 文件会破坏包签名），替换整个 .app，Resources 里的 kbx-mcp 和 agent 包随之更新；Linux 和 Windows 是只含可执行文件的 `-update.tar.gz` / `.zip`，amd64、arm64 各一份。deb / rpm 安装的副本不走应用内更新。
 - 附带文件：Linux 和 Windows 上 agent 包和 kbx-mcp 放在可执行文件旁边，updater 不会替换它们。所以清单的 `metadata.files` 列出这些文件（路径限定为 `kbx-mcp[.exe]` 和 `agent/kbx-agent-*-linux-<arch>.gz`），kbx 在重启前逐个校验签名后放到位。新版本启动时清理其他版本的 agent 包；`~/.kbx/bin/kbx-mcp` 已安装且版本不一致时自动重新安装。
-- 时机：启动 15 秒后检查一次，之后每 24 小时检查一次，设置 → About 可以关闭。发现新版本只提示（工具栏按钮、About 页显示更新说明），用户点「Update and restart」后才下载、安装并重启。
+- 时机：启动 15 秒后检查一次，之后每 24 小时检查一次，设置 → About 可以关闭。发现新版本只提示，用户点「Update and restart」后才下载、安装并重启。工具栏的云下载图标打开更新中心，有可更新的内容时变成「Update」按钮；更新中心分 kbx、MCP（已安装的 `kbx-mcp` 与本版本不一致时可更新）和更新日志三页，「Update all」先更新 kbx-mcp 再更新 kbx，更新过程中关闭弹窗不会中断。
 - 失败处理：替换前先确认安装目录可写（例如从只读的 dmg 里直接运行时会提示先移到 Applications）。新版本校验或启动失败时 updater 会还原旧版本，kbx 用重启前写下的 `update-pending.json` 在下次启动时提示「未安装」，并给出 updater 的日志路径。
 - macOS 用 ad-hoc 签名时，每个版本的代码签名都不同，更新后第一次读取钥匙串里的主密钥，系统可能会再问一次密码。用 Developer ID 签名则不会。
 

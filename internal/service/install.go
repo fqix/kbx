@@ -35,6 +35,12 @@ func (c *Core) bundledMCP() string {
 // packages to ~/.kbx/agent, replacing older versions, and returns the new
 // status. Registering kbx-mcp with an AI agent is left to the user.
 func (s *MCPService) Install() (MCPStatus, error) {
+	s.install.Lock()
+	defer s.install.Unlock()
+	return s.installLocked()
+}
+
+func (s *MCPService) installLocked() (MCPStatus, error) {
 	src := s.core.bundledMCP()
 	if src == "" {
 		return MCPStatus{}, errors.New("this build of kbx does not include kbx-mcp (development build); package it with scripts/package-macos.sh")
@@ -63,7 +69,7 @@ func (s *MCPService) Install() (MCPStatus, error) {
 			_ = os.Remove(p) // a leftover package is harmless
 		}
 	}
-	return s.Status(), nil
+	return s.statusLocked(), nil
 }
 
 // copyFile copies src to dst through a temp file in dst's directory, so a

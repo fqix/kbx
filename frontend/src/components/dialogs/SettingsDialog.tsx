@@ -31,7 +31,7 @@ const SECTIONS: { id: SettingsSection; label: MessageKey; icon: React.ReactNode 
   { id: "about", label: "settings.sections.about", icon: <InfoIcon /> },
 ];
 
-export function SettingsDialog(props: { section: SettingsSection; theme: Theme; onTheme: (id: string) => void; onClose: () => void; onSaved: () => void }) {
+export function SettingsDialog(props: { section: SettingsSection; theme: Theme; onTheme: (id: string) => void; onClose: () => void; onSaved: () => void; onMCPChanged: () => void }) {
   const t = useT();
   const [section, setSection] = useState<SettingsSection>(props.section);
   const settings = useLoad(() => MCPService.Settings());
@@ -97,7 +97,10 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
               ) : section === "tools" ? (
                 <ToolsSection policy={policy} allTools={settings.data.all_tools ?? []} writeTools={settings.data.write_tools ?? []} change={change} />
               ) : (
-                <AboutSection status={status.data} onChanged={() => void status.reload()} />
+                <AboutSection status={status.data} onChanged={() => {
+                    void status.reload();
+                    props.onMCPChanged();
+                  }} />
               )}
             </div>
             {section !== "about" && section !== "general" && section !== "plugins" && section !== "chat" && (

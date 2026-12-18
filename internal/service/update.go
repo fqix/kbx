@@ -382,11 +382,13 @@ func RunUpdateChecks(ctx context.Context, s *UpdateService) {
 // version after an update, if kbx-mcp was installed and differs. A failure
 // (kbx-mcp running on Windows) is left for the About page to show.
 func RefreshInstalledMCP(m *MCPService) error {
-	st := m.Status()
+	m.install.Lock()
+	defer m.install.Unlock()
+	st := m.statusLocked()
 	if !st.Installed || st.VersionMatches || !st.CanInstall {
 		return nil
 	}
-	_, err := m.Install()
+	_, err := m.installLocked()
 	return err
 }
 

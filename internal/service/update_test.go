@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
@@ -227,5 +229,56 @@ func TestPendingUpdate(t *testing.T) {
 	CheckPendingUpdate(s3, dir)
 	if e := s3.Status().Failed; e != "" {
 		t.Errorf("Failed after a good update = %q", e)
+	}
+}
+
+// The GUI reads the kbx-mcp status while kbx, just updated, brings the
+// installed kbx-mcp along: it must not see the old version and offer an update.
+func TestMCPStatusWaitsForRefresh(t *testing.T) {
+	bundle := t.TempDir()
+	home := t.TempDir()
+	installed := filepath.Join(home, ".kbx", "bin", exeName("kbx-mcp"))
+	refreshing, goOn := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	core, _ := newCore(t, func(o *Options) {
+		o.BundleDir, o.Home = bundle, home
+		o.RunCommand = func(string, ...string) ([]byte, error) { // the test binaries hold their version
+			v, err := os.ReadFile(installed)
+			once.Do(func() {
+				close(refreshing)
+				<-goOn
+			})
+			return v, err
+		}
+	})
+	for p, content := range map[string]string{
+		installed: "v0",
+		filepath.Join(bundle, exeName("kbx-mcp")):                     "v1",
+		filepath.Join(bundle, "agent", "kbx-agent-v1-linux-amd64.gz"): "a",
+	} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := NewMCPService(core)
+	refreshed := make(chan error, 1)
+	go func() { refreshed <- RefreshInstalledMCP(svc) }()
+	<-refreshing
+	status := make(chan MCPStatus, 1)
+	go func() { status <- svc.Status() }()
+	select {
+	case st := <-status:
+		t.Fatalf("Status should wait for the refresh, got %+v", st)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(goOn)
+	if err := <-refreshed; err != nil {
+		t.Fatal(err)
+	}
+	if st := <-status; !st.VersionMatches {
+		t.Fatalf("status after the refresh: %+v", st)
 	}
 }

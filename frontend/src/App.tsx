@@ -12,6 +12,7 @@ import { ConnectionDialog } from "@/components/dialogs/ConnectionDialog";
 import { EnvironmentDialog } from "@/components/dialogs/EnvironmentDialog";
 import { ImportDialog } from "@/components/dialogs/ImportDialog";
 import { SettingsDialog, type SettingsSection } from "@/components/dialogs/SettingsDialog";
+import { UpdateCenter } from "@/components/dialogs/UpdateCenter";
 import { AppSidebar, type TypesState } from "@/components/layout/AppSidebar";
 import { AppTabBar } from "@/components/layout/AppTabBar";
 import { AppToolbar } from "@/components/layout/AppToolbar";
@@ -41,6 +42,7 @@ type DialogState =
   | { kind: "connection"; conn?: ConnectionView; env?: string }
   | { kind: "environment"; rename?: string }
   | { kind: "import" }
+  | { kind: "updates" }
   | { kind: "settings"; section: SettingsSection }
   | { kind: "delete"; conn: ConnectionView }
   | null;
@@ -424,6 +426,8 @@ export default function App() {
             onMCP={() => openSettings("mcp")}
             onSettings={() => openSettings("about")}
             onRefresh={reload}
+            mcp={mcp.data}
+            onUpdates={() => setDialog({ kind: "updates" })}
             chatOpen={chatOpen}
             onToggleChat={() => setChatOpen((o) => !o)}
           />
@@ -564,7 +568,8 @@ export default function App() {
             }}
           />
         )}
-        {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} theme={theme} onTheme={setTheme} onClose={() => setDialog(null)} onSaved={onSettingsSaved} />}
+        {dialog?.kind === "updates" && <UpdateCenter mcp={mcp.data} onMCPChanged={() => void mcp.reload()} onClose={() => setDialog(null)} />}
+        {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} theme={theme} onTheme={setTheme} onClose={() => setDialog(null)} onSaved={onSettingsSaved} onMCPChanged={() => void mcp.reload()} />}
         {dialog?.kind === "delete" && <ConfirmDeleteDialog conn={dialog.conn} onCancel={() => setDialog(null)} onConfirm={() => void remove(dialog.conn)} />}
         <AskpassDialog />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />

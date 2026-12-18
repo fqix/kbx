@@ -1,7 +1,8 @@
 // Top toolbar; on macOS it doubles as the title bar (DBX layout).
 import { System } from "@wailsio/runtime";
 import { BotIcon, ChevronDownIcon, FileDownIcon, BotMessageSquareIcon, MoonIcon, PlusIcon, SettingsIcon, SunIcon } from "lucide-react";
-import { UpdateBadge } from "@/components/common/Updates";
+import type { MCPStatus } from "@/api";
+import { UpdateButton } from "@/components/common/Updates";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
@@ -22,6 +23,8 @@ export function AppToolbar(props: {
   onMCP: () => void;
   onSettings: () => void;
   onRefresh: () => void;
+  mcp?: MCPStatus;
+  onUpdates: () => void;
   chatOpen: boolean;
   onToggleChat: () => void;
 }) {
@@ -49,7 +52,7 @@ export function AppToolbar(props: {
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="flex-1" />
-      <UpdateBadge onClick={props.onSettings} />
+      <UpdateButton mcp={props.mcp} onClick={props.onUpdates} />
       <Tip label={t("chat.toggle", { shortcut: CHAT_SHORTCUT })}>
         <Button variant="ghost" size="icon-sm" aria-label={t("chat.title")} aria-pressed={props.chatOpen} className={cn(props.chatOpen && "bg-accent")} onClick={props.onToggleChat}>
           <BotMessageSquareIcon />

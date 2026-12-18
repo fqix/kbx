@@ -1,12 +1,14 @@
-// In-app updates: the toolbar badge that says a new version is out, and the
-// About page panel to check, read the release notes, and update in place.
+// In-app updates: the toolbar button that says a new version is out, and the
+// About page panel to check, read the release notes, and update in place. The
+// button opens the Update Center (dialogs/UpdateCenter.tsx).
 import { useEffect, useState } from "react";
-import { ArrowUpCircleIcon, RefreshCwIcon } from "lucide-react";
-import { UpdateService, errorMessage, onUpdate, type UpdateStatus } from "@/api";
+import { CloudDownloadIcon, RefreshCwIcon } from "lucide-react";
+import { UpdateService, errorMessage, onUpdate, type MCPStatus, type UpdateStatus } from "@/api";
 import { Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Tip } from "@/components/ui/tooltip";
 import { t, useT } from "@/i18n";
 
 /** The update status, kept current by the backend's update events. */
@@ -28,19 +30,32 @@ export function useUpdateStatus(): UpdateStatus | null {
   return status;
 }
 
-/** A toolbar button shown while a newer version is available. */
-export function UpdateBadge(props: { onClick: () => void }) {
+/** Whether the installed kbx-mcp is of another version than the one this kbx brings. */
+export function mcpOutdated(mcp?: MCPStatus): boolean {
+  return !!mcp?.installed && !mcp.version_matches && mcp.can_install;
+}
+
+/** The toolbar button of the Update Center: an icon, or "Update" while there is something to update. */
+export function UpdateButton(props: { mcp?: MCPStatus; onClick: () => void }) {
   useT();
   const status = useUpdateStatus();
-  if (!status?.available) return null;
+  if (status?.available || mcpOutdated(props.mcp)) {
+    return (
+      <Button size="xs" className="mr-1" onClick={props.onClick}>
+        <CloudDownloadIcon /> {t("settings.updates.badge")}
+      </Button>
+    );
+  }
   return (
-    <Button variant="outline" size="xs" onClick={props.onClick} title={t("settings.updates.badgeTitle")}>
-      <ArrowUpCircleIcon /> kbx {status.available.version}
-    </Button>
+    <Tip label={t("settings.updates.center")}>
+      <Button variant="ghost" size="icon-sm" aria-label={t("settings.updates.center")} onClick={props.onClick}>
+        <CloudDownloadIcon />
+      </Button>
+    </Tip>
   );
 }
 
-function stageText(s: UpdateStatus): string {
+export function stageText(s: UpdateStatus): string {
   switch (s.stage) {
     case "download": {
       const p = s.progress;
@@ -56,7 +71,7 @@ function stageText(s: UpdateStatus): string {
   }
 }
 
-function ago(iso?: string): string {
+export function ago(iso?: string): string {
   if (!iso) return "";
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (min < 1) return t("common.justNow");
