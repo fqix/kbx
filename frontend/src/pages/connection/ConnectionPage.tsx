@@ -96,7 +96,7 @@ export function ConnectionPage(props: {
           <Row label={t("connection.page.target")} value={<span className="font-mono text-xs">{describeTarget(c)}</span>} />
           <Row label={t("connection.page.environment")} value={c.env} />
           <Row label={t("connection.page.defaultNamespace")} value={c.default_namespace} />
-          {c.mode !== "direct" && (
+          {c.remote && (
             <Row
               label={t("connection.page.clusterCredentials")}
               value={c.remote?.cred_source === "kbx" ? t("connection.page.keptByKbx") : t("connection.page.remoteKubeconfig", { path: c.remote?.kubeconfig_path || t("connection.page.remoteKubeconfigDefault") })}

@@ -133,10 +133,17 @@ func TestFactoryDirect(t *testing.T) {
 		t.Fatal("clients should be reused while the config is unchanged")
 	}
 	cfg2 := &store.Config{Connections: []model.Connection{cfg.Connections[0]}}
-	cfg2.Connections[0].Name = "renamed"
+	cfg2.Connections[0].Name, cfg2.Connections[0].Production = "renamed", true
+	f.Update(cfg2)
+	if cl3, _ := f.Get("c1"); cl3 != cl {
+		t.Fatal("a new name should not connect again: ssh may ask for a password")
+	}
+	access := *cfg.Connections[0].Cluster
+	access.TLSServerName = "example.com"
+	cfg2.Connections[0].Cluster = &access
 	f.Update(cfg2)
 	if cl3, _ := f.Get("c1"); cl3 == cl {
-		t.Fatal("clients should be rebuilt after the config changes")
+		t.Fatal("clients should be rebuilt after the cluster settings change")
 	}
 	f.Update(&store.Config{})
 	if len(f.clients) != 0 {

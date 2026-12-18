@@ -95,6 +95,14 @@ export function PickKubeconfig(): $CancellablePromise<string> {
 }
 
 /**
+ * ReadKubeconfig lists the contexts of a kubeconfig given as YAML or JSON text.
+ * Files it names relatively are looked for in ~/.kube, like in the default kubeconfig.
+ */
+export function ReadKubeconfig(text: string): $CancellablePromise<$models.PastedContext[] | null> {
+    return $Call.ByID(1261173272, text);
+}
+
+/**
  * RenameEnvironment renames an environment and moves its connections along.
  */
 export function RenameEnvironment(name: string, newName: string): $CancellablePromise<void> {

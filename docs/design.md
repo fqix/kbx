@@ -5,7 +5,7 @@
 >
 > v0.2 变更：去掉通用隧道链（SOCKS5 / HTTP CONNECT / direct-tcpip 串联），改为 `direct` / `ssh-remote` / `tsh-remote` 三种连接模式；补充跨平台。
 >
-> 2026-12-18 变更：去掉 `tsh-remote`（Teleport）。
+> 2026-12-18 变更：加入 `ssh-tunnel`（SSH 端口转发），去掉 `tsh-remote`（Teleport）。
 
 ---
 
@@ -33,8 +33,9 @@
 ## 1. 目标与非目标
 
 **目标（v1）**
-1. 管理多个集群连接，两种模式：
+1. 管理多个集群连接，三种模式：
    - `direct`：本机直连 API server，凭据由 kbx 加密保管（可选 client-go 自带的 `proxy-url`）。
+   - `ssh-tunnel`：同 `direct`，但经 SSH 主机的端口转发访问 API server，主机上不运行任何程序（§6.6）。
    - `ssh-remote`：用本机 `ssh` 命令登录远端主机，启动 `kbx-agent`，由它在远端访问集群。
 2. 远端模式下的集群凭据两种来源：远端已有的 kubeconfig；或 kbx 保管的凭据，经 SSH 会话传给 agent，只在内存里。
 3. 桌面 GUI：连接管理、资源浏览（含 CRD）、YAML、事件、日志、MCP 权限设置。
@@ -56,7 +57,7 @@
                                └──────────── 共用 internal/* ─────────────────┘
                                                  │
                     ┌────────────────────────────┼─────────────────────────────┐
-                    ▼ direct                     ▼ ssh-remote                   │
+                    ▼ direct / ssh-tunnel        ▼ ssh-remote                   │
             client-go ──TLS──▶ API server   client-go ──h2c──▶ 本地 ssh 进程的 stdin/stdout
                                                                   │（一个远端主机一条会话）
                                                                   ▼
@@ -86,7 +87,7 @@ kbx/
 │   ├── secret/             # 主密钥（KeyStore 接口）与 AES-GCM
 │   ├── store/              # 配置与密文的读写
 │   ├── kubeimport/         # 解析 kubeconfig
-│   ├── remote/             # 本地侧：launcher（ssh）、引导、h2 传输、重连
+│   ├── remote/             # 本地侧：launcher（ssh）、引导、h2 传输、重连、端口转发隧道
 │   ├── agent/              # 远端侧：引导脚本、反向代理、只读过滤
 │   ├── cluster/            # 连接 → rest.Config → clients
 │   ├── policy/  sanitize/  mcpserver/  service/   # M2 / M3
@@ -118,11 +119,11 @@ type Connection struct {
     ID, Name, Note string
     Env            string // dev / test / staging / prod，仅用于分组展示
     Production     bool   // 生产标记：MCP 强制只读，agent 也只放行读请求
-    Mode           string // direct | ssh-remote
+    Mode           string // direct | ssh-tunnel | ssh-remote
     DefaultNamespace string
 
-    Cluster *ClusterAccess // direct 必填；远端模式下 CredSource=kbx 时使用
-    SSH     *SSHTarget     // Mode=ssh-remote
+    Cluster *ClusterAccess // direct、ssh-tunnel 必填；远端模式下 CredSource=kbx 时使用
+    SSH     *SSHTarget     // Mode=ssh-tunnel、ssh-remote
     Remote  *RemoteKube    // ssh-remote 必填
 }
 
@@ -142,7 +143,7 @@ type AuthConfig struct {
     TokenRef SecretRef
     CertData []byte
     KeyRef   SecretRef
-    Exec     *ExecConfig // 仅 direct：command/args/env/apiVersion/interactiveMode
+    Exec     *ExecConfig // 仅 direct、ssh-tunnel：command/args/env/apiVersion/interactiveMode
 }
 
 type SSHTarget struct {
@@ -191,7 +192,7 @@ type RemoteKube struct {
 
 其他约定：
 - 路径一律用 `filepath`、`os.UserHomeDir()`、`os.UserConfigDir()`，不手拼 `/`。
-- 启动 ssh 直接 `exec`，参数逐个传，不经过 `sh -c` / `cmd /c`。
+- 启动 ssh 直接 `exec`，参数逐个传，不经过 `sh -c` / `cmd /c`。例外：macOS / Linux 上的端口转发隧道由一段固定的 `sh` 脚本看管（§6.6），ssh 的参数仍作为位置参数逐个传。
 - 🔍 go-keyring 在 macOS 上通过 `/usr/bin/security` 子进程读写（`keyring_darwin.go`），条目的访问控制挂在 `security` 工具上：不会弹授权框，但同一用户下的其他进程也能用 `security find-generic-password` 读到主密钥，隔离性弱于原生 API。主密钥读写封装在 `secret.KeyStore` 接口后，见 D13。
 - Linux 无桌面环境（服务器、WSL、容器）时通常没有 Secret Service，见 D11。
 - Windows 凭据管理器单条上限 2560 字节（go-keyring 源码注释），主密钥 base64 后 44 字节，不受影响。
@@ -199,7 +200,7 @@ type RemoteKube struct {
 
 ---
 
-## 6. 远端模式（ssh-remote）
+## 6. SSH 模式（ssh-remote / ssh-tunnel）
 
 ### 6.1 Launcher
 
@@ -278,6 +279,17 @@ agent 启动后从 stdin 读取一行 JSON：
 - 拒绝带 `Upgrade` / `Connection: upgrade` 头的请求，以及路径中含 `/exec`、`/attach`、`/portforward`、`/proxy` 子资源的请求（WebSocket exec 用的也是 GET）；`/kbx/v1/exec`、`/kbx/v1/portforward` 端点对只读连接也直接拒绝。
 - 例外（M9）：放行 `POST /apis/authorization.k8s.io/v1/selfsubjectaccessreviews`、`selfsubjectrulesreviews`（只问授权、不改状态，用来隐藏无权限的资源类型）；放行 `GET /api/v1/namespaces/<ns>/services/<svc>/proxy[/<前缀>]/api/v1/query` 和 `query_range`（画 Prometheus 曲线；路径段不能以点开头，防 `..`）。其他 proxy 请求仍拒绝。
 - 被拒时返回 `403` 与 K8s 风格的 `Status`，`reason: KbxReadOnly`。
+
+### 6.6 端口转发隧道（ssh-tunnel）
+
+远端主机只当跳板机：不装、不运行任何东西，凭据（包括 exec 插件）都在本机，其余与 direct 相同。实现在 `internal/remote/tunnel.go`。
+
+- 命令：`ssh -N -T -o ControlMaster=no -o ExitOnForwardFailure=no … -L <本地>:<API server 主机>:<端口> <host>`。API server 的名字由 SSH 主机解析。本地端是 0700 临时目录里的 unix socket；Windows 的 OpenSSH 没有这个功能，用 127.0.0.1 的空闲端口。
+- 客户端怎么进隧道：本进程在 127.0.0.1 上起一个 HTTP CONNECT 代理，带随机密码，写进 `rest.Config.Proxy`。不用 `rest.Config.Dial`，因为 client-go 的 WebSocket 传输不支持它（`transport/websocket/roundtripper.go`），而 HTTP、WebSocket、SPDY 三种传输都支持带密码的代理；地址、TLS 名和 Host 头也都不变。只承载 TLS，所以 API server 必须是 `https://`。
+- ControlMaster：已有主连接时直接用它，不再登录；这时 ssh 把转发交给主连接后以 0 退出，所以关闭时用 `ssh -O cancel` 收回。`ControlMaster=no` 保证隧道自己不会变成主连接而留在后台。
+- 生命周期：第一个请求时启动，ssh 断开后下一个请求重新启动；关闭连接、退出时结束。连接被编辑后旧隧道保留到没有连接且空闲 2 分钟，已打开的终端不中断。
+- 随 kbx 退出：`ssh -N` 不读 stdin，kbx 被强杀时它会留下。macOS / Linux 上由一段 `sh` 脚本看着与 kbx 相连的管道，管道关闭就结束 ssh；Windows 上没有这层保护。
+- 生产只读没有 agent 这道防线，和 direct 一样靠 kbx 自己的检查和 RBAC。
 
 ---
 
@@ -459,7 +471,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 | 页面 | 内容 |
 |---|---|
-| 连接 | 按环境分组，生产红色标识；新建（两种模式；表单可切换成 YAML / JSON 文本编辑，已存的密钥不显示）/ 导入 kubeconfig / 测试连接（逐步进度） |
+| 连接 | 按环境分组，生产红色标识；新建（粘贴 YAML 或 JSON 格式的 kubeconfig，选 context 和隧道：不使用 / SSH 端口转发 / SSH + kbx-agent；用 agent 时也可以改用远端主机上的 kubeconfig）/ 编辑（表单可切换成 YAML / JSON 文本，已存的密钥不显示）/ 导入 kubeconfig / 测试连接（逐步进度） |
 | 远端选择 | ssh-remote：从 `~/.ssh/config` 列出 Host 别名；再列出远端 kubeconfig 的 context |
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
 | 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换） |
@@ -550,7 +562,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | D8 | 前端框架 | React + TS |
 | D9 | Go module | `github.com/fqix/kbx` |
 | D10 | `kbx-mcp` 是否运行 exec 凭据插件 | 支持（direct 模式） |
-| D14 | 接入方式 | 去掉通用隧道链；`direct` / `ssh-remote` 两种模式（2026-12-18 去掉 Teleport 的 `tsh-remote`） |
+| D14 | 接入方式 | 去掉通用隧道链；`direct` / `ssh-tunnel` / `ssh-remote` 三种模式（2026-12-18 去掉 Teleport 的 `tsh-remote`，加入 `ssh-tunnel`） |
 | D15 | SSH 实现 | 调用系统 `ssh` |
 | D16 | 远端集群凭据 | 远端 kubeconfig 与 kbx 保管两种都支持 |
 | D17 | agent 分发 | 远端从 GitHub Release 下载，失败时本地下载后经会话上传 |
@@ -582,6 +594,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | launcher 参数 | 表驱动测试：ssh 在交互与非交互下生成的命令行 |
 | 跨平台 | `GOOS=darwin/windows/linux` × `GOARCH=amd64/arm64` 交叉编译；Linux 单元测试在 podman 的 golang 容器里跑；Windows 只验证编译 |
 | 集成（`-tags integration`） | podman 跑一个 openssh-server 容器，加入 kind 的网络作为「跳板机」，放 `kind get kubeconfig --internal` 生成的 kubeconfig；本机用真实 `ssh` 走 ssh-remote，覆盖上传安装、复用已安装、remote_kubeconfig 与 kbx 两种凭据来源、只读拒绝写请求 |
+| ssh-tunnel | 单元测试用假的 ssh 覆盖重启、出错和随 kbx 退出；集成测试用真实 sshd 覆盖 exec、port-forward、Helm、ControlMaster 和断线恢复 |
 | 集成环境里的观测组件 | `test/integration/run.sh` 第 3 步在 kind 里装 metrics-server（`--kubelet-insecure-tls`）和精简版 Prometheus（prometheus-community chart，只留 server），已装则跳过；helm 用临时的空仓库配置，不碰用户自己的。kind 上 cAdvisor 指标的节点名在 `instance` 标签 |
 | 老版本与多节点 | `TestOldCluster` 需要设置 `KBX_IT_OLD_KUBECONFIG` / `KBX_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
 | 插件 | `internal/plugin` 单元测试编译示例插件，走完整协议（面板、回调 kube.list、写动作只在确认期间可写、只读连接拒绝、权限外资源拒绝、命令、重启）；集成测试在 kind 上安装、批准、渲染、执行写动作、生产连接拒绝 |

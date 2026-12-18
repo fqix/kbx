@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 
 	"github.com/fqix/kbx/internal/model"
@@ -46,30 +45,12 @@ type SSHLauncher struct {
 
 // Args returns the ssh arguments (without the program name).
 func (l *SSHLauncher) Args(remoteCmd string) []string {
-	args := []string{
-		"-T",
-		"-o", "RequestTTY=no",
-		"-o", "RemoteCommand=none",
-		"-o", "ServerAliveInterval=15",
-		"-o", "ServerAliveCountMax=3",
-		"-o", "ConnectTimeout=15",
-	}
-	if !l.Interactive {
-		args = append(args, "-o", "BatchMode=yes")
-	}
-	if l.Target.Port > 0 {
-		args = append(args, "-p", strconv.Itoa(l.Target.Port))
-	}
-	args = append(args, l.Target.ExtraArgs...)
-	return append(args, "--", l.Target.Host, remoteCmd)
+	args := append([]string{"-T", "-o", "RequestTTY=no", "-o", "RemoteCommand=none"}, l.options()...)
+	return append(append(args, l.target()...), "--", l.Target.Host, remoteCmd)
 }
 
 func (l *SSHLauncher) Command(remoteCmd string) *exec.Cmd {
-	bin := l.Binary
-	if bin == "" {
-		bin = "ssh"
-	}
-	return newCmd(bin, l.Args(remoteCmd), l.Env)
+	return newCmd(l.binary(), l.Args(remoteCmd), l.Env)
 }
 
 func (l *SSHLauncher) Key() string {

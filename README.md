@@ -84,7 +84,7 @@ Or download a package from the [releases page](https://github.com/fqix/kbx/relea
 
 ## Quick start
 
-1. Click **Import kubeconfig** and pick the contexts you want, or **New Connection** to go through an SSH host.
+1. Click **Import kubeconfig** and pick the contexts you want, or **New Connection** to paste a kubeconfig and, if needed, go through an SSH host.
 2. Expand the connection in the sidebar to browse the cluster. Press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> to jump anywhere.
 3. Mark production clusters as **Production** in the connection's settings, so that nothing can change them from kbx.
 
@@ -117,11 +117,15 @@ flowchart LR
   end
   subgraph remote["SSH host"]
     agent["kbx-agent"]
+    fwd["port forwarding"]
   end
   api[("Kubernetes API")]
   gui -- "ssh" --> agent
   mcp -- "ssh" --> agent
+  gui -- "ssh" --> fwd
+  mcp -- "ssh" --> fwd
   agent --> api
+  fwd --> api
   gui -- "direct" --> api
   mcp -- "direct" --> api
 ```
@@ -129,9 +133,10 @@ flowchart LR
 | Mode | Path | Credentials |
 |---|---|---|
 | `direct` | kbx talks to the API server | Imported from a kubeconfig |
-| `ssh-remote` | Through a host in your `~/.ssh/config`, with your keys and jump hosts | The kubeconfig on that host, or an imported one |
+| `ssh-tunnel` | Through the port forwarding of an SSH host, like a jump host | Imported from a kubeconfig |
+| `ssh-remote` | Through `kbx-agent` on an SSH host | The kubeconfig on that host, or an imported one |
 
-In `ssh-remote` mode kbx starts a small agent, `kbx-agent`, on the host over your own session and speaks HTTP/2 to it over that session's standard input and output.
+Both SSH modes use the system `ssh` with your config, keys and jump hosts. With `ssh-tunnel` nothing runs on the host. With `ssh-remote` kbx starts a small agent, `kbx-agent`, there over your own session and speaks HTTP/2 to it over that session's standard input and output.
 
 ## Security model
 

@@ -84,7 +84,7 @@ irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
 
 ## 快速开始
 
-1. 点 **Import kubeconfig**（导入 kubeconfig）选择要用的 context；要经过 SSH 主机，就点 **New Connection**（新建连接）。
+1. 点 **Import kubeconfig**（导入 kubeconfig）选择要用的 context；也可以点 **New Connection**（新建连接）粘贴 kubeconfig，需要时选择经 SSH 主机访问。
 2. 在侧栏展开连接，开始浏览集群。按 <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> 可以跳到任何地方。
 3. 在连接设置里把生产集群标为 **Production**（生产），这样就无法从 kbx 修改它。
 
@@ -117,11 +117,15 @@ flowchart LR
   end
   subgraph remote["SSH 主机"]
     agent["kbx-agent"]
+    fwd["端口转发"]
   end
   api[("Kubernetes API")]
   gui -- "ssh" --> agent
   mcp -- "ssh" --> agent
+  gui -- "ssh" --> fwd
+  mcp -- "ssh" --> fwd
   agent --> api
+  fwd --> api
   gui -- "直连" --> api
   mcp -- "直连" --> api
 ```
@@ -129,9 +133,10 @@ flowchart LR
 | 模式 | 路径 | 凭据 |
 |---|---|---|
 | `direct` | kbx 直接访问 API server | 从 kubeconfig 导入 |
-| `ssh-remote` | 经 `~/.ssh/config` 里的主机，沿用你的密钥和跳板机 | 该主机上的 kubeconfig，或导入的凭据 |
+| `ssh-tunnel` | 经 SSH 主机的端口转发，把它当跳板机 | 从 kubeconfig 导入 |
+| `ssh-remote` | 经 SSH 主机上的 `kbx-agent` | 该主机上的 kubeconfig，或导入的凭据 |
 
-`ssh-remote` 模式下，kbx 通过你自己的会话在主机上启动一个小程序 `kbx-agent`，并在该会话的标准输入输出上用 HTTP/2 与它通信。
+两种 SSH 方式都用系统的 `ssh`，你的配置、密钥和跳板机照常生效。`ssh-tunnel` 不在主机上运行任何程序；`ssh-remote` 会通过你自己的会话在主机上启动一个小 agent（`kbx-agent`），并经该会话的标准输入输出用 HTTP/2 与它通信。
 
 ## 安全模型
 

@@ -36,7 +36,10 @@ Three binaries share `internal/*` and a data directory (`os.UserConfigDir()/kbx`
 
 Cluster access (`internal/cluster`): `cluster.Factory` caches `rest.Config` and clients per connection, rebuilt when the connection's content hash changes. Connection modes:
 - `direct`: client-go straight to the API server. `Proxy` must always be set explicitly (nil makes client-go fall back to `HTTPS_PROXY`).
-- `ssh-remote` (`internal/remote`): launches the system `ssh`, bootstraps or uploads the agent over that session, then runs HTTP/2 (h2c) over the process's stdin/stdout. Locally it is still full client-go with `Host` pointing at the agent prefix, so discovery, server-side Table, watch and logs work the same. One session per remote host. Password/OTP/host-key prompts come back through `internal/askpass` as GUI dialogs; `kbx-mcp` runs ssh in `BatchMode`.
+- `ssh-tunnel` (`internal/remote/tunnel.go`): like `direct`, through `ssh -N -L` to a private Unix socket (a loopback port on Windows). Clients reach it as a password-protected HTTP proxy inside this process, because client-go's WebSocket transport ignores `rest.Config.Dial`.
+- `ssh-remote` (`internal/remote`): launches the system `ssh`, bootstraps or uploads the agent over that session, then runs HTTP/2 (h2c) over the process's stdin/stdout. Locally it is still full client-go with `Host` pointing at the agent prefix, so discovery, server-side Table, watch and logs work the same. One session per remote host.
+
+In both SSH modes, password/OTP/host-key prompts come back through `internal/askpass` as GUI dialogs; `kbx-mcp` runs ssh in `BatchMode`.
 
 Shared Kubernetes logic lives in `internal/kube` (resource resolution, server-side Table requests) and is used by both the GUI and MCP. Helm releases are decoded directly from the in-cluster release Secrets/ConfigMaps (no Helm SDK); Helm writes shell out to the local `helm` binary.
 

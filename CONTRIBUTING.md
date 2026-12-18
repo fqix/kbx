@@ -2,7 +2,7 @@
 
 Bug reports, ideas and pull requests are welcome in the [issue tracker](https://github.com/fqix/kbx/issues).
 
-- **Bugs**: include the kbx version, your operating system, the connection mode (`direct` or `ssh-remote`) and the Kubernetes version. Leave out kubeconfigs, tokens and cluster addresses.
+- **Bugs**: include the kbx version, your operating system, the connection mode (`direct`, `ssh-tunnel` or `ssh-remote`) and the Kubernetes version. Leave out kubeconfigs, tokens and cluster addresses.
 - **Larger changes**: open an issue first, so the approach is settled before you write the code.
 
 ## Pull requests

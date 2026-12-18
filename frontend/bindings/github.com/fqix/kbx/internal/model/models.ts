@@ -325,7 +325,7 @@ export interface RemoteKube {
 }
 
 /**
- * SSHTarget is the remote host for ssh-remote mode.
+ * SSHTarget is the remote host for ssh-remote and ssh-tunnel mode.
  */
 export interface SSHTarget {
     "host": string;

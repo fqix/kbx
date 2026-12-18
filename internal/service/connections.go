@@ -201,6 +201,12 @@ func validate(c *model.Connection) error {
 	case model.ModeDirect:
 		c.SSH, c.Remote = nil, nil
 		needCluster = true
+	case model.ModeSSHTunnel:
+		c.Remote = nil
+		if c.SSH == nil || strings.TrimSpace(c.SSH.Host) == "" {
+			return errors.New("ssh host is required")
+		}
+		needCluster = true
 	case model.ModeSSHRemote:
 		if c.SSH == nil || strings.TrimSpace(c.SSH.Host) == "" {
 			return errors.New("ssh host is required")
@@ -226,8 +232,8 @@ func validate(c *model.Connection) error {
 		switch c.Cluster.Auth.Type {
 		case model.AuthToken, model.AuthClientCert:
 		case model.AuthExec:
-			if c.Mode != model.ModeDirect {
-				return errors.New("exec plugins are only supported in direct mode")
+			if c.IsRemote() {
+				return errors.New("exec plugins run on this computer, so they need a direct connection or SSH port forwarding")
 			}
 			if c.Cluster.Auth.Exec == nil || c.Cluster.Auth.Exec.Command == "" {
 				return errors.New("exec command is required")
@@ -298,12 +304,44 @@ func (s *ConnectionService) ParseKubeconfig(path string) ([]CandidateView, error
 	}
 	out := make([]CandidateView, 0, len(cands))
 	for _, c := range cands {
-		v := CandidateView{Context: c.ContextName, Warnings: c.Warnings, Unsupported: c.Unsupported}
-		if c.Unsupported == "" {
-			v.Server, v.AuthType, v.Namespace = c.Connection.Cluster.Server, c.Connection.Cluster.Auth.Type, c.Connection.DefaultNamespace
-		}
-		v.NameTaken = nameTaken(cfg, c.ContextName)
-		out = append(out, v)
+		out = append(out, candidateView(cfg, c))
+	}
+	return out, nil
+}
+
+func candidateView(cfg *store.Config, c kubeimport.Candidate) CandidateView {
+	v := CandidateView{Context: c.ContextName, Warnings: c.Warnings, Unsupported: c.Unsupported, NameTaken: nameTaken(cfg, c.ContextName)}
+	if c.Unsupported == "" {
+		v.Server, v.AuthType, v.Namespace = c.Connection.Cluster.Server, c.Connection.Cluster.Auth.Type, c.Connection.DefaultNamespace
+	}
+	return v
+}
+
+// PastedContext is a context of a pasted kubeconfig, ready to become a connection.
+type PastedContext struct {
+	CandidateView
+	Current bool      `json:"current"` // the kubeconfig's current-context
+	Input   SaveInput `json:"input"`   // a direct connection, with the credentials from the text
+}
+
+// ReadKubeconfig lists the contexts of a kubeconfig given as YAML or JSON text.
+// Files it names relatively are looked for in ~/.kube, like in the default kubeconfig.
+func (s *ConnectionService) ReadKubeconfig(text string) ([]PastedContext, error) {
+	cands, err := kubeimport.Parse([]byte(text), filepath.Join(s.core.opts.Home, ".kube"))
+	if err != nil {
+		return nil, err
+	}
+	if len(cands) == 0 {
+		return nil, errors.New("this kubeconfig has no contexts")
+	}
+	cfg, err := s.core.load()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PastedContext, 0, len(cands))
+	for _, c := range cands {
+		out = append(out, PastedContext{CandidateView: candidateView(cfg, c), Current: c.Current,
+			Input: SaveInput{Connection: c.Connection, Token: string(c.Token), ClientKey: string(c.Key)}})
 	}
 	return out, nil
 }

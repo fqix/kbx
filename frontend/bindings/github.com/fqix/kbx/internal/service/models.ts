@@ -891,6 +891,29 @@ export interface Overview {
 }
 
 /**
+ * PastedContext is a context of a pasted kubeconfig, ready to become a connection.
+ */
+export interface PastedContext {
+    "context": string;
+    "server": string;
+    "auth_type": string;
+    "namespace": string;
+    "warnings": string[] | null;
+    "unsupported"?: string;
+    "name_taken": boolean;
+
+    /**
+     * the kubeconfig's current-context
+     */
+    "current": boolean;
+
+    /**
+     * a direct connection, with the credentials from the text
+     */
+    "input": SaveInput;
+}
+
+/**
  * PluginAction is an action a plugin offers on objects of a kind.
  */
 export interface PluginAction {

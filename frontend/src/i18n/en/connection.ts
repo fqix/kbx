@@ -2,8 +2,10 @@
 export const connection = {
   modes: {
     direct: "Direct",
-    ssh: "SSH",
+    sshTunnel: "SSH forwarding",
+    ssh: "SSH + kbx-agent",
     directHint: "Reach the API server from here",
+    sshTunnelHint: "Port forwarding with ssh through a jump host; nothing runs on it",
     sshHint: "Through an SSH host, via kbx-agent",
   },
   auth: {
@@ -35,6 +37,14 @@ export const connection = {
     separate: "separate ({auth})",
     note: "Note",
     browseHint: "Expand the connection in the sidebar to browse its resources.",
+  },
+  new: {
+    kubeconfig: "Kubeconfig (YAML or JSON)",
+    kubeconfigHint: "Paste it here. Tokens and keys are encrypted with kbx's master key.",
+    empty: "Paste a kubeconfig first.",
+    tunnel: "Tunnel",
+    noTunnel: "None",
+    credPasted: "The kubeconfig pasted above",
   },
   dialog: {
     editTitle: "Edit {name}",

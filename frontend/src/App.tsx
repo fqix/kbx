@@ -11,6 +11,7 @@ import { ConfirmDeleteDialog } from "@/components/dialogs/ConfirmDeleteDialog";
 import { ConnectionDialog } from "@/components/dialogs/ConnectionDialog";
 import { EnvironmentDialog } from "@/components/dialogs/EnvironmentDialog";
 import { ImportDialog } from "@/components/dialogs/ImportDialog";
+import { NewConnectionDialog } from "@/components/dialogs/NewConnectionDialog";
 import { SettingsDialog, type SettingsSection } from "@/components/dialogs/SettingsDialog";
 import { UpdateCenter } from "@/components/dialogs/UpdateCenter";
 import { AppSidebar, type TypesState } from "@/components/layout/AppSidebar";
@@ -262,6 +263,18 @@ export default function App() {
     } catch (e) {
       setError(errorMessage(e));
     }
+  };
+
+  const envNames = [...(envs.data ?? []), ...conns.flatMap((c) => c.env || [])];
+  const onConnectionSaved = (id: string) => {
+    setDialog(null);
+    setTypes((s) => {
+      const n = { ...s };
+      delete n[id]; // settings may have changed: reload types on next expand
+      return n;
+    });
+    openTab({ id: `conn:${id}`, kind: "connection", connId: id });
+    reload();
   };
 
   const onSettingsSaved = () => {
@@ -531,24 +544,12 @@ export default function App() {
           <StatusBar selected={selected} connections={conns} />
         </div>
 
-        {dialog?.kind === "connection" && (
-          <ConnectionDialog
-            initial={dialog.conn}
-            env={dialog.env}
-            envs={[...(envs.data ?? []), ...conns.flatMap((c) => c.env || [])]}
-            onClose={() => setDialog(null)}
-            onSaved={(id) => {
-              setDialog(null);
-              setTypes((s) => {
-                const n = { ...s };
-                delete n[id]; // settings may have changed: reload types on next expand
-                return n;
-              });
-              openTab({ id: `conn:${id}`, kind: "connection", connId: id });
-              reload();
-            }}
-          />
-        )}
+        {dialog?.kind === "connection" &&
+          (dialog.conn ? (
+            <ConnectionDialog initial={dialog.conn} envs={envNames} onClose={() => setDialog(null)} onSaved={onConnectionSaved} />
+          ) : (
+            <NewConnectionDialog env={dialog.env} envs={envNames} onClose={() => setDialog(null)} onSaved={onConnectionSaved} />
+          ))}
         {dialog?.kind === "environment" && (
           <EnvironmentDialog
             rename={dialog.rename}

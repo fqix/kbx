@@ -1,6 +1,6 @@
 // Small building blocks shared by pages and dialogs.
 import { ReactNode } from "react";
-import { AlertCircleIcon, CheckCircle2Icon, LoaderCircleIcon, ServerIcon, TerminalSquareIcon, TriangleAlertIcon } from "lucide-react";
+import { AlertCircleIcon, CableIcon, CheckCircle2Icon, LoaderCircleIcon, ServerIcon, TerminalSquareIcon, TriangleAlertIcon } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { t, useT } from "@/i18n";
 import { cn } from "@/utils";
@@ -62,7 +62,7 @@ export function ProgressSteps(props: { steps: string[]; running: boolean }) {
 
 /** The icon for a connection mode. */
 export function ModeIcon({ mode, className }: { mode: string; className?: string }) {
-  const Icon = { direct: ServerIcon, "ssh-remote": TerminalSquareIcon }[mode as Mode] ?? ServerIcon;
+  const Icon = { direct: ServerIcon, "ssh-tunnel": CableIcon, "ssh-remote": TerminalSquareIcon }[mode as Mode] ?? ServerIcon;
   return <Icon className={cn("size-4 text-muted-foreground", className)} />;
 }
 

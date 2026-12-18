@@ -175,10 +175,11 @@ footer a { color: var(--muted); }
     <div class="sec-head">
       <div class="kicker" data-i18n="remote.kicker">Remote clusters</div>
       <h2 data-i18n="remote.title">Clusters only a bastion can reach work like any other.</h2>
-      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host. kbx goes through that host for you: it starts a small agent there over your own session and talks to the API server through it. Nothing new listens on the network.</p>
+      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host. kbx goes through that host for you: with plain SSH port forwarding, or with a small agent it starts there over your own session. Nothing new listens on the network.</p>
     </div>
     <div class="modes">
       <div class="mode"><b>ssh-remote</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.host">host from ~/.ssh/config</span><span class="arrow">── kbx-agent ──▶</span><span class="node">API server</span></div></div>
+      <div class="mode"><b>ssh-tunnel</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.host">host from ~/.ssh/config</span><span class="arrow" data-i18n="remote.flow.forward">── port forwarding ──▶</span><span class="node">API server</span></div></div>
       <div class="mode"><b>direct</b><div class="flow"><span class="node">kbx</span><span class="arrow">── HTTPS ──▶</span><span class="node">API server</span></div></div>
     </div>
     <div class="grid">
@@ -263,7 +264,7 @@ footer a { color: var(--muted); }
     </div>
     <div class="layers">
       <div class="layer"><div class="n">01</div><h3 data-i18n="safety.1.t">The app</h3><p data-i18n="safety.1.p">Edits, deletes, drains, shells and port forwards are off.</p></div>
-      <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">The remote agent</h3><p data-i18n="safety.2.p">On SSH hosts, the agent itself rejects changes.</p></div>
+      <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">The remote agent</h3><p data-i18n="safety.2.p">Where kbx runs its agent on an SSH host, the agent itself rejects changes.</p></div>
       <div class="layer"><div class="n">03</div><h3 data-i18n="safety.3.t">Your terminal</h3><p data-i18n="safety.3.p"><code>kubectl</code> and <code>helm</code> in kbx terminals get the same filter.</p></div>
       <div class="layer"><div class="n">04</div><h3 data-i18n="safety.4.t">AI agents</h3><p data-i18n="safety.4.p">Write tools refuse before contacting the cluster.</p></div>
     </div>

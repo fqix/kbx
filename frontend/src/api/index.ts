@@ -56,6 +56,7 @@ export type {
   Overview,
   ActionResult,
   CommandResult,
+  PastedContext,
   PluginAction,
   PluginCommand,
   PluginPanel,

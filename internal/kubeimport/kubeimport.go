@@ -20,6 +20,7 @@ import (
 type Candidate struct {
 	ContextName string
 	Original    string           // the context's name in the file; ContextName adds a number if it was used before
+	Current     bool             // the current-context of its kubeconfig
 	Connection  model.Connection // Mode=direct; secret refs are created by Save
 	Token       []byte           // token to be stored encrypted
 	Key         []byte           // client key to be stored encrypted
@@ -85,7 +86,9 @@ func parseDocument(data []byte, baseDir string) ([]Candidate, error) {
 	sort.Strings(names)
 	out := make([]Candidate, 0, len(names))
 	for _, name := range names {
-		out = append(out, parseContext(cfg, name, baseDir))
+		c := parseContext(cfg, name, baseDir)
+		c.Current = name == cfg.CurrentContext
+		out = append(out, c)
 	}
 	return out, nil
 }

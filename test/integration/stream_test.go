@@ -84,7 +84,7 @@ func (s *termSink) waitEnd(t *testing.T, stream string) (string, service.TermEve
 }
 
 // TestStreams covers exec, port-forward, live usage and Helm releases over a
-// direct and an ssh-remote connection.
+// direct, an ssh-remote and an ssh-tunnel connection.
 func TestStreams(t *testing.T) {
 	dist, err := remote.LoadDist("it", "", env(t, "KBX_IT_AGENT_DIR"))
 	if err != nil {
@@ -103,6 +103,9 @@ func TestStreams(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := conns.Save(tunnelConnection(t)); err != nil {
+		t.Fatal(err)
+	}
 	list, _ := conns.List()
 	b := service.NewBrowseService(core)
 	defer b.ServiceShutdown()
@@ -113,7 +116,7 @@ func TestStreams(t *testing.T) {
 	t.Cleanup(func() { _ = kc.CoreV1().Namespaces().Delete(context.Background(), streamNS, metav1.DeleteOptions{}) })
 
 	for _, conn := range list {
-		t.Run(conn.Mode, func(t *testing.T) {
+		t.Run(conn.Name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
 

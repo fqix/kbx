@@ -6,6 +6,7 @@ import "slices"
 // Connection modes
 const (
 	ModeDirect    = "direct"
+	ModeSSHTunnel = "ssh-tunnel" // like direct, through port forwarding of an SSH host
 	ModeSSHRemote = "ssh-remote"
 )
 
@@ -112,7 +113,7 @@ type EnvVar struct {
 	Value string `json:"value"`
 }
 
-// SSHTarget is the remote host for ssh-remote mode.
+// SSHTarget is the remote host for ssh-remote and ssh-tunnel mode.
 type SSHTarget struct {
 	Host      string   `json:"host"`
 	Port      int      `json:"port,omitempty"`

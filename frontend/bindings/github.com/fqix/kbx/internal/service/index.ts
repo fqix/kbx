@@ -69,6 +69,7 @@ export type {
     NodeStats,
     ObjectRef,
     Overview,
+    PastedContext,
     PluginAction,
     PluginCommand,
     PluginPanel,

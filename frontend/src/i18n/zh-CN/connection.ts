@@ -4,8 +4,10 @@ import type { Messages } from "..";
 export const connection: Messages["connection"] = {
   modes: {
     direct: "直连",
-    ssh: "SSH",
+    sshTunnel: "SSH 端口转发",
+    ssh: "SSH + kbx-agent",
     directHint: "从本机直接访问 API server",
+    sshTunnelHint: "用 ssh 经跳板机做端口转发，远端不运行任何程序",
     sshHint: "经 SSH 主机，通过 kbx-agent 访问",
   },
   auth: {
@@ -37,6 +39,14 @@ export const connection: Messages["connection"] = {
     separate: "单独配置（{auth}）",
     note: "备注",
     browseHint: "在侧栏展开这个连接即可浏览它的资源。",
+  },
+  new: {
+    kubeconfig: "Kubeconfig（YAML 或 JSON）",
+    kubeconfigHint: "粘贴到这里。token 和私钥用 kbx 的主密钥加密保存。",
+    empty: "请先粘贴 kubeconfig。",
+    tunnel: "隧道",
+    noTunnel: "不使用",
+    credPasted: "上面粘贴的 kubeconfig",
   },
   dialog: {
     editTitle: "编辑 {name}",

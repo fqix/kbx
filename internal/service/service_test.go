@@ -147,7 +147,7 @@ func TestSaveValidation(t *testing.T) {
 		"already exists":       {Name: "r", Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "x"}, Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig}},
 		"ssh host is required": {Name: "a", Mode: model.ModeSSHRemote, Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig}},
 		"cluster server":       {Name: "a", Mode: model.ModeDirect},
-		"only supported in direct": {Name: "a", Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "x"}, Remote: &model.RemoteKube{CredSource: model.CredKbx},
+		"need a direct connection or SSH port forwarding": {Name: "a", Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "x"}, Remote: &model.RemoteKube{CredSource: model.CredKbx},
 			Cluster: &model.ClusterAccess{Server: "https://a", Auth: model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "kubelogin"}}}},
 		"unknown mode": {Name: "a", Mode: "telnet"},
 	}
@@ -215,6 +215,53 @@ func TestImport(t *testing.T) {
 	}
 	if _, err := svc.Import(path, []string{"basic"}, nil); err == nil {
 		t.Fatal("importing an unsupported context should fail")
+	}
+}
+
+func TestReadKubeconfig(t *testing.T) {
+	core, st := newCore(t, nil)
+	svc := NewConnectionService(core)
+	ca := filepath.Join(core.opts.Home, ".kube", "ca.crt")
+	if err := os.MkdirAll(filepath.Dir(ca), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ca, []byte("CA"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const asYAML = `clusters: [{name: a, cluster: {server: "https://a:6443", certificate-authority: ca.crt}}]
+users: [{name: u, user: {token: tok}}]
+contexts: [{name: dev, context: {cluster: a, user: u, namespace: app}}, {name: gone, context: {cluster: b, user: u}}]
+current-context: dev`
+	const asJSON = `{"clusters": [{"name": "a", "cluster": {"server": "https://a:6443", "certificate-authority": "ca.crt"}}],
+	"users": [{"name": "u", "user": {"token": "tok"}}],
+	"contexts": [{"name": "dev", "context": {"cluster": "a", "user": "u", "namespace": "app"}}, {"name": "gone", "context": {"cluster": "b", "user": "u"}}],
+	"current-context": "dev"}`
+	for _, text := range []string{asYAML, asJSON} {
+		got, err := svc.ReadKubeconfig(text)
+		if err != nil || len(got) != 2 {
+			t.Fatalf("%v, %v", got, err)
+		}
+		dev := got[0]
+		if !dev.Current || got[1].Current || got[1].Unsupported == "" || dev.Server != "https://a:6443" || dev.Input.Token != "tok" ||
+			string(dev.Input.Connection.Cluster.CAData) != "CA" || dev.Input.Connection.DefaultNamespace != "app" {
+			t.Fatalf("contexts: %+v", got)
+		}
+	}
+	// the pasted context, through an SSH host
+	got, _ := svc.ReadKubeconfig(asYAML)
+	in := got[0].Input
+	in.Connection.Mode, in.Connection.SSH = model.ModeSSHTunnel, &model.SSHTarget{Host: "bastion"}
+	if _, err := svc.Save(in); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := svc.List()
+	if tok, _ := st.GetSecret(list[0].Cluster.Auth.TokenRef); string(tok) != "tok" || list[0].SSH == nil || list[0].Mode != model.ModeSSHTunnel {
+		t.Fatalf("saved: %+v", list[0])
+	}
+	for text, want := range map[string]string{"": "no contexts", "name: dev": "no contexts", "clusters: [": "parse kubeconfig"} {
+		if _, err := svc.ReadKubeconfig(text); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: want an error with %q, got %v", text, want, err)
+		}
 	}
 }
 

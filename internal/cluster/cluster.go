@@ -173,7 +173,8 @@ type Clients struct {
 	Metrics   metricsclient.Interface
 	HTTP      *http.Client // shared by the clients above, with the connection's credentials
 
-	conns  *connTracker   // the open connections in direct mode
+	conns  *connTracker   // the open connections in direct and ssh-tunnel mode
+	tunnel *remote.Tunnel // in ssh-tunnel mode
 	remote *remote.Client // the session used in remote modes
 	connID string         // the connection, as the agent knows it in remote modes
 }
@@ -181,10 +182,13 @@ type Clients struct {
 // Warm makes sure the remote session is up (installing the agent if needed); it does nothing in direct mode.
 // It lets callers set up the session with a longer timeout than a single request gets.
 func (cl *Clients) Warm(ctx context.Context) error {
-	if cl.remote == nil {
-		return nil
+	switch {
+	case cl.remote != nil:
+		return cl.remote.Ensure(ctx)
+	case cl.tunnel != nil:
+		return cl.tunnel.Ensure(ctx)
 	}
-	return cl.remote.Ensure(ctx)
+	return nil
 }
 
 // connTracker dials for direct-mode clients and remembers their open connections, to close them all.
@@ -224,6 +228,7 @@ type Factory struct {
 	cfg     *store.Config
 	clients map[string]cachedClients
 	remotes map[string]*remoteEntry
+	retired []*remote.Tunnel // of connections that changed, see remote.Tunnel.Retire
 }
 
 type cachedClients struct {
@@ -256,8 +261,9 @@ func (f *Factory) Update(cfg *store.Config) {
 			hosts[l.Key()] = true
 		}
 	}
-	for id := range f.clients {
+	for id, cached := range f.clients {
 		if !live[id] {
+			f.retire(cached.clients)
 			delete(f.clients, id)
 		}
 	}
@@ -278,11 +284,12 @@ func (f *Factory) Get(id string) (*Clients, error) {
 		return nil, fmt.Errorf("connection %s not found", id)
 	}
 	var (
-		rc    *rest.Config
-		rt    *remote.Client
-		conns *connTracker
-		hash  string
-		err   error
+		rc     *rest.Config
+		rt     *remote.Client
+		conns  *connTracker
+		tunnel *remote.Tunnel
+		hash   string
+		err    error
 	)
 	if c.IsRemote() {
 		rt, hash, err = f.remoteTransport(c)
@@ -292,7 +299,7 @@ func (f *Factory) Get(id string) (*Clients, error) {
 		rc = RemoteRestConfig(c.ID, rt)
 	} else {
 		c = f.effective(c)
-		hash = hashOf(c)
+		hash = hashOf(c.Mode, c.Cluster, c.SSH) // not the name or notes: a new tunnel may ask for a password
 		if cached, ok := f.clients[id]; ok && cached.hash == hash {
 			return cached.clients, nil
 		}
@@ -301,17 +308,94 @@ func (f *Factory) Get(id string) (*Clients, error) {
 		}
 		conns = newConnTracker()
 		rc.Dial = conns.dial
+		if c.Mode == model.ModeSSHTunnel {
+			if tunnel, err = f.openTunnel(c, rc); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if cached, ok := f.clients[id]; ok && cached.hash == hash {
 		return cached.clients, nil
 	}
 	cl, err := newClients(rc)
 	if err != nil {
+		if tunnel != nil {
+			tunnel.Close()
+		}
 		return nil, err
 	}
-	cl.conns, cl.remote, cl.connID = conns, rt, c.ID
+	cl.conns, cl.tunnel, cl.remote, cl.connID = conns, tunnel, rt, c.ID
+	if old, ok := f.clients[id]; ok {
+		f.retire(old.clients)
+	}
 	f.clients[id] = cachedClients{hash: hash, clients: cl}
 	return cl, nil
+}
+
+// openTunnel makes rc reach the API server through c's SSH host.
+func (f *Factory) openTunnel(c *model.Connection, rc *rest.Config) (*remote.Tunnel, error) {
+	if c.SSH == nil || c.SSH.Host == "" {
+		return nil, errors.New("ssh-tunnel connection has no host")
+	}
+	target, err := tunnelTarget(c.Cluster.Server)
+	if err != nil {
+		return nil, err
+	}
+	l := &remote.SSHLauncher{Target: *c.SSH, Interactive: f.opts.Interactive, Env: f.opts.LauncherEnv}
+	t, err := remote.NewTunnel(l, target, func(step string) {
+		if f.opts.Progress != nil {
+			f.opts.Progress(l.Key(), step)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	rc.Proxy = http.ProxyURL(t.ProxyURL())
+	rc.Wrap(func(rt http.RoundTripper) http.RoundTripper { return &tunnelTransport{rt: rt, tunnel: t} })
+	return t, nil
+}
+
+// tunnelTarget is the host:port of an API server URL; the tunnel only carries TLS.
+func tunnelTarget(server string) (string, error) {
+	u, err := url.Parse(server)
+	if err != nil {
+		return "", fmt.Errorf("parse the cluster server: %w", err)
+	}
+	if u.Scheme != "https" || u.Hostname() == "" {
+		return "", fmt.Errorf("an SSH tunnel needs an https:// cluster server, not %q", server)
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	return net.JoinHostPort(u.Hostname(), port), nil
+}
+
+// tunnelTransport adds to errors why the SSH host could not reach the API server.
+type tunnelTransport struct {
+	rt     http.RoundTripper
+	tunnel *remote.Tunnel
+}
+
+func (t *tunnelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.rt.RoundTrip(req)
+	if err != nil && req.Context().Err() == nil {
+		if msg := t.tunnel.OpenError(); msg != "" {
+			err = fmt.Errorf("%w (the SSH host cannot reach the cluster server: %s)", err, msg)
+		}
+	}
+	return resp, err
+}
+
+// WrappedRoundTripper implements k8s.io/apimachinery/pkg/util/net.RoundTripperWrapper.
+func (t *tunnelTransport) WrappedRoundTripper() http.RoundTripper { return t.rt }
+
+// retire lets go of clients whose connection changed or was deleted. Called with f.mu held.
+func (f *Factory) retire(cl *Clients) {
+	if cl.tunnel != nil {
+		f.retired = append(f.retired, cl.tunnel)
+		go cl.tunnel.Retire()
+	}
 }
 
 // remoteTransport returns the session for the connection's remote host, rebuilding it when any connection on that host changes.
@@ -374,7 +458,12 @@ func (f *Factory) Disconnect(id string) (closeConns func()) {
 	delete(f.clients, id)
 	cl := cached.clients
 	if cl.remote == nil {
-		return cl.conns.close
+		return func() {
+			cl.conns.close()
+			if cl.tunnel != nil {
+				cl.tunnel.Close()
+			}
+		}
 	}
 	for _, other := range f.clients {
 		if other.clients.remote == cl.remote {
@@ -389,10 +478,22 @@ func (f *Factory) Disconnect(id string) (closeConns func()) {
 	return func() { _ = cl.remote.Disconnect() }
 }
 
-// Close closes all remote sessions.
+// Close closes all remote sessions and tunnels.
 func (f *Factory) Close() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	tunnels := f.retired
+	for _, cached := range f.clients {
+		if t := cached.clients.tunnel; t != nil {
+			tunnels = append(tunnels, t)
+		}
+	}
+	var wg sync.WaitGroup
+	for _, t := range tunnels {
+		wg.Go(t.Close)
+	}
+	wg.Wait()
+	f.retired = nil
 	for _, e := range f.remotes {
 		e.client.Close()
 	}

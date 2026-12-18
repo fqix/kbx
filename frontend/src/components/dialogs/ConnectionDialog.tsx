@@ -1,21 +1,20 @@
-// Create / edit a connection: Basic, Access, Cluster and MCP tabs, or the same
+// Edit a connection: Basic, Access, Cluster and MCP tabs, or the same
 // settings as YAML or JSON text, with a draft connection test in the footer
 // (DBX connection dialog layout).
 import { useRef, useState } from "react";
 import { LoaderCircleIcon, PlugZapIcon } from "lucide-react";
 import {
   ConnectionService,
-  RemoteService,
   errorMessage,
   type AuthConfig,
   type ClusterAccess,
   type Connection,
   type ConnectionView,
-  type ContextInfo,
   type TestResult,
 } from "@/api";
-import { Field, Notice, ProgressSteps, SuggestInput } from "@/components/common";
+import { Field, Notice, SuggestInput } from "@/components/common";
 import { YamlEditor } from "@/components/common/YamlEditor";
+import { AgentCredentials, DraftTest, HostFields, RoutePicker, useModeOptions, usesAgent } from "@/components/dialogs/ConnectionTarget";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,10 +24,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { useLoad, useProgressOp } from "@/hooks";
+import { useProgressOp } from "@/hooks";
 import { useT } from "@/i18n";
-import { AUTH_LABELS, MODES, MODE_LABELS, type AuthType, type Mode } from "@/types";
-import { base64ToText, cn, joinList, splitArgs, splitList, textToBase64 } from "@/utils";
+import { AUTH_LABELS, type AuthType, type Mode } from "@/types";
+import { base64ToText, cn, joinList, splitList, textToBase64 } from "@/utils";
 import { connLabel } from "@/utils/connection";
 
 interface Secrets {
@@ -42,20 +41,22 @@ type View = "form" | "yaml" | "json";
 
 const emptyCluster = (): ClusterAccess => ({ server: "", auth: { type: "token" } });
 
+// Whether kbx keeps the cluster settings, rather than the remote host.
+const holdsCluster = (c: Connection) => !usesAgent(c.mode) || c.remote?.cred_source === "kbx";
+
 // Fills in the sub-objects a mode needs so the form can bind to them.
 function normalize(c: Connection): Connection {
   const n: Connection = { ...c };
-  if (n.mode === "ssh-remote") n.ssh = n.ssh ?? { host: "" };
-  if (n.mode !== "direct") n.remote = n.remote ?? { cred_source: "remote_kubeconfig" };
-  if (n.mode === "direct" || n.remote?.cred_source === "kbx") n.cluster = n.cluster ?? emptyCluster();
+  if (n.mode !== "direct") n.ssh = n.ssh ?? { host: "" };
+  if (usesAgent(n.mode)) n.remote = n.remote ?? { cred_source: "remote_kubeconfig" };
+  if (holdsCluster(n)) n.cluster = n.cluster ?? emptyCluster();
   return n;
 }
 
-export function ConnectionDialog(props: { initial?: ConnectionView; env?: string; envs: string[]; onClose: () => void; onSaved: (id: string) => void }) {
+export function ConnectionDialog(props: { initial: ConnectionView; envs: string[]; onClose: () => void; onSaved: (id: string) => void }) {
   const t = useT();
-  const editing = !!props.initial;
   const view = props.initial;
-  const [conn, setConn] = useState<Connection>(() => normalize(props.initial ?? { id: "", name: "", env: props.env, mode: "direct", cluster: emptyCluster() }));
+  const [conn, setConn] = useState<Connection>(() => normalize(props.initial));
   const [secrets, setSecrets] = useState<Secrets>({ token: "", clientKey: "", mcpToken: "", mcpClientKey: "" });
   const [tab, setTab] = useState("basic");
   const [shown, setShown] = useState<View>("form");
@@ -63,11 +64,9 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
   const latest = useRef(""); // the same, for a click that comes before the last edit is rendered
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [contexts, setContexts] = useState<ContextInfo[]>([]);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
-  const ctxOp = useProgressOp();
   const testOp = useProgressOp();
-  const sshHosts = useLoad(() => RemoteService.SSHHosts());
+  const modes = useModeOptions();
 
   const set = (patch: Partial<Connection>) => setConn((c) => normalize({ ...c, ...patch }));
   const setCluster = (patch: Partial<ClusterAccess>) => setConn((c) => ({ ...c, cluster: { ...(c.cluster ?? emptyCluster()), ...patch } }));
@@ -80,7 +79,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
     setConn((c) => ({ ...c, mcp_auth: patch === null ? null : { ...(c.mcp_auth ?? { type: "token" }), ...patch } }));
 
   const mode = conn.mode as Mode;
-  const usesCluster = mode === "direct" || conn.remote?.cred_source === "kbx";
+  const usesCluster = holdsCluster(conn);
   const cluster = conn.cluster ?? emptyCluster();
   const edit = (text: string) => {
     latest.current = text;
@@ -90,7 +89,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
   // What the form or the text says now. Secrets missing from the text keep what was typed before.
   const current = async (): Promise<{ conn: Connection; secrets: Secrets }> => {
     if (shown === "form") return { conn, secrets };
-    const p = await ConnectionService.ParseSource(latest.current, props.initial ?? { id: "", name: "", mode: "direct" });
+    const p = await ConnectionService.ParseSource(latest.current, props.initial);
     return {
       conn: normalize(p.connection),
       secrets: {
@@ -121,15 +120,6 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
 
   const keepHint = (stored: boolean | undefined) => (stored ? t("connection.dialog.keepStored") : undefined);
 
-  const loadContexts = async () => {
-    setError("");
-    try {
-      setContexts((await ctxOp.run("contexts", (op) => RemoteService.RemoteContexts(op, conn, conn.remote?.kubeconfig_path ?? ""))) ?? []);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-
   const test = async () => {
     setTestResult(null);
     try {
@@ -156,7 +146,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent className="h-[540px] sm:max-w-[640px]" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>{editing ? t("connection.dialog.editTitle", { name: connLabel(view!) }) : t("connection.dialog.newTitle")}</DialogTitle>
+          <DialogTitle>{t("connection.dialog.editTitle", { name: connLabel(view) })}</DialogTitle>
         </DialogHeader>
 
         <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
@@ -202,20 +192,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                 </Field>
               </div>
               <Field label={t("connection.dialog.mode")}>
-                <div className="grid grid-cols-2 gap-2">
-                  {MODES.map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => set({ mode: m })}
-                      className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${m === mode ? "border-primary bg-accent" : "hover:bg-accent/50"}`}
-                    >
-                      <div className="font-medium">{MODE_LABELS[m]}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {m === "direct" ? t("connection.modes.directHint") : t("connection.modes.sshHint")}
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                <RoutePicker value={mode} onChange={(m) => set({ mode: m })} options={modes} />
               </Field>
               <Label className="font-normal">
                 <Switch checked={!!conn.production} onCheckedChange={(v) => set({ production: v })} />
@@ -252,62 +229,11 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
 
             <TabsContent value="access" className="flex flex-col gap-4">
               {mode === "direct" && <Notice kind="info">{t("connection.dialog.directNotice")}</Notice>}
-
-              {mode === "ssh-remote" && (
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label={t("connection.dialog.sshHost")} hint={t("connection.dialog.sshHostHint")}>
-                    <SuggestInput id="ssh-hosts" value={conn.ssh?.host ?? ""} options={sshHosts.data ?? []} onChange={(v) => set({ ssh: { ...conn.ssh!, host: v } })} />
-                  </Field>
-                  <Field label={t("connection.dialog.port")} hint={t("connection.dialog.portHint")}>
-                    <Input inputMode="numeric" value={conn.ssh?.port || ""} onChange={(e) => set({ ssh: { ...conn.ssh!, port: Number(e.target.value) || 0 } })} />
-                  </Field>
-                  <Field label={t("connection.dialog.sshArgs")} hint={t("connection.dialog.sshArgsHint")} className="col-span-2">
-                    <Input value={(conn.ssh?.extra_args ?? []).join(" ")} onChange={(e) => set({ ssh: { ...conn.ssh!, extra_args: splitArgs(e.target.value) } })} />
-                  </Field>
-                </div>
-              )}
-
-              {mode !== "direct" && (
+              <HostFields conn={conn} set={set} />
+              {usesAgent(mode) && (
                 <>
-                  <Field label={t("connection.dialog.clusterCredentials")}>
-                    <Tabs value={conn.remote?.cred_source ?? "remote_kubeconfig"} onValueChange={(v) => set({ remote: { ...conn.remote!, cred_source: v } })}>
-                      <TabsList className="w-full">
-                        <TabsTrigger value="remote_kubeconfig">{t("connection.dialog.credRemote")}</TabsTrigger>
-                        <TabsTrigger value="kbx">{t("connection.dialog.credKbx")}</TabsTrigger>
-                      </TabsList>
-                    </Tabs>
-                  </Field>
-                  {conn.remote?.cred_source === "remote_kubeconfig" ? (
-                    <div className="grid grid-cols-2 gap-4">
-                      <Field label={t("connection.dialog.remoteKubeconfig")} hint={t("connection.dialog.remoteKubeconfigHint")}>
-                        <Input value={conn.remote?.kubeconfig_path ?? ""} onChange={(e) => set({ remote: { ...conn.remote!, kubeconfig_path: e.target.value } })} />
-                      </Field>
-                      <Field label={t("connection.dialog.context")} hint={t("connection.dialog.contextHint")}>
-                        <div className="flex gap-2">
-                          <SuggestInput id="remote-contexts" value={conn.remote?.context ?? ""} options={contexts.map((c) => c.name)} onChange={(v) => set({ remote: { ...conn.remote!, context: v } })} />
-                          <Button variant="outline" disabled={ctxOp.running} onClick={() => void loadContexts()}>
-                            {ctxOp.running && <LoaderCircleIcon className="animate-spin" />} {t("connection.dialog.load")}
-                          </Button>
-                        </div>
-                      </Field>
-                      <div className="col-span-2">
-                        <ProgressSteps steps={ctxOp.steps} running={ctxOp.running} />
-                        {contexts.length > 0 && (
-                          <ul className="mt-2 space-y-1 text-xs">
-                            {contexts.map((c) => (
-                              <li key={c.name} className="flex gap-2">
-                                <span className="font-medium">{c.name}</span>
-                                {c.current && <span className="text-muted-foreground">{t("connection.dialog.current")}</span>}
-                                <span className="truncate font-mono text-muted-foreground">{c.server}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <Notice kind="info">{t("connection.dialog.kbxCredNotice")}</Notice>
-                  )}
+                  <AgentCredentials conn={conn} set={set} kbxLabel={t("connection.dialog.credKbx")} />
+                  {conn.remote?.cred_source === "kbx" && <Notice kind="info">{t("connection.dialog.kbxCredNotice")}</Notice>}
                 </>
               )}
             </TabsContent>
@@ -348,7 +274,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {(mode === "direct" ? (["token", "client_cert", "exec"] as AuthType[]) : (["token", "client_cert"] as AuthType[])).map((a) => (
+                      {(!usesAgent(mode) ? (["token", "client_cert", "exec"] as AuthType[]) : (["token", "client_cert"] as AuthType[])).map((a) => (
                         <SelectItem key={a} value={a}>
                           {AUTH_LABELS[a]}
                         </SelectItem>
@@ -362,8 +288,8 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                   token={secrets.token}
                   clientKey={secrets.clientKey}
                   onSecrets={(token, clientKey) => setSecrets((s) => ({ ...s, token, clientKey }))}
-                  tokenHint={keepHint(view?.has_token)}
-                  keyHint={keepHint(view?.has_key)}
+                  tokenHint={keepHint(view.has_token)}
+                  keyHint={keepHint(view.has_key)}
                 />
               </TabsContent>
             )}
@@ -394,8 +320,8 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
                       token={secrets.mcpToken}
                       clientKey={secrets.mcpClientKey}
                       onSecrets={(mcpToken, mcpClientKey) => setSecrets((s) => ({ ...s, mcpToken, mcpClientKey }))}
-                      tokenHint={keepHint(view?.has_mcp_token)}
-                      keyHint={keepHint(view?.has_mcp_key)}
+                      tokenHint={keepHint(view.has_mcp_token)}
+                      keyHint={keepHint(view.has_mcp_key)}
                     />
                   </>
                 )}
@@ -404,17 +330,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
           </div>
         </Tabs>
 
-        {(testOp.running || testOp.steps.length > 0 || testResult) && (
-          <div className="flex flex-col gap-2 rounded-md border p-3">
-            <ProgressSteps steps={testOp.steps} running={testOp.running} />
-            {testResult?.ok && <Notice kind="success">{t("connection.dialog.connected", { version: testResult.version, platform: testResult.platform })}</Notice>}
-            {testResult && !testResult.ok && (
-              <Notice kind="error">
-                <pre className="selectable max-h-24 overflow-auto font-mono text-xs whitespace-pre-wrap">{testResult.error}</pre>
-              </Notice>
-            )}
-          </div>
-        )}
+        <DraftTest steps={testOp.steps} running={testOp.running} result={testResult} />
         {error && <Notice kind="error">{error}</Notice>}
 
         <DialogFooter>

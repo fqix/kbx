@@ -108,7 +108,7 @@ func (s *Server) listConnections(_ context.Context, _ *mcp.CallToolRequest, _ li
 // via names the remote host without revealing addresses or credentials.
 func via(c *model.Connection) string {
 	switch {
-	case c.Mode == model.ModeSSHRemote && c.SSH != nil:
+	case (c.Mode == model.ModeSSHRemote || c.Mode == model.ModeSSHTunnel) && c.SSH != nil:
 		return "ssh " + c.SSH.Host
 	default:
 		return "-"

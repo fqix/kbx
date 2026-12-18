@@ -2,7 +2,7 @@
 import type { TestResult } from "@/api";
 import { t } from "@/i18n";
 
-export const MODES = ["direct", "ssh-remote"] as const;
+export const MODES = ["direct", "ssh-tunnel", "ssh-remote"] as const;
 export type Mode = (typeof MODES)[number];
 
 export const AUTH_TYPES = ["token", "client_cert", "exec"] as const;
@@ -12,6 +12,9 @@ export type AuthType = (typeof AUTH_TYPES)[number];
 export const MODE_LABELS: Record<Mode, string> = {
   get direct() {
     return t("connection.modes.direct");
+  },
+  get "ssh-tunnel"() {
+    return t("connection.modes.sshTunnel");
   },
   get "ssh-remote"() {
     return t("connection.modes.ssh");
