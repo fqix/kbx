@@ -51,7 +51,7 @@ The AI chat (`internal/chat`, `ChatService`, design doc §10.1) answers through 
 
 ### Safety invariants
 
-Production and `ssh-kubectl` connections are read-only on every path (`Connection.ReadOnly()`, `isReadOnly()` in the frontend), and new code paths must enforce this too: GUI actions (edit, delete, drain, shell, port-forward, Helm writes), the local proxy, plugins and `kbx-mcp`. MCP defaults are the strictest: read-only mode, no connection exposed until the user allows it. Secret values stay masked unless the user explicitly reveals them in the GUI.
+Production and `ssh-kubectl` connections are read-only on every path (`Connection.ReadOnly()`, `isReadOnly()` in the frontend), and new code paths must enforce this too: GUI actions (edit, delete, drain, shell, port-forward, file transfer, Helm writes), the local proxy, plugins and `kbx-mcp`. MCP defaults are the strictest: read-only mode, no connection exposed until the user allows it. Secret values stay masked unless the user explicitly reveals them in the GUI.
 
 ## Conventions
 
