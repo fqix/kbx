@@ -43,6 +43,7 @@ claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp
 | 为本机构建应用 | `scripts/build-gui.sh [version]` → `dist/kbx` |
 | 打包 macOS（universal .app + .dmg） | `scripts/package-macos.sh [version]` → `dist/package/` |
 | agent 包 | `scripts/build-agent.sh [version] [dir]` |
+| 应用图标（修改 `build/icon/*.svg` 之后） | `scripts/build-icons.sh` |
 | 单元测试 | `go test ./...` 和 `cd frontend && npm run typecheck` |
 | 集成测试（kind + podman） | `test/integration/run.sh [kind-cluster]` |
 
