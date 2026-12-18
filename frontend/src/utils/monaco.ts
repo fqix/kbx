@@ -1,12 +1,10 @@
-// Monaco editor with YAML support (monaco-yaml): the editor and its features
-// (edcore.main) and the YAML language are bundled, not every language
-// monaco-editor ships. monaco-editor stays at 0.54, the version monaco-yaml 5.5
-// is built against.
-import "monaco-editor/esm/vs/editor/edcore.main.js";
-import * as monaco from "monaco-editor/esm/vs/editor/editor.api.js";
-import "monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution.js";
+// Monaco editor with YAML support (monaco-yaml): the editor, all its features
+// and the YAML language are bundled, not every language monaco-editor ships.
+import "monaco-editor/features/register.all";
+import * as monaco from "monaco-editor/editor";
+import "monaco-editor/languages/definitions/yaml/register";
 import { configureMonacoYaml, type SchemasSettings } from "monaco-yaml";
-import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker.js?worker";
+import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import YamlWorker from "monaco-yaml/yaml.worker?worker";
 
 import { currentTheme, THEME_EVENT } from "@/styles/themes";
@@ -17,8 +15,8 @@ self.MonacoEnvironment = {
 
 // monaco-yaml starts its worker with the options editor.createWebWorker took
 // before 0.54 ({ moduleId, label, createData }); editor.main, monaco-editor's
-// full entry, adapts them, but not the edcore.main used here, so adapt them.
-type LegacyWorkerOptions = { createData?: unknown; host?: Record<string, unknown>; keepIdleModels?: boolean };
+// full entry, adapts them, but not the editor entry used here, so adapt them.
+type LegacyWorkerOptions = { createData?: unknown } & Pick<Parameters<typeof monaco.editor.createWebWorker>[0], "host" | "keepIdleModels">;
 const editorForYaml = {
   ...monaco.editor,
   createWebWorker: (opts: LegacyWorkerOptions) => {

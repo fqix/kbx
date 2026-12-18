@@ -10,7 +10,12 @@ export default defineConfig({
     strictPort: true,
   },
   resolve: {
-    alias: { "@": `${import.meta.dirname}/src` },
+    alias: [
+      { find: "@", replacement: `${import.meta.dirname}/src` },
+      // monaco-worker-manager (under monaco-yaml) imports the editor worker by
+      // its pre-0.56 path, which monaco-editor's exports map no longer allows
+      { find: /^monaco-editor\/esm\/vs\//, replacement: "monaco-editor/" },
+    ],
   },
   optimizeDeps: {
     // CommonJS packages the YAML worker imports: the dev server only converts
