@@ -491,6 +491,7 @@ function EventsView({ objRef }: { objRef: ObjectRef }) {
 }
 
 const MAX_LOG_CHARS = 2_000_000; // keep the view responsive on chatty pods
+const LOG_WRAP_KEY = "kbx.logs.wrap";
 const ALL_CONTAINERS = "__all__";
 
 function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: string; pod: string }) {
@@ -499,6 +500,7 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
   const [container, setContainer] = useState("");
   const [previous, setPrevious] = useState(false);
   const [timestamps, setTimestamps] = useState(false);
+  const [wrap, setWrap] = useState(() => localStorage.getItem(LOG_WRAP_KEY) !== "0");
   const [following, setFollowing] = useState(true);
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
@@ -587,6 +589,16 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
           <Checkbox checked={timestamps} onCheckedChange={(v) => setTimestamps(v === true)} />
           {t("object.logs.timestamps")}
         </Label>
+        <Label className="font-normal">
+          <Checkbox
+            checked={wrap}
+            onCheckedChange={(v) => {
+              setWrap(v === true);
+              localStorage.setItem(LOG_WRAP_KEY, v === true ? "1" : "0");
+            }}
+          />
+          {t("object.logs.wrap")}
+        </Label>
         <div className="flex h-8 items-center gap-1.5 rounded-md border px-2">
           <SearchIcon className="size-3.5 text-muted-foreground" />
           <input className="w-32 bg-transparent text-sm outline-none" placeholder={t("object.logs.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -614,7 +626,10 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
-        className="selectable min-h-0 flex-1 overflow-auto border-t bg-terminal px-4 py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-terminal-foreground [font-variant-ligatures:none]"
+        className={cn(
+          "selectable min-h-0 flex-1 overflow-auto border-t bg-terminal px-4 py-3 font-mono text-xs leading-relaxed text-terminal-foreground [font-variant-ligatures:none]",
+          wrap ? "whitespace-pre-wrap" : "whitespace-pre",
+        )}
       >
         {shown ? <Highlighted lines={shown} query={q} /> : text || (running ? "" : t("object.logs.noLines"))}
       </pre>

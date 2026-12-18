@@ -52,6 +52,7 @@ export const object = {
     initContainer: "{name} (init)",
     previous: "Previous",
     timestamps: "Timestamps",
+    wrap: "Wrap lines",
     search: "Search",
     lines: { one: "{count} line", other: "{count} lines" },
     pause: "Pause",

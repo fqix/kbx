@@ -54,6 +54,7 @@ export const object: Messages["object"] = {
     initContainer: "{name}（init）",
     previous: "上一次运行",
     timestamps: "时间戳",
+    wrap: "自动折行",
     search: "搜索",
     lines: { one: "{count} 行", other: "{count} 行" },
     pause: "暂停",
