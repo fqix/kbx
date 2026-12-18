@@ -20,8 +20,11 @@ function decode(b64: string): Uint8Array {
 /** Starts a terminal stream; log writes a status line into the terminal while it starts. */
 export type StartTerminal = (stream: string, cols: number, rows: number, log: (line: string) => void) => Promise<void>;
 
-/** One terminal session; a new sessionKey (or Reconnect) starts another. */
-export function TerminalSession(props: { start: StartTerminal; sessionKey: string; toolbar?: ReactNode; hint?: string }) {
+/**
+ * One terminal session; a new sessionKey (or Reconnect) starts another. A
+ * changed reopen starts another only if this one has ended.
+ */
+export function TerminalSession(props: { start: StartTerminal; sessionKey: string; reopen?: number; toolbar?: ReactNode; hint?: string }) {
   const [session, setSession] = useState(0);
   const [state, setState] = useState<"connecting" | "open" | "ended">("connecting");
   const [error, setError] = useState("");
@@ -93,6 +96,10 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
     };
   }, [props.sessionKey, session]);
 
+  useEffect(() => {
+    if (props.reopen && state === "ended") setSession((n) => n + 1);
+  }, [props.reopen]); // eslint-disable-line react-hooks/exhaustive-deps -- only a new reopen restarts
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-3 px-3 py-2">
@@ -111,27 +118,30 @@ export function TerminalSession(props: { start: StartTerminal; sessionKey: strin
 }
 
 /** A shell in a pod's container, or an attach to its main process. */
-export function TerminalView({ conn, namespace, pod }: { conn: ConnectionView; namespace: string; pod: string }) {
+export function TerminalView({ conn, namespace, pod, reopen }: { conn: ConnectionView; namespace: string; pod: string; reopen?: number }) {
   const [containers, setContainers] = useState<ContainerInfo[]>([]);
   const [container, setContainer] = useState("");
   const [mode, setMode] = useState<"shell" | "attach">("shell");
   const [error, setError] = useState("");
 
+  // reloaded on reopen too: a pod recreated under the same name may have other containers
   useEffect(() => {
+    setError("");
     BrowseService.Containers(conn.id, namespace, pod)
       .then((list) => {
         const all = list ?? [];
         setContainers(all);
-        setContainer((c) => c || all.find((x) => !x.init)?.name || all[0]?.name || "");
+        setContainer((c) => (all.some((x) => x.name === c) ? c : all.find((x) => !x.init)?.name || all[0]?.name || ""));
       })
       .catch((e) => setError(errorMessage(e)));
-  }, [conn.id, namespace, pod]);
+  }, [conn.id, namespace, pod, reopen]);
 
   if (error) return <Notice kind="error" className="m-3">{error}</Notice>;
   if (!container) return null;
   return (
     <TerminalSession
       sessionKey={`${conn.id}/${namespace}/${pod}/${container}/${mode}`}
+      reopen={reopen}
       start={(stream, cols, rows) =>
         BrowseService.StartExec(stream, { conn_id: conn.id, namespace, pod, container, command: [], attach: mode === "attach", cols, rows })
       }
@@ -167,10 +177,11 @@ export function TerminalView({ conn, namespace, pod }: { conn: ConnectionView; n
 }
 
 /** A root shell on a node, through a privileged pod that kbx deletes afterwards. */
-export function NodeTerminal({ conn, node }: { conn: ConnectionView; node: string }) {
+export function NodeTerminal({ conn, node, reopen }: { conn: ConnectionView; node: string; reopen?: number }) {
   return (
     <TerminalSession
       sessionKey={`${conn.id}/${node}`}
+      reopen={reopen}
       start={async (stream, cols, rows, log) => {
         const op = newOpId("node-shell");
         const off = onProgress(op, log);

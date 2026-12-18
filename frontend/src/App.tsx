@@ -127,9 +127,12 @@ export default function App() {
   const openResource = (c: ConnectionView, rt: ResourceType) => openList(c, rt.resource, rt.name, rt.namespaced);
   const openOverview = (c: ConnectionView) => openTab({ id: `overview:${c.id}`, kind: "overview", connId: c.id });
   const openHelm = (c: ConnectionView) => openTab({ id: `helm:${c.id}`, kind: "helm", connId: c.id });
-  // terminals in the panel; a pod or node already open is shown again, not opened twice
+  // terminals in the panel; a pod or node already open is shown again, not opened
+  // twice, and its shell reconnects if it had ended (e.g. the pod was recreated)
   const addTerm = (t: TerminalEntry) => {
-    setTerms((ts) => (ts.some((x) => x.id === t.id) ? ts : [...ts, t]));
+    setTerms((ts) =>
+      ts.some((x) => x.id === t.id) ? ts.map((x) => (x.id === t.id && (x.kind === "pod" || x.kind === "node") ? { ...x, reopen: x.reopen + 1 } : x)) : [...ts, t],
+    );
     setActiveTerm(t.id);
     setPanelOpen(true);
   };
@@ -154,8 +157,8 @@ export default function App() {
   };
   const opener = useMemo<TerminalOpener>(
     () => ({
-      openPodShell: (c, namespace, pod) => addTerm({ id: `pod:${c.id}/${namespace}/${pod}`, kind: "pod", connId: c.id, namespace, pod }),
-      openNodeShell: (c, node) => addTerm({ id: `node:${c.id}/${node}`, kind: "node", connId: c.id, node }),
+      openPodShell: (c, namespace, pod) => addTerm({ id: `pod:${c.id}/${namespace}/${pod}`, kind: "pod", connId: c.id, namespace, pod, reopen: 0 }),
+      openNodeShell: (c, node) => addTerm({ id: `node:${c.id}/${node}`, kind: "node", connId: c.id, node, reopen: 0 }),
     }),
     [], // eslint-disable-line react-hooks/exhaustive-deps -- addTerm only uses state setters
   );

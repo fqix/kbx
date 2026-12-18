@@ -16,8 +16,8 @@ import { cn } from "@/utils";
 export type TerminalEntry =
   | { id: string; kind: "local"; connId: string; n: number }
   | { id: string; kind: "create"; connId: string; n: number }
-  | { id: string; kind: "pod"; connId: string; namespace: string; pod: string }
-  | { id: string; kind: "node"; connId: string; node: string };
+  | { id: string; kind: "pod"; connId: string; namespace: string; pod: string; reopen: number }
+  | { id: string; kind: "node"; connId: string; node: string; reopen: number };
 
 /** Opens shells in the panel from anywhere below App (drawers, lists). */
 export interface TerminalOpener {
@@ -181,9 +181,9 @@ export function TerminalPanel(props: {
               ) : t.kind === "create" ? (
                 <CreateResourceView conn={conn} />
               ) : t.kind === "pod" ? (
-                <TerminalView conn={conn} namespace={t.namespace} pod={t.pod} />
+                <TerminalView conn={conn} namespace={t.namespace} pod={t.pod} reopen={t.reopen} />
               ) : (
-                <NodeTerminal conn={conn} node={t.node} />
+                <NodeTerminal conn={conn} node={t.node} reopen={t.reopen} />
               )}
             </div>
           );
