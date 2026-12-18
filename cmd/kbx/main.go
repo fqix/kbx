@@ -182,6 +182,7 @@ func run() error {
 			InvisibleTitleBarHeight: 40,
 		},
 	}))
+	setDockIcon(app)
 	service.CheckPendingUpdate(updSvc, dir)
 	setupUpdates(app, updSvc, bundle, logger)
 	return app.Run()

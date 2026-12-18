@@ -3,18 +3,36 @@
        artwork as appicon.svg (the macOS variant); keep the two in step. -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1F1F23"/>
-      <stop offset="1" stop-color="#0C0C0E"/>
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EDF0F5"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#93C5FD"/>
+      <stop offset="1" stop-color="#60A5FA"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#2F6FE4"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E56D0"/>
+      <stop offset="1" stop-color="#1A45AE"/>
     </linearGradient>
   </defs>
-  <rect x="24" y="24" width="976" height="976" rx="216" fill="url(#bg)"/>
-  <g transform="translate(512 512) scale(1.27) translate(-512 -504)" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M512 262 L722 383 L512 504 L302 383 Z" fill="#3B82F6" fill-opacity="0.32"/>
-    <path d="M302 383 L512 504 L512 746 L302 625 Z" fill="#3B82F6" fill-opacity="0.16"/>
-    <path d="M512 504 L722 383 L722 625 L512 746 Z" fill="#3B82F6" fill-opacity="0.07"/>
-    <path d="M302 383 L512 504 L722 383 M512 504 L512 746" fill="none" stroke="#3B82F6" stroke-opacity="0.55" stroke-width="30"/>
-    <path d="M512 262 L722 383 L722 625 L512 746 L302 625 L302 383 Z" fill="none" stroke="#3B82F6" stroke-width="40"/>
-    <path d="M362 528 L420 572 L362 616" fill="none" stroke="#F4F4F5" stroke-width="30"/>
-    <path d="M442 640 L486 640" fill="none" stroke="#F4F4F5" stroke-width="30"/>
+  <rect x="24" y="24" width="976" height="976" rx="216" fill="url(#bg)" stroke="#DADDE3" stroke-width="4"/>
+  <g transform="translate(512 512) scale(1.58) translate(-512 -503)" stroke-linejoin="round">
+    <path d="M412 300 L512 358 L412 416 L312 358 Z" fill="url(#top)"/>
+    <path d="M312 358 L412 416 L412 532 L312 474 Z" fill="url(#left)"/>
+    <path d="M412 416 L512 358 L512 474 L412 532 Z" fill="url(#right)"/>
+    <path d="M612 300 L712 358 L612 416 L512 358 Z" fill="url(#top)"/>
+    <path d="M512 358 L612 416 L612 532 L512 474 Z" fill="url(#left)"/>
+    <path d="M612 416 L712 358 L712 474 L612 532 Z" fill="url(#right)"/>
+    <path d="M512 474 L612 532 L512 590 L412 532 Z" fill="url(#top)"/>
+    <path d="M412 532 L512 590 L512 706 L412 648 Z" fill="url(#left)"/>
+    <path d="M512 590 L612 532 L612 648 L512 706 Z" fill="url(#right)"/>
+    <g transform="matrix(1 0.58 0 1 412 532)" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M24 34 L50 52 L24 70"/>
+      <path d="M58 82 L80 82"/>
+    </g>
   </g>
 </svg>
