@@ -22,6 +22,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx
 - **Reaches clusters only a bastion can reach.** kbx goes through the SSH or Teleport host you already use. Nothing new listens on the network, and the kubeconfig can stay on that host.
 - **Safe to point at production.** Mark a connection as production and it is read-only everywhere: in the app, at the remote agent, in kbx's terminals and for AI agents.
 - **AI agents on your terms.** Claude Code, Codex, Copilot and other MCP clients see only the connections you expose, read-only unless you turn on write tools.
+- **Ask about your clusters in the app.** The AI chat uses the Claude Code, Codex, Antigravity CLI or opencode already on your computer, an Anthropic API key, or your own OpenAI-compatible model. It sees only the connections you expose to it, starts in a read-only plan mode, and in execute mode shows you a preview of every change to confirm. Several chats can run at once, and you can attach files and screenshots.
 
 ## Contents
 
@@ -138,6 +139,7 @@ In the remote modes kbx starts a small agent, `kbx-agent`, on the host over your
 - **Credentials** are encrypted with a key kept in the system keyring. `kubectl` and `helm` in kbx's terminals only get a random token for a proxy on `127.0.0.1`.
 - **Production connections** refuse every change, shell and port forward, whichever way it comes in.
 - **MCP** starts with nothing exposed and read-only. Limit each connection to some namespaces, block resource types, and keep Secret values masked, which is the default.
+- **AI chat** has limits of its own, also starting with nothing exposed, and changes a cluster only in execute mode, on connections you allow, after you confirm the preview of each change. Saved chats are encrypted. What it reads goes to the model service you choose; agent CLIs run with their own tools switched off.
 - **Updates** are signed (ed25519) and verified before anything is replaced.
 
 Kubernetes RBAC remains the final guard: these limits only cover what goes through kbx. For connections you share with an AI agent, give `kbx-mcp` its own read-only credentials.

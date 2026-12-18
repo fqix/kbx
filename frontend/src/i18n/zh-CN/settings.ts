@@ -5,6 +5,7 @@ export const settings: Messages["settings"] = {
   sections: {
     general: "通用",
     plugins: "插件",
+    chat: "AI 对话",
     mcp: "MCP 访问",
     tools: "MCP 工具",
     about: "关于",

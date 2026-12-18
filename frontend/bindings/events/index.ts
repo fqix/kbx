@@ -19,6 +19,11 @@ export const KbxAskpass = "kbx:askpass";
 export const KbxChanged = "kbx:changed";
 
 /**
+ * Name of the custom event "kbx:chat".
+ */
+export const KbxChat = "kbx:chat";
+
+/**
  * Name of the custom event "kbx:connections".
  */
 export const KbxConnections = "kbx:connections";

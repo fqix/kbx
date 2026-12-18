@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -162,8 +161,7 @@ func (s *AppService) SyncKubeconfigs() (SyncResult, error) {
 					continue
 				}
 				stale = append(stale, secretRefs(&conn)...)
-				cfg.MCP.AllowedConnections = slices.DeleteFunc(cfg.MCP.AllowedConnections, func(x string) bool { return x == conn.ID })
-				delete(cfg.MCP.Connections, conn.ID)
+				cfg.ForgetConnection(conn.ID)
 				res.Removed = append(res.Removed, conn.Name)
 				continue
 			}

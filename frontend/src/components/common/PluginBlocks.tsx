@@ -2,8 +2,8 @@
 // docs/plugins.md): rows, table (rows may link to objects), markdown, badge
 // and chart. Plugins never send HTML: everything is drawn by kbx.
 import { Fragment, type ReactNode } from "react";
-import { Browser } from "@wailsio/runtime";
 import { Line, LineChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
+import { Markdown } from "@/components/common/Markdown";
 import { Badge } from "@/components/ui/badge";
 import { t, useT } from "@/i18n";
 import type { ObjectTarget } from "@/utils/k8s";
@@ -97,69 +97,4 @@ function renderBlock(b: Block, onOpen: (t: ObjectTarget) => void): ReactNode {
     default:
       return <p className="text-xs text-muted-foreground">{t("shell.unknownBlock", { type: str(b.type) })}</p>;
   }
-}
-
-/** A small Markdown subset: headings, lists, code blocks, bold, italic, inline code and http(s) links. */
-function Markdown({ text }: { text: string }) {
-  const out: ReactNode[] = [];
-  const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (line.startsWith("```")) {
-      const code: string[] = [];
-      for (i++; i < lines.length && !lines[i].startsWith("```"); i++) code.push(lines[i]);
-      out.push(
-        <pre key={i} className="selectable overflow-x-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs">
-          {code.join("\n")}
-        </pre>,
-      );
-    } else if (/^#{1,3} /.test(line)) {
-      out.push(
-        <div key={i} className="font-semibold">
-          {inline(line.replace(/^#{1,3} /, ""))}
-        </div>,
-      );
-    } else if (/^[-*] /.test(line)) {
-      const items: string[] = [];
-      for (; i < lines.length && /^[-*] /.test(lines[i]); i++) items.push(lines[i].slice(2));
-      i--;
-      out.push(
-        <ul key={i} className="list-disc pl-5">
-          {items.map((it, j) => (
-            <li key={j}>{inline(it)}</li>
-          ))}
-        </ul>,
-      );
-    } else if (line.trim()) {
-      out.push(<p key={i}>{inline(line)}</p>);
-    }
-  }
-  return <div className="flex flex-col gap-1.5 text-sm">{out}</div>;
-}
-
-function inline(s: string): ReactNode[] {
-  const parts: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
-  let at = 0;
-  for (const m of s.matchAll(re)) {
-    parts.push(s.slice(at, m.index));
-    const t = m[0];
-    if (t.startsWith("**")) parts.push(<strong key={m.index}>{t.slice(2, -2)}</strong>);
-    else if (t.startsWith("`")) parts.push(<code key={m.index} className="rounded bg-muted px-1 font-mono text-xs">{t.slice(1, -1)}</code>);
-    else if (t.startsWith("[")) {
-      const [, label, url] = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(t) ?? [];
-      parts.push(
-        /^https?:\/\//.test(url ?? "") ? (
-          <button key={m.index} className="text-info hover:underline" onClick={() => void Browser.OpenURL(url)}>
-            {label}
-          </button>
-        ) : (
-          label
-        ),
-      );
-    } else parts.push(<em key={m.index}>{t.slice(1, -1)}</em>);
-    at = (m.index ?? 0) + t.length;
-  }
-  parts.push(s.slice(at));
-  return parts;
 }

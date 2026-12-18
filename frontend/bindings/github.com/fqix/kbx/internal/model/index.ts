@@ -4,6 +4,9 @@
 export type {
     AppSettings,
     AuthConfig,
+    ChatConfig,
+    ChatSettings,
+    ChatTemplate,
     ClusterAccess,
     ConnPolicy,
     Connection,

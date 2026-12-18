@@ -96,7 +96,7 @@ func (s *Server) helmReleases(ctx context.Context, _ *mcp.CallToolRequest, in he
 			b.WriteString("\nNotes:\n" + d.Notes + "\n")
 		}
 	} else {
-		b.WriteString("\nValues and notes are not shown: they may hold secrets, and this connection does not show Secret values (kbx Settings > MCP access).\n")
+		fmt.Fprintf(&b, "\nValues and notes are not shown: they may hold secrets, and this connection does not show Secret values (kbx %s).\n", c.pol.Client().Settings)
 	}
 	return text(b.String())
 }

@@ -1,6 +1,8 @@
 // Package model defines the connection config types shared by kbx components.
 package model
 
+import "slices"
+
 // Connection modes
 const (
 	ModeDirect    = "direct"
@@ -136,6 +138,78 @@ type RemoteKube struct {
 // IsRemote reports whether the connection goes through a remote agent.
 func (c *Connection) IsRemote() bool {
 	return c.Mode == ModeSSHRemote || c.Mode == ModeTshRemote
+}
+
+// Kinds of model service the AI chat can use, besides the agent CLIs (see chat.Agents)
+const (
+	ChatAnthropic = "anthropic"
+	ChatOpenAI    = "openai" // any OpenAI-compatible chat completions API, e.g. vLLM
+)
+
+// ChatSettings configure the AI chat: what answers and what it may do. The zero
+// value exposes no connection.
+type ChatSettings struct {
+	Configs []ChatConfig `json:"configs,omitempty"`
+	Active  string       `json:"active,omitempty"` // ID of the config that answers
+
+	AllowedConnections []string              `json:"allowed_connections,omitempty"` // empty: none exposed
+	Connections        map[string]ConnPolicy `json:"connections,omitempty"`         // keyed by connection ID; ReadOnly is not used, see WritableConnections
+	// WritableConnections may be changed in execute mode, each change confirmed
+	// by the user. Production connections never are. Empty: none.
+	WritableConnections []string `json:"writable_connections,omitempty"`
+
+	SystemPrompt string         `json:"system_prompt,omitempty"` // empty means the built-in one
+	Templates    []ChatTemplate `json:"templates,omitempty"`
+	MaxSteps     int            `json:"max_steps,omitempty"`    // model calls for one message; 0 means the default
+	MaxRetries   *int           `json:"max_retries,omitempty"`  // of API requests that failed for a passing reason; nil means the default
+	RestoreLast  bool           `json:"restore_last,omitempty"` // open the latest chat when kbx starts
+	SkillsDir    string         `json:"skills_dir,omitempty"`   // another folder of skills, besides ~/.agents/skills
+	SkillsAuto   bool           `json:"skills_auto,omitempty"`  // offer all skills, not only the ones picked in a chat
+}
+
+// ChatConfig is a model service with its options, or the options of an agent
+// CLI (whose ID is its kind).
+type ChatConfig struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`             // ChatAnthropic, ChatOpenAI or the ID of an agent CLI
+	Model  string `json:"model,omitempty"`  // empty means the default
+	Effort string `json:"effort,omitempty"` // reasoning effort; empty means the default
+
+	// of an API
+	BaseURL       string    `json:"base_url,omitempty"` // empty means the service's public API
+	KeyRef        SecretRef `json:"key_ref,omitempty"`
+	HeadersRef    SecretRef `json:"headers_ref,omitempty"` // a JSON object: header values may be secret
+	ProxyURL      string    `json:"proxy_url,omitempty"`   // empty means the system's proxy variables
+	SkipTLSVerify bool      `json:"skip_tls_verify,omitempty"`
+	Window        int       `json:"window,omitempty"`     // context window in tokens; 0: found out
+	MaxOutput     int       `json:"max_output,omitempty"` // tokens; 0 means the default
+
+	// of an agent CLI
+	Path   string    `json:"path,omitempty"`    // empty: looked for
+	EnvRef SecretRef `json:"env_ref,omitempty"` // a JSON object: values may be secret
+}
+
+// ChatTemplate is a set of rules the user can add to a chat.
+type ChatTemplate struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+// Policy returns the chat's permissions in the form the MCP tools enforce.
+// Without write it is read-only; with it, only WritableConnections are not.
+func (c *ChatSettings) Policy(write bool) MCPPolicy {
+	p := MCPPolicy{Mode: MCPReadOnly, AllowedConnections: c.AllowedConnections, Connections: map[string]ConnPolicy{}}
+	if write {
+		p.Mode = MCPReadWrite
+	}
+	for _, id := range c.AllowedConnections {
+		cp := c.Connections[id]
+		cp.ReadOnly = !slices.Contains(c.WritableConnections, id)
+		p.Connections[id] = cp
+	}
+	return p
 }
 
 // MCP permission modes

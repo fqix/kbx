@@ -9,5 +9,6 @@ import { object } from "./object";
 import { details } from "./details";
 import { overview } from "./overview";
 import { helm } from "./helm";
+import { chat } from "./chat";
 
-export const en = { common, shell, welcome, connection, settings, resource, object, details, overview, helm };
+export const en = { common, shell, welcome, connection, settings, resource, object, details, overview, helm, chat };

@@ -1,11 +1,13 @@
 // Settings dialog with a sidebar of sections: General (kbx's own settings),
-// MCP (the kbx-mcp permissions) and About (DBX settings layout).
+// AI chat, MCP (the kbx-mcp permissions) and About (DBX settings layout).
 import { useEffect, useState } from "react";
-import { BotIcon, FolderOpenIcon, InfoIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
-import { AppService, MCPService, PluginService, errorMessage, type PluginView, type ConnPolicy, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
-import { Field, Notice } from "@/components/common";
+import { BotIcon, FolderOpenIcon, InfoIcon, BotMessageSquareIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
+import { AppService, MCPService, PluginService, errorMessage, type PluginView, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
+import { Notice } from "@/components/common";
 import { MCPClientSetup } from "@/components/common/MCPClientSetup";
 import { UpdatesPanel } from "@/components/common/Updates";
+import { ChatSettingsSection } from "@/components/dialogs/ChatSettingsSection";
+import { ConnectionAccess } from "@/components/dialogs/ConnectionAccess";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,13 +18,14 @@ import { Switch } from "@/components/ui/switch";
 import { useLoad } from "@/hooks";
 import { useI18n, useT, type LangSetting, type MessageKey } from "@/i18n";
 import { THEMES, type Theme } from "@/styles/themes";
-import { cn, joinList, splitList } from "@/utils";
+import { cn, splitList } from "@/utils";
 
-export type SettingsSection = "general" | "plugins" | "mcp" | "tools" | "about";
+export type SettingsSection = "general" | "plugins" | "chat" | "mcp" | "tools" | "about";
 
 const SECTIONS: { id: SettingsSection; label: MessageKey; icon: React.ReactNode }[] = [
   { id: "general", label: "settings.sections.general", icon: <SlidersHorizontalIcon /> },
   { id: "plugins", label: "settings.sections.plugins", icon: <PuzzleIcon /> },
+  { id: "chat", label: "settings.sections.chat", icon: <BotMessageSquareIcon /> },
   { id: "mcp", label: "settings.sections.mcp", icon: <BotIcon /> },
   { id: "tools", label: "settings.sections.tools", icon: <WrenchIcon /> },
   { id: "about", label: "settings.sections.about", icon: <InfoIcon /> },
@@ -85,6 +88,8 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
                 <GeneralSection onSaved={props.onSaved} theme={props.theme} onTheme={props.onTheme} />
               ) : section === "plugins" ? (
                 <PluginsSection onChanged={props.onSaved} />
+              ) : section === "chat" ? (
+                <ChatSettingsSection onSaved={props.onSaved} />
               ) : !policy || !settings.data ? (
                 settings.error ? <Notice kind="error">{settings.error}</Notice> : <p className="text-muted-foreground">{t("common.loading")}</p>
               ) : section === "mcp" ? (
@@ -95,7 +100,7 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
                 <AboutSection status={status.data} onChanged={() => void status.reload()} />
               )}
             </div>
-            {section !== "about" && section !== "general" && section !== "plugins" && (
+            {section !== "about" && section !== "general" && section !== "plugins" && section !== "chat" && (
               <div className="flex items-center gap-2 border-t px-6 py-3">
                 {error && <Notice kind="error" className="flex-1 py-1">{error}</Notice>}
                 {saved && !error && <span className="flex-1 text-xs text-success">{t("settings.savedMCP")}</span>}
@@ -118,10 +123,6 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
 function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnType<typeof useLoad<Awaited<ReturnType<typeof MCPService.Settings>>>>["data"]>; change: (p: Partial<MCPPolicy>) => void }) {
   const t = useT();
   const { policy, settings, change } = props;
-  const allowed = policy.allowed_connections ?? [];
-  const connPolicy = (id: string): ConnPolicy => policy.connections?.[id] ?? {};
-  const setConn = (id: string, p: Partial<ConnPolicy>) => change({ connections: { ...(policy.connections ?? {}), [id]: { ...connPolicy(id), ...p } } });
-  const toggleConn = (id: string, on: boolean) => change({ allowed_connections: on ? [...allowed, id] : allowed.filter((x) => x !== id) });
 
   return (
     <div className="flex flex-col gap-5">
@@ -143,64 +144,16 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
         </div>
       </div>
 
-      <div>
-        <h3 className="font-semibold">{t("settings.access.connections")}</h3>
-        <p className="text-xs text-muted-foreground">{t("settings.access.connectionsHint")}</p>
-        <div className="mt-2 divide-y rounded-lg border">
-          {(settings.connections ?? []).length === 0 && <p className="p-4 text-sm text-muted-foreground">{t("settings.access.noConnections")}</p>}
-          {(settings.connections ?? []).map((c) => {
-            const on = allowed.includes(c.id);
-            const cp = connPolicy(c.id);
-            return (
-              <div key={c.id} className="p-3">
-                <div className="flex items-center gap-2">
-                  <Switch checked={on} onCheckedChange={(v) => toggleConn(c.id, v)} />
-                  <span className="font-medium">{c.name}</span>
-                  {c.env && <Badge>{c.env}</Badge>}
-                  {c.production && <Badge variant="destructive">{t("settings.access.productionBadge")}</Badge>}
-                </div>
-                {on && (
-                  <div className="mt-3 grid grid-cols-2 gap-3 pl-11">
-                    <Field label={t("settings.access.namespaces")} hint={t("settings.access.namespacesHint")}>
-                      <ListInput value={cp.namespaces} placeholder={t("settings.access.namespacesPlaceholder")} onChange={(v) => setConn(c.id, { namespaces: v })} />
-                    </Field>
-                    <Field label={t("settings.access.denied")} hint={t("settings.access.deniedHint")}>
-                      <ListInput value={cp.denied_resources} placeholder={t("settings.access.deniedPlaceholder")} onChange={(v) => setConn(c.id, { denied_resources: v })} />
-                    </Field>
-                    {!c.production && (
-                      <Label className="font-normal">
-                        <Checkbox checked={!!cp.read_only} onCheckedChange={(v) => setConn(c.id, { read_only: v === true })} />
-                        {t("settings.access.connReadOnly")}
-                      </Label>
-                    )}
-                    <Label className="font-normal">
-                      <Checkbox checked={!!cp.show_secret_values} onCheckedChange={(v) => setConn(c.id, { show_secret_values: v === true })} />
-                      {t("settings.access.showSecrets")}
-                    </Label>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">{t("settings.access.clusterScoped", { list: joinList(settings.default_cluster_scoped) })}</p>
-      </div>
+      <ConnectionAccess
+        hint={t("settings.access.connectionsHint")}
+        connections={settings.connections ?? []}
+        clusterScoped={settings.default_cluster_scoped}
+        allowed={policy.allowed_connections ?? []}
+        policies={policy.connections ?? {}}
+        canWrite
+        onChange={(allowed, policies) => change({ allowed_connections: allowed, connections: policies })}
+      />
     </div>
-  );
-}
-
-/** A comma-separated list input; keeps the raw text so typing commas works. */
-function ListInput(props: { value?: string[] | null; placeholder: string; onChange: (v: string[]) => void }) {
-  const [text, setText] = useState(() => joinList(props.value));
-  return (
-    <Input
-      value={text}
-      placeholder={props.placeholder}
-      onChange={(e) => {
-        setText(e.target.value);
-        props.onChange(splitList(e.target.value));
-      }}
-    />
   );
 }
 

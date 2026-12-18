@@ -1,6 +1,6 @@
 // Top toolbar; on macOS it doubles as the title bar (DBX layout).
 import { System } from "@wailsio/runtime";
-import { BotIcon, ChevronDownIcon, FileDownIcon, MoonIcon, PlusIcon, SettingsIcon, SunIcon } from "lucide-react";
+import { BotIcon, ChevronDownIcon, FileDownIcon, BotMessageSquareIcon, MoonIcon, PlusIcon, SettingsIcon, SunIcon } from "lucide-react";
 import { UpdateBadge } from "@/components/common/Updates";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,6 +12,8 @@ import { cn } from "@/utils";
 // native title bar stays and the toolbar is an ordinary bar.
 const isMac = System.IsMac();
 
+const CHAT_SHORTCUT = isMac ? "⇧⌘L" : "Ctrl+Shift+L";
+
 export function AppToolbar(props: {
   dark: boolean;
   onToggleTheme: () => void;
@@ -20,6 +22,8 @@ export function AppToolbar(props: {
   onMCP: () => void;
   onSettings: () => void;
   onRefresh: () => void;
+  chatOpen: boolean;
+  onToggleChat: () => void;
 }) {
   const t = useT();
   return (
@@ -46,6 +50,11 @@ export function AppToolbar(props: {
       </DropdownMenu>
       <div className="flex-1" />
       <UpdateBadge onClick={props.onSettings} />
+      <Tip label={t("chat.toggle", { shortcut: CHAT_SHORTCUT })}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("chat.title")} aria-pressed={props.chatOpen} className={cn(props.chatOpen && "bg-accent")} onClick={props.onToggleChat}>
+          <BotMessageSquareIcon />
+        </Button>
+      </Tip>
       <Tip label={props.dark ? t("shell.toolbar.lightTheme") : t("shell.toolbar.darkTheme")}>
         <Button variant="ghost" size="icon-sm" onClick={props.onToggleTheme}>
           {props.dark ? <SunIcon /> : <MoonIcon />}

@@ -2,7 +2,7 @@
 // the left, tabs (connection, overview, resource list, Helm releases) or the welcome dashboard
 // in the middle with the terminal panel below, status bar at the bottom.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BotIcon, ChevronsRightIcon, FileInputIcon, LanguagesIcon, LayoutDashboardIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
+import { BotIcon, ChevronsRightIcon, FileInputIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
 import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
 import { Browser } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
@@ -14,6 +14,7 @@ import { SettingsDialog, type SettingsSection } from "@/components/dialogs/Setti
 import { AppSidebar, type TypesState } from "@/components/layout/AppSidebar";
 import { AppTabBar } from "@/components/layout/AppTabBar";
 import { AppToolbar } from "@/components/layout/AppToolbar";
+import { ChatPanel } from "@/components/chat/ChatPanel";
 import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { TerminalContext, TerminalPanel, type TerminalEntry, type TerminalOpener } from "@/components/layout/TerminalPanel";
@@ -31,6 +32,8 @@ import type { ConnStatus, Tab } from "@/types";
 import { resourceIcon } from "@/utils/resourceIcons";
 
 const PANEL_MAX_KEY = "kbx.terminal.maximized";
+const CHAT_OPEN_KEY = "kbx.chat.open";
+const CHAT_MAX_KEY = "kbx.chat.maximized";
 
 type DialogState =
   | { kind: "connection"; conn?: ConnectionView }
@@ -62,6 +65,12 @@ export default function App() {
   // whether the terminal panel takes the whole main area, remembered like its height
   const [panelMax, setPanelMax] = useState(() => localStorage.getItem(PANEL_MAX_KEY) === "1");
   useEffect(() => localStorage.setItem(PANEL_MAX_KEY, panelMax ? "1" : "0"), [panelMax]);
+  const [chatOpen, setChatOpen] = useState(() => localStorage.getItem(CHAT_OPEN_KEY) === "1");
+  useEffect(() => localStorage.setItem(CHAT_OPEN_KEY, chatOpen ? "1" : "0"), [chatOpen]);
+  // whether the AI chat takes the place of the main area
+  const [chatMax, setChatMax] = useState(() => localStorage.getItem(CHAT_MAX_KEY) === "1");
+  useEffect(() => localStorage.setItem(CHAT_MAX_KEY, chatMax ? "1" : "0"), [chatMax]);
+  const [settingsRev, setSettingsRev] = useState(0); // counts saved settings
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(""), 6000);
@@ -153,9 +162,9 @@ export default function App() {
     addTerm({ id: `term:${c.id}:${n}`, kind: "local", connId: c.id, n });
   };
   const creates = useRef(0); // numbers Create resource tabs
-  const openCreate = (c: ConnectionView) => {
+  const openCreate = (c: ConnectionView, manifest?: string) => {
     const n = ++creates.current;
-    addTerm({ id: `create:${c.id}:${n}`, kind: "create", connId: c.id, n });
+    addTerm({ id: `create:${c.id}:${n}`, kind: "create", connId: c.id, n, manifest });
   };
   const closeTerm = (id: string) => {
     setTerms((ts) => {
@@ -207,6 +216,10 @@ export default function App() {
     }
   };
 
+  const onSettingsSaved = () => {
+    reload();
+    setSettingsRev((r) => r + 1);
+  };
   const openSettings = (section: SettingsSection) => setDialog({ kind: "settings", section });
 
   // a kubeconfig sync may add, change or remove connections
@@ -237,6 +250,19 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  // Cmd/Ctrl+Shift+L shows or hides the AI chat; captured like the terminal's shortcut
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === "KeyL") {
+        e.preventDefault();
+        e.stopPropagation();
+        setChatOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
   // Cmd/Ctrl+A selects only the text block last clicked into (a .selectable
   // element) instead of every selectable text on the page; fields, editors and
   // terminals keep their own select-all.
@@ -261,6 +287,7 @@ export default function App() {
     const out: Command[] = [
       { id: "new", label: t("shell.commands.newConnection"), group: t("shell.commands.groups.command"), icon: <PlusIcon />, run: () => setDialog({ kind: "connection" }) },
       { id: "import", label: t("shell.toolbar.importKubeconfig"), group: t("shell.commands.groups.command"), icon: <FileInputIcon />, run: () => setDialog({ kind: "import" }) },
+      { id: "chat", label: t("chat.title"), group: t("shell.commands.groups.command"), icon: <BotMessageSquareIcon />, run: () => setChatOpen(true) },
       { id: "mcp", label: t("shell.commands.mcpSettings"), group: t("shell.commands.groups.command"), icon: <BotIcon />, run: () => openSettings("mcp") },
       { id: "settings", label: t("common.settings"), group: t("shell.commands.groups.command"), icon: <SettingsIcon />, run: () => openSettings("general") },
       { id: "theme", label: dark ? t("shell.toolbar.lightTheme") : t("shell.toolbar.darkTheme"), group: t("shell.commands.groups.command"), icon: <MoonIcon />, run: toggle },
@@ -348,6 +375,8 @@ export default function App() {
             onMCP={() => openSettings("mcp")}
             onSettings={() => openSettings("about")}
             onRefresh={reload}
+            chatOpen={chatOpen}
+            onToggleChat={() => setChatOpen((o) => !o)}
           />
           <div className="flex min-h-0 flex-1">
             {sidebarOpen ? (
@@ -376,7 +405,7 @@ export default function App() {
                 </Button>
               </div>
             )}
-            <main className="flex min-w-0 flex-1 flex-col">
+            <main className={chatOpen && chatMax ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
               {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
                 <div className="flex flex-col gap-2 px-4 pt-3">
                   {secrets.data && !secrets.data.available && (
@@ -424,6 +453,20 @@ export default function App() {
                 onToggleMaximized={() => setPanelMax((m) => !m)}
               />
             </main>
+            <ChatPanel
+              open={chatOpen}
+              maximized={chatMax}
+              connections={conns}
+              selected={selected}
+              settingsRev={settingsRev}
+              onToggleMaximized={() => setChatMax((m) => !m)}
+              onClose={() => setChatOpen(false)}
+              onSettings={() => openSettings("chat")}
+              onCreateResource={(c, manifest) => {
+                setChatMax(false); // the editor is in the main area
+                openCreate(c, manifest);
+              }}
+            />
           </div>
           <StatusBar selected={selected} connections={conns} />
         </div>
@@ -453,7 +496,7 @@ export default function App() {
             }}
           />
         )}
-        {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} theme={theme} onTheme={setTheme} onClose={() => setDialog(null)} onSaved={reload} />}
+        {dialog?.kind === "settings" && <SettingsDialog section={dialog.section} theme={theme} onTheme={setTheme} onClose={() => setDialog(null)} onSaved={onSettingsSaved} />}
         {dialog?.kind === "delete" && <ConfirmDeleteDialog conn={dialog.conn} onCancel={() => setDialog(null)} onConfirm={() => void remove(dialog.conn)} />}
         <AskpassDialog />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />

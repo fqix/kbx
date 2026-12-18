@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build --mode production"
   },
   "dependencies": {
+    "@assistant-ui/react": "^0.15.40",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",

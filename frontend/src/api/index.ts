@@ -6,6 +6,7 @@ export {
   AppService,
   AskpassService,
   BrowseService,
+  ChatService,
   ConnectionService,
   MCPService,
   PluginService,
@@ -16,6 +17,20 @@ export type {
   AppSettingsView,
   AskpassEvent,
   CandidateView,
+  ChatAttachment,
+  ChatConfigInput,
+  ChatConfigView,
+  ChatEvent,
+  ChatItem,
+  ChatMessage,
+  ChatObject,
+  ChatPair,
+  ChatPart,
+  ChatRecord,
+  ChatSettingsView,
+  ChatSkill,
+  ChatSummary,
+  ChatTest,
   Change,
   ContainerInfo,
   EventView,
@@ -66,6 +81,9 @@ export type {
 export type {
   AppSettings,
   AuthConfig,
+  ChatConfig,
+  ChatSettings,
+  ChatTemplate,
   ClusterAccess,
   ConnPolicy,
   Connection,
@@ -75,12 +93,13 @@ export type {
   SSHTarget,
   TshTarget,
 } from "../../bindings/github.com/fqix/kbx/internal/model";
+export type { Model as ChatModel } from "../../bindings/github.com/fqix/kbx/internal/chat";
 export type { ContextInfo } from "../../bindings/github.com/fqix/kbx/internal/agent";
 export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/kbx/internal/helm";
 export type { Series as MetricSeries } from "../../bindings/github.com/fqix/kbx/internal/prom";
 
-import { KbxAskpass, KbxChanged, KbxConnections, KbxForwards, KbxLog, KbxPluginProgress, KbxProgress, KbxTerm, KbxUpdate } from "../../bindings/events";
-import type { AskpassEvent, LogEvent, TermEvent, UpdateStatus } from "../../bindings/github.com/fqix/kbx/internal/service";
+import { KbxAskpass, KbxChanged, KbxChat, KbxConnections, KbxForwards, KbxLog, KbxPluginProgress, KbxProgress, KbxTerm, KbxUpdate } from "../../bindings/events";
+import type { AskpassEvent, ChatEvent, LogEvent, TermEvent, UpdateStatus } from "../../bindings/github.com/fqix/kbx/internal/service";
 
 /** Subscribes to progress steps of one operation; returns the unsubscribe function. */
 export function onProgress(op: string, cb: (step: string) => void): () => void {
@@ -106,6 +125,11 @@ export function onLog(stream: string, cb: (e: LogEvent) => void): () => void {
   return Events.On(KbxLog, (ev) => {
     if (ev.data.stream === stream) cb(ev.data);
   });
+}
+
+/** Subscribes to the answers of all AI chats. */
+export function onChat(cb: (e: ChatEvent) => void): () => void {
+  return Events.On(KbxChat, (ev) => cb(ev.data));
 }
 
 /** Subscribes to the output and end of one terminal. */

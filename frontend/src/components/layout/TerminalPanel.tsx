@@ -16,7 +16,7 @@ import { cn } from "@/utils";
 /** A tab in the panel. */
 export type TerminalEntry =
   | { id: string; kind: "local"; connId: string; n: number }
-  | { id: string; kind: "create"; connId: string; n: number }
+  | { id: string; kind: "create"; connId: string; n: number; manifest?: string }
   | { id: string; kind: "pod"; connId: string; namespace: string; pod: string; reopen: number }
   | { id: string; kind: "node"; connId: string; node: string; reopen: number };
 
@@ -181,7 +181,7 @@ export function TerminalPanel(props: {
                   hint={t("shell.terminal.localHint")}
                 />
               ) : entry.kind === "create" ? (
-                <CreateResourceView conn={conn} />
+                <CreateResourceView conn={conn} initial={entry.manifest} />
               ) : entry.kind === "pod" ? (
                 <TerminalView conn={conn} namespace={entry.namespace} pod={entry.pod} reopen={entry.reopen} />
               ) : (

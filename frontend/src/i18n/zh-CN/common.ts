@@ -8,6 +8,7 @@ export const common: Messages["common"] = {
   save: "保存",
   saving: "保存中…",
   saved: "已保存。",
+  add: "添加",
   edit: "编辑",
   reload: "刷新",
   copy: "复制",

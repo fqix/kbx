@@ -51,6 +51,11 @@ type Options struct {
 	Secrets cluster.SecretGetter
 	Dist    *remote.Dist // nil: remote modes are unavailable
 	Logger  *log.Logger
+	Client  policy.Client // who uses the tools; the zero value means MCP clients
+
+	// Set when the tools run inside the GUI, where ssh and tsh can ask the user.
+	Interactive bool
+	LauncherEnv []string
 }
 
 // Server holds the state shared by all tool calls.
@@ -67,11 +72,15 @@ func New(opts Options) *Server {
 	if opts.Logger == nil {
 		opts.Logger = log.New(nopWriter{}, "", 0)
 	}
-	s := &Server{opts: opts, pol: policy.New(model.MCPPolicy{})}
+	if opts.Client == (policy.Client{}) {
+		opts.Client = policy.MCPClient
+	}
+	s := &Server{opts: opts, pol: policy.NewFor(model.MCPPolicy{}, opts.Client)}
 	s.factory = cluster.NewFactory(&store.Config{}, cluster.Options{
 		Secrets:       opts.Secrets,
 		Dist:          opts.Dist,
-		Interactive:   false,
+		Interactive:   opts.Interactive,
+		LauncherEnv:   opts.LauncherEnv,
 		PreferMCPAuth: true,
 		ReadOnly: func(c *model.Connection) bool {
 			// called with s.mu held, from factory.Get
@@ -93,7 +102,7 @@ func (s *Server) MCPServer(version string) (*mcp.Server, error) {
 		return nil, err
 	}
 	enabled := map[string]bool{}
-	for _, t := range policy.New(cfg.MCP).Tools() {
+	for _, t := range policy.NewFor(cfg.MCP, s.opts.Client).Tools() {
 		enabled[t] = true
 	}
 	instructions := "Read-only access to the Kubernetes clusters configured in kbx. "
@@ -171,7 +180,7 @@ func (s *Server) loadPolicy(tool string) (*store.Config, *policy.Policy, error) 
 	if err != nil {
 		return nil, nil, fmt.Errorf("load kbx config: %w", err)
 	}
-	pol := policy.New(cfg.MCP)
+	pol := policy.NewFor(cfg.MCP, s.opts.Client)
 	if err := pol.CheckTool(tool); err != nil {
 		return nil, nil, err
 	}

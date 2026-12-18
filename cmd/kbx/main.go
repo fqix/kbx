@@ -49,6 +49,7 @@ func init() {
 	application.RegisterEvent[service.ConnectionsEvent](service.EventConnections)
 	application.RegisterEvent[service.PluginProgressEvent](service.EventPluginProgress)
 	application.RegisterEvent[service.UpdateEvent](service.EventUpdate)
+	application.RegisterEvent[service.ChatEvent](service.EventChat)
 }
 
 func main() {
@@ -152,6 +153,7 @@ func run() error {
 			application.NewService(mcpSvc),
 			application.NewService(appSvc),
 			application.NewService(service.NewPluginService(core, browse)),
+			application.NewService(service.NewChatService(core, browse)),
 			application.NewService(service.NewAskpassService(broker)),
 			application.NewService(updSvc),
 		},

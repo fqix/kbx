@@ -6,6 +6,7 @@ export const common = {
   save: "Save",
   saving: "Saving…",
   saved: "Saved.",
+  add: "Add",
   edit: "Edit",
   reload: "Reload",
   copy: "Copy",

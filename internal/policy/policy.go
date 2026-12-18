@@ -58,13 +58,29 @@ func (r Resource) matches(names []string) bool {
 	return slices.Contains(names, r.Resource) || slices.Contains(names, full)
 }
 
-// Policy wraps an MCP permission config.
-type Policy struct {
-	p model.MCPPolicy
+// Client names who a policy applies to, for the messages it produces.
+type Client struct {
+	Name     string // e.g. MCP
+	Settings string // the kbx settings page that changes the policy
 }
 
-// New creates a Policy.
-func New(p model.MCPPolicy) *Policy { return &Policy{p: p} }
+// MCPClient is kbx-mcp's Client.
+var MCPClient = Client{Name: "MCP", Settings: "Settings > MCP access"}
+
+// Policy wraps an MCP permission config.
+type Policy struct {
+	p      model.MCPPolicy
+	client Client
+}
+
+// New creates a Policy for kbx-mcp.
+func New(p model.MCPPolicy) *Policy { return NewFor(p, MCPClient) }
+
+// NewFor creates a Policy for another client of the same tools.
+func NewFor(p model.MCPPolicy, c Client) *Policy { return &Policy{p: p, client: c} }
+
+// Client returns who the policy applies to.
+func (p *Policy) Client() Client { return p.client }
 
 // ReadOnly reports global read-only mode (the default).
 func (p *Policy) ReadOnly() bool { return p.p.Mode != model.MCPReadWrite }
@@ -98,7 +114,7 @@ func (p *Policy) ConnectionAllowed(id string) bool {
 // CheckConnection checks that the connection is exposed to MCP.
 func (p *Policy) CheckConnection(c *model.Connection) error {
 	if !p.ConnectionAllowed(c.ID) {
-		return denied("connection %s is not exposed to MCP; enable it in kbx under Settings > MCP", c.Name)
+		return denied("connection %s is not exposed to %s; enable it in kbx under %s", c.Name, p.client.Name, p.client.Settings)
 	}
 	return nil
 }

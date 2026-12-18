@@ -4,6 +4,7 @@
 import * as AppService from "./appservice.js";
 import * as AskpassService from "./askpassservice.js";
 import * as BrowseService from "./browseservice.js";
+import * as ChatService from "./chatservice.js";
 import * as ConnectionService from "./connectionservice.js";
 import * as MCPService from "./mcpservice.js";
 import * as PluginService from "./pluginservice.js";
@@ -13,6 +14,7 @@ export {
     AppService,
     AskpassService,
     BrowseService,
+    ChatService,
     ConnectionService,
     MCPService,
     PluginService,
@@ -27,6 +29,21 @@ export type {
     CandidateView,
     Change,
     ChangedEvent,
+    ChatAttachment,
+    ChatConfigInput,
+    ChatConfigView,
+    ChatEvent,
+    ChatItem,
+    ChatKey,
+    ChatMessage,
+    ChatObject,
+    ChatPair,
+    ChatPart,
+    ChatRecord,
+    ChatSettingsView,
+    ChatSkill,
+    ChatSummary,
+    ChatTest,
     CommandResult,
     ConnRef,
     ConnectionView,

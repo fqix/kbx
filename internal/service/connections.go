@@ -263,8 +263,7 @@ func (s *ConnectionService) Delete(id string) error {
 		}
 		refs = secretRefs(&cfg.Connections[idx])
 		cfg.Connections = slices.Delete(cfg.Connections, idx, idx+1)
-		cfg.MCP.AllowedConnections = slices.DeleteFunc(cfg.MCP.AllowedConnections, func(x string) bool { return x == id })
-		delete(cfg.MCP.Connections, id)
+		cfg.ForgetConnection(id)
 		return nil
 	})
 	if err != nil {

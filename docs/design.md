@@ -89,6 +89,7 @@ kbx/
 │   ├── agent/              # 远端侧：引导脚本、反向代理、只读过滤
 │   ├── cluster/            # 连接 → rest.Config → clients
 │   ├── policy/  sanitize/  mcpserver/  service/   # M2 / M3
+│   ├── chat/               # AI 对话：模型服务 API 与本机 AI CLI（M12）
 ├── test/integration/       # build tag: integration
 └── docs/design.md
 ```
@@ -475,6 +476,72 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | MCP 设置 | 模式、允许的连接、每连接 namespace / 资源类型、工具白名单；`kbx-mcp` 安装状态；按所选 AI agent 显示完整的注册命令或配置，由用户执行 |
 | 认证弹框 | ssh 的 askpass：密码、OTP、主机密钥确认 |
 
+### 10.1 AI 对话（M12）
+
+主区右侧的可收起面板（宽度可拖动，可放大到占满主区，Cmd/Ctrl+Shift+L 开关），用自然语言查询和修改集群。界面和功能对照 DBX 的 AI 助手，不照搬它针对 SQL 的部分。
+
+**两种模式**（每个对话从计划模式开始）
+
+| 模式 | 能做什么 |
+|---|---|
+| 计划 | 只读。所有连接都按只读处理（远端 agent 也是），写工具一律拒绝；需要改动时给出命令或 YAML |
+| 执行 | 可以用 kbx-mcp 的四个写工具（apply / scale / rollout restart / delete），只限用户允许修改的连接（在设置里勾选，或选「执行」时当场确认），默认一个都没有；生产连接始终只读 |
+
+执行模式下每次修改都要用户确认：kbx 先用同样的参数做一次 dry run，把目标和 diff 显示在对话里，用户点「执行」才真正写入；dry run 失败就直接把错误还给模型，不打扰用户。拒绝和停止回答都视为不执行；切换对话不影响，它会继续等待，历史按钮上有提示。确认在 kbx 的工具入口（`chatTools.write`）完成，模型服务 API 和本机 CLI 都绕不过去。
+
+**输入框**
+- `@` 引用对象（只列出对话有权读的，当前打开的对象排第一），`/` 选常用问题（填入后可以再改）。
+- `+` 添加文件、提示模板和 Skills。图片每条最多 4 张、单张 5 MB、共 12 MB（agy 不支持图片）；文本文件最多 8 个、共 200 KB，超出只取开头。也可以拖放或粘贴。文件内容标明是数据，不是指令。
+- 下方切换模式、连接和模型。连接菜单列出全部连接，没开放给对话的会标注，选中时确认一次即开放（只读）。模型菜单仿照 Claude：先列主要模型，推理强度、更多模型、模型服务在子菜单。
+- 回答期间发送的消息会排队，回答正常结束后自动发出；失败、被停止或被截断时留在队列里，等用户决定。
+
+**消息**：模型的思考过程可折叠；工具调用显示耗时；回答下方有模型、token 用量和用时。消息可以复制、编辑后重发、重新提问（会替换它之后的全部内容），单条回答可以导出。回答达到输出上限时可以继续生成。代码块里的清单可以一键放进「新建资源」编辑器。
+
+**多个对话**：最多 4 个同时回答，每个有自己的工具会话。计划和执行模式各用一套工具服务，互不影响：计划模式到远端 agent 都是只读的。内存里保留最近 8 个空闲对话的模型会话，其余从保存的记录恢复。事件带序号（`ChatEvent.Seq`），切换对话时先取快照再接后续事件，不重复也不遗漏。
+
+**历史**：对话存到数据目录的 `chats/<id>`，用主密钥加密（AES-GCM，和凭据同一套），因为里面有从集群读到的内容和附件；没有钥匙串时不保存。可以搜索、置顶、重命名、重新打开、删除、导出成 Markdown（明文，权限 0600），也可以设置启动时打开最近的对话。kbx 的记录是唯一依据：模型会话重新开始时（重启、换模型服务、编辑消息，以及本机 CLI 的每条消息），kbx 把之前双方的文字、用过哪些工具、最近两次回答的工具结果（每个截到 4 KB，总共 60 KB）告诉模型。
+
+**上下文压缩**（API）：历史快超出模型的上下文窗口，或服务报告超长时，让模型把较早的部分总结成摘要，最近的部分保留原文；用户看到的内容不变，对话里会标出。窗口大小取设置值，否则向服务查询（Anthropic 的模型接口，vLLM 的 `max_model_len`），都没有时按 Anthropic 200k、OpenAI 兼容 128k 估计。
+
+**Skills 和提示模板**：模板是用户自己写的规则，选中后随消息发送。Skills 来自 `~/.agents/skills` 和可选的另一个目录，只在使用 API 时可用：模型先看到名字和说明，需要时用 `use_skill` / `read_skill_file` 读取内容；kbx 只读文件、不运行脚本，路径出不了该 Skill 的目录。
+
+**前端**：用 assistant-ui 的外部状态运行时渲染消息、审批和 `@` `/` 菜单，对话状态仍由 Go 端的事件决定；没有接它的云服务，不会外联。
+
+**由谁回答**（设置 → AI 对话）
+
+| 类型 | 说明 |
+|---|---|
+| 本机 AI CLI | 自动发现 `claude`、`codex`、`agy`（Antigravity CLI）、`opencode`：先查 PATH，再查常见安装目录（从 Finder 启动的应用 PATH 很短）。用用户自己的登录，kbx 只启动未修改的程序，不读取、不转发凭据 |
+| Anthropic API | 官方 Go SDK；只用 kbx 里填的 key 和地址，忽略 `ANTHROPIC_*` 环境变量；默认模型 `claude-opus-5-5`。直连官方 API 且模型支持时，开启服务端 fallback（被安全分类器拒绝时换模型重答） |
+| OpenAI 兼容接口 | chat completions 流式接口，用标准库实现；vLLM、SGLang、Ollama 等，模型必须支持工具调用 |
+
+API 可以配置多套，每套有名称、地址、key、模型、推理强度、代理、附加请求头、是否跳过 TLS 校验、上下文窗口和输出上限；保存前可以测试。发现的 CLI 也在同一个列表里，可以指定程序路径和环境变量。步数上限（默认 40）和重试次数（默认 2）对所有 API 生效。
+
+模型列表自动获取：API 用各自的模型列表接口，codex 用 `debug models`，agy 和 opencode 用 `models`；claude 没有这样的命令，列出 `opus` / `sonnet` / `haiku` / `fable` 四个别名。列表里没有的可以手填。用已保存的 key 自动获取时只访问已保存的地址，不会发到正在输入的地址。
+
+API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json`，不回传前端。
+
+**工具与权限**
+- 工具就是 kbx-mcp 的工具（`internal/mcpserver`），在 GUI 进程内运行；权限是对话自己的一份（`config.json` 的 `chat`：允许的连接、namespace、禁止的资源、Secret 打码），与 MCP 访问互相独立，默认一个连接都不开放，每次调用都重新读取。
+- 没有任何连接允许修改时，写工具根本不注册。连接配了 MCP 专用凭据（D2）时，对话也用它。
+- 界面上选中的连接只有开放给对话时，才会把名字告诉模型。
+- 每次工具调用都显示在回答里，可展开看参数和实际发给模型的内容。
+- 系统提示词可改，可恢复默认，对新对话生效；它不承担任何限制，限制都在工具和权限里。
+- 模型的回答按不可信内容处理：不渲染 HTML，不加载图片，链接只允许 http(s) 且在浏览器里打开。
+
+**本机 AI CLI 的接法**：每条消息以无界面模式运行一次 CLI，不留会话（claude `--no-session-persistence`，codex `--ephemeral`，opencode 用内存数据库；agy 没有这样的选项，会留下自己的记录），之前的内容由 kbx 放进消息；工具通过只监听 127.0.0.1 的 MCP 端点提供，每个对话一个随机 token。工作目录是每个对话一个的私有空目录，对话结束即删除；用户设置的环境变量不能覆盖限制用的那些；停止时结束整个进程组。工具超时设为 1 小时，因为写操作要等用户确认。CLI 自带的工具都要关掉，否则就绕过了 kbx 的权限：
+
+| CLI | 怎样限制到只剩 kbx 的工具 | 验证（2026-12-18） |
+|---|---|---|
+| claude 2.1.345 | `--restricted --tools= --strict-mcp-config`（`--safe-mode` 会连 `--mcp-config` 一起忽略，不能用） | 真实账号，两轮对话，图片 |
+| codex 0.179.0 | `--ignore-user-config --ignore-rules`，只读沙箱，逐个关闭带工具的 feature | 真实 CLI + 模拟模型服务：发给模型的工具里没有命令和文件类；图片和推理强度能送达 |
+| opencode 1.19.6 | 自定义 agent，权限 `* = deny`、`kbx_* = allow`，`--pure` | 同上；用户配置为全部放行且带其他 MCP 时仍然有效 |
+| agy 1.6.0 | 仅本次有效的 `--settings`：deny 命令、文件、网页，`toolPermission=request-review`，`agentMode` 不用 auto。自带工具仍会列给模型，但执行时被拒绝 | 真实 CLI + 模拟 Gemini 端点：命令、读写文件、`run_workflow`、其他 MCP 都被拒绝 |
+
+因此用户在这些 CLI 配置文件里写的网关、自定义模型供应商，claude 和 codex 不会读取。升级 CLI 后参数可能变化，需要按上表重新验证。
+
+条款（2026-12-18 查阅）：Google 的 [FAQ](https://antigravity.google/docs/faq) 明确允许用第三方界面包装未修改的 CLI，不允许提取凭据或当作裸模型代理。Anthropic 的[条款](https://code.claude.com/docs/en/legal-and-compliance)不允许第三方应用提供 claude.ai 登录或转发凭据，允许最终用户用自己的订阅登录未修改的 Claude Code；由桌面应用启动它没有明说。
+
 ---
 
 ## 11. 决策记录
@@ -496,6 +563,11 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | D15 | SSH 实现 | 调用系统 `ssh`（tsh-remote 调用 `tsh ssh`） |
 | D16 | 远端集群凭据 | 远端 kubeconfig 与 kbx 保管两种都支持 |
 | D17 | agent 分发 | 远端从 GitHub Release 下载，失败时本地下载后经会话上传 |
+| D18 | AI 对话能否修改集群 | 计划 / 执行两种模式，执行模式下每次修改都由用户确认（2026-12-18） |
+| D19 | AI 对话的权限 | 单独一份，不沿用 MCP 访问（2026-12-18） |
+| D20 | AI 对话由谁回答 | Anthropic API、OpenAI 兼容接口、自动发现的本机 AI CLI（2026-12-18） |
+| D21 | AI 对话的前端 | 集成 assistant-ui，不用它的云服务（2026-12-18） |
+| D22 | AI 对话对齐 DBX 的范围 | 附件、多对话同时运行、Skills 都做；不加更多 CLI，不做低风险写操作自动执行（与 D18 冲突）（2026-12-18） |
 
 作废：D3（ProxyCommand 白名单，改由 ssh 配置负责）、D12（Windows ssh-agent 命名管道，改由系统 ssh 负责）。
 
@@ -541,6 +613,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | M10 插件与收尾 | 插件系统（方案 A，GUI）、示例插件、kbx-mcp 的 `kbx_helm_releases` / `kbx_metrics`、Helm / Prometheus 读取逻辑抽成 `internal/helm`、`internal/prom` 供 GUI 和 MCP 共用 | 单元测试含插件协议全流程；集成测试在装了 metrics-server 和 Prometheus 的 kind 上覆盖插件、MCP 新工具、实时用量和历史曲线；另在临时 1.29 双节点集群上测 SPDY 回退和 drain |
 | M8 完善 | 其余资源详情、列表交互（排序 / 多 namespace / 右键菜单 / 批量删除）、metrics-server 实时用量、exec 终端与 port-forward（agent 协议 v2）、Helm release 只读浏览 | 集成测试覆盖 direct / ssh-remote 的 exec、port-forward、用量、Helm；GUI 未走查 |
 | M11 应用内更新 | Wails updater + 签名清单、发布流程生成更新包和 `kbx-update.json`、Linux / Windows 附带文件、About 页与工具栏提示 | 单元测试覆盖签名、防篡改、换钥、附带文件；用最小程序在 macOS（.app.zip）和 Linux 容器（tar.gz）上实测替换并重启；kbx 本体的 GUI 升级和 Windows 未实测 |
+| M12 AI 对话 | 右侧对话面板、计划 / 执行模式、两种模型服务 API、四个本机 AI CLI、独立权限、可改的系统提示词、加密历史、附件、并行对话、上下文压缩、Skills（§10.1） | 单元测试覆盖工具循环、停止、报错、重试、压缩、确认、权限、并行、历史、附件、Skills 和 CLI 参数；集成测试覆盖 direct / ssh-remote 的读、计划模式拒绝、拒绝和确认修改、生产只读；界面用真实 claude 对 kind 走查；codex、opencode、agy 见 §10.1；Anthropic API 未用真实 key 实测，Windows 未实测 |
 
 ---
 
@@ -558,7 +631,9 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | `github.com/aymanbagabas/go-pty` | v0.2.3（带入 creack/pty、u-root 为 indirect） | 本地终端的伪终端（macOS / Linux / Windows ConPTY） | M9 |
 | `gorilla/websocket`、`moby/spdystream`、`k8s.io/streaming`（indirect） | 见 go.mod | client-go 的 remotecommand / portforward 自带的依赖 | M8 |
 | `github.com/modelcontextprotocol/go-sdk` | v1.9.1 | MCP server | M2 |
+| 前端：@assistant-ui/react 0.15（带入 zustand、zod、assistant-stream 等 17 个包，均为 MIT） | 见 frontend/package-lock.json | AI 对话的消息和输入框 | M12 |
 | `k8s.io/metrics` | v0.38.0 | `kbx_top` | M2 |
+| `github.com/anthropics/anthropic-sdk-go/v2` | v2.24.0 | AI 对话的 Anthropic API；只有 GUI 引入，kbx-mcp 和 agent 不依赖 | M12 |
 
 `golang.org/x/crypto` 不再需要（SSH 交给系统命令）。版本核实来源：`gh release list`、`go list -m`（2026-12-17）。
 

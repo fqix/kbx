@@ -34,6 +34,138 @@ export interface AuthConfig {
 }
 
 /**
+ * ChatConfig is a model service with its options, or the options of an agent
+ * CLI (whose ID is its kind).
+ */
+export interface ChatConfig {
+    "id": string;
+    "name": string;
+
+    /**
+     * ChatAnthropic, ChatOpenAI or the ID of an agent CLI
+     */
+    "kind": string;
+
+    /**
+     * empty means the default
+     */
+    "model"?: string;
+
+    /**
+     * reasoning effort; empty means the default
+     */
+    "effort"?: string;
+
+    /**
+     * of an API
+     * empty means the service's public API
+     */
+    "base_url"?: string;
+    "key_ref"?: SecretRef;
+
+    /**
+     * a JSON object: header values may be secret
+     */
+    "headers_ref"?: SecretRef;
+
+    /**
+     * empty means the system's proxy variables
+     */
+    "proxy_url"?: string;
+    "skip_tls_verify"?: boolean;
+
+    /**
+     * context window in tokens; 0: found out
+     */
+    "window"?: number;
+
+    /**
+     * tokens; 0 means the default
+     */
+    "max_output"?: number;
+
+    /**
+     * of an agent CLI
+     * empty: looked for
+     */
+    "path"?: string;
+
+    /**
+     * a JSON object: values may be secret
+     */
+    "env_ref"?: SecretRef;
+}
+
+/**
+ * ChatSettings configure the AI chat: what answers and what it may do. The zero
+ * value exposes no connection.
+ */
+export interface ChatSettings {
+    "configs"?: ChatConfig[] | null;
+
+    /**
+     * ID of the config that answers
+     */
+    "active"?: string;
+
+    /**
+     * empty: none exposed
+     */
+    "allowed_connections"?: string[] | null;
+
+    /**
+     * keyed by connection ID; ReadOnly is not used, see WritableConnections
+     */
+    "connections"?: { [_ in string]?: ConnPolicy } | null;
+
+    /**
+     * WritableConnections may be changed in execute mode, each change confirmed
+     * by the user. Production connections never are. Empty: none.
+     */
+    "writable_connections"?: string[] | null;
+
+    /**
+     * empty means the built-in one
+     */
+    "system_prompt"?: string;
+    "templates"?: ChatTemplate[] | null;
+
+    /**
+     * model calls for one message; 0 means the default
+     */
+    "max_steps"?: number;
+
+    /**
+     * of API requests that failed for a passing reason; nil means the default
+     */
+    "max_retries"?: number | null;
+
+    /**
+     * open the latest chat when kbx starts
+     */
+    "restore_last"?: boolean;
+
+    /**
+     * another folder of skills, besides ~/.agents/skills
+     */
+    "skills_dir"?: string;
+
+    /**
+     * offer all skills, not only the ones picked in a chat
+     */
+    "skills_auto"?: boolean;
+}
+
+/**
+ * ChatTemplate is a set of rules the user can add to a chat.
+ */
+export interface ChatTemplate {
+    "id": string;
+    "name": string;
+    "content": string;
+}
+
+/**
  * ClusterAccess is cluster access information kept by kbx.
  */
 export interface ClusterAccess {

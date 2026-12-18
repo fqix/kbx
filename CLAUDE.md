@@ -30,7 +30,7 @@ kbx is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP serve
 
 Three binaries share `internal/*` and a data directory (`os.UserConfigDir()/kbx` or `KBX_DATA_DIR`: `config.json` + AES-GCM-encrypted `secrets.json`, master key in the system keyring). The GUI is the only writer; files are written atomically (temp file + rename) because `kbx-mcp` reads them concurrently. The GUI and `kbx-mcp` are separate processes that never talk to each other.
 
-- **`cmd/kbx`** (GUI): Wails services in `internal/service` (`ConnectionService`, `RemoteService`, `BrowseService`, `MCPService`, `AppService`, `PluginService`, `AskpassService`, `UpdateService`, registered in `cmd/kbx/main.go`) are called from React through the generated bindings, re-exported with typed event subscriptions in `frontend/src/api/index.ts`. Streams (watch, logs, exec, progress) go to the frontend as Wails events.
+- **`cmd/kbx`** (GUI): Wails services in `internal/service` (`ConnectionService`, `RemoteService`, `BrowseService`, `MCPService`, `AppService`, `PluginService`, `ChatService`, `AskpassService`, `UpdateService`, registered in `cmd/kbx/main.go`) are called from React through the generated bindings, re-exported with typed event subscriptions in `frontend/src/api/index.ts`. Streams (watch, logs, exec, progress) go to the frontend as Wails events.
 - **`cmd/kbx-mcp`** (stdio MCP, `internal/mcpserver`): re-reads the policy from `config.json` on every call; tools pass through `internal/policy` then `internal/sanitize` (truncation, Secret masking). Write tools are only registered when the policy allows them.
 - **`cmd/kbx-agent`** (`internal/agent`): runs on a Linux remote host as `kbx-agent serve --stdio`, reverse-proxies `/k8s/<context>/…` to the API server, and rejects writes for read-only/production contexts.
 
@@ -43,6 +43,8 @@ Shared Kubernetes logic lives in `internal/kube` (resource resolution, server-si
 The local auth proxy (`internal/service/localproxy.go`) serves a per-connection HTTPS reverse proxy on 127.0.0.1 with a random token, so the in-app terminal's `kubectl`/`helm` and the Helm actions (which run the local `helm`) reach any connection mode without real credentials on disk.
 
 Plugins (`internal/plugin`) are local processes that return UI blocks rendered by kbx's own components; they reach the cluster only through kbx callbacks, filtered by the permissions the user approved.
+
+The AI chat (`internal/chat`, `ChatService`, design doc §10.1) answers through a model API or an agent CLI found on the computer. It runs `internal/mcpserver`'s tools inside the GUI with its own permissions (`chat` in `config.json`); every write goes through `chatTools.write`, which refuses it in plan mode and has the user confirm a dry run in execute mode. Agent CLIs get them over a token-protected MCP endpoint on 127.0.0.1 with their built-in tools switched off and keep no session: kbx's own encrypted transcript (`chathistory.go`) is the only record and is retold to the model when needed. Chats run concurrently; plan and execute mode use separate tool servers.
 
 ### Safety invariants
 

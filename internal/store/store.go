@@ -13,6 +13,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sync"
 
 	"github.com/fqix/kbx/internal/model"
@@ -36,6 +38,17 @@ type Config struct {
 	Connections   []model.Connection `json:"connections"`
 	MCP           model.MCPPolicy    `json:"mcp"`
 	App           model.AppSettings  `json:"app"`
+	Chat          model.ChatSettings `json:"chat"`
+}
+
+// ForgetConnection removes a deleted connection from the MCP and AI chat permissions.
+func (c *Config) ForgetConnection(id string) {
+	is := func(x string) bool { return x == id }
+	c.MCP.AllowedConnections = slices.DeleteFunc(c.MCP.AllowedConnections, is)
+	delete(c.MCP.Connections, id)
+	c.Chat.AllowedConnections = slices.DeleteFunc(c.Chat.AllowedConnections, is)
+	c.Chat.WritableConnections = slices.DeleteFunc(c.Chat.WritableConnections, is)
+	delete(c.Chat.Connections, id)
 }
 
 // Connection looks up a connection by ID.
@@ -167,6 +180,82 @@ func (s *Store) DeleteSecret(ref model.SecretRef) error {
 	}
 	delete(m, string(ref))
 	return s.saveSecrets(m)
+}
+
+const chatsDir = "chats"
+
+// ErrChatNotFound means there is no saved chat with the ID.
+var ErrChatNotFound = errors.New("chat not found")
+
+var chatIDRE = regexp.MustCompile(`^[A-Za-z0-9-]{1,100}$`)
+
+func (s *Store) chatPath(id string) (string, error) {
+	if !chatIDRE.MatchString(id) {
+		return "", fmt.Errorf("invalid chat ID %q", id)
+	}
+	return filepath.Join(s.dir, chatsDir, id), nil
+}
+
+// PutChat encrypts and saves an AI chat: it holds what was read from clusters.
+func (s *Store) PutChat(id string, plaintext []byte) error {
+	path, err := s.chatPath(id)
+	if err != nil {
+		return err
+	}
+	if s.cipher == nil {
+		return errors.New("store has no master key")
+	}
+	blob, err := s.cipher.Seal(chatsDir+"/"+id, plaintext)
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, blob)
+}
+
+// GetChat reads a saved chat.
+func (s *Store) GetChat(id string) ([]byte, error) {
+	path, err := s.chatPath(id)
+	if err != nil {
+		return nil, err
+	}
+	if s.cipher == nil {
+		return nil, errors.New("store has no master key")
+	}
+	blob, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrChatNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read chat: %w", err)
+	}
+	return s.cipher.Open(chatsDir+"/"+id, blob)
+}
+
+// ChatIDs lists the saved chats.
+func (s *Store) ChatIDs() ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(s.dir, chatsDir))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("list chats: %w", err)
+	}
+	var ids []string
+	for _, e := range entries {
+		if chatIDRE.MatchString(e.Name()) { // not the temp files of a write
+			ids = append(ids, e.Name())
+		}
+	}
+	return ids, nil
+}
+
+// DeleteChat deletes a saved chat; deleting a missing one is not an error.
+func (s *Store) DeleteChat(id string) error {
+	path, err := s.chatPath(id)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("delete chat: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) loadSecrets() (map[string]string, error) {

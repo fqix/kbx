@@ -14,6 +14,7 @@ declare module "@wailsio/runtime" {
         interface CustomEvents {
             "kbx:askpass": service$0.AskpassEvent;
             "kbx:changed": service$0.ChangedEvent;
+            "kbx:chat": service$0.ChatEvent;
             "kbx:connections": service$0.ConnectionsEvent;
             "kbx:forwards": service$0.ForwardsEvent;
             "kbx:log": service$0.LogEvent;

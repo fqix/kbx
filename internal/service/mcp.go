@@ -30,7 +30,7 @@ type MCPSettings struct {
 	DefaultClusterScoped []string        `json:"default_cluster_scoped"`
 }
 
-// ConnRef identifies a connection on the MCP page.
+// ConnRef identifies a connection on the MCP and AI chat pages.
 type ConnRef struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
@@ -45,11 +45,15 @@ func (s *MCPService) Settings() (MCPSettings, error) {
 	if err != nil {
 		return MCPSettings{}, err
 	}
-	out := MCPSettings{Policy: cfg.MCP, AllTools: policy.AllTools, WriteTools: policy.WriteTools, DefaultClusterScoped: policy.DefaultClusterScoped}
+	return MCPSettings{Policy: cfg.MCP, Connections: connRefs(cfg), AllTools: policy.AllTools, WriteTools: policy.WriteTools, DefaultClusterScoped: policy.DefaultClusterScoped}, nil
+}
+
+func connRefs(cfg *store.Config) []ConnRef {
+	var out []ConnRef
 	for _, c := range cfg.Connections {
-		out.Connections = append(out.Connections, ConnRef{ID: c.ID, Name: c.Name, Env: c.Env, Production: c.Production, Mode: c.Mode})
+		out = append(out, ConnRef{ID: c.ID, Name: c.Name, Env: c.Env, Production: c.Production, Mode: c.Mode})
 	}
-	return out, nil
+	return out
 }
 
 // SaveSettings validates and stores the policy.
@@ -62,14 +66,7 @@ func (s *MCPService) SaveSettings(p model.MCPPolicy) error {
 			return fmt.Errorf("unknown tool %q", t)
 		}
 	}
-	for id, cp := range p.Connections {
-		cp.Namespaces = cleanList(cp.Namespaces)
-		cp.DeniedResources = cleanList(cp.DeniedResources)
-		if cp.ClusterScoped != nil {
-			cp.ClusterScoped = cleanList(cp.ClusterScoped)
-		}
-		p.Connections[id] = cp
-	}
+	cleanConnPolicies(p.Connections)
 	return s.core.update(func(cfg *store.Config) error {
 		for _, id := range p.AllowedConnections {
 			if findIndex(cfg, id) < 0 {
@@ -84,6 +81,18 @@ func (s *MCPService) SaveSettings(p model.MCPPolicy) error {
 		cfg.MCP = p
 		return nil
 	})
+}
+
+// cleanConnPolicies tidies the lists the user typed, in place.
+func cleanConnPolicies(m map[string]model.ConnPolicy) {
+	for id, cp := range m {
+		cp.Namespaces = cleanList(cp.Namespaces)
+		cp.DeniedResources = cleanList(cp.DeniedResources)
+		if cp.ClusterScoped != nil {
+			cp.ClusterScoped = cleanList(cp.ClusterScoped)
+		}
+		m[id] = cp
+	}
 }
 
 func cleanList(in []string) []string {

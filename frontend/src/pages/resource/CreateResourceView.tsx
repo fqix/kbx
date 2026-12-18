@@ -10,9 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 
-export function CreateResourceView({ conn }: { conn: ConnectionView }) {
+export function CreateResourceView({ conn, initial }: { conn: ConnectionView; initial?: string }) {
   const t = useT();
-  const { manifest, setManifest, namespace, setNamespace, preview, done, busy, error, run } = useApply(conn, "");
+  const { manifest, setManifest, namespace, setNamespace, preview, done, busy, error, run } = useApply(conn, "", initial);
   const changes = done ?? preview;
   return (
     <div className="flex h-full min-h-0 flex-col">

@@ -31,7 +31,7 @@ func registerTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 	}
 	if enabled["kbx_list_connections"] {
 		mcp.AddTool(srv, tool("kbx_list_connections", "List connections",
-			"List the Kubernetes connections exposed to MCP: name, mode, environment, whether it is production or read-only, and a note. "+
+			"List the Kubernetes connections exposed to "+s.opts.Client.Name+": name, mode, environment, whether it is production or read-only, and a note. "+
 				"Pass the name as `connection` to the other tools. If two connections look alike (e.g. dev and prod), ask the user which one to use."),
 			s.listConnections)
 	}
@@ -100,7 +100,7 @@ func (s *Server) listConnections(_ context.Context, _ *mcp.CallToolRequest, _ li
 		rows = append(rows, []string{c.Name, c.Mode, via(c), dash(c.Env), yesNo(c.Production), yesNo(pol.ConnectionReadOnly(c)), dash(c.DefaultNamespace), kube.OneLine(c.Note, 120)})
 	}
 	if len(rows) == 0 {
-		return text("No connections are exposed to MCP. Enable them in kbx under Settings > MCP.")
+		return text(fmt.Sprintf("No connections are exposed to %s. Enable them in kbx under %s.", pol.Client().Name, pol.Client().Settings))
 	}
 	return text(renderTable([]string{"NAME", "MODE", "VIA", "ENV", "PRODUCTION", "READ-ONLY", "DEFAULT NAMESPACE", "NOTE"}, rows))
 }

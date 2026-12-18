@@ -3,6 +3,7 @@ export const settings = {
   sections: {
     general: "General",
     plugins: "Plugins",
+    chat: "AI chat",
     mcp: "MCP access",
     tools: "MCP tools",
     about: "About",

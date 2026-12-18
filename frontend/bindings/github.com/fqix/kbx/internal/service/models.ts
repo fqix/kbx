@@ -89,6 +89,422 @@ export interface ChangedEvent {
 }
 
 /**
+ * ChatAttachment is a file attached to a message.
+ */
+export interface ChatAttachment {
+    "name": string;
+
+    /**
+     * set for images
+     */
+    "media_type"?: string;
+
+    /**
+     * text, or base64 for images
+     */
+    "data": string;
+
+    /**
+     * only the start of the file
+     */
+    "truncated"?: boolean;
+}
+
+/**
+ * ChatConfigInput is a config as edited by the user. Its refs are ignored: the
+ * secrets come in the other fields.
+ */
+export interface ChatConfigInput {
+    "config": model$0.ChatConfig;
+    "key": ChatKey;
+    "headers"?: ChatPair[] | null;
+    "env"?: ChatPair[] | null;
+}
+
+/**
+ * ChatConfigView is a model service without its secrets.
+ */
+export interface ChatConfigView {
+    "id": string;
+    "name": string;
+
+    /**
+     * ChatAnthropic, ChatOpenAI or the ID of an agent CLI
+     */
+    "kind": string;
+
+    /**
+     * empty means the default
+     */
+    "model"?: string;
+
+    /**
+     * reasoning effort; empty means the default
+     */
+    "effort"?: string;
+
+    /**
+     * of an API
+     * empty means the service's public API
+     */
+    "base_url"?: string;
+    "key_ref"?: model$0.SecretRef;
+
+    /**
+     * a JSON object: header values may be secret
+     */
+    "headers_ref"?: model$0.SecretRef;
+
+    /**
+     * empty means the system's proxy variables
+     */
+    "proxy_url"?: string;
+    "skip_tls_verify"?: boolean;
+
+    /**
+     * context window in tokens; 0: found out
+     */
+    "window"?: number;
+
+    /**
+     * tokens; 0 means the default
+     */
+    "max_output"?: number;
+
+    /**
+     * of an agent CLI
+     * empty: looked for
+     */
+    "path"?: string;
+
+    /**
+     * a JSON object: values may be secret
+     */
+    "env_ref"?: model$0.SecretRef;
+
+    /**
+     * an agent CLI
+     */
+    "agent": boolean;
+
+    /**
+     * where the agent CLI is; empty when it was not found
+     */
+    "found"?: string;
+
+    /**
+     * it can be used
+     */
+    "ready": boolean;
+
+    /**
+     * a key is stored
+     */
+    "has_key": boolean;
+
+    /**
+     * names of the stored headers
+     */
+    "headers"?: string[] | null;
+
+    /**
+     * names of the stored variables
+     */
+    "env"?: string[] | null;
+
+    /**
+     * images can be attached
+     */
+    "image": boolean;
+}
+
+/**
+ * ChatEvent is one thing that happened while the model answers.
+ */
+export interface ChatEvent {
+    "chat": string;
+
+    /**
+     * counts the events of a chat; a ChatRecord says up to which it goes
+     */
+    "seq": number;
+    "type": string;
+    "text"?: string;
+
+    /**
+     * ties a tool result to its call
+     */
+    "call"?: string;
+    "tool"?: string;
+
+    /**
+     * the tool failed
+     */
+    "error"?: boolean;
+
+    /**
+     * how long the tool or the answer took
+     */
+    "ms"?: number;
+    "input"?: number;
+    "output"?: number;
+}
+
+/**
+ * ChatItem is one message.
+ */
+export interface ChatItem {
+    "role": string;
+
+    /**
+     * of the user
+     */
+    "text"?: string;
+
+    /**
+     * of the user
+     */
+    "attachments"?: ChatAttachment[] | null;
+    "at": string;
+
+    /**
+     * of an answer
+     */
+    "parts"?: ChatPart[] | null;
+    "model"?: string;
+    "running"?: boolean;
+
+    /**
+     * why it failed
+     */
+    "error"?: string;
+
+    /**
+     * by the user
+     */
+    "stopped"?: boolean;
+
+    /**
+     * at the model's output limit
+     */
+    "truncated"?: boolean;
+
+    /**
+     * how long it took
+     */
+    "ms"?: number;
+
+    /**
+     * tokens
+     */
+    "input"?: number;
+    "output"?: number;
+}
+
+/**
+ * ChatKey is a change to a stored API key.
+ */
+export interface ChatKey {
+    /**
+     * a new key; empty keeps the stored one
+     */
+    "value"?: string;
+
+    /**
+     * delete the stored one
+     */
+    "remove"?: boolean;
+}
+
+/**
+ * ChatMessage is a message of the user.
+ */
+export interface ChatMessage {
+    /**
+     * an unknown ID starts a new chat
+     */
+    "chat": string;
+
+    /**
+     * the connection the user is working with
+     */
+    "conn_id"?: string;
+
+    /**
+     * execute mode; else plan mode, which changes nothing
+     */
+    "execute"?: boolean;
+    "text": string;
+    "attachments"?: ChatAttachment[] | null;
+
+    /**
+     * IDs of the templates to follow
+     */
+    "templates"?: string[] | null;
+
+    /**
+     * IDs of the skills picked for the chat
+     */
+    "skills"?: string[] | null;
+
+    /**
+     * Replace is the index of an earlier message of the user that this one takes
+     * the place of: it and all after it are dropped.
+     */
+    "replace"?: number | null;
+}
+
+/**
+ * ChatObject is an object a message can refer to as @resource/namespace/name.
+ */
+export interface ChatObject {
+    "resource": string;
+    "namespace"?: string;
+    "name": string;
+}
+
+/**
+ * ChatPair is a header or an environment variable.
+ */
+export interface ChatPair {
+    "name": string;
+    "value"?: string;
+
+    /**
+     * keep the stored value
+     */
+    "keep"?: boolean;
+}
+
+/**
+ * ChatPart is a piece of an answer: text, reasoning, a note that the
+ * conversation was compacted, or a tool call when Tool is set.
+ */
+export interface ChatPart {
+    "text"?: string;
+    "reasoning"?: string;
+    "compacted"?: boolean;
+    "call"?: string;
+    "tool"?: string;
+    "args"?: string;
+    "result"?: string;
+
+    /**
+     * the call has a result
+     */
+    "done"?: boolean;
+    "failed"?: boolean;
+    "ms"?: number;
+
+    /**
+     * of a change the user had to confirm
+     */
+    "preview"?: string;
+
+    /**
+     * ChatApproved or ChatDeclined
+     */
+    "decision"?: string;
+}
+
+/**
+ * ChatRecord is a chat as the user sees it.
+ */
+export interface ChatRecord {
+    "id": string;
+    "title": string;
+    "pinned"?: boolean;
+
+    /**
+     * name of the config that answered last
+     */
+    "provider": string;
+    "conn_id"?: string;
+    "templates"?: string[] | null;
+    "skills"?: string[] | null;
+    "updated": string;
+    "items": ChatItem[] | null;
+
+    /**
+     * of the last ChatEvent in it
+     */
+    "seq": number;
+}
+
+/**
+ * ChatSettingsView is the AI chat settings page's data.
+ */
+export interface ChatSettingsView {
+    /**
+     * Configs is empty: see the next field
+     */
+    "settings": model$0.ChatSettings;
+    "configs": ChatConfigView[] | null;
+
+    /**
+     * ID of the config that answers; "" when there is none
+     */
+    "active": string;
+    "connections": ConnRef[] | null;
+    "default_cluster_scoped": string[] | null;
+
+    /**
+     * of the Anthropic API
+     */
+    "default_model": string;
+
+    /**
+     * of the OpenAI-compatible API
+     */
+    "default_base_url": string;
+
+    /**
+     * the built-in system prompt
+     */
+    "default_prompt": string;
+    "default_steps": number;
+    "default_retries": number;
+}
+
+/**
+ * ChatSkill is an installed skill.
+ */
+export interface ChatSkill {
+    /**
+     * its folder's name, with "custom:" before it in the user's other folder
+     */
+    "id": string;
+    "name": string;
+    "description": string;
+}
+
+/**
+ * ChatSummary is an entry of the chat history.
+ */
+export interface ChatSummary {
+    "id": string;
+    "title": string;
+    "pinned"?: boolean;
+    "provider": string;
+    "updated": string;
+    "status": string;
+}
+
+/**
+ * ChatTest is the result of trying a config.
+ */
+export interface ChatTest {
+    "ok": boolean;
+
+    /**
+     * what the model said, or the error
+     */
+    "text": string;
+    "ms": number;
+    "model"?: string;
+}
+
+/**
  * CommandResult is what a command did: a message, or a web page to open.
  */
 export interface CommandResult {
@@ -101,7 +517,7 @@ export interface CommandResult {
 }
 
 /**
- * ConnRef identifies a connection on the MCP page.
+ * ConnRef identifies a connection on the MCP and AI chat pages.
  */
 export interface ConnRef {
     "id": string;

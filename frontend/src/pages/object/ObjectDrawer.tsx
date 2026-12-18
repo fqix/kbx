@@ -20,6 +20,7 @@ import { YamlEditor } from "@/components/common/YamlEditor";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { useTerminals } from "@/components/layout/TerminalPanel";
+import { useAnnounceObject } from "@/utils/openObject";
 import { cn } from "@/utils";
 import { groupOfResource, targetKey, type ObjectTarget } from "@/utils/k8s";
 import { ObjectDetails } from "./details";
@@ -87,6 +88,7 @@ export function ObjectDrawer(props: { conn: ConnectionView; stack: ObjectTarget[
   const { stack, onNavigate } = props;
   const target = stack[stack.length - 1];
   const close = useCallback(() => onNavigate([]), [onNavigate]);
+  useAnnounceObject(props.conn.id, target);
   if (!target) return null;
   return (
     <DrawerShell onClose={close}>
@@ -155,7 +157,7 @@ function DrawerBody(props: {
   );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
         {props.onBack && (
           <Tip label={t("object.back")}>
             <Button variant="ghost" size="icon-sm" onClick={props.onBack}>
