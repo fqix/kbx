@@ -469,7 +469,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 | 页面 | 内容 |
 |---|---|
-| 连接 | 按环境分组，生产红色标识；新建（三种模式）/ 导入 kubeconfig / 测试连接（逐步进度） |
+| 连接 | 按环境分组，生产红色标识；新建（三种模式；表单可切换成 YAML / JSON 文本编辑，已存的密钥不显示）/ 导入 kubeconfig / 测试连接（逐步进度） |
 | 远端选择 | ssh-remote：从 `~/.ssh/config` 列出 Host 别名；tsh-remote：`tsh ls` 列节点；再列出远端 kubeconfig 的 context |
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
 | 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换） |

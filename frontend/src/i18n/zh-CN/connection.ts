@@ -46,6 +46,8 @@ export const connection: Messages["connection"] = {
     tabAccess: "访问方式",
     tabCluster: "集群与 TLS",
     tabMCP: "MCP 凭据",
+    viewForm: "表单",
+    sourceHint: "已保存或已填写的密钥不在这里显示，也不会改变。要设置时，在 type 旁边写 token 或 key_data。ca_data、cert_data、key_data 是 base64，与 kubeconfig 相同。",
     synced: "与 {path} 中的 context {context} 保持同步：文件变化时，其中的集群设置会覆盖这里的设置；名称、环境、生产标记和 MCP 设置保持不变。",
     name: "名称",
     environment: "环境",

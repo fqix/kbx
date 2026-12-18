@@ -12,6 +12,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as model$0 from "../model/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -19,6 +23,14 @@ import * as $models from "./models.js";
  */
 export function Delete(id: string): $CancellablePromise<void> {
     return $Call.ByID(793629388, id);
+}
+
+/**
+ * FormatSource writes a connection as YAML or JSON to edit as text. What kbx
+ * keeps itself (ID, sync source, stored secrets) is left out.
+ */
+export function FormatSource(c: model$0.Connection, format: string): $CancellablePromise<string> {
+    return $Call.ByID(2699858669, c, format);
 }
 
 /**
@@ -41,6 +53,15 @@ export function List(): $CancellablePromise<$models.ConnectionView[] | null> {
  */
 export function ParseKubeconfig(path: string): $CancellablePromise<$models.CandidateView[] | null> {
     return $Call.ByID(4033292197, path);
+}
+
+/**
+ * ParseSource reads a connection written as YAML or JSON. base is the saved
+ * connection being edited (or an empty one): its ID, sync source and stored
+ * secrets are kept. Fields may still be missing, as in the form; Save checks them.
+ */
+export function ParseSource(text: string, base: model$0.Connection): $CancellablePromise<$models.SaveInput> {
+    return $Call.ByID(741760399, text, base);
 }
 
 /**

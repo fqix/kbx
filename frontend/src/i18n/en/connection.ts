@@ -44,6 +44,9 @@ export const connection = {
     tabAccess: "Access",
     tabCluster: "Cluster & TLS",
     tabMCP: "MCP credentials",
+    viewForm: "Form",
+    sourceHint:
+      "Saved or typed secrets are not shown and stay as they are. To set one, add token or key_data next to type. ca_data, cert_data and key_data are base64, as in a kubeconfig.",
     synced:
       "Kept in step with context {context} of {path}: when the file changes, its cluster settings replace yours here; name, environment, production mark and MCP settings stay.",
     name: "Name",

@@ -1,6 +1,7 @@
-// Create / edit a connection: Basic, Access, Cluster and MCP tabs, with a
-// draft connection test in the footer (DBX connection dialog layout).
-import { useState } from "react";
+// Create / edit a connection: Basic, Access, Cluster and MCP tabs, or the same
+// settings as YAML or JSON text, with a draft connection test in the footer
+// (DBX connection dialog layout).
+import { useRef, useState } from "react";
 import { LoaderCircleIcon, PlugZapIcon } from "lucide-react";
 import {
   ConnectionService,
@@ -14,6 +15,7 @@ import {
   type TestResult,
 } from "@/api";
 import { Field, Notice, ProgressSteps, SuggestInput } from "@/components/common";
+import { YamlEditor } from "@/components/common/YamlEditor";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLoad, useProgressOp } from "@/hooks";
 import { useT } from "@/i18n";
 import { AUTH_LABELS, MODES, MODE_LABELS, type AuthType, type Mode } from "@/types";
-import { base64ToText, joinList, splitArgs, splitList, textToBase64 } from "@/utils";
+import { base64ToText, cn, joinList, splitArgs, splitList, textToBase64 } from "@/utils";
 
 interface Secrets {
   token: string;
@@ -34,6 +36,8 @@ interface Secrets {
   mcpToken: string;
   mcpClientKey: string;
 }
+
+type View = "form" | "yaml" | "json";
 
 const emptyCluster = (): ClusterAccess => ({ server: "", auth: { type: "token" } });
 
@@ -54,6 +58,9 @@ export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () 
   const [conn, setConn] = useState<Connection>(() => normalize(props.initial ?? { id: "", name: "", mode: "direct", cluster: emptyCluster() }));
   const [secrets, setSecrets] = useState<Secrets>({ token: "", clientKey: "", mcpToken: "", mcpClientKey: "" });
   const [tab, setTab] = useState("basic");
+  const [shown, setShown] = useState<View>("form");
+  const [source, setSource] = useState(""); // the text, while shown as YAML or JSON
+  const latest = useRef(""); // the same, for a click that comes before the last edit is rendered
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [contexts, setContexts] = useState<ContextInfo[]>([]);
@@ -76,7 +83,43 @@ export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () 
   const mode = conn.mode as Mode;
   const usesCluster = mode === "direct" || conn.remote?.cred_source === "kbx";
   const cluster = conn.cluster ?? emptyCluster();
-  const input = () => ({ connection: conn, token: secrets.token, client_key: secrets.clientKey, mcp_token: secrets.mcpToken, mcp_client_key: secrets.mcpClientKey });
+  const edit = (text: string) => {
+    latest.current = text;
+    setSource(text);
+  };
+
+  // What the form or the text says now. Secrets missing from the text keep what was typed before.
+  const current = async (): Promise<{ conn: Connection; secrets: Secrets }> => {
+    if (shown === "form") return { conn, secrets };
+    const p = await ConnectionService.ParseSource(latest.current, props.initial ?? { id: "", name: "", mode: "direct" });
+    return {
+      conn: normalize(p.connection),
+      secrets: {
+        token: p.token || secrets.token,
+        clientKey: p.client_key || secrets.clientKey,
+        mcpToken: p.mcp_token || secrets.mcpToken,
+        mcpClientKey: p.mcp_client_key || secrets.mcpClientKey,
+      },
+    };
+  };
+  const input = async () => {
+    const { conn: connection, secrets: s } = await current();
+    return { connection, token: s.token, client_key: s.clientKey, mcp_token: s.mcpToken, mcp_client_key: s.mcpClientKey };
+  };
+
+  const show = async (next: View) => {
+    setError("");
+    try {
+      const c = await current();
+      if (next !== "form") edit(await ConnectionService.FormatSource(c.conn, next));
+      setConn(c.conn);
+      setSecrets(c.secrets);
+      setShown(next);
+    } catch (e) {
+      setError(errorMessage(e)); // stay on the text until it can be read
+    }
+  };
+
   const keepHint = (stored: boolean | undefined) => (stored ? t("connection.dialog.keepStored") : undefined);
 
   const loadContexts = async () => {
@@ -100,7 +143,8 @@ export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () 
   const test = async () => {
     setTestResult(null);
     try {
-      setTestResult(await testOp.run("draft", (op) => ConnectionService.TestDraft(op, input())));
+      const draft = await input();
+      setTestResult(await testOp.run("draft", async (op) => ConnectionService.TestDraft(op, draft)));
     } catch (e) {
       setTestResult({ ok: false, error: errorMessage(e), seconds: 0 });
     }
@@ -110,7 +154,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () 
     setSaving(true);
     setError("");
     try {
-      props.onSaved(await ConnectionService.Save(input()));
+      props.onSaved(await ConnectionService.Save(await input()));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -126,14 +170,29 @@ export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () 
         </DialogHeader>
 
         <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
-          <TabsList>
-            <TabsTrigger value="basic">{t("connection.dialog.tabBasic")}</TabsTrigger>
-            <TabsTrigger value="access">{t("connection.dialog.tabAccess")}</TabsTrigger>
-            {usesCluster && <TabsTrigger value="cluster">{t("connection.dialog.tabCluster")}</TabsTrigger>}
-            {usesCluster && <TabsTrigger value="mcp">{t("connection.dialog.tabMCP")}</TabsTrigger>}
-          </TabsList>
+          <div className="flex items-center justify-between gap-3">
+            {shown === "form" ? (
+              <TabsList>
+                <TabsTrigger value="basic">{t("connection.dialog.tabBasic")}</TabsTrigger>
+                <TabsTrigger value="access">{t("connection.dialog.tabAccess")}</TabsTrigger>
+                {usesCluster && <TabsTrigger value="cluster">{t("connection.dialog.tabCluster")}</TabsTrigger>}
+                {usesCluster && <TabsTrigger value="mcp">{t("connection.dialog.tabMCP")}</TabsTrigger>}
+              </TabsList>
+            ) : (
+              <span className="text-xs text-muted-foreground">{t("connection.dialog.sourceHint")}</span>
+            )}
+            <Tabs value={shown} onValueChange={(v) => void show(v as View)}>
+              <TabsList>
+                <TabsTrigger value="form">{t("connection.dialog.viewForm")}</TabsTrigger>
+                <TabsTrigger value="yaml">YAML</TabsTrigger>
+                <TabsTrigger value="json">JSON</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          {shown !== "form" && <YamlEditor className="flex-1 rounded-md border" value={source} onChange={edit} />}
+
+          <div className={cn("min-h-0 flex-1 overflow-y-auto pr-1", shown !== "form" && "hidden")}>
             <TabsContent value="basic" className="flex flex-col gap-4">
               {conn.synced && (
                 <Notice kind="info">{t("connection.dialog.synced", { context: conn.synced.context, path: conn.synced.path })}</Notice>
