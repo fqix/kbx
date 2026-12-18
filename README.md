@@ -23,7 +23,9 @@ Website: <https://fqix.github.io/kbx> (source in `site/`). Design: [docs/design.
 
 macOS: open `kbx-<version>-macos-universal.dmg` and drag kbx to Applications. Builds without a Developer ID signature are only signed ad hoc, so macOS blocks the first launch: allow it under System Settings → Privacy & Security → Open Anyway.
 
-Windows / Linux: unpack `kbx-<version>-<os>-amd64.zip` / `.tar.gz` and run `kbx` (Linux needs GTK 4 and WebKitGTK 6.0).
+Windows (amd64 or arm64): run `kbx-<version>-windows-<arch>-setup.exe`. It installs for your user under `%LOCALAPPDATA%\Programs\kbx`, without administrator rights. Or unpack `kbx-<version>-windows-<arch>.zip` and run `kbx.exe`.
+
+Linux (amd64 or arm64): install `kbx-<version>-linux-<arch>.deb` (`sudo apt install ./kbx-….deb`) or `.rpm` (`sudo dnf install ./kbx-….rpm`). They put kbx in `/opt/kbx` and pull in GTK 4 and WebKitGTK 6.0; update them the same way, as kbx does not update itself then. Or unpack `kbx-<version>-linux-<arch>.tar.gz` and run `kbx` (it needs GTK 4 and WebKitGTK 6.0, and updates itself).
 
 Then, in kbx, open **Settings → About → Install kbx-mcp**. It copies `kbx-mcp` to `~/.kbx/bin` and the agent packages to `~/.kbx/agent`, and shows the command that registers it with Claude Code:
 
@@ -42,6 +44,8 @@ Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go ins
 | Develop with hot reload | `wails3 dev` |
 | Build the app for this machine | `scripts/build-gui.sh [version]` → `dist/kbx` |
 | Package for macOS (universal .app + .dmg) | `scripts/package-macos.sh [version]` → `dist/package/` |
+| Package for Windows (installer + zip, amd64 and arm64) | `scripts/package-windows.sh [version] [arch...]` → `dist/package/` |
+| Package for Linux (deb, rpm, tar.gz) | `scripts/package-linux.sh [version] [arch...]` → `dist/package/` |
 | Agent packages | `scripts/build-agent.sh [version] [dir]` |
 | App icons (after editing `build/icon/*.svg`) | `scripts/build-icons.sh` |
 | Unit tests | `go test ./...` and `cd frontend && npm run typecheck` |
@@ -59,7 +63,7 @@ KBX_SIGN_IDENTITY="Developer ID Application: …" KBX_NOTARY_PROFILE=<notarytool
 
 ## Release
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `kbx-mcp` for all platforms and the `kbx-agent` packages (remote hosts download them from the release, falling back to an upload from kbx), then the desktop app is built on macOS, Windows and Linux with those same files bundled and attached to the (draft) release. A last job signs the update archives and the files next to the executable and uploads `kbx-update.json`; installed apps see the release once the draft is published.
+Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `kbx-mcp` for all platforms and the `kbx-agent` packages (remote hosts download them from the release, falling back to an upload from kbx), then the desktop app is packaged for macOS (universal), Linux and Windows (amd64 and arm64; Windows is cross-compiled on Linux) with those same files bundled and attached to the (draft) release. A last job signs the update archives and the files next to the executable and uploads `kbx-update.json`; installed apps see the release once the draft is published.
 
 In-app updates need a signing key. Create it once, keep the private key out of Git, and store it as the `KBX_UPDATE_SIGNING_KEY` repository secret; commit the public key the command writes to `internal/update/update_key.pub` (builds without it don't update):
 

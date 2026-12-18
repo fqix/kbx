@@ -445,14 +445,16 @@ namespace / 资源类型命中限制 ──▶ DENIED
 分发（M5 实现）：
 - macOS：`scripts/package-macos.sh` 生成通用二进制（arm64 + x86_64）的 kbx.app 与 dmg，`Contents/Resources` 内置 kbx-mcp 与 agent 包；默认 ad-hoc 签名，设置 `KBX_SIGN_IDENTITY` / `KBX_NOTARY_PROFILE` 时走 Developer ID 签名与公证。
 - GUI「设置 → About → Install kbx-mcp」把内置的 kbx-mcp 复制到 `~/.kbx/bin`、agent 包复制到 `~/.kbx/agent`（临时文件 + 改名，清理旧版本的包）；注册到 Claude Code 的命令只展示，由用户执行。
-- 发布：GoReleaser（`.goreleaser.yaml`）发布各平台 kbx-mcp 与 `kbx-agent-<ver>-linux-<arch>.gz`；`release.yml` 再在三平台构建 GUI，内置同一份 agent 包（远端下载与本地校验的 sha256 一致）。发布版的远端下载地址为 `https://github.com/fqix/kbx/releases/download/v<ver>`（`remote.ReleaseURLBase`），开发版不下载、直接上传。
+- Windows：`scripts/package-windows.sh` 交叉编译 amd64 / arm64（Wails 在 Windows 上不需要 cgo），每个架构出 NSIS 安装包（`-setup.exe`）、zip、更新包和单独的 kbx-mcp。安装包按用户安装到 `%LOCALAPPDATA%\Programs\kbx`，不需要管理员，目录可写，应用内更新照常工作；建开始菜单快捷方式，在「应用和功能」里登记卸载项（HKCU），卸载不删数据目录和 `~/.kbx`。arm64 安装包在非 ARM 的 Windows 上拒绝安装。NSIS 在 Linux 上直接用 `makensis`，其他系统在 podman 的 Ubuntu 容器里跑（Homebrew 的 makensis 3.13 在当前 macOS 上一启动就崩溃）。
+- Linux：`scripts/package-linux.sh` 出 deb、rpm（`wails3 tool package`，即 nfpm）、tar.gz、更新包和单独的 kbx-mcp。GUI 需要 cgo（GTK 4、WebKitGTK 6.0）：同架构的 Linux 上直接编译，否则在 podman 的 Ubuntu 24.04 容器里编译（与 CI 同一 glibc 基线），异架构靠模拟，很慢。deb / rpm 装到 `/opt/kbx`（`/usr/bin/kbx` 是链接，带 .desktop 和图标），依赖分别写 `libgtk-4-1 libwebkitgtk-6.0-4` 和 `gtk4 webkitgtk6.0`（Fedora 的包名）。包里的 `/opt/kbx/packaged-by` 标记由包管理器安装，kbx 读到它就关闭应用内更新，提示用包管理器升级。
+- 发布：GoReleaser（`.goreleaser.yaml`）发布各平台 kbx-mcp 与 `kbx-agent-<ver>-linux-<arch>.gz`；`release.yml` 再构建 GUI：macOS 通用包在 macos-latest，Linux amd64 / arm64 分别在 ubuntu-24.04 / ubuntu-24.04-arm 原生编译，Windows 两个架构都在 ubuntu-24.04 上交叉编译，内置同一份 agent 包（远端下载与本地校验的 sha256 一致）。发布版的远端下载地址为 `https://github.com/fqix/kbx/releases/download/v<ver>`（`remote.ReleaseURLBase`），开发版不下载、直接上传。
 - CI：`ci.yml` 跑 Go 测试、三平台交叉编译 kbx-mcp / agent，并在 macOS / Windows / Linux 上构建 GUI。仓库尚未创建，工作流只做了 actionlint 与本地 GoReleaser 快照验证。
 
 应用内更新（M11）：
 - 基于 Wails v3.1 自带的 `pkg/updater`（下载、校验、经辅助进程替换并重启、失败回滚），kbx 只补发布清单、签名和附带文件，不引入新的直接依赖。
 - 更新源：最新正式 release 的 `kbx-update.json`（`releases/latest/download/`，草稿和预发布不会被看到）。格式是 Wails 的 update manifest（schema 1），由 `scripts/update-manifest` 生成。
 - 签名：每个更新包和附带文件都带 SHA-256 和对该摘要的 ed25519 签名。公钥编译进 kbx（`internal/update/update_key.pub`），私钥只在 Actions secret `KBX_UPDATE_SIGNING_KEY` 里。配置了公钥后，没有签名的清单一律拒绝；没有公钥的构建和开发版不开放更新。
-- 更新包：macOS 是 `kbx-<ver>-macos-universal.app.zip`（`ditto --norsrc --noextattr`，否则 `._` 文件会破坏包签名），替换整个 .app，Resources 里的 kbx-mcp 和 agent 包随之更新；Linux 和 Windows 是只含可执行文件的 `-update.tar.gz` / `.zip`。
+- 更新包：macOS 是 `kbx-<ver>-macos-universal.app.zip`（`ditto --norsrc --noextattr`，否则 `._` 文件会破坏包签名），替换整个 .app，Resources 里的 kbx-mcp 和 agent 包随之更新；Linux 和 Windows 是只含可执行文件的 `-update.tar.gz` / `.zip`，amd64、arm64 各一份。deb / rpm 安装的副本不走应用内更新。
 - 附带文件：Linux 和 Windows 上 agent 包和 kbx-mcp 放在可执行文件旁边，updater 不会替换它们。所以清单的 `metadata.files` 列出这些文件（路径限定为 `kbx-mcp[.exe]` 和 `agent/kbx-agent-*-linux-<arch>.gz`），kbx 在重启前逐个校验签名后放到位。新版本启动时清理其他版本的 agent 包；`~/.kbx/bin/kbx-mcp` 已安装且版本不一致时自动重新安装。
 - 时机：启动 15 秒后检查一次，之后每 24 小时检查一次，设置 → About 可以关闭。发现新版本只提示（工具栏按钮、About 页显示更新说明），用户点「Update and restart」后才下载、安装并重启。
 - 失败处理：替换前先确认安装目录可写（例如从只读的 dmg 里直接运行时会提示先移到 Applications）。新版本校验或启动失败时 updater 会还原旧版本，kbx 用重启前写下的 `update-pending.json` 在下次启动时提示「未安装」，并给出 updater 的日志路径。

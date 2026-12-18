@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=kbx
+Comment=Kubernetes connections and MCP access
+Exec=kbx
+Icon=kbx
+Terminal=false
+Categories=Development;Network;

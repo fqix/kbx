@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -170,15 +171,19 @@ func run() error {
 		},
 	})
 	service.CheckPendingUpdate(updSvc, dir)
-	setupUpdates(app, updSvc, logger)
+	setupUpdates(app, updSvc, bundle, logger)
 	return app.Run()
 }
 
 // setupUpdates configures the Wails updater with the signed release feed.
-// Development builds and builds without a signing key do not update.
-func setupUpdates(app *application.App, svc *service.UpdateService, logger *log.Logger) {
+// Development builds, builds without a signing key and copies installed by a
+// package manager do not update.
+func setupUpdates(app *application.App, svc *service.UpdateService, bundle string, logger *log.Logger) {
 	pub := update.PublicKey()
 	switch {
+	case packageManager(bundle) != "":
+		service.AttachUpdater(svc, nil, nil, "installed from a "+packageManager(bundle)+" package: update kbx with your package manager")
+		return
 	case !releaseVersionRE.MatchString(version):
 		service.AttachUpdater(svc, nil, nil, "development build")
 		return
@@ -207,6 +212,20 @@ func setupUpdates(app *application.App, svc *service.UpdateService, logger *log.
 		}
 	})
 	go service.RunUpdateChecks(context.Background(), svc)
+}
+
+// packagedByFile marks a copy installed from a .deb or .rpm: it holds the
+// package format. The package manager owns those files, so kbx must not
+// replace them itself.
+const packagedByFile = "packaged-by"
+
+// packageManager returns the package format that installed kbx, or "".
+func packageManager(bundle string) string {
+	b, err := os.ReadFile(filepath.Join(bundle, packagedByFile))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 // releaseVersionRE matches the versions releases are tagged with.

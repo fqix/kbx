@@ -54,8 +54,9 @@ func release(t *testing.T) (dir string, newExe []byte) {
 	_ = tw.Close()
 	_ = gz.Close()
 	write("kbx-"+newVersion+"-linux-amd64-update.tar.gz", tgz.Bytes())
+	write("kbx-"+newVersion+"-linux-arm64-update.tar.gz", tgz.Bytes())
 	// macOS and Windows: zips (only signed here, not installed)
-	for _, name := range []string{"kbx-" + newVersion + "-macos-universal.app.zip", "kbx-" + newVersion + "-windows-amd64-update.zip"} {
+	for _, name := range []string{"kbx-" + newVersion + "-macos-universal.app.zip", "kbx-" + newVersion + "-windows-amd64-update.zip", "kbx-" + newVersion + "-windows-arm64-update.zip"} {
 		var zb bytes.Buffer
 		zw := zip.NewWriter(&zb)
 		w, _ := zw.Create("kbx.exe")
@@ -64,7 +65,9 @@ func release(t *testing.T) (dir string, newExe []byte) {
 		write(name, zb.Bytes())
 	}
 	write("kbx-mcp-"+newVersion+"-linux-amd64", []byte("kbx-mcp linux"))
+	write("kbx-mcp-"+newVersion+"-linux-arm64", []byte("kbx-mcp linux arm64"))
 	write("kbx-mcp-"+newVersion+"-windows-amd64.exe", []byte("kbx-mcp windows"))
+	write("kbx-mcp-"+newVersion+"-windows-arm64.exe", []byte("kbx-mcp windows arm64"))
 	write("kbx-agent-"+newVersion+"-linux-amd64.gz", []byte("agent amd64"))
 	write("kbx-agent-"+newVersion+"-linux-arm64.gz", []byte("agent arm64"))
 	return dir, newExe
@@ -161,6 +164,35 @@ func TestUpdateEndToEnd(t *testing.T) {
 	}
 	if st, _ := os.Stat(filepath.Join(app, "kbx-mcp")); st.Mode().Perm()&0o100 == 0 {
 		t.Errorf("kbx-mcp is not executable: %v", st.Mode())
+	}
+}
+
+// TestManifestCoversEveryPlatform checks that every platform the release
+// workflow builds gets an artifact and its kbx-mcp.
+func TestManifestCoversEveryPlatform(t *testing.T) {
+	_, priv := newKey(t)
+	dir, _ := release(t)
+	m, err := BuildManifest(priv, newVersion, dir, "https://example.com/dl", "", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifacts := map[string]bool{}
+	for _, a := range m.Artifacts {
+		artifacts[a.Platform+"/"+a.Arch] = true
+	}
+	files := map[string]string{}
+	for _, f := range m.Metadata.Files {
+		files[f.Platform+"/"+f.Arch] = f.Path
+	}
+	for _, pa := range []string{"darwin/", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"} {
+		if !artifacts[pa] {
+			t.Errorf("no artifact for %s", pa)
+		}
+	}
+	for pa, want := range map[string]string{"linux/amd64": "kbx-mcp", "linux/arm64": "kbx-mcp", "windows/amd64": "kbx-mcp.exe", "windows/arm64": "kbx-mcp.exe"} {
+		if files[pa] != want {
+			t.Errorf("kbx-mcp for %s: got %q, want %q", pa, files[pa], want)
+		}
 	}
 }
 

@@ -17,6 +17,8 @@ kbx is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP serve
 | Integration tests | `test/integration/run.sh [kind-cluster]` (default cluster `k8s`, i.e. context `kind-k8s`; needs podman + kind) |
 | Agent packages | `scripts/build-agent.sh [version] [dir]` |
 | macOS package (universal .app + .dmg) | `scripts/package-macos.sh [version]` → `dist/package/` |
+| Windows packages (NSIS installer + zip, amd64/arm64) | `scripts/package-windows.sh [version] [arch...]` → `dist/package/` (cross-compiled; NSIS runs in podman off Linux) |
+| Linux packages (deb, rpm, tar.gz) | `scripts/package-linux.sh [version] [arch...]` → `dist/package/` (cgo: native on Linux, else a podman Ubuntu 24.04 container) |
 
 - Tool versions: Go per `go.mod`, Node.js 22, wails3 v3.1.0; Linux GUI builds need `libgtk-4-dev libwebkitgtk-6.0-dev`.
 - `wails3 dev` and plain `go build` use the real data directory; set `KBX_DATA_DIR` to experiment elsewhere. Dev builds find agent packages via `KBX_AGENT_DIR` (default `~/.kbx/agent`).

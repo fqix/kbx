@@ -188,9 +188,13 @@ func releaseAssets(v string) []asset {
 	return []asset{
 		{name: "kbx-" + v + "-macos-universal.app.zip", artifact: true, platform: "darwin"},
 		{name: "kbx-" + v + "-linux-amd64-update.tar.gz", artifact: true, platform: "linux", arch: "amd64"},
+		{name: "kbx-" + v + "-linux-arm64-update.tar.gz", artifact: true, platform: "linux", arch: "arm64"},
 		{name: "kbx-" + v + "-windows-amd64-update.zip", artifact: true, platform: "windows", arch: "amd64"},
+		{name: "kbx-" + v + "-windows-arm64-update.zip", artifact: true, platform: "windows", arch: "arm64"},
 		{name: "kbx-mcp-" + v + "-linux-amd64", path: "kbx-mcp", platform: "linux", arch: "amd64"},
+		{name: "kbx-mcp-" + v + "-linux-arm64", path: "kbx-mcp", platform: "linux", arch: "arm64"},
 		{name: "kbx-mcp-" + v + "-windows-amd64.exe", path: "kbx-mcp.exe", platform: "windows", arch: "amd64"},
+		{name: "kbx-mcp-" + v + "-windows-arm64.exe", path: "kbx-mcp.exe", platform: "windows", arch: "arm64"},
 		{name: "kbx-agent-" + v + "-linux-amd64.gz", path: "agent/kbx-agent-" + v + "-linux-amd64.gz"},
 		{name: "kbx-agent-" + v + "-linux-arm64.gz", path: "agent/kbx-agent-" + v + "-linux-arm64.gz"},
 	}

@@ -23,7 +23,9 @@
 
 macOS：打开 `kbx-<version>-macos-universal.dmg`，把 kbx 拖进「应用程序」。没有 Developer ID 签名的构建只做了 ad hoc 签名，macOS 会拦截首次打开：到「系统设置 → 隐私与安全性 → 仍要打开」放行。
 
-Windows / Linux：解压 `kbx-<version>-<os>-amd64.zip` / `.tar.gz` 后运行 `kbx`（Linux 需要 GTK 4 和 WebKitGTK 6.0）。
+Windows（amd64 或 arm64）：运行 `kbx-<version>-windows-<arch>-setup.exe`，按当前用户安装到 `%LOCALAPPDATA%\Programs\kbx`，不需要管理员权限。也可以解压 `kbx-<version>-windows-<arch>.zip` 后运行 `kbx.exe`。
+
+Linux（amd64 或 arm64）：安装 `kbx-<version>-linux-<arch>.deb`（`sudo apt install ./kbx-….deb`）或 `.rpm`（`sudo dnf install ./kbx-….rpm`）。它们把 kbx 装到 `/opt/kbx`，并自动装上 GTK 4 和 WebKitGTK 6.0；升级也用同样的方式，此时 kbx 不会自己更新。也可以解压 `kbx-<version>-linux-<arch>.tar.gz` 后运行 `kbx`（需要 GTK 4 和 WebKitGTK 6.0，可以自己更新）。
 
 然后在 kbx 里打开 **Settings → About → Install kbx-mcp**。它会把 `kbx-mcp` 复制到 `~/.kbx/bin`、把 agent 包复制到 `~/.kbx/agent`，并显示把它注册到 Claude Code 的命令：
 
@@ -42,6 +44,8 @@ claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp
 | 开发（热重载） | `wails3 dev` |
 | 为本机构建应用 | `scripts/build-gui.sh [version]` → `dist/kbx` |
 | 打包 macOS（universal .app + .dmg） | `scripts/package-macos.sh [version]` → `dist/package/` |
+| 打包 Windows（安装包 + zip，amd64 和 arm64） | `scripts/package-windows.sh [version] [arch...]` → `dist/package/` |
+| 打包 Linux（deb、rpm、tar.gz） | `scripts/package-linux.sh [version] [arch...]` → `dist/package/` |
 | agent 包 | `scripts/build-agent.sh [version] [dir]` |
 | 应用图标（修改 `build/icon/*.svg` 之后） | `scripts/build-icons.sh` |
 | 单元测试 | `go test ./...` 和 `cd frontend && npm run typecheck` |
@@ -59,7 +63,7 @@ KBX_SIGN_IDENTITY="Developer ID Application: …" KBX_NOTARY_PROFILE=<notarytool
 
 ## 发布
 
-推送 `v*` tag 会运行 `.github/workflows/release.yml`：GoReleaser 发布全平台的 `kbx-mcp` 和 `kbx-agent` 包（远端主机从 release 下载这些包，下载不了时由 kbx 上传），随后在 macOS、Windows 和 Linux 上构建桌面应用，打包同样这些文件，并附加到（草稿）release。最后一个 job 为更新包和可执行文件旁的文件签名，并上传 `kbx-update.json`；草稿发布后，已安装的应用才能看到这个 release。
+推送 `v*` tag 会运行 `.github/workflows/release.yml`：GoReleaser 发布全平台的 `kbx-mcp` 和 `kbx-agent` 包（远端主机从 release 下载这些包，下载不了时由 kbx 上传），随后为 macOS（通用包）、Linux 和 Windows（amd64 与 arm64；Windows 在 Linux 上交叉编译）打包桌面应用，打包同样这些文件，并附加到（草稿）release。最后一个 job 为更新包和可执行文件旁的文件签名，并上传 `kbx-update.json`；草稿发布后，已安装的应用才能看到这个 release。
 
 应用内更新需要签名密钥。只需创建一次，私钥不要放进 Git，把它存为仓库 secret `KBX_UPDATE_SIGNING_KEY`；命令写出的公钥 `internal/update/update_key.pub` 要提交（没有它的构建不会更新）：
 
