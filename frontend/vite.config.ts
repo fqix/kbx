@@ -18,9 +18,15 @@ export default defineConfig({
     ],
   },
   optimizeDeps: {
-    // CommonJS packages the YAML worker imports: the dev server only converts
-    // those it finds from the app's pages, which don't import the worker's
-    include: ["monaco-yaml > path-browserify", "monaco-yaml > @vscode/l10n"],
+    // Dependencies only the YAML worker imports: the dev server only finds
+    // those the app's pages import, and one found later reloads the page. The
+    // CommonJS packages need converting; the editor worker (imported by its
+    // old path, see the alias above) would otherwise be found on first use.
+    include: [
+      "monaco-yaml > path-browserify",
+      "monaco-yaml > @vscode/l10n",
+      "monaco-editor/esm/vs/editor/editor.worker.js",
+    ],
   },
   build: {
     // dist/.gitkeep keeps the Go embed pattern valid; build-gui.sh clears old assets
