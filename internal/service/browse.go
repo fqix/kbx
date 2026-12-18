@@ -139,18 +139,39 @@ type ResourceType struct {
 // Categories in the order the tree shows them.
 var categoryOrder = []string{"Workloads", "Network", "Config", "Storage", "Access", "Cluster", "Other", "Custom Resources"}
 
+// categoryOf maps the built-in resources to their category, keyed by name for
+// the core group and name.group for the others: metrics.k8s.io also serves
+// "pods" and "nodes", and events.k8s.io serves "events".
 var categoryOf = map[string]string{
-	"pods": "Workloads", "deployments": "Workloads", "statefulsets": "Workloads", "daemonsets": "Workloads",
-	"replicasets": "Workloads", "jobs": "Workloads", "cronjobs": "Workloads", "replicationcontrollers": "Workloads",
-	"services": "Network", "endpoints": "Network", "endpointslices": "Network", "ingresses": "Network",
-	"ingressclasses": "Network", "networkpolicies": "Network",
+	"pods": "Workloads", "deployments.apps": "Workloads", "statefulsets.apps": "Workloads", "daemonsets.apps": "Workloads",
+	"replicasets.apps": "Workloads", "jobs.batch": "Workloads", "cronjobs.batch": "Workloads", "replicationcontrollers": "Workloads",
+	"services": "Network", "endpoints": "Network", "endpointslices.discovery.k8s.io": "Network", "ingresses.networking.k8s.io": "Network",
+	"ingressclasses.networking.k8s.io": "Network", "networkpolicies.networking.k8s.io": "Network",
 	"configmaps": "Config", "secrets": "Config", "resourcequotas": "Config", "limitranges": "Config",
-	"horizontalpodautoscalers": "Config", "poddisruptionbudgets": "Config", "priorityclasses": "Config",
-	"persistentvolumeclaims": "Storage", "persistentvolumes": "Storage", "storageclasses": "Storage",
-	"volumeattachments": "Storage", "csidrivers": "Storage", "csinodes": "Storage", "csistoragecapacities": "Storage",
-	"serviceaccounts": "Access", "roles": "Access", "rolebindings": "Access", "clusterroles": "Access", "clusterrolebindings": "Access",
-	"nodes": "Cluster", "namespaces": "Cluster", "events": "Cluster", "customresourcedefinitions": "Cluster",
-	"apiservices": "Cluster", "leases": "Cluster", "runtimeclasses": "Cluster",
+	"horizontalpodautoscalers.autoscaling": "Config", "poddisruptionbudgets.policy": "Config", "priorityclasses.scheduling.k8s.io": "Config",
+	"persistentvolumeclaims": "Storage", "persistentvolumes": "Storage", "storageclasses.storage.k8s.io": "Storage",
+	"volumeattachments.storage.k8s.io": "Storage", "csidrivers.storage.k8s.io": "Storage",
+	"csinodes.storage.k8s.io": "Storage", "csistoragecapacities.storage.k8s.io": "Storage",
+	"serviceaccounts": "Access", "roles.rbac.authorization.k8s.io": "Access", "rolebindings.rbac.authorization.k8s.io": "Access",
+	"clusterroles.rbac.authorization.k8s.io": "Access", "clusterrolebindings.rbac.authorization.k8s.io": "Access",
+	"nodes": "Cluster", "namespaces": "Cluster", "events": "Cluster", "customresourcedefinitions.apiextensions.k8s.io": "Cluster",
+	"apiservices.apiregistration.k8s.io": "Cluster", "leases.coordination.k8s.io": "Cluster", "runtimeclasses.node.k8s.io": "Cluster",
+}
+
+// categoryFor returns the tree category of a resource type.
+func categoryFor(name, group string) string {
+	key := name
+	if group != "" {
+		key = name + "." + group
+	}
+	switch {
+	case categoryOf[key] != "":
+		return categoryOf[key]
+	case builtinGroup(group):
+		return "Other"
+	default:
+		return "Custom Resources"
+	}
 }
 
 // builtinGroup reports whether an API group ships with Kubernetes.
@@ -179,14 +200,7 @@ func (s *BrowseService) ResourceTypes(ctx context.Context, connID string) ([]Res
 			if strings.Contains(r.Name, "/") || !hasVerb(r.Verbs, "list") {
 				continue
 			}
-			cat := categoryOf[r.Name]
-			switch {
-			case cat != "" && builtinGroup(gv.group):
-			case builtinGroup(gv.group):
-				cat = "Other"
-			default:
-				cat = "Custom Resources"
-			}
+			cat := categoryFor(r.Name, gv.group)
 			res := r.Name
 			if gv.group != "" {
 				res = r.Name + "." + gv.version + "." + gv.group

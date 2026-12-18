@@ -98,10 +98,14 @@ func TestBrowse(t *testing.T) {
 			}
 			cats := map[string]string{}
 			for _, rt := range types {
-				cats[rt.Name] = rt.Category
+				cats[rt.Resource] = rt.Category
 			}
-			if cats["pods"] != "Workloads" || cats["deployments"] != "Workloads" || cats["nodes"] != "Cluster" || cats["secrets"] != "Config" {
-				t.Fatalf("unexpected categories: pods=%s deployments=%s nodes=%s secrets=%s", cats["pods"], cats["deployments"], cats["nodes"], cats["secrets"])
+			if cats["pods"] != "Workloads" || cats["deployments.v1.apps"] != "Workloads" || cats["nodes"] != "Cluster" || cats["secrets"] != "Config" {
+				t.Fatalf("unexpected categories: pods=%s deployments=%s nodes=%s secrets=%s", cats["pods"], cats["deployments.v1.apps"], cats["nodes"], cats["secrets"])
+			}
+			// metrics-server serves pods and nodes too; they must not land next to the real ones
+			if c, ok := cats["pods.v1beta1.metrics.k8s.io"]; ok && c != "Other" {
+				t.Fatalf("metrics pods category = %s, want Other", c)
 			}
 
 			nss, err := b.Namespaces(ctx, conn.ID)

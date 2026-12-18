@@ -415,6 +415,27 @@ func TestBuiltinGroup(t *testing.T) {
 	}
 }
 
+func TestCategoryFor(t *testing.T) {
+	for _, c := range []struct{ name, group, want string }{
+		{"pods", "", "Workloads"},
+		{"deployments", "apps", "Workloads"},
+		{"ingresses", "networking.k8s.io", "Network"},
+		{"nodes", "", "Cluster"},
+		{"events", "", "Cluster"},
+		// same names served by other built-in groups are not the same resource
+		{"pods", "metrics.k8s.io", "Other"},
+		{"nodes", "metrics.k8s.io", "Other"},
+		{"events", "events.k8s.io", "Other"},
+		{"flowschemas", "flowcontrol.apiserver.k8s.io", "Other"},
+		{"pods", "example.com", "Custom Resources"},
+		{"widgets", "example.com", "Custom Resources"},
+	} {
+		if got := categoryFor(c.name, c.group); got != c.want {
+			t.Errorf("categoryFor(%q, %q) = %q, want %q", c.name, c.group, got, c.want)
+		}
+	}
+}
+
 func TestStreamReuse(t *testing.T) {
 	core, _ := newCore(t, nil)
 	b := NewBrowseService(core)
