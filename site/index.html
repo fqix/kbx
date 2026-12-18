@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n="meta.title">kbx: Kubernetes behind your bastions, with an MCP server for Claude Code</title>
 <meta name="description" data-i18n-content="meta.desc" content="kbx is a desktop app for Kubernetes clusters, direct or through SSH and Teleport hosts, with an MCP server that gives Claude Code only the access you choose.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23171717'/%3E%3Ctext x='16' y='22' font-family='ui-monospace,Menlo,monospace' font-size='15' font-weight='700' fill='%23fafafa' text-anchor='middle'%3Ekb%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root {
   --bg: #ffffff; --fg: #171717; --muted: #737373; --subtle: #f5f5f5; --border: #e5e5e5; --card: #ffffff;
@@ -31,7 +31,7 @@ pre code { background: none; border: 0; padding: 0; font-size: 1em; }
 header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
 header.top .wrap { display: flex; align-items: center; height: 56px; gap: 20px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
-.logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; font: 700 12px var(--mono); }
+.logo { width: 28px; height: 28px; display: block; }
 nav { display: flex; gap: 18px; margin-left: auto; font-size: 14px; align-items: center; }
 nav a { text-decoration: none; color: var(--muted); white-space: nowrap; }
 nav a:hover { color: var(--fg); }
@@ -131,7 +131,7 @@ footer a { color: var(--muted); }
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#"><span class="logo">kb</span>kbx</a>
+    <a class="brand" href="#"><img class="logo" src="icon.svg" width="28" height="28" alt="">kbx</a>
     <nav>
       <a class="opt" href="#remote" data-i18n="nav.remote">Remote clusters</a>
       <a class="opt" href="#mcp" data-i18n="nav.mcp">Claude Code</a>

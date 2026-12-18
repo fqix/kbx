@@ -152,6 +152,7 @@ func run() error {
 			application.NewService(service.NewAskpassService(broker)),
 			application.NewService(updSvc),
 		},
+		Icon:   appIcon,
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(kbx.FrontendAssets())},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})

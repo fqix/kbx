@@ -64,6 +64,7 @@ rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/agent"
 cp "$WORK/kbx" "$APP/Contents/MacOS/kbx"
 cp "$WORK/kbx-mcp" "$APP/Contents/Resources/kbx-mcp"
 cp "$WORK"/agent/*.gz "$APP/Contents/Resources/agent/"
+cp build/icon/icon.icns "$APP/Contents/Resources/icon.icns"
 # CFBundleShortVersionString and CFBundleVersion must be plain major.minor.patch
 PLIST_VERSION=$(printf '%s' "$VERSION" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo 0.0.0)
 cat > "$APP/Contents/Info.plist" <<EOF
@@ -76,6 +77,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleIdentifier</key><string>io.github.fqix.kbx</string>
   <key>CFBundleExecutable</key><string>kbx</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundleShortVersionString</key><string>$PLIST_VERSION</string>
   <key>CFBundleVersion</key><string>$PLIST_VERSION</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
