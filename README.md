@@ -76,3 +76,7 @@ In-app updates need a signing key. Create it once, keep the private key out of G
 ```bash
 go run ./scripts/update-manifest genkey -private ~/kbx-update-signing.key
 ```
+
+## License
+
+[MIT](LICENSE)

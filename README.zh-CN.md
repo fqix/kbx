@@ -76,3 +76,7 @@ KBX_SIGN_IDENTITY="Developer ID Application: …" KBX_NOTARY_PROFILE=<notarytool
 ```bash
 go run ./scripts/update-manifest genkey -private ~/kbx-update-signing.key
 ```
+
+## 许可证
+
+[MIT](LICENSE)
