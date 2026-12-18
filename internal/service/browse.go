@@ -174,9 +174,22 @@ func categoryFor(name, group string) string {
 	}
 }
 
+// builtinK8sGroups are the dotted API groups that ship with Kubernetes (plus
+// metrics-server's). Other *.k8s.io groups, such as gateway.networking.k8s.io,
+// snapshot.storage.k8s.io or autoscaling.k8s.io, come from CRDs.
+var builtinK8sGroups = map[string]bool{
+	"admissionregistration.k8s.io": true, "apiextensions.k8s.io": true, "apiregistration.k8s.io": true,
+	"authentication.k8s.io": true, "authorization.k8s.io": true, "certificates.k8s.io": true,
+	"coordination.k8s.io": true, "discovery.k8s.io": true, "events.k8s.io": true,
+	"flowcontrol.apiserver.k8s.io": true, "internal.apiserver.k8s.io": true, "networking.k8s.io": true,
+	"node.k8s.io": true, "rbac.authorization.k8s.io": true, "resource.k8s.io": true,
+	"scheduling.k8s.io": true, "storage.k8s.io": true, "storagemigration.k8s.io": true,
+	"metrics.k8s.io": true,
+}
+
 // builtinGroup reports whether an API group ships with Kubernetes.
 func builtinGroup(g string) bool {
-	return g == "" || !strings.Contains(g, ".") || strings.HasSuffix(g, ".k8s.io")
+	return g == "" || !strings.Contains(g, ".") || builtinK8sGroups[g]
 }
 
 // ResourceTypes lists the listable resource types, grouped by category.

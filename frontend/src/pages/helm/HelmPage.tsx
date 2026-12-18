@@ -23,8 +23,8 @@ import { age, timeWithAge, type ObjectTarget } from "@/utils/k8s";
 
 const key = (r: { namespace: string; name: string }) => `${r.namespace}/${r.name}`;
 
-export function HelmPage({ conn }: { conn: ConnectionView }) {
-  const [view, setView] = useState<"releases" | "charts" | "repos">("releases");
+export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialView: "releases" | "charts" }) {
+  const [view, setView] = useState<"releases" | "charts" | "repos">(initialView);
   const [installing, setInstalling] = useState<{ chart: string; version: string } | null>(null);
   const [changed, setChanged] = useState(0); // bumped after a Helm change, to reload
   const [namespaces, setNamespaces] = useState<string[]>([]);
@@ -59,9 +59,10 @@ export function HelmPage({ conn }: { conn: ConnectionView }) {
     }
   }, [conn.id, nsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // releases load when that view shows, so the Charts tab does not read them
   useEffect(() => {
-    void load();
-  }, [load, changed]);
+    if (view === "releases") void load();
+  }, [load, changed, view]);
 
   const q = filter.trim().toLowerCase();
   const rows = (releases ?? []).filter((r) => !q || r.name.toLowerCase().includes(q) || r.chart.toLowerCase().includes(q) || r.namespace.toLowerCase().includes(q));

@@ -133,7 +133,8 @@ export default function App() {
     openTab({ id: `list:${c.id}:${resource}`, kind: "list", connId: c.id, resource, title, namespaced });
   const openResource = (c: ConnectionView, rt: ResourceType) => openList(c, rt.resource, rt.name, rt.namespaced);
   const openOverview = (c: ConnectionView) => openTab({ id: `overview:${c.id}`, kind: "overview", connId: c.id });
-  const openHelm = (c: ConnectionView) => openTab({ id: `helm:${c.id}`, kind: "helm", connId: c.id });
+  const openHelm = (c: ConnectionView, view: "releases" | "charts" = "releases") =>
+    openTab({ id: view === "charts" ? `helm:${c.id}:charts` : `helm:${c.id}`, kind: "helm", connId: c.id, view });
   // terminals in the panel; a pod or node already open is shown again, not opened
   // twice, and its shell reconnects if it had ended (e.g. the pod was recreated)
   const addTerm = (t: TerminalEntry) => {
@@ -303,7 +304,7 @@ export default function App() {
       case "overview":
         return <OverviewPage key={t.id} conn={c} onOpenList={(resource, title) => openList(c, resource, title, resource !== "nodes")} />;
       case "helm":
-        return <HelmPage key={t.id} conn={c} />;
+        return <HelmPage key={t.id} conn={c} initialView={t.view} />;
     }
   };
 

@@ -1,16 +1,16 @@
-// Left sidebar: search and the connection tree grouped by environment (DBX layout).
-import { useMemo, useState } from "react";
+// Left sidebar: search and the connection tree grouped by environment (DBX
+// layout); each connection opens into a Lens-style resource menu.
+import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDownUpIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsLeftIcon,
+  ChevronUpIcon,
   EllipsisIcon,
   FolderIcon,
-  LayoutDashboardIcon,
   LoaderCircleIcon,
-  PackageIcon,
   PencilIcon,
   PlugZapIcon,
   RefreshCwIcon,
@@ -26,7 +26,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Tip } from "@/components/ui/tooltip";
 import type { ConnStatus } from "@/types";
 import { cn, groupBy } from "@/utils";
-import { categoryIcon, resourceIcon } from "@/utils/resourceIcons";
+import { inMenu, SIDEBAR_MENU, typeKey, MENU_TYPES, type MenuLeaf } from "@/utils/sidebarMenu";
 
 const NO_ENV = "No environment";
 
@@ -52,7 +52,7 @@ export function AppSidebar(props: {
   onExpand: (c: ConnectionView) => void;
   onOpenResource: (c: ConnectionView, rt: ResourceType) => void;
   onOpenOverview: (c: ConnectionView) => void;
-  onOpenHelm: (c: ConnectionView) => void;
+  onOpenHelm: (c: ConnectionView, view: "releases" | "charts") => void;
   onOpenTerminal: (c: ConnectionView) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -215,59 +215,16 @@ export function AppSidebar(props: {
                             </div>
                           )}
                           {ts?.items && (
-                            <button
-                              className="flex h-6 w-full items-center gap-1.5 rounded-md pl-1 text-left text-[13px] hover:bg-sidebar-accent"
-                              onClick={() => props.onOpenOverview(c)}
-                            >
-                              <LayoutDashboardIcon className="size-3.5 text-muted-foreground" />
-                              Overview
-                            </button>
+                            <ConnectionMenu
+                              items={ts.items.filter((rt) => rt.allowed || showDenied.has(c.id))}
+                              isOpen={(k) => openCats.has(`${c.id}/${k}`)}
+                              onToggle={(k) => toggleCat(`${c.id}/${k}`)}
+                              onOpenResource={(rt) => props.onOpenResource(c, rt)}
+                              onOpenOverview={() => props.onOpenOverview(c)}
+                              onOpenHelm={(view) => props.onOpenHelm(c, view)}
+                            />
                           )}
-                          {ts?.items && (
-                            <button
-                              className="flex h-6 w-full items-center gap-1.5 rounded-md pl-1 text-left text-[13px] hover:bg-sidebar-accent"
-                              onClick={() => props.onOpenHelm(c)}
-                            >
-                              <PackageIcon className="size-3.5 text-muted-foreground" />
-                              Helm
-                            </button>
-                          )}
-                          {ts?.items &&
-                            groupBy(
-                              ts.items.filter((rt) => rt.allowed || showDenied.has(c.id)),
-                              (rt) => rt.category,
-                            ).map(([cat, rts]) => {
-                              const key = `${c.id}/${cat}`;
-                              const catOpen = openCats.has(key);
-                              const CatIcon = categoryIcon(cat);
-                              return (
-                                <div key={cat}>
-                                  <button className="flex h-6 w-full items-center gap-1 rounded-md pl-1 text-left text-xs text-muted-foreground hover:bg-sidebar-accent" onClick={() => toggleCat(key)}>
-                                    {catOpen ? <ChevronDownIcon className="size-3" /> : <ChevronRightIcon className="size-3" />}
-                                    <CatIcon className="size-3.5" />
-                                    {cat}
-                                    <span className="ml-auto pr-2 text-[10px]">{rts.length}</span>
-                                  </button>
-                                  {catOpen &&
-                                    rts.map((rt) => {
-                                      const Icon = resourceIcon(rt.name, rt.group);
-                                      return (
-                                        <button
-                                          key={rt.resource}
-                                          className="flex h-6 w-full items-center gap-1.5 rounded-md pl-5 text-left text-[13px] hover:bg-sidebar-accent"
-                                          onClick={() => props.onOpenResource(c, rt)}
-                                          title={`${rt.kind}${rt.group ? ` (${rt.group}/${rt.version})` : ` (${rt.version})`}`}
-                                        >
-                                          <Icon className="size-3.5 text-muted-foreground" />
-                                          <span className="truncate">{rt.name}</span>
-                                          {rt.group && cat === "Custom Resources" && <span className="truncate text-[10px] text-muted-foreground">{rt.group}</span>}
-                                        </button>
-                                      );
-                                    })}
-                                </div>
-                              );
-                            })}
-                          {ts?.items && ts.items.some((rt) => !rt.allowed) && (
+                          {ts?.items && ts.items.some((rt) => !rt.allowed && inMenu(rt)) && (
                             <button
                               className="flex h-6 w-full items-center pl-1 text-left text-[11px] text-muted-foreground hover:text-foreground"
                               title="Resource types this connection may not list"
@@ -280,7 +237,7 @@ export function AppSidebar(props: {
                                 })
                               }
                             >
-                              {showDenied.has(c.id) ? "Hide" : "Show"} {ts.items.filter((rt) => !rt.allowed).length} types without list permission
+                              {showDenied.has(c.id) ? "Hide" : "Show"} {ts.items.filter((rt) => !rt.allowed && inMenu(rt)).length} types without list permission
                             </button>
                           )}
                         </div>
@@ -293,5 +250,91 @@ export function AppSidebar(props: {
         })}
       </nav>
     </aside>
+  );
+}
+
+const rowClass = "flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left text-[13px] hover:bg-sidebar-accent";
+
+/** The Lens-style menu of one connection; types it may not list are already filtered out of items. */
+function ConnectionMenu(props: {
+  items: ResourceType[];
+  isOpen: (key: string) => boolean;
+  onToggle: (key: string) => void;
+  onOpenResource: (rt: ResourceType) => void;
+  onOpenOverview: () => void;
+  onOpenHelm: (view: "releases" | "charts") => void;
+}) {
+  const byKey = new Map(props.items.map((rt) => [typeKey(rt), rt]));
+  // custom resources the fixed entries do not use, by API group
+  const crdGroups = groupBy(
+    props.items.filter((rt) => rt.category === "Custom Resources" && !MENU_TYPES.has(typeKey(rt))),
+    (rt) => rt.group,
+  );
+  // the leaf's click handler, or null when the connection does not have that type
+  const action = (l: MenuLeaf): (() => void) | null => {
+    if ("page" in l) return l.page === "overview" ? props.onOpenOverview : () => props.onOpenHelm(l.view);
+    const rt = byKey.get(l.type);
+    return rt ? () => props.onOpenResource(rt) : null;
+  };
+  const titleOf = (l: MenuLeaf) => {
+    const rt = "type" in l ? byKey.get(l.type) : undefined;
+    return rt && `${rt.kind}${rt.group ? ` (${rt.group}/${rt.version})` : ` (${rt.version})`}`;
+  };
+  const group = (key: string, header: ReactNode, children: ReactNode, depth: number) => {
+    const open = props.isOpen(key);
+    return (
+      <div key={key}>
+        <button className={cn(rowClass, depth > 0 && "pl-8")} onClick={() => props.onToggle(key)}>
+          {header}
+          {open ? <ChevronUpIcon className="ml-auto size-3.5 text-muted-foreground" /> : <ChevronDownIcon className="ml-auto size-3.5 text-muted-foreground" />}
+        </button>
+        {open && children}
+      </div>
+    );
+  };
+  const leaf = (key: string, label: string, run: () => void, indent: string, title?: string) => (
+    <button key={key} className={cn(rowClass, indent)} onClick={run} title={title}>
+      <span className="truncate">{label}</span>
+    </button>
+  );
+
+  return (
+    <>
+      {SIDEBAR_MENU.map((m) => {
+        const Icon = m.icon;
+        const header = (
+          <>
+            <Icon className="size-4 shrink-0 text-muted-foreground" />
+            <span className="truncate">{m.label}</span>
+          </>
+        );
+        if (!("items" in m)) {
+          const run = action(m);
+          return (
+            run && (
+              <button key={m.label} className={rowClass} onClick={run} title={titleOf(m)}>
+                {header}
+              </button>
+            )
+          );
+        }
+        const leaves = m.items.flatMap((l) => {
+          const run = action(l);
+          return run ? [leaf(l.label, l.label, run, "pl-8", titleOf(l))] : [];
+        });
+        const crds = m.crds
+          ? crdGroups.map(([g, rts]) =>
+              group(
+                `crd/${g}`,
+                <span className="truncate">{g}</span>,
+                rts.map((rt) => leaf(rt.resource, rt.kind, () => props.onOpenResource(rt), "pl-11", `${rt.kind} (${rt.group}/${rt.version})`)),
+                1,
+              ),
+            )
+          : [];
+        if (leaves.length === 0 && crds.length === 0) return null;
+        return group(m.label, header, [...leaves, ...crds], 0);
+      })}
+    </>
   );
 }

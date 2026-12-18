@@ -408,7 +408,8 @@ func TestSaveFailureKeepsOldSecret(t *testing.T) {
 }
 
 func TestBuiltinGroup(t *testing.T) {
-	for g, want := range map[string]bool{"": true, "apps": true, "batch": true, "networking.k8s.io": true, "rbac.authorization.k8s.io": true, "cert-manager.io": false, "example.com": false} {
+	for g, want := range map[string]bool{"": true, "apps": true, "batch": true, "networking.k8s.io": true, "rbac.authorization.k8s.io": true, "metrics.k8s.io": true, "cert-manager.io": false, "example.com": false,
+		"gateway.networking.k8s.io": false, "snapshot.storage.k8s.io": false, "autoscaling.k8s.io": false} {
 		if builtinGroup(g) != want {
 			t.Errorf("builtinGroup(%q) = %v", g, !want)
 		}
@@ -429,6 +430,7 @@ func TestCategoryFor(t *testing.T) {
 		{"flowschemas", "flowcontrol.apiserver.k8s.io", "Other"},
 		{"pods", "example.com", "Custom Resources"},
 		{"widgets", "example.com", "Custom Resources"},
+		{"httproutes", "gateway.networking.k8s.io", "Custom Resources"},
 	} {
 		if got := categoryFor(c.name, c.group); got != c.want {
 			t.Errorf("categoryFor(%q, %q) = %q, want %q", c.name, c.group, got, c.want)

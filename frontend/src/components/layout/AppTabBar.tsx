@@ -16,7 +16,7 @@ export function tabTitle(t: Tab, conns: ConnectionView[]): string {
     case "overview":
       return `Overview · ${conn}`;
     case "helm":
-      return `Helm · ${conn}`;
+      return `${t.view === "charts" ? "Helm Charts" : "Helm"} · ${conn}`;
   }
 }
 
