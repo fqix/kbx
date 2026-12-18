@@ -71,7 +71,7 @@ export function DrawerShell(props: { onClose: () => void; children: ReactNode })
   };
 
   return (
-    <aside ref={aside} className="absolute inset-y-0 right-0 z-20 flex max-w-[calc(100%-160px)] min-w-0 flex-col border-l bg-background shadow-2xl" style={{ width }}>
+    <aside ref={aside} className="absolute inset-y-0 right-0 z-20 flex max-w-[calc(100%-160px)] min-w-0 flex-col border-l bg-background shadow-[-12px_0_24px_-12px_rgb(0_0_0/0.25)]" style={{ width }}>
       <div className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize" onPointerDown={startResize} />
       {props.children}
     </aside>

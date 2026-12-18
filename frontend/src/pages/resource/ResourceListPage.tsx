@@ -294,8 +294,9 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
         </Tip>
       </div>
       {error && <Notice kind="error" className="m-3">{error}</Notice>}
-      <div className="relative min-h-0 flex-1">
-        <div className="h-full overflow-auto">
+      {/* the drawer covers the footer too, so it reaches the bottom like Lens's */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-auto">
           {table && (
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-background text-left text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
@@ -381,11 +382,11 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
           )}
           {table && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">No {props.title.toLowerCase()} found.</p>}
         </div>
+        <div className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground">
+          {table ? `${rows.length}${rows.length !== table.rows.length ? ` of ${table.rows.length}` : ""} items` : ""}
+          {table?.more && <span className="ml-2 text-warning">only the first 2000 per namespace are shown; narrow the namespace or label selector</span>}
+        </div>
         <ObjectDrawer conn={conn} stack={drawer} version={listVersion} onNavigate={setDrawer} />
-      </div>
-      <div className="flex h-7 shrink-0 items-center border-t px-3 text-xs text-muted-foreground">
-        {table ? `${rows.length}${rows.length !== table.rows.length ? ` of ${table.rows.length}` : ""} items` : ""}
-        {table?.more && <span className="ml-2 text-warning">only the first 2000 per namespace are shown; narrow the namespace or label selector</span>}
       </div>
       {action && (
         <ObjectActionDialog
