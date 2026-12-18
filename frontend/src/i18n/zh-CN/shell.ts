@@ -17,7 +17,6 @@ export const shell: Messages["shell"] = {
     darkTheme: "深色主题",
   },
   sidebar: {
-    noEnvironment: "未设环境",
     import: "导入",
     collapseAll: "全部折叠",
     hide: "隐藏侧栏",
@@ -36,6 +35,17 @@ export const shell: Messages["shell"] = {
     deniedTitle: "此连接没有 list 权限的资源类型",
     showDenied: { one: "显示 {count} 个没有 list 权限的类型", other: "显示 {count} 个没有 list 权限的类型" },
     hideDenied: { one: "隐藏 {count} 个没有 list 权限的类型", other: "隐藏 {count} 个没有 list 权限的类型" },
+  },
+  environment: {
+    create: "新建环境…",
+    newConnection: "在此环境中新建连接",
+    rename: "重命名…",
+    delete: "删除",
+    deleteTip: "只能删除没有连接的环境",
+    newTitle: "新建环境",
+    renameTitle: "重命名 {name}",
+    name: "名称",
+    nameHint: "用于在侧栏分组，例如 dev、staging、prod。",
   },
   menu: {
     cluster: "集群",

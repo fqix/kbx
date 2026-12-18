@@ -36,6 +36,7 @@ var ErrSecretNotFound = errors.New("secret not found")
 type Config struct {
 	SchemaVersion int                `json:"schema_version"`
 	Connections   []model.Connection `json:"connections"`
+	Environments  []string           `json:"environments,omitempty"` // created by the user, so kept while no connection is in them
 	MCP           model.MCPPolicy    `json:"mcp"`
 	App           model.AppSettings  `json:"app"`
 	Chat          model.ChatSettings `json:"chat"`

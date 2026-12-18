@@ -15,7 +15,6 @@ export const shell = {
     darkTheme: "Dark theme",
   },
   sidebar: {
-    noEnvironment: "No environment",
     import: "Import",
     collapseAll: "Collapse all",
     hide: "Hide sidebar",
@@ -34,6 +33,17 @@ export const shell = {
     deniedTitle: "Resource types this connection may not list",
     showDenied: { one: "Show {count} type without list permission", other: "Show {count} types without list permission" },
     hideDenied: { one: "Hide {count} type without list permission", other: "Hide {count} types without list permission" },
+  },
+  environment: {
+    create: "New environment…",
+    newConnection: "New connection here",
+    rename: "Rename…",
+    delete: "Delete",
+    deleteTip: "Only an environment without connections can be deleted",
+    newTitle: "New Environment",
+    renameTitle: "Rename {name}",
+    name: "Name",
+    nameHint: "Groups connections in the sidebar, e.g. dev, staging, prod.",
   },
   // headers of the sidebar menu; resource type names stay as they are
   menu: {

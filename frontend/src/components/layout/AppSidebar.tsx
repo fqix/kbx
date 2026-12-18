@@ -9,10 +9,12 @@ import {
   ChevronsLeftIcon,
   ChevronUpIcon,
   FolderIcon,
+  FolderPlusIcon,
   LoaderCircleIcon,
   PencilIcon,
   PlugIcon,
   PlugZapIcon,
+  PlusIcon,
   RefreshCwIcon,
   SearchIcon,
   SquareTerminalIcon,
@@ -30,7 +32,7 @@ import type { ConnStatus } from "@/types";
 import { cn, groupBy } from "@/utils";
 import { inMenu, SIDEBAR_MENU, typeKey, MENU_TYPES, type MenuLeaf } from "@/utils/sidebarMenu";
 
-const NO_ENV = "No environment"; // the group key; shown translated
+const DEFAULT_ENV = "default"; // the group of connections without an environment; the name is reserved (see environments.go)
 
 // translated headers of the sidebar menu, by their label in SIDEBAR_MENU;
 // other labels are resource type names and stay as they are
@@ -57,6 +59,11 @@ export interface TypesState {
 
 export function AppSidebar(props: {
   connections: ConnectionView[];
+  environments: string[]; // created by the user; shown even without connections
+  onNewConnection: (env: string) => void;
+  onNewEnvironment: () => void;
+  onRenameEnvironment: (env: string) => void;
+  onDeleteEnvironment: (env: string) => void;
   statuses: Record<string, ConnStatus>;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -108,8 +115,10 @@ export function AppSidebar(props: {
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const items = props.connections.filter((c) => !q || [c.name, c.env, c.note, c.ssh?.host, c.tsh?.node, c.cluster?.server].some((s) => s?.toLowerCase().includes(q)));
-    return groupBy(items, (c) => c.env || NO_ENV);
-  }, [props.connections, query]);
+    const used = groupBy(items, (c) => c.env || DEFAULT_ENV);
+    const empty = q ? [] : props.environments.filter((e) => !used.some(([env]) => env === e));
+    return [...used, ...empty.map((e): [string, ConnectionView[]] => [e, []])];
+  }, [props.connections, props.environments, query]);
 
   const toggle = (env: string) =>
     setCollapsed((s) => {
@@ -155,129 +164,158 @@ export function AppSidebar(props: {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("common.search")} className="h-full w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
         </div>
       </div>
-      <nav className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
-        {groups.length === 0 && <p className="px-3 py-6 text-center text-xs text-muted-foreground">{query ? t("shell.sidebar.noMatches") : t("shell.sidebar.noConnections")}</p>}
-        {groups.map(([env, items]) => {
-          const open = !collapsed.has(env);
-          return (
-            <div key={env}>
-              <button className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-sidebar-accent" onClick={() => toggle(env)}>
-                {open ? <ChevronDownIcon className="size-3.5 text-muted-foreground" /> : <ChevronRightIcon className="size-3.5 text-muted-foreground" />}
-                <FolderIcon className={cn("size-4", env === NO_ENV ? "text-muted-foreground" : "text-amber-500")} />
-                <span className="truncate font-medium">{env === NO_ENV ? t("shell.sidebar.noEnvironment") : env}</span>
-              </button>
-              {open &&
-                items.map((c) => {
-                  const connOpen = isOpen(c);
-                  const ts = props.types[c.id];
-                  return (
-                    <div key={c.id}>
-                      <ContextMenu>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <nav className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+            {groups.length === 0 && <p className="px-3 py-6 text-center text-xs text-muted-foreground">{query ? t("shell.sidebar.noMatches") : t("shell.sidebar.noConnections")}</p>}
+            {groups.map(([env, items]) => {
+              const open = !collapsed.has(env);
+              return (
+                <div key={env}>
+                  <ContextMenu>
                         <ContextMenuTrigger asChild>
-                          <div
-                            className={cn(
-                              "flex h-7 cursor-default items-center gap-1 rounded-md pr-2 pl-4 hover:bg-sidebar-accent",
-                              props.selectedId === c.id && "bg-sidebar-accent",
-                            )}
-                            onClick={() => props.onSelect(c.id)}
-                            onDoubleClick={() => toggleConn(c)}
-                          >
-                            <button
-                              className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleConn(c);
-                              }}
-                              aria-label={connOpen ? t("shell.sidebar.collapse") : t("shell.sidebar.expand")}
-                            >
-                              {connOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
-                            </button>
-                            <ModeIcon mode={c.mode} className="size-3.5" />
-                            <span className="truncate">{c.name}</span>
-                            {c.production && (
-                              <Badge variant="destructive" className="px-1 py-0 text-[10px]">
-                                {t("shell.sidebar.prod")}
-                              </Badge>
-                            )}
-                            <div className="flex-1" />
-                            <StatusDot status={props.statuses[c.id]?.state} />
-                          </div>
-                        </ContextMenuTrigger>
-                        <ContextMenuContent>
-                          {props.connected.has(c.id) ? (
-                            <ContextMenuItem title={t("shell.sidebar.disconnectTip")} onSelect={() => props.onDisconnect(c)}>
-                              <UnplugIcon /> {t("shell.sidebar.disconnect")}
-                            </ContextMenuItem>
-                          ) : (
-                            <ContextMenuItem onSelect={() => toggleConn(c)}>
-                              <PlugIcon /> {t("shell.sidebar.connect")}
-                            </ContextMenuItem>
-                          )}
-                          <ContextMenuItem onSelect={() => props.onTest(c)}>
-                            <PlugZapIcon /> {t("shell.sidebar.testConnection")}
-                          </ContextMenuItem>
-                          <ContextMenuItem onSelect={() => props.onOpenTerminal(c)}>
-                            <SquareTerminalIcon /> {t("shell.sidebar.openTerminal")}
-                          </ContextMenuItem>
-                          <ContextMenuItem onSelect={() => props.onEdit(c)}>
-                            <PencilIcon /> {t("common.edit")}
-                          </ContextMenuItem>
-                          <ContextMenuItem onSelect={() => props.onExpand(c)}>
-                            <RefreshCwIcon /> {t("shell.sidebar.reloadTypes")}
+                      <button className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-sidebar-accent" onClick={() => toggle(env)}>
+                        {open ? <ChevronDownIcon className="size-3.5 text-muted-foreground" /> : <ChevronRightIcon className="size-3.5 text-muted-foreground" />}
+                        <FolderIcon className={cn("size-4", env === DEFAULT_ENV ? "text-muted-foreground" : "text-amber-500")} />
+                        <span className="truncate font-medium">{env}</span>
+                      </button>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent>
+                      <ContextMenuItem onSelect={() => props.onNewConnection(env === DEFAULT_ENV ? "" : env)}>
+                        <PlusIcon /> {t("shell.environment.newConnection")}
+                      </ContextMenuItem>
+                      {env !== DEFAULT_ENV && (
+                        <>
+                          <ContextMenuItem onSelect={() => props.onRenameEnvironment(env)}>
+                            <PencilIcon /> {t("shell.environment.rename")}
                           </ContextMenuItem>
                           <ContextMenuSeparator />
-                          <ContextMenuItem variant="destructive" onSelect={() => props.onDelete(c)}>
-                            <Trash2Icon /> {t("common.delete")}
+                          <ContextMenuItem variant="destructive" disabled={props.connections.some((c) => c.env === env)} title={t("shell.environment.deleteTip")} onSelect={() => props.onDeleteEnvironment(env)}>
+                            <Trash2Icon /> {t("shell.environment.delete")}
                           </ContextMenuItem>
-                        </ContextMenuContent>
-                      </ContextMenu>
-                      {connOpen && (
-                        <div className="pl-6" onContextMenu={(e) => e.preventDefault()}>
-                          {ts?.loading && (
-                            <div className="flex h-7 items-center gap-1.5 pl-3 text-xs text-muted-foreground">
-                              <LoaderCircleIcon className="size-3 animate-spin" /> {t("shell.sidebar.connecting")}
+                        </>
+                      )}
+                    </ContextMenuContent>
+                  </ContextMenu>
+                  {open &&
+                    items.map((c) => {
+                      const connOpen = isOpen(c);
+                      const ts = props.types[c.id];
+                      return (
+                        <div key={c.id}>
+                          <ContextMenu>
+                            <ContextMenuTrigger asChild>
+                              <div
+                                className={cn(
+                                  "flex h-7 cursor-default items-center gap-1 rounded-md pr-2 pl-4 hover:bg-sidebar-accent",
+                                  props.selectedId === c.id && "bg-sidebar-accent",
+                                )}
+                                onClick={() => props.onSelect(c.id)}
+                                onDoubleClick={() => toggleConn(c)}
+                              >
+                                <button
+                                  className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleConn(c);
+                                  }}
+                                  aria-label={connOpen ? t("shell.sidebar.collapse") : t("shell.sidebar.expand")}
+                                >
+                                  {connOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
+                                </button>
+                                <ModeIcon mode={c.mode} className="size-3.5" />
+                                <span className="truncate">{c.name}</span>
+                                {c.production && (
+                                  <Badge variant="destructive" className="px-1 py-0 text-[10px]">
+                                    {t("shell.sidebar.prod")}
+                                  </Badge>
+                                )}
+                                <div className="flex-1" />
+                                <StatusDot status={props.statuses[c.id]?.state} />
+                              </div>
+                            </ContextMenuTrigger>
+                            <ContextMenuContent>
+                              {props.connected.has(c.id) ? (
+                                <ContextMenuItem title={t("shell.sidebar.disconnectTip")} onSelect={() => props.onDisconnect(c)}>
+                                  <UnplugIcon /> {t("shell.sidebar.disconnect")}
+                                </ContextMenuItem>
+                              ) : (
+                                <ContextMenuItem onSelect={() => toggleConn(c)}>
+                                  <PlugIcon /> {t("shell.sidebar.connect")}
+                                </ContextMenuItem>
+                              )}
+                              <ContextMenuItem onSelect={() => props.onTest(c)}>
+                                <PlugZapIcon /> {t("shell.sidebar.testConnection")}
+                              </ContextMenuItem>
+                              <ContextMenuItem onSelect={() => props.onOpenTerminal(c)}>
+                                <SquareTerminalIcon /> {t("shell.sidebar.openTerminal")}
+                              </ContextMenuItem>
+                              <ContextMenuItem onSelect={() => props.onEdit(c)}>
+                                <PencilIcon /> {t("common.edit")}
+                              </ContextMenuItem>
+                              <ContextMenuItem onSelect={() => props.onExpand(c)}>
+                                <RefreshCwIcon /> {t("shell.sidebar.reloadTypes")}
+                              </ContextMenuItem>
+                              <ContextMenuSeparator />
+                              <ContextMenuItem variant="destructive" onSelect={() => props.onDelete(c)}>
+                                <Trash2Icon /> {t("common.delete")}
+                              </ContextMenuItem>
+                            </ContextMenuContent>
+                          </ContextMenu>
+                          {connOpen && (
+                            <div className="pl-6" onContextMenu={(e) => e.preventDefault()}>
+                              {ts?.loading && (
+                                <div className="flex h-7 items-center gap-1.5 pl-3 text-xs text-muted-foreground">
+                                  <LoaderCircleIcon className="size-3 animate-spin" /> {t("shell.sidebar.connecting")}
+                                </div>
+                              )}
+                              {ts?.error && (
+                                <div className="px-3 py-1 text-xs break-words text-destructive" title={ts.error}>
+                                  {ts.error.length > 160 ? ts.error.slice(0, 160) + "…" : ts.error}
+                                </div>
+                              )}
+                              {ts?.items && (
+                                <ConnectionMenu
+                                  items={ts.items.filter((rt) => rt.allowed || showDenied.has(c.id))}
+                                  isOpen={(k) => openCats.has(`${c.id}/${k}`)}
+                                  onToggle={(k) => toggleCat(`${c.id}/${k}`)}
+                                  onOpenResource={(rt) => props.onOpenResource(c, rt)}
+                                  onOpenOverview={() => props.onOpenOverview(c)}
+                                  onOpenHelm={(view) => props.onOpenHelm(c, view)}
+                                />
+                              )}
+                              {ts?.items && ts.items.some((rt) => !rt.allowed && inMenu(rt)) && (
+                                <button
+                                  className="flex h-6 w-full items-center pl-1 text-left text-[11px] text-muted-foreground hover:text-foreground"
+                                  title={t("shell.sidebar.deniedTitle")}
+                                  onClick={() =>
+                                    setShowDenied((s) => {
+                                      const n = new Set(s);
+                                      if (n.has(c.id)) n.delete(c.id);
+                                      else n.add(c.id);
+                                      return n;
+                                    })
+                                  }
+                                >
+                                  {t(showDenied.has(c.id) ? "shell.sidebar.hideDenied" : "shell.sidebar.showDenied", { count: ts.items.filter((rt) => !rt.allowed && inMenu(rt)).length })}
+                                </button>
+                              )}
                             </div>
-                          )}
-                          {ts?.error && (
-                            <div className="px-3 py-1 text-xs break-words text-destructive" title={ts.error}>
-                              {ts.error.length > 160 ? ts.error.slice(0, 160) + "…" : ts.error}
-                            </div>
-                          )}
-                          {ts?.items && (
-                            <ConnectionMenu
-                              items={ts.items.filter((rt) => rt.allowed || showDenied.has(c.id))}
-                              isOpen={(k) => openCats.has(`${c.id}/${k}`)}
-                              onToggle={(k) => toggleCat(`${c.id}/${k}`)}
-                              onOpenResource={(rt) => props.onOpenResource(c, rt)}
-                              onOpenOverview={() => props.onOpenOverview(c)}
-                              onOpenHelm={(view) => props.onOpenHelm(c, view)}
-                            />
-                          )}
-                          {ts?.items && ts.items.some((rt) => !rt.allowed && inMenu(rt)) && (
-                            <button
-                              className="flex h-6 w-full items-center pl-1 text-left text-[11px] text-muted-foreground hover:text-foreground"
-                              title={t("shell.sidebar.deniedTitle")}
-                              onClick={() =>
-                                setShowDenied((s) => {
-                                  const n = new Set(s);
-                                  if (n.has(c.id)) n.delete(c.id);
-                                  else n.add(c.id);
-                                  return n;
-                                })
-                              }
-                            >
-                              {t(showDenied.has(c.id) ? "shell.sidebar.hideDenied" : "shell.sidebar.showDenied", { count: ts.items.filter((rt) => !rt.allowed && inMenu(rt)).length })}
-                            </button>
                           )}
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-          );
-        })}
-      </nav>
+                      );
+                    })}
+                </div>
+              );
+            })}
+          </nav>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem onSelect={props.onNewEnvironment}>
+            <FolderPlusIcon /> {t("shell.environment.create")}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
     </aside>
   );
 }

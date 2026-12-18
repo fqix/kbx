@@ -51,11 +51,11 @@ function normalize(c: Connection): Connection {
   return n;
 }
 
-export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () => void; onSaved: (id: string) => void }) {
+export function ConnectionDialog(props: { initial?: ConnectionView; env?: string; envs: string[]; onClose: () => void; onSaved: (id: string) => void }) {
   const t = useT();
   const editing = !!props.initial;
   const view = props.initial;
-  const [conn, setConn] = useState<Connection>(() => normalize(props.initial ?? { id: "", name: "", mode: "direct", cluster: emptyCluster() }));
+  const [conn, setConn] = useState<Connection>(() => normalize(props.initial ?? { id: "", name: "", env: props.env, mode: "direct", cluster: emptyCluster() }));
   const [secrets, setSecrets] = useState<Secrets>({ token: "", clientKey: "", mcpToken: "", mcpClientKey: "" });
   const [tab, setTab] = useState("basic");
   const [shown, setShown] = useState<View>("form");
@@ -202,7 +202,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; onClose: () 
                   <Input value={conn.name} autoFocus onChange={(e) => set({ name: e.target.value })} />
                 </Field>
                 <Field label={t("connection.dialog.environment")} hint={t("connection.dialog.environmentHint")}>
-                  <SuggestInput id="envs" value={conn.env ?? ""} options={["dev", "test", "staging", "prod"]} onChange={(v) => set({ env: v })} />
+                  <SuggestInput id="envs" value={conn.env ?? ""} options={[...new Set([...props.envs, "dev", "test", "staging", "prod"])]} onChange={(v) => set({ env: v })} />
                 </Field>
               </div>
               <Field label={t("connection.dialog.mode")}>

@@ -9,6 +9,7 @@ import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
 import { ConfirmDeleteDialog } from "@/components/dialogs/ConfirmDeleteDialog";
 import { ConnectionDialog } from "@/components/dialogs/ConnectionDialog";
+import { EnvironmentDialog } from "@/components/dialogs/EnvironmentDialog";
 import { ImportDialog } from "@/components/dialogs/ImportDialog";
 import { SettingsDialog, type SettingsSection } from "@/components/dialogs/SettingsDialog";
 import { AppSidebar, type TypesState } from "@/components/layout/AppSidebar";
@@ -36,7 +37,8 @@ const CHAT_OPEN_KEY = "kbx.chat.open";
 const CHAT_MAX_KEY = "kbx.chat.maximized";
 
 type DialogState =
-  | { kind: "connection"; conn?: ConnectionView }
+  | { kind: "connection"; conn?: ConnectionView; env?: string }
+  | { kind: "environment"; rename?: string }
   | { kind: "import" }
   | { kind: "settings"; section: SettingsSection }
   | { kind: "delete"; conn: ConnectionView }
@@ -47,6 +49,7 @@ export default function App() {
   const { lang, setting: langSetting, setLang } = useI18n();
   const { dark, toggle, theme, setTheme } = useTheme();
   const list = useLoad(() => ConnectionService.List());
+  const envs = useLoad(() => ConnectionService.Environments());
   const secrets = useLoad(() => ConnectionService.Secrets());
   const mcp = useLoad(() => MCPService.Status());
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -91,8 +94,9 @@ export default function App() {
 
   const reload = useCallback(() => {
     void list.reload();
+    void envs.reload();
     void mcp.reload();
-  }, [list, mcp]);
+  }, [list, envs, mcp]);
 
   // drop selection and tabs of connections that are gone
   useEffect(() => {
@@ -242,6 +246,15 @@ export default function App() {
     setDialog(null);
     try {
       await ConnectionService.Delete(c.id);
+      reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const deleteEnvironment = async (name: string) => {
+    try {
+      await ConnectionService.DeleteEnvironment(name);
       reload();
     } catch (e) {
       setError(errorMessage(e));
@@ -417,6 +430,11 @@ export default function App() {
             {sidebarOpen ? (
               <AppSidebar
                 connections={conns}
+                environments={envs.data ?? []}
+                onNewConnection={(env) => setDialog({ kind: "connection", env })}
+                onNewEnvironment={() => setDialog({ kind: "environment" })}
+                onRenameEnvironment={(env) => setDialog({ kind: "environment", rename: env })}
+                onDeleteEnvironment={(env) => void deleteEnvironment(env)}
                 statuses={statuses}
                 selectedId={selected?.id ?? null}
                 onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
@@ -511,6 +529,8 @@ export default function App() {
         {dialog?.kind === "connection" && (
           <ConnectionDialog
             initial={dialog.conn}
+            env={dialog.env}
+            envs={[...(envs.data ?? []), ...conns.flatMap((c) => c.env || [])]}
             onClose={() => setDialog(null)}
             onSaved={(id) => {
               setDialog(null);
@@ -520,6 +540,16 @@ export default function App() {
                 return n;
               });
               openTab({ id: `conn:${id}`, kind: "connection", connId: id });
+              reload();
+            }}
+          />
+        )}
+        {dialog?.kind === "environment" && (
+          <EnvironmentDialog
+            rename={dialog.rename}
+            onClose={() => setDialog(null)}
+            onSaved={() => {
+              setDialog(null);
               reload();
             }}
           />

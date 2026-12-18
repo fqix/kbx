@@ -19,10 +19,32 @@ import * as model$0 from "../model/models.js";
 import * as $models from "./models.js";
 
 /**
+ * CreateEnvironment adds an environment without connections.
+ */
+export function CreateEnvironment(name: string): $CancellablePromise<void> {
+    return $Call.ByID(3089322448, name);
+}
+
+/**
  * Delete removes a connection, its secrets and its MCP settings.
  */
 export function Delete(id: string): $CancellablePromise<void> {
     return $Call.ByID(793629388, id);
+}
+
+/**
+ * DeleteEnvironment removes an environment that has no connections.
+ */
+export function DeleteEnvironment(name: string): $CancellablePromise<void> {
+    return $Call.ByID(1553174829, name);
+}
+
+/**
+ * Environments returns the environments the user created, in that order;
+ * connections may name others.
+ */
+export function Environments(): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3350796657);
 }
 
 /**
@@ -70,6 +92,13 @@ export function ParseSource(text: string, base: model$0.Connection): $Cancellabl
  */
 export function PickKubeconfig(): $CancellablePromise<string> {
     return $Call.ByID(538418645);
+}
+
+/**
+ * RenameEnvironment renames an environment and moves its connections along.
+ */
+export function RenameEnvironment(name: string, newName: string): $CancellablePromise<void> {
+    return $Call.ByID(842253050, name, newName);
 }
 
 /**
