@@ -101,11 +101,17 @@ export default function App() {
     setActiveTab(t.id);
     setSelectedId(t.connId);
   };
-  const closeTab = (id: string) => {
+  // closeTabs closes the given tabs. If the active one goes, the anchor (the tab
+  // the action came from) takes over when it stays open, else its neighbour.
+  const closeTabs = (ids: string[], anchor?: string) => {
+    const drop = new Set(ids);
     setTabs((ts) => {
-      const i = ts.findIndex((t) => t.id === id);
-      const next = ts.filter((t) => t.id !== id);
-      if (id === activeTab) setActiveTab(next.length ? next[Math.min(i, next.length - 1)].id : null);
+      const next = ts.filter((t) => !drop.has(t.id));
+      if (activeTab && drop.has(activeTab)) {
+        const i = ts.findIndex((t) => t.id === activeTab);
+        const keep = anchor && !drop.has(anchor) ? anchor : null;
+        setActiveTab(keep ?? (next.length ? next[Math.min(i, next.length - 1)].id : null));
+      }
       return next;
     });
   };
@@ -350,7 +356,7 @@ export default function App() {
                   {notice && <Notice kind="info">{notice}</Notice>}
                 </div>
               ) : null}
-              <AppTabBar tabs={tabs} activeId={activeTab} connections={conns} onActivate={setActiveTab} onClose={closeTab} />
+              <AppTabBar tabs={tabs} activeId={activeTab} connections={conns} onActivate={setActiveTab} onClose={closeTabs} />
               <div hidden={panelOpen && panelMax} className="relative min-h-0 flex-1">
                 {active ? (
                   renderTab(active)
