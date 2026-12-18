@@ -164,7 +164,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
 
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
-      <DialogContent className="h-[640px] sm:max-w-[760px]" onInteractOutside={(e) => e.preventDefault()}>
+      <DialogContent className="h-[540px] sm:max-w-[640px]" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{editing ? t("connection.dialog.editTitle", { name: view!.name }) : t("connection.dialog.newTitle")}</DialogTitle>
         </DialogHeader>

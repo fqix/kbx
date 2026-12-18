@@ -54,7 +54,7 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
 
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
-      <DialogContent className="sm:max-w-[760px]">
+      <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>{t("connection.import.title")}</DialogTitle>
           <DialogDescription>{t("connection.import.description")}</DialogDescription>
