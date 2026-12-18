@@ -368,10 +368,11 @@ func nodeStats(nodes []corev1.Node) (st NodeStats, cpu, mem [2]float64) {
 }
 
 // podRequests sums the CPU (cores) and memory (bytes) requests and limits of
-// the pods that hold resources (not finished), as [requests, limits].
+// the pods that hold resources on a node (scheduled and not finished), as
+// [requests, limits].
 func podRequests(pods []corev1.Pod) (cpu, mem [2]float64) {
 	for _, p := range pods {
-		if p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed {
+		if p.Spec.NodeName == "" || p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed {
 			continue
 		}
 		req, lim := podResources(p)

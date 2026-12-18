@@ -26,6 +26,7 @@ func TestPodRequests(t *testing.T) {
 	pods := []corev1.Pod{
 		{ // app containers add up; the init container is smaller and ignored
 			Spec: corev1.PodSpec{
+				NodeName:       "n1",
 				InitContainers: []corev1.Container{{Resources: corev1.ResourceRequirements{Requests: res("100m", "")}}},
 				Containers: []corev1.Container{
 					{Resources: corev1.ResourceRequirements{Requests: res("250m", "64Mi"), Limits: res("1", "128Mi")}},
@@ -34,8 +35,9 @@ func TestPodRequests(t *testing.T) {
 			},
 			Status: corev1.PodStatus{Phase: corev1.PodRunning},
 		},
-		{ // a large init container sets the request; a sidecar adds to everything
+		{ // a large init container sets the request; a sidecar adds to everything (pending but bound to a node)
 			Spec: corev1.PodSpec{
+				NodeName: "n1",
 				InitContainers: []corev1.Container{
 					{RestartPolicy: &always, Resources: corev1.ResourceRequirements{Requests: res("100m", "")}},
 					{Resources: corev1.ResourceRequirements{Requests: res("2", "")}},
@@ -45,8 +47,12 @@ func TestPodRequests(t *testing.T) {
 			},
 			Status: corev1.PodStatus{Phase: corev1.PodPending},
 		},
+		{ // pods not scheduled yet hold nothing on any node
+			Spec:   corev1.PodSpec{Containers: []corev1.Container{{Resources: corev1.ResourceRequirements{Requests: res("64", "1Gi"), Limits: res("64", "1Gi")}}}},
+			Status: corev1.PodStatus{Phase: corev1.PodPending},
+		},
 		{ // finished pods hold nothing
-			Spec:   corev1.PodSpec{Containers: []corev1.Container{{Resources: corev1.ResourceRequirements{Requests: res("8", "8Gi")}}}},
+			Spec:   corev1.PodSpec{NodeName: "n1", Containers: []corev1.Container{{Resources: corev1.ResourceRequirements{Requests: res("8", "8Gi")}}}},
 			Status: corev1.PodStatus{Phase: corev1.PodSucceeded},
 		},
 	}
