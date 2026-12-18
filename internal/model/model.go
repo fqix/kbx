@@ -7,7 +7,6 @@ import "slices"
 const (
 	ModeDirect    = "direct"
 	ModeSSHTunnel = "ssh-tunnel" // like direct, through port forwarding of an SSH host
-	ModeSSHRemote = "ssh-remote"
 )
 
 // Auth types
@@ -15,12 +14,6 @@ const (
 	AuthToken      = "token"
 	AuthClientCert = "client_cert"
 	AuthExec       = "exec"
-)
-
-// Where the agent gets cluster credentials in remote modes
-const (
-	CredRemoteKubeconfig = "remote_kubeconfig"
-	CredKbx              = "kbx"
 )
 
 // SecretRef is the ID of an entry in secrets.json; empty means unset.
@@ -40,7 +33,6 @@ type Connection struct {
 	Cluster *ClusterAccess `json:"cluster,omitempty"`
 	MCPAuth *AuthConfig    `json:"mcp_auth,omitempty"` // optional: credentials for kbx-mcp only (e.g. a read-only ServiceAccount)
 	SSH     *SSHTarget     `json:"ssh,omitempty"`
-	Remote  *RemoteKube    `json:"remote,omitempty"`
 
 	Prometheus *PrometheusConfig `json:"prometheus,omitempty"` // where the cluster's Prometheus is; nil looks for it
 	Synced     *SyncSource       `json:"synced,omitempty"`     // set on connections kept in step with a kubeconfig file
@@ -113,24 +105,12 @@ type EnvVar struct {
 	Value string `json:"value"`
 }
 
-// SSHTarget is the remote host for ssh-remote and ssh-tunnel mode.
+// SSHTarget is the remote host for ssh-tunnel mode.
 type SSHTarget struct {
 	Host         string   `json:"host"`
 	Port         int      `json:"port,omitempty"`
 	ProxyCommand string   `json:"proxy_command,omitempty"` // connects ssh to the host, like in ssh_config; empty uses the ssh config
 	ExtraArgs    []string `json:"extra_args,omitempty"`
-}
-
-// RemoteKube describes the credentials the remote agent uses to reach the cluster.
-type RemoteKube struct {
-	CredSource     string `json:"cred_source"`
-	Context        string `json:"context,omitempty"`
-	KubeconfigPath string `json:"kubeconfig_path,omitempty"`
-}
-
-// IsRemote reports whether the connection goes through a remote agent.
-func (c *Connection) IsRemote() bool {
-	return c.Mode == ModeSSHRemote
 }
 
 // Kinds of model service the AI chat can use, besides the agent CLIs (see chat.Agents)

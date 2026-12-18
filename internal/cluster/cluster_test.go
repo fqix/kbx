@@ -9,14 +9,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/store"
 )
 
@@ -84,27 +82,6 @@ func TestExecInteractiveMode(t *testing.T) {
 	}
 }
 
-func TestRemoteContext(t *testing.T) {
-	sec := memSecrets{"t1": []byte("tok")}
-	c := model.Connection{ID: "c1", Name: "x", Mode: model.ModeSSHRemote, Production: true,
-		Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig, Context: "prod"}}
-	cc, err := RemoteContext(&c, sec, false)
-	if err != nil || cc.Context != "prod" || !cc.ReadOnly {
-		t.Fatalf("production connections should be read-only: %+v %v", cc, err)
-	}
-	c.Production = false
-	c.Remote.CredSource = model.CredKbx
-	c.Cluster = &model.ClusterAccess{Server: "https://a", Auth: model.AuthConfig{Type: model.AuthToken, TokenRef: "t1"}}
-	cc, err = RemoteContext(&c, sec, false)
-	if err != nil || cc.Token != "tok" || cc.ReadOnly {
-		t.Fatalf("kbx credentials should be passed to the agent: %+v %v", cc, err)
-	}
-	c.Cluster.Auth = model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "x"}}
-	if _, err := RemoteContext(&c, sec, false); err == nil {
-		t.Fatal("kbx-held credentials in remote modes should not support exec plugins")
-	}
-}
-
 func TestFactoryDirect(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok" {
@@ -151,14 +128,6 @@ func TestFactoryDirect(t *testing.T) {
 	}
 	if _, err := f.Get("nope"); err == nil {
 		t.Fatal("a missing connection should be an error")
-	}
-}
-
-func TestRemoteRestConfig(t *testing.T) {
-	rc := RemoteRestConfig("c1", http.DefaultTransport)
-	u, _ := url.Parse(rc.Host)
-	if !strings.HasSuffix(u.Path, "/k8s/c1") {
-		t.Fatalf("wrong path prefix: %s", rc.Host)
 	}
 }
 
@@ -230,28 +199,14 @@ func TestDisconnectDirect(t *testing.T) {
 	f.Disconnect("unknown")()
 }
 
-// Connections on the same remote host share a session, which closes with the last one.
-func TestDisconnectSharedSession(t *testing.T) {
-	conn := func(id string) model.Connection {
-		return model.Connection{ID: id, Name: id, Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "h"}, Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig, Context: id}}
-	}
-	f := NewFactory(&store.Config{Connections: []model.Connection{conn("a"), conn("b")}}, Options{Secrets: memSecrets{}, Dist: &remote.Dist{}})
-	a, err := f.Get("a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b, err := f.Get("b"); err != nil || b.remote != a.remote {
-		t.Fatalf("want one session for both: %v", err)
-	}
-	f.Disconnect("a")()
-	if len(f.remotes) != 1 {
-		t.Fatal("the session must stay while b uses it")
-	}
-	f.Disconnect("b")()
-	if len(f.remotes) != 0 {
-		t.Fatal("the session should go with its last connection")
-	}
-	if err := a.Warm(context.Background()); err == nil || !strings.Contains(err.Error(), "session was closed") {
-		t.Fatalf("a closed session must not be opened again: %v", err)
+// A connection saved with a mode this version does not know must not fall back
+// to a direct one, which would send its credentials another way.
+func TestUnknownMode(t *testing.T) {
+	cfg := &store.Config{Connections: []model.Connection{{ID: "a", Mode: "ssh-remote", Cluster: &model.ClusterAccess{
+		Server: "https://127.0.0.1:1", Auth: model.AuthConfig{Type: model.AuthToken, TokenRef: "t1"},
+	}}}}
+	_, err := NewFactory(cfg, Options{Secrets: memSecrets{"t1": []byte("tok")}}).Get("a")
+	if err == nil || !strings.Contains(err.Error(), `unknown mode "ssh-remote"`) {
+		t.Fatalf("want the mode refused, got %v", err)
 	}
 }

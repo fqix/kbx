@@ -5,7 +5,7 @@ import { LoaderCircleIcon, PlugZapIcon } from "lucide-react";
 import { ConnectionService, errorMessage, type Connection, type PastedContext, type SaveInput, type TestResult } from "@/api";
 import { Field, Notice, SuggestInput } from "@/components/common";
 import { YamlEditor } from "@/components/common/YamlEditor";
-import { AgentCredentials, DraftTest, HostFields, RoutePicker, useModeOptions, usesAgent } from "@/components/dialogs/ConnectionTarget";
+import { DraftTest, HostFields, RoutePicker, useModeOptions } from "@/components/dialogs/ConnectionTarget";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -46,7 +46,6 @@ export function NewConnectionDialog(props: { env?: string; envs: string[]; onClo
     env: props.env,
     mode: "direct",
     ssh: { host: "" },
-    remote: { cred_source: "kbx" },
   });
   const [route, setRoute] = useState<Route>("direct");
   const [socks, setSocks] = useState(""); // the proxy's address
@@ -54,17 +53,16 @@ export function NewConnectionDialog(props: { env?: string; envs: string[]; onClo
   const [saving, setSaving] = useState(false);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const testOp = useProgressOp();
-  const [direct, ...sshModes] = useModeOptions();
+  const [direct, sshTunnel] = useModeOptions();
   const routes: { value: Route; label: string; hint: string }[] = [
     { ...direct, label: t("connection.new.noTunnel") },
     { value: "socks5", label: t("connection.new.socks5"), hint: t("connection.new.socks5Hint") },
-    ...sshModes,
+    sshTunnel,
   ];
 
   const set = (patch: Partial<Connection>) => setConn((c) => ({ ...c, ...patch }));
-  const pasted = !usesAgent(conn.mode) || conn.remote?.cred_source === "kbx"; // the credentials are in the text
   const context = pick(contexts, chosen);
-  const shownName = name ?? (pasted ? (context?.context ?? "") : "");
+  const shownName = name ?? context?.context ?? "";
 
   // read the text once typing pauses
   useEffect(() => {
@@ -95,17 +93,10 @@ export function NewConnectionDialog(props: { env?: string; envs: string[]; onClo
   }, [text]);
 
   const input = async (): Promise<SaveInput> => {
-    const agent = usesAgent(conn.mode);
-    const target: Connection = {
-      ...conn,
-      ssh: conn.mode === "direct" ? null : conn.ssh,
-      remote: agent ? conn.remote : null,
-    };
-    if (!pasted) return { connection: { ...target, name: shownName } };
     const c = pick((await ConnectionService.ReadKubeconfig(latest.current)) ?? [], chosen);
     if (!c) throw new Error(t("connection.new.empty"));
     if (c.unsupported) throw new Error(`${c.context}: ${c.unsupported}`);
-    const connection: Connection = { ...c.input.connection, ...target, name: name ?? c.context };
+    const connection: Connection = { ...c.input.connection, ...conn, ssh: conn.mode === "direct" ? null : conn.ssh, name: name ?? c.context };
     if (route === "socks5") {
       const addr = socks.trim();
       if (!addr) throw new Error(t("connection.new.socks5Empty"));
@@ -144,8 +135,7 @@ export function NewConnectionDialog(props: { env?: string; envs: string[]; onClo
         </DialogHeader>
 
         <div className="-mr-2 flex min-h-0 flex-col gap-4 overflow-y-auto pr-2">
-          {/* hidden, not removed: the text stays when the credentials come from the remote host for a moment */}
-          <div className={pasted ? "flex flex-col gap-2" : "hidden"}>
+          <div className="flex flex-col gap-2">
             <Field label={t("connection.new.kubeconfig")} hint={t("connection.new.kubeconfigHint")}>
               <YamlEditor
                 className="h-44 rounded-md border"
@@ -204,7 +194,6 @@ export function NewConnectionDialog(props: { env?: string; envs: string[]; onClo
             </Field>
           )}
           <HostFields conn={conn} set={set} />
-          {usesAgent(conn.mode) && <AgentCredentials conn={conn} set={set} kbxLabel={t("connection.new.credPasted")} />}
 
           <div className="grid grid-cols-2 gap-4">
             <Field label={t("connection.dialog.name")}>

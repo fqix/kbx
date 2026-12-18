@@ -19,8 +19,8 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx
 
 ## Why kbx
 
-- **Reaches clusters only a bastion can reach.** kbx goes through the SSH host you already use. Nothing new listens on the network, and the kubeconfig can stay on that host.
-- **Safe to point at production.** Mark a connection as production and it is read-only everywhere: in the app, at the remote agent, in kbx's terminals and for AI agents.
+- **Reaches clusters only a bastion can reach.** kbx goes through the SSH host you already use. Nothing is installed there, and nothing new listens on the network.
+- **Safe to point at production.** Mark a connection as production and it is read-only everywhere: in the app, in kbx's terminals and for AI agents.
 - **AI agents on your terms.** Claude Code, Codex, Copilot and other MCP clients see only the connections you expose, read-only unless you turn on write tools.
 - **Ask about your clusters in the app.** The AI chat uses the Claude Code, Codex, Antigravity CLI or opencode already on your computer, an Anthropic API key, or your own OpenAI-compatible model. It sees only the connections you expose to it, starts in a read-only plan mode, and in execute mode shows you a preview of every change to confirm. Several chats can run at once, and you can attach files and screenshots.
 
@@ -116,15 +116,11 @@ flowchart LR
     ai["AI agent"] --> mcp["kbx-mcp"]
   end
   subgraph remote["SSH host"]
-    agent["kbx-agent"]
     fwd["port forwarding"]
   end
   api[("Kubernetes API")]
-  gui -- "ssh" --> agent
-  mcp -- "ssh" --> agent
   gui -- "ssh" --> fwd
   mcp -- "ssh" --> fwd
-  agent --> api
   fwd --> api
   gui -- "direct" --> api
   mcp -- "direct" --> api
@@ -134,9 +130,8 @@ flowchart LR
 |---|---|---|
 | `direct` | kbx talks to the API server, through a SOCKS5 or HTTP proxy if you set one | Imported from a kubeconfig |
 | `ssh-tunnel` | Through the port forwarding of an SSH host, like a jump host | Imported from a kubeconfig |
-| `ssh-remote` | Through `kbx-agent` on an SSH host | The kubeconfig on that host, or an imported one |
 
-Both SSH modes use the system `ssh` with your config, keys and jump hosts; a `ProxyCommand` can be set per connection. With `ssh-tunnel` nothing runs on the host. With `ssh-remote` kbx starts a small agent, `kbx-agent`, there over your own session and speaks HTTP/2 to it over that session's standard input and output.
+`ssh-tunnel` uses the system `ssh` with your config, keys and jump hosts; a `ProxyCommand` can be set per connection. Nothing runs on the host, and it only sees the encrypted traffic to the API server.
 
 ## Security model
 

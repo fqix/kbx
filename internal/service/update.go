@@ -70,8 +70,8 @@ type UpdateBytes struct {
 
 // UpdateService checks for new versions of kbx and installs them in place:
 // the Wails updater swaps the app (or executable) and restarts it; on Linux
-// and Windows kbx first installs the agent packages and kbx-mcp that sit
-// next to the executable.
+// and Windows kbx first installs the kbx-mcp that sits next to the
+// executable.
 type UpdateService struct {
 	core  *Core
 	every time.Duration // time between automatic checks
@@ -266,7 +266,7 @@ func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.P
 	if s.platform != "darwin" && len(files) > 0 {
 		s.setStage("files")
 		if err := update.InstallFiles(ctx, s.client, files, s.core.opts.BundleDir, pub); err != nil {
-			return fmt.Errorf("update agent packages and kbx-mcp: %w", err)
+			return fmt.Errorf("update kbx-mcp: %w", err)
 		}
 	}
 	s.setStage("restart")
@@ -378,8 +378,8 @@ func RunUpdateChecks(ctx context.Context, s *UpdateService) {
 	}
 }
 
-// RefreshInstalledMCP brings ~/.kbx/bin/kbx-mcp and ~/.kbx/agent up to this
-// version after an update, if kbx-mcp was installed and differs. A failure
+// RefreshInstalledMCP brings ~/.kbx/bin/kbx-mcp up to this version after an
+// update, if kbx-mcp was installed and differs. A failure
 // (kbx-mcp running on Windows) is left for the About page to show.
 func RefreshInstalledMCP(m *MCPService) error {
 	m.install.Lock()
@@ -390,25 +390,4 @@ func RefreshInstalledMCP(m *MCPService) error {
 	}
 	_, err := m.installLocked()
 	return err
-}
-
-// CleanOldAgentPackages removes agent packages of other versions from the
-// directory next to the executable once this version's are there (Linux and
-// Windows updates add the new ones beside the old). Not on macOS, where the
-// packages live in the signed app bundle and an update replaces them all.
-func CleanOldAgentPackages(goos, bundleDir, version string) {
-	if goos == "darwin" {
-		return
-	}
-	dir := filepath.Join(bundleDir, "agent")
-	own, _ := filepath.Glob(filepath.Join(dir, "kbx-agent-"+version+"-linux-*.gz"))
-	if len(own) == 0 {
-		return
-	}
-	all, _ := filepath.Glob(filepath.Join(dir, "kbx-agent-*-linux-*.gz"))
-	for _, p := range all {
-		if !strings.HasPrefix(filepath.Base(p), "kbx-agent-"+version+"-linux-") {
-			_ = os.Remove(p) // a leftover package is harmless
-		}
-	}
 }

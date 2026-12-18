@@ -155,7 +155,7 @@ func (s *BrowseService) terminal(id string) (*stream, error) {
 }
 
 // notProduction refuses exec and port-forward on production connections,
-// which are read-only everywhere (remote agents refuse them too).
+// which are read-only everywhere.
 func (s *BrowseService) notProduction(connID string) error {
 	cfg, err := s.core.load()
 	if err != nil {

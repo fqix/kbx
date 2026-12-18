@@ -231,10 +231,6 @@ function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: ()
           {status.installed && !status.version_matches && <Badge>{t("settings.about.differs")}</Badge>}
           <code className="selectable font-mono text-xs text-muted-foreground">{status.path}</code>
         </div>
-        <div className="flex items-center gap-2">
-          {t("settings.about.agentPackages")} {status.agents_found ? <Badge variant="success">{t("settings.about.found")}</Badge> : <Badge variant="destructive">{t("settings.about.missing")}</Badge>}
-          <code className="selectable font-mono text-xs text-muted-foreground">{status.agent_dir}</code>
-        </div>
         {status.error && <Notice kind="warning">{status.error}</Notice>}
         {status.can_install && needsInstall && (
           <div className="flex items-center gap-2">

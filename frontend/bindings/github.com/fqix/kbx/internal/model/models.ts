@@ -228,7 +228,6 @@ export interface Connection {
      */
     "mcp_auth"?: AuthConfig | null;
     "ssh"?: SSHTarget | null;
-    "remote"?: RemoteKube | null;
 
     /**
      * where the cluster's Prometheus is; nil looks for it
@@ -316,16 +315,7 @@ export interface PrometheusConfig {
 }
 
 /**
- * RemoteKube describes the credentials the remote agent uses to reach the cluster.
- */
-export interface RemoteKube {
-    "cred_source": string;
-    "context"?: string;
-    "kubeconfig_path"?: string;
-}
-
-/**
- * SSHTarget is the remote host for ssh-remote and ssh-tunnel mode.
+ * SSHTarget is the remote host for ssh-tunnel mode.
  */
 export interface SSHTarget {
     "host": string;

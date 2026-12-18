@@ -1,4 +1,4 @@
-package agent
+package service
 
 import (
 	"net/http"
@@ -25,9 +25,8 @@ var reviewPaths = map[string]bool{
 // endpoints, under an optional route prefix.
 var promQuery = regexp.MustCompile(`^/api/v1/namespaces/[a-z0-9-]+/services/[a-z0-9.:-]+/proxy(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*/api/v1/(query|query_range)$`)
 
-// ReadOnlyViolation reports why a request is denied on a read-only connection, or "" if it is allowed.
-// apiPath is the API path with the /k8s/<id> prefix removed.
-func ReadOnlyViolation(r *http.Request, apiPath string) string {
+// readOnlyViolation reports why a request is denied on a read-only connection, or "" if it is allowed.
+func readOnlyViolation(r *http.Request, apiPath string) string {
 	if r.Method == http.MethodPost && reviewPaths[apiPath] && r.URL.RawQuery == "" {
 		return ""
 	}

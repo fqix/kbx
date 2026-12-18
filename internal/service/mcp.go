@@ -116,8 +116,6 @@ type MCPStatus struct {
 	Installed      bool   `json:"installed"`
 	Version        string `json:"version,omitempty"`
 	VersionMatches bool   `json:"version_matches"`
-	AgentDir       string `json:"agent_dir"`
-	AgentsFound    bool   `json:"agents_found"`
 	// Clients are the AI agents kbx-mcp can be registered with.
 	Clients    []MCPClient `json:"clients"`
 	Error      string      `json:"error,omitempty"`
@@ -126,7 +124,7 @@ type MCPStatus struct {
 	CanInstall bool `json:"can_install"`
 }
 
-// Status checks ~/.kbx/bin/kbx-mcp and the agent packages; it changes nothing.
+// Status checks ~/.kbx/bin/kbx-mcp; it changes nothing.
 func (s *MCPService) Status() MCPStatus {
 	s.install.Lock()
 	defer s.install.Unlock()
@@ -135,14 +133,9 @@ func (s *MCPService) Status() MCPStatus {
 
 func (s *MCPService) statusLocked() MCPStatus {
 	st := MCPStatus{
-		Path:        filepath.Join(s.core.opts.Home, ".kbx", "bin", exeName("kbx-mcp")),
-		AgentDir:    filepath.Join(s.core.opts.Home, ".kbx", "agent"),
-		AgentsFound: s.core.opts.Dist != nil,
-		AppVersion:  s.core.opts.Version,
-		CanInstall:  s.core.bundledMCP() != "",
-	}
-	if s.core.opts.Dist != nil {
-		st.AgentDir = s.core.opts.Dist.Dir
+		Path:       filepath.Join(s.core.opts.Home, ".kbx", "bin", exeName("kbx-mcp")),
+		AppVersion: s.core.opts.Version,
+		CanInstall: s.core.bundledMCP() != "",
 	}
 	st.Clients = mcpClients(st.Path, runtime.GOOS)
 	if _, err := os.Stat(st.Path); err != nil {

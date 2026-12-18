@@ -24,9 +24,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # The desktop app bundles the agent packages and kbx-mcp published by the
-  # cli job, so a remote host downloading the agent gets the same bytes the
-  # app checks the sha256 of.
+  # The desktop app bundles the kbx-mcp published by the cli job.
   gui:
     needs: cli
     strategy:
@@ -74,8 +72,7 @@ jobs:
         run: |
           VERSION=${GITHUB_REF_NAME#v}
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          mkdir -p rel/agent
-          gh release download "$GITHUB_REF_NAME" -p "kbx-agent-$VERSION-linux-*.gz" -D rel/agent
+          mkdir -p rel
           gh release download "$GITHUB_REF_NAME" -p "kbx-mcp_${VERSION}_*" -D rel
       - name: macOS app
         if: matrix.target == 'macos'
@@ -84,20 +81,20 @@ jobs:
             mkdir -p "rel/mcp-$arch" && tar -xzf "rel/kbx-mcp_${VERSION}_darwin_${arch}.tar.gz" -C "rel/mcp-$arch"
           done
           lipo -create -output rel/kbx-mcp rel/mcp-amd64/kbx-mcp rel/mcp-arm64/kbx-mcp
-          KBX_AGENT_PKG_DIR=rel/agent KBX_MCP_BIN=rel/kbx-mcp scripts/package-macos.sh "$VERSION"
+          KBX_MCP_BIN=rel/kbx-mcp scripts/package-macos.sh "$VERSION"
           gh release upload "$GITHUB_REF_NAME" "dist/package/kbx-$VERSION-macos-universal.dmg" \
             "dist/package/kbx-$VERSION-macos-universal.app.zip"
       - name: Linux packages
         if: matrix.target == 'linux'
         run: |
-          KBX_AGENT_PKG_DIR=rel/agent KBX_MCP_DIR=rel scripts/package-linux.sh "$VERSION" "${{ matrix.arch }}"
+          KBX_MCP_DIR=rel scripts/package-linux.sh "$VERSION" "${{ matrix.arch }}"
           name="dist/package/kbx-$VERSION-linux-${{ matrix.arch }}"
           gh release upload "$GITHUB_REF_NAME" "$name.deb" "$name.rpm" "$name.tar.gz" "$name-update.tar.gz" \
             "dist/package/kbx-mcp-$VERSION-linux-${{ matrix.arch }}"
       - name: Windows packages
         if: matrix.target == 'windows'
         run: |
-          KBX_AGENT_PKG_DIR=rel/agent KBX_MCP_DIR=rel scripts/package-windows.sh "$VERSION" "${{ matrix.arch }}"
+          KBX_MCP_DIR=rel scripts/package-windows.sh "$VERSION" "${{ matrix.arch }}"
           name="dist/package/kbx-$VERSION-windows-${{ matrix.arch }}"
           gh release upload "$GITHUB_REF_NAME" "$name-setup.exe" "$name.zip" "$name-update.zip" \
             "dist/package/kbx-mcp-$VERSION-windows-${{ matrix.arch }}.exe"
@@ -143,7 +140,7 @@ jobs:
           mkdir -p rel
           gh release download "$GITHUB_REF_NAME" -D rel \
             -p "kbx-$VERSION-*-update.*" -p "kbx-$VERSION-macos-universal.app.zip" \
-            -p "kbx-mcp-$VERSION-*" -p "kbx-agent-$VERSION-linux-*.gz"
+            -p "kbx-mcp-$VERSION-*"
           gh release view "$GITHUB_REF_NAME" --json body -q .body > notes.md
           go run ./scripts/update-manifest manifest -version "$VERSION" -dir rel -notes notes.md \
             -url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" -out kbx-update.json

@@ -14,7 +14,7 @@ import {
 } from "@/api";
 import { Field, Notice, SuggestInput } from "@/components/common";
 import { YamlEditor } from "@/components/common/YamlEditor";
-import { AgentCredentials, DraftTest, HostFields, RoutePicker, useModeOptions, usesAgent } from "@/components/dialogs/ConnectionTarget";
+import { DraftTest, HostFields, RoutePicker, useModeOptions } from "@/components/dialogs/ConnectionTarget";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,7 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useProgressOp } from "@/hooks";
 import { useT } from "@/i18n";
-import { AUTH_LABELS, type AuthType, type Mode } from "@/types";
+import { AUTH_LABELS, AUTH_TYPES, type Mode } from "@/types";
 import { base64ToText, cn, joinList, splitList, textToBase64 } from "@/utils";
 import { connLabel } from "@/utils/connection";
 
@@ -41,15 +41,11 @@ type View = "form" | "yaml" | "json";
 
 const emptyCluster = (): ClusterAccess => ({ server: "", auth: { type: "token" } });
 
-// Whether kbx keeps the cluster settings, rather than the remote host.
-const holdsCluster = (c: Connection) => !usesAgent(c.mode) || c.remote?.cred_source === "kbx";
-
 // Fills in the sub-objects a mode needs so the form can bind to them.
 function normalize(c: Connection): Connection {
   const n: Connection = { ...c };
   if (n.mode !== "direct") n.ssh = n.ssh ?? { host: "" };
-  if (usesAgent(n.mode)) n.remote = n.remote ?? { cred_source: "remote_kubeconfig" };
-  if (holdsCluster(n)) n.cluster = n.cluster ?? emptyCluster();
+  n.cluster = n.cluster ?? emptyCluster();
   return n;
 }
 
@@ -79,7 +75,6 @@ export function ConnectionDialog(props: { initial: ConnectionView; envs: string[
     setConn((c) => ({ ...c, mcp_auth: patch === null ? null : { ...(c.mcp_auth ?? { type: "token" }), ...patch } }));
 
   const mode = conn.mode as Mode;
-  const usesCluster = holdsCluster(conn);
   const cluster = conn.cluster ?? emptyCluster();
   const edit = (text: string) => {
     latest.current = text;
@@ -155,8 +150,8 @@ export function ConnectionDialog(props: { initial: ConnectionView; envs: string[
               <TabsList>
                 <TabsTrigger value="basic">{t("connection.dialog.tabBasic")}</TabsTrigger>
                 <TabsTrigger value="access">{t("connection.dialog.tabAccess")}</TabsTrigger>
-                {usesCluster && <TabsTrigger value="cluster">{t("connection.dialog.tabCluster")}</TabsTrigger>}
-                {usesCluster && <TabsTrigger value="mcp">{t("connection.dialog.tabMCP")}</TabsTrigger>}
+                <TabsTrigger value="cluster">{t("connection.dialog.tabCluster")}</TabsTrigger>
+                <TabsTrigger value="mcp">{t("connection.dialog.tabMCP")}</TabsTrigger>
               </TabsList>
             ) : (
               <span className="text-xs text-muted-foreground">{t("connection.dialog.sourceHint")}</span>
@@ -230,103 +225,93 @@ export function ConnectionDialog(props: { initial: ConnectionView; envs: string[
             <TabsContent value="access" className="flex flex-col gap-4">
               {mode === "direct" && <Notice kind="info">{t("connection.dialog.directNotice")}</Notice>}
               <HostFields conn={conn} set={set} />
-              {usesAgent(mode) && (
+            </TabsContent>
+
+            <TabsContent value="cluster" className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Field label={t("connection.dialog.apiServer")}>
+                  <Input value={cluster.server} placeholder="https://host:6443" onChange={(e) => setCluster({ server: e.target.value })} />
+                </Field>
+                <Field label={t("connection.dialog.tlsServerName")} hint={t("connection.dialog.tlsServerNameHint")}>
+                  <Input value={cluster.tls_server_name ?? ""} onChange={(e) => setCluster({ tls_server_name: e.target.value })} />
+                </Field>
+              </div>
+              <Field label={t("connection.dialog.ca")}>
+                <Textarea rows={3} value={base64ToText(cluster.ca_data)} onChange={(e) => setCluster({ ca_data: textToBase64(e.target.value) })} />
+              </Field>
+              <Label className="font-normal">
+                <Checkbox checked={!!cluster.insecure_skip_tls} onCheckedChange={(v) => setCluster({ insecure_skip_tls: v === true })} />
+                {t("connection.dialog.skipTLS")}
+              </Label>
+              {mode === "direct" && (
+                <div className="grid grid-cols-2 gap-4">
+                  <Field label={t("connection.dialog.proxyURL")} hint={t("connection.dialog.proxyURLHint")}>
+                    <Input value={cluster.proxy_url ?? ""} onChange={(e) => setCluster({ proxy_url: e.target.value })} />
+                  </Field>
+                  <div className="flex items-end pb-2">
+                    <Label className="font-normal">
+                      <Checkbox checked={!!cluster.use_env_proxy} onCheckedChange={(v) => setCluster({ use_env_proxy: v === true })} />
+                      {t("connection.dialog.envProxy")}
+                    </Label>
+                  </div>
+                </div>
+              )}
+              <Field label={t("connection.dialog.authentication")}>
+                <Select value={cluster.auth.type} onValueChange={(v) => setAuth({ type: v })}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {AUTH_TYPES.map((a) => (
+                      <SelectItem key={a} value={a}>
+                        {AUTH_LABELS[a]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <AuthFields
+                auth={cluster.auth}
+                onChange={setAuth}
+                token={secrets.token}
+                clientKey={secrets.clientKey}
+                onSecrets={(token, clientKey) => setSecrets((s) => ({ ...s, token, clientKey }))}
+                tokenHint={keepHint(view.has_token)}
+                keyHint={keepHint(view.has_key)}
+              />
+            </TabsContent>
+
+            <TabsContent value="mcp" className="flex flex-col gap-4">
+              <Notice kind="info">{t("connection.dialog.mcpNotice")}</Notice>
+              <Label className="font-normal">
+                <Switch checked={!!conn.mcp_auth} onCheckedChange={(v) => setMCPAuth(v ? { type: "token" } : null)} />
+                {t("connection.dialog.mcpSeparate")}
+              </Label>
+              {conn.mcp_auth && (
                 <>
-                  <AgentCredentials conn={conn} set={set} kbxLabel={t("connection.dialog.credKbx")} />
-                  {conn.remote?.cred_source === "kbx" && <Notice kind="info">{t("connection.dialog.kbxCredNotice")}</Notice>}
+                  <Field label={t("connection.dialog.mcpAuthentication")}>
+                    <Select value={conn.mcp_auth.type} onValueChange={(v) => setMCPAuth({ type: v })}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="token">{AUTH_LABELS.token}</SelectItem>
+                        <SelectItem value="client_cert">{AUTH_LABELS.client_cert}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <AuthFields
+                    auth={conn.mcp_auth}
+                    onChange={(p) => setMCPAuth(p)}
+                    token={secrets.mcpToken}
+                    clientKey={secrets.mcpClientKey}
+                    onSecrets={(mcpToken, mcpClientKey) => setSecrets((s) => ({ ...s, mcpToken, mcpClientKey }))}
+                    tokenHint={keepHint(view.has_mcp_token)}
+                    keyHint={keepHint(view.has_mcp_key)}
+                  />
                 </>
               )}
             </TabsContent>
-
-            {usesCluster && (
-              <TabsContent value="cluster" className="flex flex-col gap-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label={t("connection.dialog.apiServer")}>
-                    <Input value={cluster.server} placeholder="https://host:6443" onChange={(e) => setCluster({ server: e.target.value })} />
-                  </Field>
-                  <Field label={t("connection.dialog.tlsServerName")} hint={t("connection.dialog.tlsServerNameHint")}>
-                    <Input value={cluster.tls_server_name ?? ""} onChange={(e) => setCluster({ tls_server_name: e.target.value })} />
-                  </Field>
-                </div>
-                <Field label={t("connection.dialog.ca")}>
-                  <Textarea rows={3} value={base64ToText(cluster.ca_data)} onChange={(e) => setCluster({ ca_data: textToBase64(e.target.value) })} />
-                </Field>
-                <Label className="font-normal">
-                  <Checkbox checked={!!cluster.insecure_skip_tls} onCheckedChange={(v) => setCluster({ insecure_skip_tls: v === true })} />
-                  {t("connection.dialog.skipTLS")}
-                </Label>
-                {mode === "direct" && (
-                  <div className="grid grid-cols-2 gap-4">
-                    <Field label={t("connection.dialog.proxyURL")} hint={t("connection.dialog.proxyURLHint")}>
-                      <Input value={cluster.proxy_url ?? ""} onChange={(e) => setCluster({ proxy_url: e.target.value })} />
-                    </Field>
-                    <div className="flex items-end pb-2">
-                      <Label className="font-normal">
-                        <Checkbox checked={!!cluster.use_env_proxy} onCheckedChange={(v) => setCluster({ use_env_proxy: v === true })} />
-                        {t("connection.dialog.envProxy")}
-                      </Label>
-                    </div>
-                  </div>
-                )}
-                <Field label={t("connection.dialog.authentication")}>
-                  <Select value={cluster.auth.type} onValueChange={(v) => setAuth({ type: v })}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(!usesAgent(mode) ? (["token", "client_cert", "exec"] as AuthType[]) : (["token", "client_cert"] as AuthType[])).map((a) => (
-                        <SelectItem key={a} value={a}>
-                          {AUTH_LABELS[a]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <AuthFields
-                  auth={cluster.auth}
-                  onChange={setAuth}
-                  token={secrets.token}
-                  clientKey={secrets.clientKey}
-                  onSecrets={(token, clientKey) => setSecrets((s) => ({ ...s, token, clientKey }))}
-                  tokenHint={keepHint(view.has_token)}
-                  keyHint={keepHint(view.has_key)}
-                />
-              </TabsContent>
-            )}
-
-            {usesCluster && (
-              <TabsContent value="mcp" className="flex flex-col gap-4">
-                <Notice kind="info">{t("connection.dialog.mcpNotice")}</Notice>
-                <Label className="font-normal">
-                  <Switch checked={!!conn.mcp_auth} onCheckedChange={(v) => setMCPAuth(v ? { type: "token" } : null)} />
-                  {t("connection.dialog.mcpSeparate")}
-                </Label>
-                {conn.mcp_auth && (
-                  <>
-                    <Field label={t("connection.dialog.mcpAuthentication")}>
-                      <Select value={conn.mcp_auth.type} onValueChange={(v) => setMCPAuth({ type: v })}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="token">{AUTH_LABELS.token}</SelectItem>
-                          <SelectItem value="client_cert">{AUTH_LABELS.client_cert}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                    <AuthFields
-                      auth={conn.mcp_auth}
-                      onChange={(p) => setMCPAuth(p)}
-                      token={secrets.mcpToken}
-                      clientKey={secrets.mcpClientKey}
-                      onSecrets={(mcpToken, mcpClientKey) => setSecrets((s) => ({ ...s, mcpToken, mcpClientKey }))}
-                      tokenHint={keepHint(view.has_mcp_token)}
-                      keyHint={keepHint(view.has_mcp_key)}
-                    />
-                  </>
-                )}
-              </TabsContent>
-            )}
           </div>
         </Tabs>
 

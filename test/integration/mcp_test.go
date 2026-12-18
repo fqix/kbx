@@ -15,7 +15,6 @@ import (
 	"github.com/fqix/kbx/internal/kubeimport"
 	"github.com/fqix/kbx/internal/mcpserver"
 	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/store"
 )
 
@@ -24,14 +23,10 @@ type staticConfig struct{ cfg *store.Config }
 func (s staticConfig) LoadConfig() (*store.Config, error) { return s.cfg, nil }
 
 // mcpSession starts kbx-mcp's server in memory against the kind cluster with
-// a direct connection, an ssh-remote connection, a namespace-limited one and
+// a direct connection, one through an SSH host, a namespace-limited one and
 // one that is not exposed. mods may change the config before the server starts.
 func mcpSession(t *testing.T, mods ...func(*store.Config)) *mcp.ClientSession {
 	t.Helper()
-	dist, err := remote.LoadDist("it", "", env(t, "KBX_IT_AGENT_DIR"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	cands, err := kubeimport.ParseFile(env(t, "KBX_IT_HOST_KUBECONFIG"))
 	if err != nil {
 		t.Fatal(err)
@@ -47,14 +42,19 @@ func mcpSession(t *testing.T, mods ...func(*store.Config)) *mcp.ClientSession {
 	direct.ID, direct.Name = "d", "kind-direct"
 	direct.Cluster.Auth.KeyRef, direct.Cluster.Auth.TokenRef = "key", "tok"
 
-	target := sshTarget(t)
-	remoteKube := &model.RemoteKube{CredSource: model.CredRemoteKubeconfig, Context: env(t, "KBX_IT_REMOTE_CONTEXT")}
+	// tunnel goes through the SSH host, with the same credentials
+	tunnel := func(id, name, namespace string) model.Connection {
+		c := tunnelConnection(t).Connection
+		c.ID, c.Name, c.DefaultNamespace = id, name, namespace
+		c.Cluster.Auth.KeyRef, c.Cluster.Auth.TokenRef = "key", "tok"
+		return c
+	}
 	cfg := &store.Config{
 		Connections: []model.Connection{
 			direct,
-			{ID: "s", Name: "kind-ssh", Mode: model.ModeSSHRemote, SSH: target, Remote: remoteKube, DefaultNamespace: "kube-system"},
-			{ID: "l", Name: "kind-limited", Mode: model.ModeSSHRemote, SSH: target, Remote: remoteKube},
-			{ID: "h", Name: "kind-hidden", Mode: model.ModeSSHRemote, SSH: target, Remote: remoteKube},
+			tunnel("s", "kind-ssh", "kube-system"),
+			tunnel("l", "kind-limited", ""),
+			tunnel("h", "kind-hidden", ""),
 		},
 		MCP: model.MCPPolicy{
 			AllowedConnections: []string{"d", "s", "l"},
@@ -66,7 +66,7 @@ func mcpSession(t *testing.T, mods ...func(*store.Config)) *mcp.ClientSession {
 	for _, m := range mods {
 		m(cfg)
 	}
-	s := mcpserver.New(mcpserver.Options{Config: staticConfig{cfg}, Secrets: secrets, Dist: dist})
+	s := mcpserver.New(mcpserver.Options{Config: staticConfig{cfg}, Secrets: secrets})
 	t.Cleanup(s.Close)
 	ms, err := s.MCPServer("it")
 	if err != nil {

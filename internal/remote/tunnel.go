@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -48,6 +47,8 @@ type Tunnel struct {
 	fwd    *forwarder
 	closed bool
 }
+
+var errClosed = errors.New("the ssh tunnel was closed")
 
 // NewTunnel creates a Tunnel to target (host:port); ssh is not started yet. progress may be nil.
 func NewTunnel(l *SSHLauncher, target string, progress Progress) (*Tunnel, error) {
@@ -253,7 +254,8 @@ func startForwarder(ctx context.Context, l *SSHLauncher, target string) (*forwar
 		f.removeDir()
 		return nil, err
 	}
-	// a pipe of our own, see spawn
+	// stderr gets a pipe of our own: if exec.Cmd collected it, Wait would block until every process
+	// holding it, such as a ProxyCommand, has exited, and it would go unnoticed that ssh ended
 	errR, errW, err := os.Pipe()
 	if err != nil {
 		inR.Close()
@@ -270,7 +272,7 @@ func startForwarder(ctx context.Context, l *SSHLauncher, target string) (*forwar
 		inW.Close()
 		errR.Close()
 		f.removeDir()
-		return nil, &SessionError{Kind: l.Kind(), Stage: "start", Err: err}
+		return nil, &SSHError{Stage: "start", Err: err}
 	}
 	copied := make(chan struct{})
 	go func() {
@@ -293,7 +295,7 @@ func startForwarder(ctx context.Context, l *SSHLauncher, target string) (*forwar
 		case <-tick.C:
 		case <-ctx.Done():
 			f.stop()
-			return nil, ctxErr(ctx, &SessionError{Kind: l.Kind(), Stage: "port forwarding", Err: errors.New("not ready yet"), Stderr: f.stderr.String()})
+			return nil, ctxErr(ctx, &SSHError{Stage: "port forwarding", Err: errors.New("not ready yet"), Stderr: f.stderr.String()})
 		}
 		if c, err := f.dial(ctx); err == nil {
 			c.Close()
@@ -309,7 +311,7 @@ func startForwarder(ctx context.Context, l *SSHLauncher, target string) (*forwar
 				err = errors.New("ssh exited")
 			}
 			f.stop()
-			return nil, &SessionError{Kind: l.Kind(), Stage: "port forwarding", Err: err, Stderr: f.stderr.String()}
+			return nil, &SSHError{Stage: "port forwarding", Err: err, Stderr: f.stderr.String()}
 		}
 	}
 }
@@ -399,47 +401,4 @@ func tiedCmd(bin string, args, env []string) *exec.Cmd {
 		return newCmd(bin, args, env)
 	}
 	return newCmd("/bin/sh", append([]string{"-c", tiedScript, "kbx-ssh", bin}, args...), env)
-}
-
-// forwardArgs returns the ssh arguments for a port forwarding. ssh may use a
-// running ControlMaster but does not become one: it would outlive the tunnel.
-func (l *SSHLauncher) forwardArgs(spec string) []string {
-	args := []string{"-N", "-T", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "-o", "ControlMaster=no",
-		// the user's config may forward ports that are already taken
-		"-o", "ExitOnForwardFailure=no"}
-	args = append(append(args, l.options()...), "-L", spec)
-	return append(append(args, l.target()...), "--", l.Target.Host)
-}
-
-func (l *SSHLauncher) cancelArgs(spec string) []string {
-	args := append([]string{"-O", "cancel", "-L", spec}, l.target()...)
-	return append(args, "--", l.Target.Host)
-}
-
-// options are the ssh options of every session.
-func (l *SSHLauncher) options() []string {
-	opts := []string{"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15"}
-	if !l.Interactive {
-		opts = append(opts, "-o", "BatchMode=yes")
-	}
-	return opts
-}
-
-// target are the arguments that say which host, without its name.
-func (l *SSHLauncher) target() []string {
-	var args []string
-	if l.Target.Port > 0 {
-		args = append(args, "-p", strconv.Itoa(l.Target.Port))
-	}
-	if l.Target.ProxyCommand != "" {
-		args = append(args, "-o", "ProxyCommand="+l.Target.ProxyCommand)
-	}
-	return append(args, l.Target.ExtraArgs...)
-}
-
-func (l *SSHLauncher) binary() string {
-	if l.Binary != "" {
-		return l.Binary
-	}
-	return "ssh"
 }

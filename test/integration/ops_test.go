@@ -16,7 +16,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/secret"
 	"github.com/fqix/kbx/internal/service"
 	"github.com/fqix/kbx/internal/store"
@@ -24,21 +23,17 @@ import (
 
 const opsNS = "kbx-it-ops"
 
-// TestOps covers this round's GUI calls over a direct and an ssh-remote
+// TestOps covers this round's GUI calls over a direct and an ssh-tunnel
 // connection: attach, logs of all containers, CronJob actions, cordon,
 // access reviews, metrics without Prometheus, Helm through the
 // local proxy, the local terminal and the node shell.
 func TestOps(t *testing.T) {
-	dist, err := remote.LoadDist("it", "", env(t, "KBX_IT_AGENT_DIR"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	c, _ := secret.NewCipher(bytes.Repeat([]byte{9}, secret.KeySize))
 	terms := &termSink{out: map[string]*strings.Builder{}, end: map[string]service.TermEvent{}}
 	logs := &eventSink{}
 	saveDir := t.TempDir()
 	core := service.NewCore(service.Options{
-		Store: store.New(t.TempDir(), c), Dist: dist, Home: os.Getenv("HOME"),
+		Store: store.New(t.TempDir(), c), Home: os.Getenv("HOME"),
 		Emit:     func(name string, data any) { terms.emit(name, data); logs.emit(name, data) },
 		SaveFile: func(_, name string) (string, error) { return filepath.Join(saveDir, name), nil },
 	})
@@ -46,10 +41,7 @@ func TestOps(t *testing.T) {
 	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conns.Save(service.SaveInput{Connection: model.Connection{
-		Name: "ssh", Mode: model.ModeSSHRemote, SSH: sshTarget(t),
-		Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig, Context: env(t, "KBX_IT_REMOTE_CONTEXT")},
-	}}); err != nil {
+	if _, err := conns.Save(tunnelConnection(t)); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := conns.List()
@@ -185,17 +177,17 @@ func TestOps(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			// a local terminal with kubectl on this connection
+			// a local terminal with kubectl on this connection, exec included
 			stream = "local-" + conn.ID
 			if err := b.StartLocalTerminal(ctx, stream, conn.ID, 120, 30); err != nil {
 				t.Fatal(err)
 			}
 			time.Sleep(2 * time.Second) // let the login shell start
-			if err := b.ExecInput(stream, "kubectl get ns "+opsNS+" -o name; exit\r"); err != nil {
+			if err := b.ExecInput(stream, "kubectl get ns "+opsNS+" -o name; kubectl -n "+opsNS+" exec probe -c echoer -- sh -c 'echo exec-$((40+2))'; exit\r"); err != nil {
 				t.Fatal(err)
 			}
 			out, end := terms.waitEnd(t, stream)
-			if !strings.Contains(out, "namespace/"+opsNS) || end.Error != "" {
+			if !strings.Contains(out, "namespace/"+opsNS) || !strings.Contains(out, "exec-42") || end.Error != "" {
 				t.Fatalf("local terminal: %+v\n%s", end, out)
 			}
 			t.Logf("OK: %s: attach, logs, cronjob, cordon, access, metrics, helm and the local terminal work", conn.Mode)

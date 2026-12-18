@@ -21,7 +21,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/secret"
 	"github.com/fqix/kbx/internal/service"
 	"github.com/fqix/kbx/internal/store"
@@ -84,23 +83,13 @@ func (s *termSink) waitEnd(t *testing.T, stream string) (string, service.TermEve
 }
 
 // TestStreams covers exec, port-forward, live usage and Helm releases over a
-// direct, an ssh-remote and an ssh-tunnel connection, and through a SOCKS5 proxy.
+// direct and an ssh-tunnel connection, and through a SOCKS5 proxy.
 func TestStreams(t *testing.T) {
-	dist, err := remote.LoadDist("it", "", env(t, "KBX_IT_AGENT_DIR"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	c, _ := secret.NewCipher(bytes.Repeat([]byte{9}, secret.KeySize))
 	sink := &termSink{out: map[string]*strings.Builder{}, end: map[string]service.TermEvent{}}
-	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Dist: dist, Home: t.TempDir(), Emit: sink.emit})
+	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: t.TempDir(), Emit: sink.emit})
 	conns := service.NewConnectionService(core)
 	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conns.Save(service.SaveInput{Connection: model.Connection{
-		Name: "ssh", Mode: model.ModeSSHRemote, SSH: sshTarget(t),
-		Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig, Context: env(t, "KBX_IT_REMOTE_CONTEXT")},
-	}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {

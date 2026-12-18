@@ -17,7 +17,7 @@ const fieldManager = "kbx"
 type Change = kube.Change
 
 // writeOptions refuses writes to production connections, which are read-only
-// everywhere (remote agents enforce it too), and keeps Secret values in diffs
+// everywhere, and keeps Secret values in diffs
 // out of the UI unless shown on purpose.
 func (s *BrowseService) writeOptions(connID string, dryRun, showSecrets bool) (kube.WriteOptions, error) {
 	cfg, err := s.core.load()

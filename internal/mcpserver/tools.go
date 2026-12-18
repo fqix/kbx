@@ -105,14 +105,12 @@ func (s *Server) listConnections(_ context.Context, _ *mcp.CallToolRequest, _ li
 	return text(renderTable([]string{"NAME", "MODE", "VIA", "ENV", "PRODUCTION", "READ-ONLY", "DEFAULT NAMESPACE", "NOTE"}, rows))
 }
 
-// via names the remote host without revealing addresses or credentials.
+// via names the SSH host without revealing addresses or credentials.
 func via(c *model.Connection) string {
-	switch {
-	case (c.Mode == model.ModeSSHRemote || c.Mode == model.ModeSSHTunnel) && c.SSH != nil:
+	if c.Mode == model.ModeSSHTunnel && c.SSH != nil {
 		return "ssh " + c.SSH.Host
-	default:
-		return "-"
 	}
+	return "-"
 }
 
 // ---- kbx_api_resources

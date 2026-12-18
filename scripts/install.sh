@@ -177,7 +177,7 @@ install_tar() {
   dir=${KBX_INSTALL_DIR:-$HOME/.local/share/kbx}
   dir=${dir%/}
   bin_dir=${KBX_INSTALL_BIN_DIR:-$HOME/.local/bin}
-  # The archive holds one directory, kbx-<version>-linux-<arch>, with kbx, kbx-mcp and agent/.
+  # The archive holds one directory, kbx-<version>-linux-<arch>, with kbx and kbx-mcp.
   tar -xzf "$tmp/$package" -C "$tmp" || fail "could not unpack $package"
   src="$tmp/kbx-$version-linux-$arch"
   [ -x "$src/kbx" ] || fail "$package does not contain kbx"

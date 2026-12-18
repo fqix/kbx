@@ -6,9 +6,7 @@
 //
 // Environment:
 //
-//	KBX_DATA_DIR       kbx data directory (default: os.UserConfigDir()/kbx)
-//	KBX_AGENT_DIR      directory of kbx-agent packages for remote modes (default: ~/.kbx/agent)
-//	KBX_AGENT_VERSION  agent version to deploy (default: the kbx version)
+//	KBX_DATA_DIR  kbx data directory (default: os.UserConfigDir()/kbx)
 package main
 
 import (
@@ -19,7 +17,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"time"
 
@@ -110,7 +107,6 @@ func run() error {
 	core := service.NewCore(service.Options{
 		Store:       st,
 		SecretsErr:  secretsErr,
-		Dist:        loadDist(home, bundle, logger),
 		LauncherEnv: ask.Env(),
 		Version:     version,
 		Home:        home,
@@ -134,10 +130,7 @@ func run() error {
 	updSvc := service.NewUpdateService(core)
 	go service.RunKubeconfigSync(context.Background(), appSvc)
 	go func() {
-		// after an update: bring the installed kbx-mcp and agent packages along
-		if os.Getenv("KBX_AGENT_VERSION") == "" { // packages of another version were asked for
-			service.CleanOldAgentPackages(runtime.GOOS, bundle, version)
-		}
+		// after an update: bring the installed kbx-mcp along
 		if err := service.RefreshInstalledMCP(mcpSvc); err != nil {
 			logger.Printf("update kbx-mcp: %v", err)
 		}
@@ -148,7 +141,6 @@ func run() error {
 		Description: "Kubernetes connections and MCP access",
 		Services: []application.Service{
 			application.NewService(service.NewConnectionService(core)),
-			application.NewService(service.NewRemoteService(core)),
 			application.NewService(browse),
 			application.NewService(mcpSvc),
 			application.NewService(appSvc),
@@ -246,7 +238,7 @@ func packageManager(bundle string) string {
 // releaseVersionRE matches the versions releases are tagged with.
 var releaseVersionRE = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
 
-// bundleDir is where a packaged app keeps kbx-mcp and the agent packages:
+// bundleDir is where a packaged app keeps kbx-mcp:
 // Contents/Resources in a macOS .app, next to the executable elsewhere.
 func bundleDir(exe string) string {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -257,28 +249,6 @@ func bundleDir(exe string) string {
 		return filepath.Join(filepath.Dir(dir), "Resources")
 	}
 	return dir
-}
-
-// loadDist finds the agent packages for remote modes: KBX_AGENT_DIR, the
-// packages shipped with the app, or ~/.kbx/agent.
-func loadDist(home, bundle string, logger *log.Logger) *remote.Dist {
-	ver := os.Getenv("KBX_AGENT_VERSION")
-	if ver == "" {
-		ver = version
-	}
-	dir := os.Getenv("KBX_AGENT_DIR")
-	if dir == "" {
-		dir = filepath.Join(bundle, "agent")
-		if _, err := os.Stat(dir); err != nil {
-			dir = filepath.Join(home, ".kbx", "agent")
-		}
-	}
-	d, err := remote.LoadDist(ver, remote.ReleaseURLBase(ver), dir)
-	if err != nil {
-		logger.Printf("remote modes unavailable: %v", err)
-		return nil
-	}
-	return d
 }
 
 func runCommand(name string, args ...string) ([]byte, error) {

@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/store"
 )
 
@@ -28,11 +27,10 @@ type ProgressEvent struct {
 type Options struct {
 	Store       *store.Store // must have a cipher unless SecretsErr is set
 	SecretsErr  error        // why secrets are unavailable (e.g. keyring locked)
-	Dist        *remote.Dist // nil: remote modes cannot be tested
 	LauncherEnv []string     // askpass environment for ssh
 	Version     string
 	Home        string // user home, for ~/.ssh/config and ~/.kbx
-	BundleDir   string // where a packaged app ships kbx-mcp and agent/; development builds usually have neither there
+	BundleDir   string // where a packaged app ships kbx-mcp; development builds usually have none there
 	Emit        func(name string, data any)
 	PickFile    func(title, dir string) (string, error)
 	SaveFile    func(title, name string) (string, error) // asks where to save; "" when cancelled
@@ -121,4 +119,11 @@ func authOf(c *model.Connection) *model.AuthConfig {
 		return nil
 	}
 	return &c.Cluster.Auth
+}
+
+func (c *Core) run(name string, args ...string) ([]byte, error) {
+	if c.opts.RunCommand == nil {
+		return nil, errors.New("running commands is not available")
+	}
+	return c.opts.RunCommand(name, args...)
 }

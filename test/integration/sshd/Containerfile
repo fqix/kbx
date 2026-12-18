@@ -6,6 +6,6 @@ RUN if [ -n "$APT_MIRROR" ]; then sed -i "s|deb.debian.org|$APT_MIRROR|g" /etc/a
  && apt-get update \
  && apt-get install -y --no-install-recommends openssh-server \
  && rm -rf /var/lib/apt/lists/* \
- && mkdir -p /run/sshd /root/.ssh /root/.kube \
+ && mkdir -p /run/sshd /root/.ssh \
  && chmod 700 /root/.ssh
 CMD ["/usr/sbin/sshd", "-D", "-e"]

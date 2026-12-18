@@ -12,7 +12,7 @@ import (
 func fullConnection() model.Connection {
 	return model.Connection{
 		ID: "conn-id", Name: "prod a", Alias: "Shop", Note: "a < b & c", Env: "prod", Production: true,
-		Mode: model.ModeSSHRemote, DefaultNamespace: "web",
+		Mode: model.ModeSSHTunnel, DefaultNamespace: "web",
 		Cluster: &model.ClusterAccess{
 			Server: "https://k8s.example:6443", CAData: []byte("CA-PEM"), TLSServerName: "k8s", ProxyURL: "socks5://127.0.0.1:1080",
 			Auth: model.AuthConfig{
@@ -22,7 +22,6 @@ func fullConnection() model.Connection {
 		},
 		MCPAuth:    &model.AuthConfig{Type: model.AuthToken, TokenRef: "ref-mcp-token", KeyRef: "ref-mcp-key"},
 		SSH:        &model.SSHTarget{Host: "bastion", Port: 2222, ProxyCommand: "nc %h %p", ExtraArgs: []string{"-J", "jump"}},
-		Remote:     &model.RemoteKube{CredSource: model.CredKbx},
 		Prometheus: &model.PrometheusConfig{Service: "monitoring/prometheus:web"},
 		Synced:     &model.SyncSource{Path: "/kube/config", Context: "a", Hash: "ref-hash"},
 	}
@@ -135,7 +134,6 @@ func TestParseSourceErrors(t *testing.T) {
 		"mode: direct\nmcp_auth: {type: token, key_ref: x}":              "set by kbx",
 		"mode: direct\ncluster: {auth: {type: basic}}":                   "unknown cluster.auth.type",
 		"mode: direct\nmcp_auth: {type: exec}":                           "unknown mcp_auth.type",
-		"mode: ssh-remote\nremote: {cred_source: vault}":                 "unknown remote.cred_source",
 		"mode: direct\ncluster: {ca_data: '-----', auth: {type: token}}": "base64",
 		"{mode: direct, name: a}}":                                       "parse connection",
 		"mode: direct\nname: a\n---\nmode: direct\nname: b":              "more than one connection",

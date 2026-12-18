@@ -68,8 +68,6 @@ func release(t *testing.T) (dir string, newExe []byte) {
 	write("kbx-mcp-"+newVersion+"-linux-arm64", []byte("kbx-mcp linux arm64"))
 	write("kbx-mcp-"+newVersion+"-windows-amd64.exe", []byte("kbx-mcp windows"))
 	write("kbx-mcp-"+newVersion+"-windows-arm64.exe", []byte("kbx-mcp windows arm64"))
-	write("kbx-agent-"+newVersion+"-linux-amd64.gz", []byte("agent amd64"))
-	write("kbx-agent-"+newVersion+"-linux-arm64.gz", []byte("agent arm64"))
 	return dir, newExe
 }
 
@@ -145,7 +143,7 @@ func TestUpdateEndToEnd(t *testing.T) {
 	}
 
 	files, err := FilesFrom(rel.Metadata, "linux", "amd64")
-	if err != nil || len(files) != 3 {
+	if err != nil || len(files) != 1 {
 		t.Fatalf("FilesFrom = %+v, %v", files, err)
 	}
 	app := t.TempDir()
@@ -154,8 +152,6 @@ func TestUpdateEndToEnd(t *testing.T) {
 	}
 	for path, want := range map[string]string{
 		"kbx-mcp": "kbx-mcp linux",
-		"agent/kbx-agent-" + newVersion + "-linux-amd64.gz": "agent amd64",
-		"agent/kbx-agent-" + newVersion + "-linux-arm64.gz": "agent arm64",
 	} {
 		got, err := os.ReadFile(filepath.Join(app, path))
 		if err != nil || string(got) != want {
@@ -273,13 +269,12 @@ func TestFilesFrom(t *testing.T) {
 	meta := map[string]any{"files": []any{
 		map[string]any{"path": "kbx-mcp", "platform": "linux", "arch": "amd64"},
 		map[string]any{"path": "kbx-mcp.exe", "platform": "windows", "arch": "amd64"},
-		map[string]any{"path": "agent/kbx-agent-1.1.0-linux-arm64.gz"},
 	}}
 	files, err := FilesFrom(meta, "windows", "amd64")
-	if err != nil || len(files) != 2 || files[0].Path != "kbx-mcp.exe" {
+	if err != nil || len(files) != 1 || files[0].Path != "kbx-mcp.exe" {
 		t.Fatalf("FilesFrom(windows) = %+v, %v", files, err)
 	}
-	for _, bad := range []string{"../kbx", "/etc/passwd", "agent/../kbx", "kbx", "agent/other.gz"} {
+	for _, bad := range []string{"../kbx", "/etc/passwd", "sub/../kbx-mcp", "sub/kbx-mcp", "kbx"} {
 		meta := map[string]any{"files": []any{map[string]any{"path": bad}}}
 		if _, err := FilesFrom(meta, "linux", "amd64"); err == nil {
 			t.Errorf("FilesFrom accepted %q", bad)

@@ -15,8 +15,7 @@ import (
 	"strings"
 )
 
-// maxFileSize bounds one downloaded file; agent packages and kbx-mcp are tens
-// of megabytes.
+// maxFileSize bounds one downloaded file; kbx-mcp is tens of megabytes.
 const maxFileSize = 512 << 20
 
 // InstallFiles downloads files into dir (the executable's directory), checks
@@ -90,11 +89,7 @@ func installFile(ctx context.Context, client *http.Client, f File, dir string, p
 	if subtle.ConstantTimeCompare(h.Sum(nil), want) != 1 {
 		return errors.New("downloaded file does not match the signed digest")
 	}
-	mode := os.FileMode(0o644)
-	if !strings.HasSuffix(f.Path, ".gz") {
-		mode = 0o755
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
+	if err := os.Chmod(tmp.Name(), 0o755); err != nil {
 		return err
 	}
 	return os.Rename(tmp.Name(), dst)

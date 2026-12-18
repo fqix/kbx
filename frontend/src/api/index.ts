@@ -10,7 +10,6 @@ export {
   ConnectionService,
   MCPService,
   PluginService,
-  RemoteService,
   UpdateService,
 } from "../../bindings/github.com/fqix/kbx/internal/service";
 export type {
@@ -89,11 +88,9 @@ export type {
   Connection,
   ExecConfig,
   MCPPolicy,
-  RemoteKube,
   SSHTarget,
 } from "../../bindings/github.com/fqix/kbx/internal/model";
 export type { Model as ChatModel } from "../../bindings/github.com/fqix/kbx/internal/chat";
-export type { ContextInfo } from "../../bindings/github.com/fqix/kbx/internal/agent";
 export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/kbx/internal/helm";
 export type { Series as MetricSeries } from "../../bindings/github.com/fqix/kbx/internal/prom";
 

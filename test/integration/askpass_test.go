@@ -50,18 +50,15 @@ func TestAskpassSSH(t *testing.T) {
 		Interactive: true,
 		Env:         srv.Env(),
 	}
-	cmd := l.Command("echo kbx-askpass-ok")
-	done := make(chan struct{})
-	var out []byte
-	go func() { out, err = cmd.CombinedOutput(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(60 * time.Second):
-		_ = cmd.Process.Kill()
-		t.Fatal("ssh did not finish")
+	tunnel, err := remote.NewTunnel(l, strings.TrimPrefix(env(t, "KBX_IT_SERVER_INTERNAL"), "https://"), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err != nil || !strings.Contains(string(out), "kbx-askpass-ok") {
-		t.Fatalf("ssh failed: %v\n%s", err, out)
+	defer tunnel.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := tunnel.Ensure(ctx); err != nil {
+		t.Fatalf("ssh failed: %v", err)
 	}
 	mu.Lock()
 	defer mu.Unlock()

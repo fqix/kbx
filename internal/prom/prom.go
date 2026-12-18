@@ -19,8 +19,7 @@ import (
 )
 
 // Package prom reads metrics history from the cluster's Prometheus through the API
-// server's service proxy, so it needs no extra port or address and works the
-// same through a remote agent. The queries use cAdvisor's container metrics,
+// server's service proxy, so it needs no extra port or address. The queries use cAdvisor's container metrics,
 // which kube-prometheus, kube-prometheus-stack and the prometheus Helm chart
 // all scrape.
 

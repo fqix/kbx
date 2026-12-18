@@ -1,26 +1,18 @@
 // How a connection reaches its cluster: the mode and its fields, shared by the
 // dialogs that create and edit a connection.
 import { useState } from "react";
-import { LoaderCircleIcon } from "lucide-react";
-import { RemoteService, errorMessage, type Connection, type ContextInfo, type TestResult } from "@/api";
+import { ConnectionService, type Connection, type TestResult } from "@/api";
 import { Field, Notice, ProgressSteps, SuggestInput } from "@/components/common";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useLoad, useProgressOp } from "@/hooks";
+import { useLoad } from "@/hooks";
 import { useT, type MessageKey } from "@/i18n";
 import { MODES, MODE_LABELS, type Mode } from "@/types";
 import { splitArgs } from "@/utils";
 
-type Props = { conn: Connection; set: (patch: Partial<Connection>) => void };
-
-/** Whether kbx-agent on a remote host talks to the API server, not this computer. */
-export const usesAgent = (mode: string) => mode === "ssh-remote";
-
 const HINTS: Record<Mode, MessageKey> = {
   direct: "connection.modes.directHint",
   "ssh-tunnel": "connection.modes.sshTunnelHint",
-  "ssh-remote": "connection.modes.sshHint",
 };
 
 /** One of a few ways to reach the cluster, with a hint for the chosen one. */
@@ -47,10 +39,10 @@ export function useModeOptions(): { value: Mode; label: string; hint: string }[]
   return MODES.map((m) => ({ value: m, label: MODE_LABELS[m], hint: t(HINTS[m]) }));
 }
 
-/** The SSH host of the modes that go through one. */
-export function HostFields({ conn, set }: Props) {
+/** The SSH host of an SSH tunnel. */
+export function HostFields({ conn, set }: { conn: Connection; set: (patch: Partial<Connection>) => void }) {
   const t = useT();
-  const sshHosts = useLoad(() => RemoteService.SSHHosts());
+  const sshHosts = useLoad(() => ConnectionService.SSHHosts());
   const [typed, setTyped] = useState(""); // splitting drops the space being typed
   const saved = (conn.ssh?.extra_args ?? []).join(" ");
   const args = splitArgs(typed).join(" ") === saved ? typed : saved; // they also change in the YAML view
@@ -81,66 +73,6 @@ export function HostFields({ conn, set }: Props) {
         />
       </Field>
     </div>
-  );
-}
-
-/** Where the agent gets its cluster credentials, and the context if from the remote host's kubeconfig. */
-export function AgentCredentials({ conn, set, kbxLabel }: Props & { kbxLabel: string }) {
-  const t = useT();
-  const [contexts, setContexts] = useState<ContextInfo[]>([]);
-  const [error, setError] = useState("");
-  const ctxOp = useProgressOp();
-
-  const loadContexts = async () => {
-    setError("");
-    try {
-      setContexts((await ctxOp.run("contexts", (op) => RemoteService.RemoteContexts(op, conn, conn.remote?.kubeconfig_path ?? ""))) ?? []);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-
-  return (
-    <>
-      <Field label={t("connection.dialog.clusterCredentials")}>
-        <Tabs value={conn.remote?.cred_source ?? "remote_kubeconfig"} onValueChange={(v) => set({ remote: { ...conn.remote!, cred_source: v } })}>
-          <TabsList className="w-full">
-            <TabsTrigger value="remote_kubeconfig">{t("connection.dialog.credRemote")}</TabsTrigger>
-            <TabsTrigger value="kbx">{kbxLabel}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </Field>
-      {conn.remote?.cred_source === "remote_kubeconfig" && (
-        <div className="grid grid-cols-2 gap-4">
-          <Field label={t("connection.dialog.remoteKubeconfig")} hint={t("connection.dialog.remoteKubeconfigHint")}>
-            <Input value={conn.remote?.kubeconfig_path ?? ""} onChange={(e) => set({ remote: { ...conn.remote!, kubeconfig_path: e.target.value } })} />
-          </Field>
-          <Field label={t("connection.dialog.context")} hint={t("connection.dialog.contextHint")}>
-            <div className="flex gap-2">
-              <SuggestInput id="remote-contexts" value={conn.remote?.context ?? ""} options={contexts.map((c) => c.name)} onChange={(v) => set({ remote: { ...conn.remote!, context: v } })} />
-              <Button variant="outline" disabled={ctxOp.running} onClick={() => void loadContexts()}>
-                {ctxOp.running && <LoaderCircleIcon className="animate-spin" />} {t("connection.dialog.load")}
-              </Button>
-            </div>
-          </Field>
-          <div className="col-span-2">
-            <ProgressSteps steps={ctxOp.steps} running={ctxOp.running} />
-            {error && <Notice kind="error">{error}</Notice>}
-            {contexts.length > 0 && (
-              <ul className="mt-2 space-y-1 text-xs">
-                {contexts.map((c) => (
-                  <li key={c.name} className="flex gap-2">
-                    <span className="font-medium">{c.name}</span>
-                    {c.current && <span className="text-muted-foreground">{t("connection.dialog.current")}</span>}
-                    <span className="truncate font-mono text-muted-foreground">{c.server}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      )}
-    </>
   );
 }
 

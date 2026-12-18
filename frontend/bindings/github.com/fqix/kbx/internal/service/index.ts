@@ -8,7 +8,6 @@ import * as ChatService from "./chatservice.js";
 import * as ConnectionService from "./connectionservice.js";
 import * as MCPService from "./mcpservice.js";
 import * as PluginService from "./pluginservice.js";
-import * as RemoteService from "./remoteservice.js";
 import * as UpdateService from "./updateservice.js";
 export {
     AppService,
@@ -18,7 +17,6 @@ export {
     ConnectionService,
     MCPService,
     PluginService,
-    RemoteService,
     UpdateService
 };
 

@@ -29,7 +29,6 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
-	"github.com/fqix/kbx/internal/agent"
 	"github.com/fqix/kbx/internal/cluster"
 )
 
@@ -38,10 +37,8 @@ import (
 // a certificate made for this kbx process (client-go sends credentials only
 // over TLS), answering only requests with its random token. The kubeconfig handed to the tools holds
 // that token, never the real credentials, and lives only while kbx runs.
-// Requests go through the connection's own clients, so every
-// connection mode works; production connections are read-only
-// here as everywhere. Over a remote agent, protocol upgrades (kubectl exec,
-// port-forward) cannot pass and are refused with an explanation.
+// Requests go through the connection's own clients, so every connection mode
+// works; production connections are read-only here as everywhere.
 
 type localProxy struct {
 	connID     string
@@ -205,7 +202,7 @@ func (s *BrowseService) proxyHandler(p *localProxy) http.Handler {
 			return
 		}
 		if c.Production {
-			if reason := agent.ReadOnlyViolation(r, r.URL.Path); reason != "" {
+			if reason := readOnlyViolation(r, r.URL.Path); reason != "" {
 				writeProxyStatus(w, http.StatusForbidden, "KbxReadOnly", c.Name+" is marked production, which is read-only: "+reason)
 				return
 			}
@@ -216,11 +213,6 @@ func (s *BrowseService) proxyHandler(p *localProxy) http.Handler {
 			return
 		}
 		upgrade := r.Header.Get("Upgrade") != ""
-		if upgrade && cl.Config.Transport != nil {
-			writeProxyStatus(w, http.StatusNotImplemented, "KbxNoUpgrade",
-				"exec, attach and port-forward cannot pass through a remote kbx-agent from local tools; use the Shell and Forward buttons in kbx")
-			return
-		}
 		target, rt, err := upstreamFor(cl, upgrade)
 		if err != nil {
 			writeProxyStatus(w, http.StatusBadGateway, "KbxError", err.Error())

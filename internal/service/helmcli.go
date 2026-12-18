@@ -18,7 +18,7 @@ import (
 
 // Helm changes (uninstall, rollback, upgrade, install) run the helm command
 // on this computer against the connection's local proxy (see localproxy.go),
-// so the remote host needs no helm and no credentials are written anywhere.
+// so no credentials are written anywhere.
 // Charts and repositories are helm's own (helm repo add ...).
 
 const helmTimeout = 10 * time.Minute

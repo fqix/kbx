@@ -15,7 +15,6 @@ export type {
     MCPPolicy,
     PluginState,
     PrometheusConfig,
-    RemoteKube,
     SSHTarget,
     SecretRef,
     SyncSource

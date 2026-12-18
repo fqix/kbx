@@ -66,9 +66,6 @@ func (s *BrowseService) StartLocalTerminal(ctx context.Context, streamID, connID
 	if c.Production {
 		note += " (production: read-only)"
 	}
-	if c.IsRemote() {
-		note += "; kubectl exec and port-forward need kbx's own Shell and Forward"
-	}
 	_, _ = out.Write([]byte(note + "\x1b[0m\r\n"))
 	go func() { _, _ = io.Copy(pty, stdinR) }()
 	go func() {

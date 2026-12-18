@@ -235,4 +235,10 @@ func TestForwardArgs(t *testing.T) {
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
+	l.Interactive = true
+	l.Target.ProxyCommand = "nc -X 5 -x 127.0.0.1:1080 %h %p"
+	got = strings.Join(l.forwardArgs("/tmp/s:api:6443"), "|")
+	if strings.Contains(got, "BatchMode") || !strings.HasSuffix(got, "|-p|2222|-o|ProxyCommand=nc -X 5 -x 127.0.0.1:1080 %h %p|-J|bastion|--|jump") {
+		t.Fatalf("interactive, with a ProxyCommand: %s", got)
+	}
 }

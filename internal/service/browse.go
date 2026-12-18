@@ -121,8 +121,7 @@ func waitCleanups(conns ...*liveConn) {
 
 // Disconnect closes everything kbx has open to a connection's cluster: watches,
 // log follows, terminals, port forwards, the local proxy, the AI chat's clients
-// and the remote session, unless another connection on that host uses it. Using
-// the connection again connects it again.
+// and the SSH tunnel. Using the connection again connects it again.
 func (s *BrowseService) Disconnect(connID string) {
 	s.mu.Lock()
 	lc, used := s.conns[connID]
@@ -164,7 +163,7 @@ func (s *BrowseService) Disconnect(connID string) {
 	}
 }
 
-// ServiceShutdown stops all streams, port forwards, local proxies and remote sessions. Wails calls it when
+// ServiceShutdown stops all streams, port forwards, local proxies and SSH tunnels. Wails calls it when
 // the app quits; lifecycle methods are not exposed to the frontend.
 func (s *BrowseService) ServiceShutdown() error {
 	s.mu.Lock()
@@ -179,7 +178,7 @@ func (s *BrowseService) ServiceShutdown() error {
 	f := s.factory
 	conns := slices.Collect(maps.Values(s.conns))
 	s.mu.Unlock()
-	waitCleanups(conns...) // while the remote sessions are still up
+	waitCleanups(conns...) // while the SSH tunnels are still up
 	s.stopProxies()
 	if f != nil {
 		f.Close()
@@ -187,8 +186,8 @@ func (s *BrowseService) ServiceShutdown() error {
 	return nil
 }
 
-// clients returns ready clients for a connection, setting up its remote
-// session first if needed.
+// clients returns ready clients for a connection, setting up its SSH tunnel
+// first if needed.
 func (s *BrowseService) clients(ctx context.Context, connID string) (*cluster.Clients, error) {
 	cfg, err := s.core.load()
 	if err != nil {
@@ -198,7 +197,6 @@ func (s *BrowseService) clients(ctx context.Context, connID string) (*cluster.Cl
 	if s.factory == nil {
 		s.factory = cluster.NewFactory(cfg, cluster.Options{
 			Secrets:     s.core.secretGetter(),
-			Dist:        s.core.opts.Dist,
 			Interactive: true,
 			LauncherEnv: s.core.opts.LauncherEnv,
 		})

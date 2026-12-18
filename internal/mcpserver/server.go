@@ -28,7 +28,6 @@ import (
 // Error codes beyond those in package policy (design doc §8.4).
 const (
 	CodeSSHFailed       = "KBX_SSH_FAILED"
-	CodeAgentInstall    = "KBX_AGENT_INSTALL_FAILED"
 	CodeKeyringAccess   = "KBX_KEYRING_ACCESS_FAILED"
 	CodeClusterError    = "KBX_CLUSTER_ERROR"
 	defaultTimeout      = 15 * time.Second
@@ -47,7 +46,6 @@ type ConfigLoader interface {
 type Options struct {
 	Config  ConfigLoader
 	Secrets cluster.SecretGetter
-	Dist    *remote.Dist // nil: remote modes are unavailable
 	Logger  *log.Logger
 	Client  policy.Client // who uses the tools; the zero value means MCP clients
 
@@ -61,7 +59,6 @@ type Server struct {
 	opts Options
 
 	mu      sync.Mutex
-	pol     *policy.Policy
 	factory *cluster.Factory
 }
 
@@ -73,23 +70,18 @@ func New(opts Options) *Server {
 	if opts.Client == (policy.Client{}) {
 		opts.Client = policy.MCPClient
 	}
-	s := &Server{opts: opts, pol: policy.NewFor(model.MCPPolicy{}, opts.Client)}
+	s := &Server{opts: opts}
 	s.factory = cluster.NewFactory(&store.Config{}, cluster.Options{
 		Secrets:       opts.Secrets,
-		Dist:          opts.Dist,
 		Interactive:   opts.Interactive,
 		LauncherEnv:   opts.LauncherEnv,
 		PreferMCPAuth: true,
-		ReadOnly: func(c *model.Connection) bool {
-			// called with s.mu held, from factory.Get
-			return s.pol.ConnectionReadOnly(c)
-		},
-		Progress: func(key, step string) { opts.Logger.Printf("%s: %s", key, step) },
+		Progress:      func(key, step string) { opts.Logger.Printf("%s: %s", key, step) },
 	})
 	return s
 }
 
-// Close closes all remote sessions.
+// Close closes all SSH tunnels.
 func (s *Server) Close() { s.factory.Close() }
 
 // Disconnect closes the network connections of one connection; the next call that uses it opens them again.
@@ -135,7 +127,7 @@ type call struct {
 }
 
 // begin loads the config, checks the tool and connection against the policy,
-// makes sure a remote session is up, and returns a context bounded by the
+// makes sure an SSH tunnel is up, and returns a context bounded by the
 // tool timeout. The caller must call the returned cancel func.
 func (s *Server) begin(ctx context.Context, tool, connName string, timeoutSecs int) (*call, context.CancelFunc, error) {
 	cfg, pol, err := s.loadPolicy(tool)
@@ -154,14 +146,13 @@ func (s *Server) begin(ctx context.Context, tool, connName string, timeoutSecs i
 		return nil, nil, pol.CheckWrite(conn, policy.Resource{}, "")
 	}
 	s.mu.Lock()
-	s.pol = pol
 	s.factory.Update(cfg)
 	cl, err := s.factory.Get(conn.ID)
 	s.mu.Unlock()
 	if err != nil {
 		return nil, nil, mapError(err)
 	}
-	// Session setup (including the agent install) gets its own, longer timeout.
+	// ssh gets its own, longer timeout.
 	wctx, wcancel := context.WithTimeout(ctx, sessionSetupTimeout)
 	err = cl.Warm(wctx)
 	wcancel()
@@ -221,12 +212,8 @@ func mapError(err error) error {
 	if _, ok := errors.AsType[*policy.Error](err); ok {
 		return err
 	}
-	if se, ok := errors.AsType[*remote.SessionError](err); ok {
-		code := CodeSSHFailed
-		if strings.HasPrefix(se.Stage, "install agent") {
-			code = CodeAgentInstall
-		}
-		return coded(code, se.Error())
+	if se, ok := errors.AsType[*remote.SSHError](err); ok {
+		return coded(CodeSSHFailed, se.Error())
 	}
 	if errors.Is(err, secret.ErrKeyringAccess) {
 		return coded(CodeKeyringAccess, err.Error()+" (unlock the keyring, or open kbx once so it can create the master key)")
@@ -237,9 +224,6 @@ func mapError(err error) error {
 	var st apierrors.APIStatus
 	if errors.As(err, &st) {
 		s := st.Status()
-		if s.Reason == "KbxReadOnly" {
-			return coded(policy.CodeReadOnly, s.Message)
-		}
 		return coded(CodeClusterError, fmt.Sprintf("%s (%d %s)", s.Message, s.Code, s.Reason))
 	}
 	return coded(CodeClusterError, err.Error())

@@ -3,9 +3,7 @@
 //
 // Environment:
 //
-//	KBX_DATA_DIR       kbx data directory (default: os.UserConfigDir()/kbx)
-//	KBX_AGENT_DIR      directory of kbx-agent packages for remote modes (default: ~/.kbx/agent)
-//	KBX_AGENT_VERSION  agent version to deploy (default: the kbx-mcp version)
+//	KBX_DATA_DIR  kbx data directory (default: os.UserConfigDir()/kbx)
 package main
 
 import (
@@ -15,7 +13,6 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"sync"
 	"syscall"
 
@@ -23,7 +20,6 @@ import (
 
 	"github.com/fqix/kbx/internal/mcpserver"
 	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/secret"
 	"github.com/fqix/kbx/internal/store"
 )
@@ -49,7 +45,6 @@ func run(logger *log.Logger) error {
 	srv := mcpserver.New(mcpserver.Options{
 		Config:  store.New(dir, nil),
 		Secrets: &lazySecrets{dir: dir},
-		Dist:    loadDist(logger),
 		Logger:  logger,
 	})
 	defer srv.Close()
@@ -64,30 +59,6 @@ func run(logger *log.Logger) error {
 		return err
 	}
 	return nil
-}
-
-// loadDist finds the agent packages for remote modes; without them only
-// direct connections work.
-func loadDist(logger *log.Logger) *remote.Dist {
-	dir := os.Getenv("KBX_AGENT_DIR")
-	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			logger.Printf("remote modes unavailable: %v", err)
-			return nil
-		}
-		dir = filepath.Join(home, ".kbx", "agent")
-	}
-	ver := os.Getenv("KBX_AGENT_VERSION")
-	if ver == "" {
-		ver = version
-	}
-	d, err := remote.LoadDist(ver, remote.ReleaseURLBase(ver), dir)
-	if err != nil {
-		logger.Printf("remote modes unavailable: %v", err)
-		return nil
-	}
-	return d
 }
 
 // lazySecrets opens the master key on first use, so kbx-mcp touches the

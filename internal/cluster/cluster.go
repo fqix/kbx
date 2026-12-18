@@ -1,4 +1,4 @@
-// Package cluster turns connection configs into client-go clients: direct mode talks to the API server, remote modes go through kbx-agent.
+// Package cluster turns connection configs into client-go clients, straight to the API server or through an SSH tunnel.
 package cluster
 
 import (
@@ -26,7 +26,6 @@ import (
 	"k8s.io/client-go/util/connrotation"
 	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
 
-	"github.com/fqix/kbx/internal/agent"
 	"github.com/fqix/kbx/internal/model"
 	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/store"
@@ -108,58 +107,12 @@ func execProvider(e *model.ExecConfig, interactive bool) *clientcmdapi.ExecConfi
 	return ec
 }
 
-// RemoteContext builds the agent config for a remote-mode connection.
-func RemoteContext(c *model.Connection, sg SecretGetter, readOnly bool) (agent.ContextConfig, error) {
-	if c.Remote == nil {
-		return agent.ContextConfig{}, fmt.Errorf("connection %s has no remote cluster config", c.Name)
-	}
-	cc := agent.ContextConfig{ID: c.ID, Source: c.Remote.CredSource, ReadOnly: readOnly || c.Production}
-	switch c.Remote.CredSource {
-	case model.CredRemoteKubeconfig:
-		cc.Context, cc.Kubeconfig = c.Remote.Context, c.Remote.KubeconfigPath
-	case model.CredKbx:
-		a := c.Cluster
-		if a == nil || a.Server == "" {
-			return cc, fmt.Errorf("connection %s has no cluster server", c.Name)
-		}
-		cc.Server, cc.CAData, cc.TLSServerName, cc.Insecure = a.Server, a.CAData, a.TLSServerName, a.InsecureSkipTLS
-		switch a.Auth.Type {
-		case model.AuthToken:
-			tok, err := sg.GetSecret(a.Auth.TokenRef)
-			if err != nil {
-				return cc, fmt.Errorf("read token: %w", err)
-			}
-			cc.Token = string(tok)
-		case model.AuthClientCert:
-			key, err := sg.GetSecret(a.Auth.KeyRef)
-			if err != nil {
-				return cc, fmt.Errorf("read client key: %w", err)
-			}
-			cc.CertData, cc.KeyData = a.Auth.CertData, key
-		case model.AuthExec:
-			return cc, errors.New("exec plugins are not supported for kbx-held credentials in remote modes; use the remote kubeconfig")
-		default:
-			return cc, fmt.Errorf("unknown auth type %q", a.Auth.Type)
-		}
-	default:
-		return cc, fmt.Errorf("unknown credential source %q", c.Remote.CredSource)
-	}
-	return cc, nil
-}
-
-// RemoteRestConfig returns the rest.Config that reaches a connection through the agent.
-func RemoteRestConfig(connID string, rt http.RoundTripper) *rest.Config {
-	return &rest.Config{Host: "http://kbx-agent" + agent.PathPrefix + connID, Transport: rt}
-}
-
 // Options configures a Factory.
 type Options struct {
 	Secrets       SecretGetter
-	Dist          *remote.Dist                 // required for remote modes
-	Interactive   bool                         // true for the GUI, false for kbx-mcp
-	ReadOnly      func(*model.Connection) bool // connections it returns true for are read-only at the agent; nil means only production connections are
-	PreferMCPAuth bool                         // use MCPAuth instead of Auth when a connection has one (kbx-mcp)
-	LauncherEnv   []string                     // extra environment for ssh, e.g. askpass (GUI)
+	Interactive   bool     // true for the GUI, false for kbx-mcp
+	PreferMCPAuth bool     // use MCPAuth instead of Auth when a connection has one (kbx-mcp)
+	LauncherEnv   []string // extra environment for ssh, e.g. askpass (GUI)
 	Progress      func(key, step string)
 }
 
@@ -175,23 +128,18 @@ type Clients struct {
 
 	conns  *connTracker   // the open connections in direct and ssh-tunnel mode
 	tunnel *remote.Tunnel // in ssh-tunnel mode
-	remote *remote.Client // the session used in remote modes
-	connID string         // the connection, as the agent knows it in remote modes
 }
 
-// Warm makes sure the remote session is up (installing the agent if needed); it does nothing in direct mode.
-// It lets callers set up the session with a longer timeout than a single request gets.
+// Warm makes sure the SSH tunnel is up; it does nothing in direct mode.
+// It lets callers wait for ssh with a longer timeout than a single request gets.
 func (cl *Clients) Warm(ctx context.Context) error {
-	switch {
-	case cl.remote != nil:
-		return cl.remote.Ensure(ctx)
-	case cl.tunnel != nil:
+	if cl.tunnel != nil {
 		return cl.tunnel.Ensure(ctx)
 	}
 	return nil
 }
 
-// connTracker dials for direct-mode clients and remembers their open connections, to close them all.
+// connTracker dials for clients and remembers their open connections, to close them all.
 type connTracker struct {
 	dialer *connrotation.Dialer
 	closed atomic.Bool
@@ -221,13 +169,12 @@ func (t *connTracker) close() {
 	t.dialer.CloseAll()
 }
 
-// Factory caches clients per connection; remote connections on the same host share one session.
+// Factory caches clients per connection.
 type Factory struct {
 	opts    Options
 	mu      sync.Mutex
 	cfg     *store.Config
 	clients map[string]cachedClients
-	remotes map[string]*remoteEntry
 	retired []*remote.Tunnel // of connections that changed, see remote.Tunnel.Retire
 }
 
@@ -236,14 +183,9 @@ type cachedClients struct {
 	clients *Clients
 }
 
-type remoteEntry struct {
-	hash   string
-	client *remote.Client
-}
-
 // NewFactory creates a Factory.
 func NewFactory(cfg *store.Config, opts Options) *Factory {
-	return &Factory{opts: opts, cfg: cfg, clients: map[string]cachedClients{}, remotes: map[string]*remoteEntry{}}
+	return &Factory{opts: opts, cfg: cfg, clients: map[string]cachedClients{}}
 }
 
 // Update switches to a new config; changed connections are rebuilt on the
@@ -253,24 +195,14 @@ func (f *Factory) Update(cfg *store.Config) {
 	defer f.mu.Unlock()
 	f.cfg = cfg
 	live := map[string]bool{}
-	hosts := map[string]bool{}
 	for i := range cfg.Connections {
 		c := &cfg.Connections[i]
 		live[c.ID] = true
-		if l, err := remote.NewLauncher(c, f.opts.Interactive, f.opts.LauncherEnv); err == nil {
-			hosts[l.Key()] = true
-		}
 	}
 	for id, cached := range f.clients {
 		if !live[id] {
 			f.retire(cached.clients)
 			delete(f.clients, id)
-		}
-	}
-	for key, e := range f.remotes {
-		if !hosts[key] {
-			go e.client.Close()
-			delete(f.remotes, key)
 		}
 	}
 }
@@ -283,39 +215,25 @@ func (f *Factory) Get(id string) (*Clients, error) {
 	if !ok {
 		return nil, fmt.Errorf("connection %s not found", id)
 	}
-	var (
-		rc     *rest.Config
-		rt     *remote.Client
-		conns  *connTracker
-		tunnel *remote.Tunnel
-		hash   string
-		err    error
-	)
-	if c.IsRemote() {
-		rt, hash, err = f.remoteTransport(c)
-		if err != nil {
-			return nil, err
-		}
-		rc = RemoteRestConfig(c.ID, rt)
-	} else {
-		c = f.effective(c)
-		hash = hashOf(c.Mode, c.Cluster, c.SSH) // not the name or notes: a new tunnel may ask for a password
-		if cached, ok := f.clients[id]; ok && cached.hash == hash {
-			return cached.clients, nil
-		}
-		if rc, err = DirectConfig(c, f.opts.Secrets, f.opts.Interactive); err != nil {
-			return nil, err
-		}
-		conns = newConnTracker()
-		rc.Dial = conns.dial
-		if c.Mode == model.ModeSSHTunnel {
-			if tunnel, err = f.openTunnel(c, rc); err != nil {
-				return nil, err
-			}
-		}
-	}
+	c = f.effective(c)
+	hash := hashOf(c.Mode, c.Cluster, c.SSH) // not the name or notes: a new tunnel may ask for a password
 	if cached, ok := f.clients[id]; ok && cached.hash == hash {
 		return cached.clients, nil
+	}
+	if c.Mode != model.ModeDirect && c.Mode != model.ModeSSHTunnel {
+		return nil, fmt.Errorf("unknown mode %q", c.Mode)
+	}
+	rc, err := DirectConfig(c, f.opts.Secrets, f.opts.Interactive)
+	if err != nil {
+		return nil, err
+	}
+	conns := newConnTracker()
+	rc.Dial = conns.dial
+	var tunnel *remote.Tunnel
+	if c.Mode == model.ModeSSHTunnel {
+		if tunnel, err = f.openTunnel(c, rc); err != nil {
+			return nil, err
+		}
 	}
 	cl, err := newClients(rc)
 	if err != nil {
@@ -324,7 +242,7 @@ func (f *Factory) Get(id string) (*Clients, error) {
 		}
 		return nil, err
 	}
-	cl.conns, cl.tunnel, cl.remote, cl.connID = conns, tunnel, rt, c.ID
+	cl.conns, cl.tunnel = conns, tunnel
 	if old, ok := f.clients[id]; ok {
 		f.retire(old.clients)
 	}
@@ -344,7 +262,7 @@ func (f *Factory) openTunnel(c *model.Connection, rc *rest.Config) (*remote.Tunn
 	l := &remote.SSHLauncher{Target: *c.SSH, Interactive: f.opts.Interactive, Env: f.opts.LauncherEnv}
 	t, err := remote.NewTunnel(l, target, func(step string) {
 		if f.opts.Progress != nil {
-			f.opts.Progress(l.Key(), step)
+			f.opts.Progress(c.SSH.Host, step)
 		}
 	})
 	if err != nil {
@@ -398,56 +316,9 @@ func (f *Factory) retire(cl *Clients) {
 	}
 }
 
-// remoteTransport returns the session for the connection's remote host, rebuilding it when any connection on that host changes.
-func (f *Factory) remoteTransport(c *model.Connection) (*remote.Client, string, error) {
-	if f.opts.Dist == nil {
-		return nil, "", errors.New("no agent packages configured; remote modes are unavailable")
-	}
-	l, err := remote.NewLauncher(c, f.opts.Interactive, f.opts.LauncherEnv)
-	if err != nil {
-		return nil, "", err
-	}
-	key := l.Key()
-	var sc agent.SessionConfig
-	for i := range f.cfg.Connections {
-		other := &f.cfg.Connections[i]
-		if !other.IsRemote() {
-			continue
-		}
-		ol, err := remote.NewLauncher(other, f.opts.Interactive, f.opts.LauncherEnv)
-		if err != nil || ol.Key() != key {
-			continue
-		}
-		cc, err := RemoteContext(f.effective(other), f.opts.Secrets, f.readOnly(other))
-		if err != nil {
-			if other.ID == c.ID {
-				return nil, "", err
-			}
-			continue // a broken config for another connection on the host does not affect this one
-		}
-		sc.Contexts = append(sc.Contexts, cc)
-	}
-	hash := hashOf(sc, key)
-	if e, ok := f.remotes[key]; ok {
-		if e.hash == hash {
-			return e.client, hash, nil
-		}
-		go e.client.Close()
-	}
-	progress := func(step string) {
-		if f.opts.Progress != nil {
-			f.opts.Progress(key, step)
-		}
-	}
-	client := remote.NewClient(l, f.opts.Dist, sc, progress)
-	f.remotes[key] = &remoteEntry{hash: hash, client: client}
-	return client, hash, nil
-}
-
 // Disconnect forgets the clients of a connection, so that the next Get starts
 // afresh, and returns what closes their network connections: the caller may
-// still have something to finish. A remote session that another connection on
-// the host uses stays open.
+// still have something to finish.
 func (f *Factory) Disconnect(id string) (closeConns func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -457,28 +328,15 @@ func (f *Factory) Disconnect(id string) (closeConns func()) {
 	}
 	delete(f.clients, id)
 	cl := cached.clients
-	if cl.remote == nil {
-		return func() {
-			cl.conns.close()
-			if cl.tunnel != nil {
-				cl.tunnel.Close()
-			}
+	return func() {
+		cl.conns.close()
+		if cl.tunnel != nil {
+			cl.tunnel.Close()
 		}
 	}
-	for _, other := range f.clients {
-		if other.clients.remote == cl.remote {
-			return func() {}
-		}
-	}
-	for key, e := range f.remotes {
-		if e.client == cl.remote {
-			delete(f.remotes, key)
-		}
-	}
-	return func() { _ = cl.remote.Disconnect() }
 }
 
-// Close closes all remote sessions and tunnels.
+// Close closes all SSH tunnels.
 func (f *Factory) Close() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -494,10 +352,6 @@ func (f *Factory) Close() {
 	}
 	wg.Wait()
 	f.retired = nil
-	for _, e := range f.remotes {
-		e.client.Close()
-	}
-	f.remotes = map[string]*remoteEntry{}
 	f.clients = map[string]cachedClients{}
 }
 
@@ -530,10 +384,6 @@ func (f *Factory) effective(c *model.Connection) *model.Connection {
 	access.Auth = *c.MCPAuth
 	cp.Cluster = &access
 	return &cp
-}
-
-func (f *Factory) readOnly(c *model.Connection) bool {
-	return f.opts.ReadOnly != nil && f.opts.ReadOnly(c)
 }
 
 func newClients(rc *rest.Config) (*Clients, error) {

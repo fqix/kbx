@@ -166,30 +166,6 @@ func TestUpdateCheckAndInstall(t *testing.T) {
 	}
 }
 
-func TestCleanOldAgentPackages(t *testing.T) {
-	dir := t.TempDir()
-	agent := filepath.Join(dir, "agent")
-	_ = os.MkdirAll(agent, 0o755)
-	for _, n := range []string{"kbx-agent-1.0.0-linux-amd64.gz", "kbx-agent-1.0.0-linux-arm64.gz"} {
-		_ = os.WriteFile(filepath.Join(agent, n), nil, 0o644)
-	}
-	// this version's packages are not there yet: keep the old ones
-	CleanOldAgentPackages("linux", dir, "1.1.0")
-	if m, _ := filepath.Glob(filepath.Join(agent, "*.gz")); len(m) != 2 {
-		t.Fatalf("packages = %v", m)
-	}
-	_ = os.WriteFile(filepath.Join(agent, "kbx-agent-1.1.0-linux-amd64.gz"), nil, 0o644)
-	// never inside the signed macOS bundle
-	CleanOldAgentPackages("darwin", dir, "1.1.0")
-	if m, _ := filepath.Glob(filepath.Join(agent, "*.gz")); len(m) != 3 {
-		t.Fatalf("packages after darwin = %v", m)
-	}
-	CleanOldAgentPackages("linux", dir, "1.1.0")
-	if m, _ := filepath.Glob(filepath.Join(agent, "*.gz")); len(m) != 1 || filepath.Base(m[0]) != "kbx-agent-1.1.0-linux-amd64.gz" {
-		t.Fatalf("packages = %v", m)
-	}
-}
-
 func TestInstallTarget(t *testing.T) {
 	for exe, want := range map[string]string{
 		"/Applications/kbx.app/Contents/MacOS/kbx": "/Applications/kbx.app",
@@ -253,8 +229,7 @@ func TestMCPStatusWaitsForRefresh(t *testing.T) {
 	})
 	for p, content := range map[string]string{
 		installed: "v0",
-		filepath.Join(bundle, exeName("kbx-mcp")):                     "v1",
-		filepath.Join(bundle, "agent", "kbx-agent-v1-linux-amd64.gz"): "a",
+		filepath.Join(bundle, exeName("kbx-mcp")): "v1",
 	} {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)

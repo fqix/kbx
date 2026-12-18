@@ -19,8 +19,8 @@
 
 ## 为什么用 kbx
 
-- **能访问只有堡垒机才能到达的集群。** kbx 经过你已经在用的 SSH 主机，不新开监听端口，kubeconfig 可以一直留在那台主机上。
-- **连生产环境也放心。** 连接标为生产后，在所有地方都是只读的：应用界面、远端 agent、kbx 的终端，以及 AI agent。
+- **能访问只有堡垒机才能到达的集群。** kbx 经过你已经在用的 SSH 主机，不用在上面安装任何东西，也不新开监听端口。
+- **连生产环境也放心。** 连接标为生产后，在所有地方都是只读的：应用界面、kbx 的终端，以及 AI agent。
 - **AI agent 能做什么由你定。** Claude Code、Codex、Copilot 等 MCP 客户端只能看到你开放的连接；除非你打开写工具，否则只读。
 - **在应用里直接问集群的问题。** AI 对话可以用你本机已有的 Claude Code、Codex、Antigravity CLI 或 opencode，也可以用 Anthropic API key 或自建的 OpenAI 兼容模型。它只能看到你开放给它的连接，默认是只读的计划模式；切到执行模式后，每次修改都会先给你看预览，确认了才执行。可以同时进行多个对话，也可以添加文件和截图。
 
@@ -116,15 +116,11 @@ flowchart LR
     ai["AI agent"] --> mcp["kbx-mcp"]
   end
   subgraph remote["SSH 主机"]
-    agent["kbx-agent"]
     fwd["端口转发"]
   end
   api[("Kubernetes API")]
-  gui -- "ssh" --> agent
-  mcp -- "ssh" --> agent
   gui -- "ssh" --> fwd
   mcp -- "ssh" --> fwd
-  agent --> api
   fwd --> api
   gui -- "直连" --> api
   mcp -- "直连" --> api
@@ -134,9 +130,8 @@ flowchart LR
 |---|---|---|
 | `direct` | kbx 直接访问 API server，也可以经 SOCKS5 或 HTTP 代理 | 从 kubeconfig 导入 |
 | `ssh-tunnel` | 经 SSH 主机的端口转发，把它当跳板机 | 从 kubeconfig 导入 |
-| `ssh-remote` | 经 SSH 主机上的 `kbx-agent` | 该主机上的 kubeconfig，或导入的凭据 |
 
-两种 SSH 方式都用系统的 `ssh`，你的配置、密钥和跳板机照常生效，也可以给单个连接设置 `ProxyCommand`。`ssh-tunnel` 不在主机上运行任何程序；`ssh-remote` 会通过你自己的会话在主机上启动一个小 agent（`kbx-agent`），并经该会话的标准输入输出用 HTTP/2 与它通信。
+`ssh-tunnel` 用系统的 `ssh`，你的配置、密钥和跳板机照常生效，也可以给单个连接设置 `ProxyCommand`。主机上不运行任何程序，它只能看到发往 API server 的加密流量。
 
 ## 安全模型
 

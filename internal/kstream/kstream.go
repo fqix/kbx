@@ -1,7 +1,6 @@
 // Package kstream runs commands in containers and forwards connections to pod
 // ports with client-go: over WebSocket where the API server supports it,
-// falling back to SPDY. kbx uses it directly for direct connections, and
-// kbx-agent uses it on the remote host for ssh-remote ones.
+// falling back to SPDY.
 package kstream
 
 import (

@@ -4,8 +4,8 @@
 /**
  * UpdateService checks for new versions of kbx and installs them in place:
  * the Wails updater swaps the app (or executable) and restarts it; on Linux
- * and Windows kbx first installs the agent packages and kbx-mcp that sit
- * next to the executable.
+ * and Windows kbx first installs the kbx-mcp that sits next to the
+ * executable.
  * @module
  */
 

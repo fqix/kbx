@@ -1,63 +1,88 @@
-// Package remote is the local side of the remote modes: it starts kbx-agent over ssh
-// and runs HTTP/2 over the session's stdin/stdout.
+// Package remote reaches API servers through SSH hosts with the system ssh.
 package remote
 
 import (
-	"errors"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/fqix/kbx/internal/model"
 )
 
-// Launcher runs a command remotely; the stdin/stdout of the returned local process are connected to it.
-type Launcher interface {
-	Command(remoteCmd string) *exec.Cmd
-	// Key identifies the session: connections with the same Key share one session and agent.
-	Key() string
-	// Kind is "ssh", for error messages.
-	Kind() string
-}
-
-// NewLauncher creates the Launcher for the connection mode. With interactive=false all prompts are disabled (kbx-mcp).
-// env is added to the environment of ssh, e.g. the GUI's askpass settings.
-func NewLauncher(c *model.Connection, interactive bool, env []string) (Launcher, error) {
-	switch c.Mode {
-	case model.ModeSSHRemote:
-		if c.SSH == nil || c.SSH.Host == "" {
-			return nil, errors.New("ssh-remote connection has no host")
-		}
-		return &SSHLauncher{Target: *c.SSH, Interactive: interactive, Env: env}, nil
-	default:
-		return nil, fmt.Errorf("connection mode %q is not a remote mode", c.Mode)
-	}
-}
+// Progress receives messages while ssh connects.
+type Progress func(step string)
 
 // SSHLauncher runs the system ssh, reusing ProxyJump, ProxyCommand, ControlMaster and the rest of ~/.ssh/config.
 type SSHLauncher struct {
 	Target      model.SSHTarget
-	Interactive bool
+	Interactive bool     // false: ssh fails instead of asking (kbx-mcp)
 	Binary      string   // default "ssh"
 	Env         []string // extra environment, e.g. SSH_ASKPASS from the GUI
 }
 
-// Args returns the ssh arguments (without the program name).
-func (l *SSHLauncher) Args(remoteCmd string) []string {
-	args := append([]string{"-T", "-o", "RequestTTY=no", "-o", "RemoteCommand=none"}, l.options()...)
-	return append(append(args, l.target()...), "--", l.Target.Host, remoteCmd)
+// SSHError is a failure of ssh, with the tail of its stderr.
+type SSHError struct {
+	Stage  string
+	Err    error
+	Stderr string
 }
 
-func (l *SSHLauncher) Command(remoteCmd string) *exec.Cmd {
-	return newCmd(l.binary(), l.Args(remoteCmd), l.Env)
+func (e *SSHError) Error() string {
+	msg := fmt.Sprintf("ssh: %s failed: %v", e.Stage, e.Err)
+	if e.Stderr != "" {
+		msg += "\n" + e.Stderr
+	}
+	return msg
 }
 
-func (l *SSHLauncher) Key() string {
-	return fmt.Sprintf("ssh:%s:%d:%s:%s", l.Target.Host, l.Target.Port, l.Target.ProxyCommand, strings.Join(l.Target.ExtraArgs, " "))
+func (e *SSHError) Unwrap() error { return e.Err }
+
+// forwardArgs returns the ssh arguments for a port forwarding. ssh may use a
+// running ControlMaster but does not become one: it would outlive the tunnel.
+func (l *SSHLauncher) forwardArgs(spec string) []string {
+	args := []string{"-N", "-T", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "-o", "ControlMaster=no",
+		// the user's config may forward ports that are already taken
+		"-o", "ExitOnForwardFailure=no"}
+	args = append(append(args, l.options()...), "-L", spec)
+	return append(append(args, l.target()...), "--", l.Target.Host)
 }
 
-func (l *SSHLauncher) Kind() string { return "ssh" }
+func (l *SSHLauncher) cancelArgs(spec string) []string {
+	args := append([]string{"-O", "cancel", "-L", spec}, l.target()...)
+	return append(args, "--", l.Target.Host)
+}
+
+// options are the ssh options of every session.
+func (l *SSHLauncher) options() []string {
+	opts := []string{"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15"}
+	if !l.Interactive {
+		opts = append(opts, "-o", "BatchMode=yes")
+	}
+	return opts
+}
+
+// target are the arguments that say which host, without its name.
+func (l *SSHLauncher) target() []string {
+	var args []string
+	if l.Target.Port > 0 {
+		args = append(args, "-p", strconv.Itoa(l.Target.Port))
+	}
+	if l.Target.ProxyCommand != "" {
+		args = append(args, "-o", "ProxyCommand="+l.Target.ProxyCommand)
+	}
+	return append(args, l.Target.ExtraArgs...)
+}
+
+func (l *SSHLauncher) binary() string {
+	if l.Binary != "" {
+		return l.Binary
+	}
+	return "ssh"
+}
 
 func newCmd(bin string, args, env []string) *exec.Cmd {
 	cmd := exec.Command(bin, args...)
@@ -66,4 +91,45 @@ func newCmd(bin string, args, env []string) *exec.Cmd {
 	}
 	HideWindow(cmd)
 	return cmd
+}
+
+func ctxErr(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("%w (%v)", ctx.Err(), err)
+	}
+	return err
+}
+
+// tailBuffer keeps only the last n bytes; used to collect stderr.
+type tailBuffer struct {
+	mu  sync.Mutex
+	n   int
+	buf []byte
+}
+
+func newTailBuffer(n int) *tailBuffer { return &tailBuffer{n: n} }
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > t.n {
+		t.buf = t.buf[len(t.buf)-t.n:]
+	}
+	return len(p), nil
+}
+
+// take returns the content and empties the buffer.
+func (t *tailBuffer) take() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := string(t.buf)
+	t.buf = nil
+	return s
+}
+
+func (t *tailBuffer) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.TrimSpace(string(t.buf))
 }

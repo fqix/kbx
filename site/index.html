@@ -175,10 +175,9 @@ footer a { color: var(--muted); }
     <div class="sec-head">
       <div class="kicker" data-i18n="remote.kicker">Remote clusters</div>
       <h2 data-i18n="remote.title">Clusters only a bastion can reach work like any other.</h2>
-      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host. kbx goes through that host for you: with plain SSH port forwarding, or with a small agent it starts there over your own session. Nothing new listens on the network.</p>
+      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host. kbx goes through that host for you: with the SSH port forwarding you already have. Nothing is installed on it, and nothing new listens on the network.</p>
     </div>
     <div class="modes">
-      <div class="mode"><b>ssh-remote</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.host">host from ~/.ssh/config</span><span class="arrow">── kbx-agent ──▶</span><span class="node">API server</span></div></div>
       <div class="mode"><b>ssh-tunnel</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.host">host from ~/.ssh/config</span><span class="arrow" data-i18n="remote.flow.forward">── port forwarding ──▶</span><span class="node">API server</span></div></div>
       <div class="mode"><b>direct</b><div class="flow"><span class="node">kbx</span><span class="arrow">── HTTPS ──▶</span><span class="node">API server</span></div></div>
     </div>
@@ -193,8 +192,8 @@ footer a { color: var(--muted); }
       <div class="card">
         <h3 data-i18n="remote.c2.t">Credentials stay put</h3>
         <ul>
-          <li data-i18n="remote.c2.1">Use the kubeconfig that's already on the remote host.</li>
-          <li data-i18n="remote.c2.2">Or import one; it's encrypted with a key kept in your system keyring.</li>
+          <li data-i18n="remote.c2.1">Tokens and keys stay on your computer; nothing is copied to the SSH host.</li>
+          <li data-i18n="remote.c2.2">They are encrypted with a key kept in your system keyring.</li>
         </ul>
       </div>
       <div class="card">
@@ -264,9 +263,8 @@ footer a { color: var(--muted); }
     </div>
     <div class="layers">
       <div class="layer"><div class="n">01</div><h3 data-i18n="safety.1.t">The app</h3><p data-i18n="safety.1.p">Edits, deletes, drains, shells and port forwards are off.</p></div>
-      <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">The remote agent</h3><p data-i18n="safety.2.p">Where kbx runs its agent on an SSH host, the agent itself rejects changes.</p></div>
-      <div class="layer"><div class="n">03</div><h3 data-i18n="safety.3.t">Your terminal</h3><p data-i18n="safety.3.p"><code>kubectl</code> and <code>helm</code> in kbx terminals get the same filter.</p></div>
-      <div class="layer"><div class="n">04</div><h3 data-i18n="safety.4.t">AI agents</h3><p data-i18n="safety.4.p">Write tools refuse before contacting the cluster.</p></div>
+      <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">Your terminal</h3><p data-i18n="safety.2.p"><code>kubectl</code> and <code>helm</code> in kbx terminals can only read, too.</p></div>
+      <div class="layer"><div class="n">03</div><h3 data-i18n="safety.3.t">AI agents</h3><p data-i18n="safety.3.p">Write tools refuse before contacting the cluster.</p></div>
     </div>
     <p class="note" data-i18n="safety.note">Kubernetes RBAC is still the final guard: for connections you share with AI agents, you can give kbx-mcp its own read-only credentials.</p>
   </div>
@@ -355,7 +353,7 @@ footer a { color: var(--muted); }
         <thead><tr><th></th><th>kbx</th><th>Lens</th><th>Freelens</th></tr></thead>
         <tbody>
           <tr><td data-i18n="cmp.r.ssh">Clusters behind an SSH bastion</td><td class="y" data-i18n="cmp.kbx.ssh">Built in, through your ssh config</td><td class="n" data-i18n="cmp.lens.ssh">Not documented (direct or HTTP proxy)</td><td class="n" data-i18n="cmp.fl.ssh">Not built in (HTTP / SOCKS proxy setting)</td></tr>
-          <tr><td data-i18n="cmp.r.ro">Read-only production connections</td><td class="y" data-i18n="cmp.kbx.ro">Yes, enforced in the app, agent, terminal and MCP</td><td class="n" data-i18n="cmp.lens.ro">Not documented; use read-only RBAC</td><td class="n" data-i18n="cmp.fl.ro">Not found</td></tr>
+          <tr><td data-i18n="cmp.r.ro">Read-only production connections</td><td class="y" data-i18n="cmp.kbx.ro">Yes, enforced in the app, terminal and MCP</td><td class="n" data-i18n="cmp.lens.ro">Not documented; use read-only RBAC</td><td class="n" data-i18n="cmp.fl.ro">Not found</td></tr>
           <tr><td data-i18n="cmp.r.mcp">MCP server for AI agents</td><td class="y" data-i18n="cmp.kbx.mcp">Included; read-only by default, limits per connection</td><td class="p" data-i18n="cmp.lens.mcp">Paid plans</td><td class="p" data-i18n="cmp.fl.mcp">Community extensions</td></tr>
           <tr><td data-i18n="cmp.r.acct">Account required</td><td class="y" data-i18n="cmp.no1">No</td><td class="p" data-i18n="cmp.lens.acct">Yes, a Lens ID</td><td class="y" data-i18n="cmp.no2">No</td></tr>
           <tr><td data-i18n="cmp.r.ext">Extensions</td><td class="y" data-i18n="cmp.kbx.ext">Plugins, with permissions you approve</td><td class="p" data-i18n="cmp.lens.ext">Paid plans</td><td class="y" data-i18n="cmp.yes0">Yes</td></tr>

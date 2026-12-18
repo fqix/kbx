@@ -552,7 +552,6 @@ export interface ConnectionView {
      */
     "mcp_auth"?: model$0.AuthConfig | null;
     "ssh"?: model$0.SSHTarget | null;
-    "remote"?: model$0.RemoteKube | null;
 
     /**
      * where the cluster's Prometheus is; nil looks for it
@@ -780,8 +779,6 @@ export interface MCPStatus {
     "installed": boolean;
     "version"?: string;
     "version_matches": boolean;
-    "agent_dir": string;
-    "agents_found": boolean;
 
     /**
      * Clients are the AI agents kbx-mcp can be registered with.

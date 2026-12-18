@@ -132,25 +132,29 @@ func TestSaveSecrets(t *testing.T) {
 func TestSaveValidation(t *testing.T) {
 	core, _ := newCore(t, nil)
 	svc := NewConnectionService(core)
-	remoteKC := model.Connection{Name: "r", Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "jump"},
-		Remote:  &model.RemoteKube{CredSource: model.CredRemoteKubeconfig, Context: "prod"},
-		Cluster: &model.ClusterAccess{Server: "https://ignored"}}
-	if _, err := svc.Save(SaveInput{Connection: remoteKC}); err != nil {
+	cluster := func(auth string) *model.ClusterAccess {
+		return &model.ClusterAccess{Server: "https://a", Auth: model.AuthConfig{Type: auth}}
+	}
+	saved := model.Connection{Name: "r", Mode: model.ModeDirect, SSH: &model.SSHTarget{Host: "unused"},
+		Cluster: &model.ClusterAccess{Server: "https://a", Auth: model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "kubelogin"}}}}
+	if _, err := svc.Save(SaveInput{Connection: saved}); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := svc.List()
-	if list[0].Cluster != nil {
-		t.Fatal("cluster settings should be dropped when the remote kubeconfig is used")
+	if list[0].SSH != nil {
+		t.Fatal("the SSH host should be dropped from a direct connection")
 	}
+	badProxy := cluster(model.AuthToken)
+	badProxy.ProxyURL = "127.0.0.1:1080"
 	cases := map[string]model.Connection{
-		"name is required":     {Mode: model.ModeDirect},
-		"already exists":       {Name: "r", Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "x"}, Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig}},
-		"ssh host is required": {Name: "a", Mode: model.ModeSSHRemote, Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig}},
-		"cluster server":       {Name: "a", Mode: model.ModeDirect},
-		"need a direct connection or SSH port forwarding": {Name: "a", Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "x"}, Remote: &model.RemoteKube{CredSource: model.CredKbx},
-			Cluster: &model.ClusterAccess{Server: "https://a", Auth: model.AuthConfig{Type: model.AuthExec, Exec: &model.ExecConfig{Command: "kubelogin"}}}},
-		"unknown mode":  {Name: "a", Mode: "telnet"},
-		"invalid proxy": {Name: "a", Mode: model.ModeDirect, Cluster: &model.ClusterAccess{Server: "https://a", ProxyURL: "127.0.0.1:1080", Auth: model.AuthConfig{Type: model.AuthToken}}},
+		"name is required":         {Mode: model.ModeDirect},
+		"already exists":           {Name: "r", Mode: model.ModeDirect, Cluster: cluster(model.AuthToken)},
+		"ssh host is required":     {Name: "a", Mode: model.ModeSSHTunnel, Cluster: cluster(model.AuthToken)},
+		"cluster server":           {Name: "a", Mode: model.ModeDirect},
+		"exec command is required": {Name: "a", Mode: model.ModeSSHTunnel, SSH: &model.SSHTarget{Host: "x"}, Cluster: cluster(model.AuthExec)},
+		"unknown auth type":        {Name: "a", Mode: model.ModeDirect, Cluster: cluster("basic")},
+		"unknown mode":             {Name: "a", Mode: "telnet"},
+		"invalid proxy":            {Name: "a", Mode: model.ModeDirect, Cluster: badProxy},
 	}
 	for want, c := range cases {
 		if _, err := svc.Save(SaveInput{Connection: c}); err == nil || !strings.Contains(err.Error(), want) {
@@ -371,7 +375,7 @@ Host *
   ServerAliveInterval 30
 `), 0o600)
 	os.WriteFile(filepath.Join(sshDir, "conf.d", "work"), []byte("Host jms-prod\n  ProxyCommand autoflow proxy jms\n"), 0o600)
-	hosts, err := NewRemoteService(core).SSHHosts()
+	hosts, err := NewConnectionService(core).SSHHosts()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +384,7 @@ Host *
 	}
 
 	empty, _ := newCore(t, nil)
-	if hosts, err := NewRemoteService(empty).SSHHosts(); err != nil || len(hosts) != 0 {
+	if hosts, err := NewConnectionService(empty).SSHHosts(); err != nil || len(hosts) != 0 {
 		t.Fatalf("a missing config is not an error: %v %v", hosts, err)
 	}
 }
@@ -551,14 +555,7 @@ func TestInstall(t *testing.T) {
 		t.Fatal("install without a bundled kbx-mcp should fail")
 	}
 	os.WriteFile(filepath.Join(bundle, exeName("kbx-mcp")), []byte("new-binary"), 0o755)
-	os.MkdirAll(filepath.Join(bundle, "agent"), 0o755)
-	for _, a := range []string{"amd64", "arm64"} {
-		os.WriteFile(filepath.Join(bundle, "agent", "kbx-agent-v1-linux-"+a+".gz"), []byte(a), 0o644)
-	}
 	home := core.opts.Home
-	oldPkg := filepath.Join(home, ".kbx", "agent", "kbx-agent-v0-linux-amd64.gz")
-	os.MkdirAll(filepath.Dir(oldPkg), 0o755)
-	os.WriteFile(oldPkg, []byte("old"), 0o644)
 
 	st, err := svc.Install()
 	if err != nil {
@@ -571,12 +568,5 @@ func TestInstall(t *testing.T) {
 	fi, _ := os.Stat(filepath.Join(home, ".kbx", "bin", exeName("kbx-mcp")))
 	if string(bin) != "new-binary" || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755) {
 		t.Fatalf("kbx-mcp not installed correctly: %q %v", bin, fi.Mode())
-	}
-	pkgs, _ := filepath.Glob(filepath.Join(home, ".kbx", "agent", "*.gz"))
-	if len(pkgs) != 2 {
-		t.Fatalf("want exactly the 2 current agent packages, got %v", pkgs)
-	}
-	if _, err := os.Stat(oldPkg); !os.IsNotExist(err) {
-		t.Fatal("packages of other versions should be removed")
 	}
 }

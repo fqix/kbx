@@ -3,7 +3,7 @@
 ; administrator rights, and the folder stays writable for in-app updates.
 ;
 ; Defines (makensis -D...): VERSION, VIVERSION (a.b.c.d), ARCH (amd64|arm64),
-; SRC (folder with kbx.exe, kbx-mcp.exe and agent\), OUTFILE, and optionally ICON.
+; SRC (folder with kbx.exe and kbx-mcp.exe), OUTFILE, and optionally ICON.
 
 Unicode true
 !include "MUI2.nsh"
@@ -75,14 +75,8 @@ FunctionEnd
 Section "KBX"
   !insertmacro WaitForExit
   SetOutPath "$INSTDIR"
-  ; agent packages carry the version in their names: drop the old ones
-  ; (only kbx's own files, in case the chosen folder already had an agent folder)
-  Delete "$INSTDIR\agent\kbx-agent-*.gz"
   File "${SRC}\kbx.exe"
   File "${SRC}\kbx-mcp.exe"
-  SetOutPath "$INSTDIR\agent"
-  File "${SRC}\agent\*.gz"
-  SetOutPath "$INSTDIR"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
   ; Windows ignores case: overwriting an older kbx.lnk would keep its name
@@ -109,8 +103,6 @@ Section "Uninstall"
   Delete "$INSTDIR\kbx.exe"
   Delete "$INSTDIR\kbx-mcp.exe"
   Delete "$INSTDIR\uninstall.exe"
-  Delete "$INSTDIR\agent\kbx-agent-*.gz"
-  RMDir "$INSTDIR\agent"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\KBX.lnk"
   DeleteRegKey HKCU "${UNINST_KEY}"

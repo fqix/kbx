@@ -9,7 +9,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/fqix/kbx/internal/model"
@@ -63,7 +62,7 @@ func testConfig() *store.Config {
 	return &store.Config{
 		Connections: []model.Connection{
 			{ID: "c1", Name: "dev", Env: "dev", Mode: model.ModeDirect, Note: "dev cluster"},
-			{ID: "c2", Name: "prod", Env: "prod", Production: true, Mode: model.ModeSSHRemote, SSH: &model.SSHTarget{Host: "prod-jump"}},
+			{ID: "c2", Name: "prod", Env: "prod", Production: true, Mode: model.ModeSSHTunnel, SSH: &model.SSHTarget{Host: "prod-jump"}},
 			{ID: "c3", Name: "hidden", Mode: model.ModeDirect},
 		},
 		MCP: model.MCPPolicy{AllowedConnections: []string{"c1", "c2"}},
@@ -152,8 +151,6 @@ func TestDeniedCalls(t *testing.T) {
 		{"kbx_get", map[string]any{"connection": "hidden", "resource": "pods"}, policy.CodeDenied},
 		{"kbx_get", map[string]any{"connection": "nope", "resource": "pods"}, "unknown connection"},
 		{"kbx_logs", map[string]any{"connection": "", "pod": "x"}, policy.CodeDenied},
-		// remote mode without agent packages fails cleanly
-		{"kbx_get", map[string]any{"connection": "prod", "resource": "pods"}, "no agent packages"},
 	}
 	for _, c := range cases {
 		out, isErr := callText(t, cs, c.tool, c.args)
@@ -172,10 +169,8 @@ func TestMapError(t *testing.T) {
 		err  error
 		code string
 	}{
-		{&remote.SessionError{Kind: "ssh", Stage: "setup", Err: errors.New("x")}, CodeSSHFailed},
-		{&remote.SessionError{Kind: "ssh", Stage: "install agent", Err: errors.New("x")}, CodeAgentInstall},
+		{&remote.SSHError{Stage: "port forwarding", Err: errors.New("x")}, CodeSSHFailed},
 		{secret.ErrKeyringAccess, CodeKeyringAccess},
-		{&apierrors.StatusError{ErrStatus: metav1.Status{Reason: "KbxReadOnly", Message: "read-only connection", Code: 403}}, policy.CodeReadOnly},
 		{apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "x", errors.New("rbac")), CodeClusterError},
 		{context.DeadlineExceeded, CodeClusterError},
 	}

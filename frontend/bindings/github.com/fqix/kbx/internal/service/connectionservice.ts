@@ -110,6 +110,14 @@ export function RenameEnvironment(name: string, newName: string): $CancellablePr
 }
 
 /**
+ * SSHHosts lists the concrete Host aliases in ~/.ssh/config and the files it
+ * includes; wildcard patterns are skipped.
+ */
+export function SSHHosts(): $CancellablePromise<string[] | null> {
+    return $Call.ByID(2862159478);
+}
+
+/**
  * Save creates or updates a connection and returns its ID.
  */
 export function Save($in: $models.SaveInput): $CancellablePromise<string> {

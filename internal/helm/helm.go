@@ -1,8 +1,7 @@
 // Package helm reads Helm 3 releases straight from the cluster: each revision
 // is stored in a Secret (the default driver) or a ConfigMap labeled
 // owner=helm, its "release" key holding the release as gzipped JSON in
-// base64. Reading them needs no Helm library and works the same through a
-// remote agent. The GUI and kbx-mcp both use it.
+// base64. Reading them needs no Helm library. The GUI and kbx-mcp both use it.
 package helm
 
 import (

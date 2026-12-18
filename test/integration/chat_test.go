@@ -18,7 +18,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
 	"github.com/fqix/kbx/internal/secret"
 	"github.com/fqix/kbx/internal/service"
 	"github.com/fqix/kbx/internal/store"
@@ -54,19 +53,15 @@ func scriptedModel(t *testing.T) string {
 
 // TestChat runs the AI chat's tools against the kind cluster: reading, what @
 // offers, and changes in plan and execute mode, over a direct and an
-// ssh-remote connection.
+// ssh-tunnel connection.
 func TestChat(t *testing.T) {
-	dist, err := remote.LoadDist("it", "", env(t, "KBX_IT_AGENT_DIR"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	c, _ := secret.NewCipher(bytes.Repeat([]byte{9}, secret.KeySize))
 	var svc *service.ChatService
 	var mu sync.Mutex
 	approve := true
 	preview, result := "", ""
 	ends := make(chan service.ChatEvent, 1)
-	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: t.TempDir(), Dist: dist, Emit: func(_ string, data any) {
+	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: t.TempDir(), Emit: func(_ string, data any) {
 		e, ok := data.(service.ChatEvent)
 		if !ok {
 			return
@@ -93,8 +88,9 @@ func TestChat(t *testing.T) {
 	}
 	list, _ := conns.List()
 	direct := list[0]
-	ssh := model.Connection{Name: "over-ssh", Mode: model.ModeSSHRemote, SSH: sshTarget(t), Remote: &model.RemoteKube{CredSource: model.CredRemoteKubeconfig, Context: env(t, "KBX_IT_REMOTE_CONTEXT")}}
-	sshID, err := conns.Save(service.SaveInput{Connection: ssh})
+	ssh := tunnelConnection(t)
+	ssh.Connection.Name = "over-ssh"
+	sshID, err := conns.Save(ssh)
 	if err != nil {
 		t.Fatal(err)
 	}

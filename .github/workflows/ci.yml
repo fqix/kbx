@@ -17,11 +17,11 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go vet
-        run: go vet ./internal/... ./cmd/kbx-mcp ./cmd/kbx-agent
+        run: go vet ./internal/... ./cmd/kbx-mcp
       - name: go test
         run: go test -race ./internal/...
 
-  # kbx-mcp and kbx-agent ship for every platform, so they must build without cgo
+  # kbx-mcp ships for every platform, so it must build without cgo
   cross:
     strategy:
       fail-fast: false
@@ -33,10 +33,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: cross-compile kbx-mcp and kbx-agent
+      - name: cross-compile kbx-mcp
         run: |
           for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=$arch go build ./cmd/kbx-mcp ./cmd/kbx-agent
+            CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=$arch go build ./cmd/kbx-mcp
           done
 
   gui:

@@ -77,7 +77,7 @@ type ChatService struct {
 	core   *Core
 	browse *BrowseService
 	// one set of tools per mode, so that chats in different modes do not get in
-	// each other's way and plan mode is read-only down to the remote agent
+	// each other's way and plan mode is read-only
 	plan, execute *mcpserver.Server
 
 	mu    sync.Mutex
@@ -115,7 +115,6 @@ func NewChatService(c *Core, b *BrowseService) *ChatService {
 		return mcpserver.New(mcpserver.Options{
 			Config:      chatConfigLoader{c, write},
 			Secrets:     c.secretGetter(),
-			Dist:        c.opts.Dist,
 			Client:      chatClient,
 			Interactive: true,
 			LauncherEnv: c.opts.LauncherEnv,
@@ -129,7 +128,7 @@ func NewChatService(c *Core, b *BrowseService) *ChatService {
 	return s
 }
 
-// ServiceShutdown stops the running answers and the chat's remote sessions.
+// ServiceShutdown stops the running answers and the chat's connections.
 // Wails calls it when the app quits.
 func (s *ChatService) ServiceShutdown() error {
 	s.mu.Lock()

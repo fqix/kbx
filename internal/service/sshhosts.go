@@ -2,29 +2,16 @@ package service
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
-
-	"github.com/fqix/kbx/internal/agent"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
 )
-
-// RemoteService helps fill in remote connections: ssh hosts and
-// the contexts of a remote kubeconfig.
-type RemoteService struct{ core *Core }
-
-// NewRemoteService creates a RemoteService.
-func NewRemoteService(c *Core) *RemoteService { return &RemoteService{core: c} }
 
 // SSHHosts lists the concrete Host aliases in ~/.ssh/config and the files it
 // includes; wildcard patterns are skipped.
-func (s *RemoteService) SSHHosts() ([]string, error) {
+func (s *ConnectionService) SSHHosts() ([]string, error) {
 	sshDir := filepath.Join(s.core.opts.Home, ".ssh")
 	seen := map[string]bool{}
 	if err := collectHosts(filepath.Join(sshDir, "config"), sshDir, seen, 0); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -78,27 +65,4 @@ func collectHosts(path, sshDir string, seen map[string]bool, depth int) error {
 		}
 	}
 	return sc.Err()
-}
-
-// RemoteContexts starts the agent on the remote host of a (possibly unsaved)
-// connection and lists the contexts of its kubeconfig. Progress is emitted
-// with the given op ID; ssh prompts go to the askpass dialog.
-func (s *RemoteService) RemoteContexts(ctx context.Context, op string, conn model.Connection, kubeconfig string) ([]agent.ContextInfo, error) {
-	if s.core.opts.Dist == nil {
-		return nil, errors.New("no kbx-agent packages found; remote modes are unavailable")
-	}
-	l, err := remote.NewLauncher(&conn, true, s.core.opts.LauncherEnv)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
-	defer cancel()
-	return remote.ListContexts(ctx, l, s.core.opts.Dist, kubeconfig, s.core.progress(op))
-}
-
-func (c *Core) run(name string, args ...string) ([]byte, error) {
-	if c.opts.RunCommand == nil {
-		return nil, errors.New("running commands is not available")
-	}
-	return c.opts.RunCommand(name, args...)
 }

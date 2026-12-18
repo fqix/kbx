@@ -196,60 +196,31 @@ func validate(c *model.Connection) error {
 	if c.Name == "" {
 		return errors.New("name is required")
 	}
-	needCluster := false
 	switch c.Mode {
 	case model.ModeDirect:
-		c.SSH, c.Remote = nil, nil
-		needCluster = true
+		c.SSH = nil
 	case model.ModeSSHTunnel:
-		c.Remote = nil
 		if c.SSH == nil || strings.TrimSpace(c.SSH.Host) == "" {
 			return errors.New("ssh host is required")
 		}
-		needCluster = true
-	case model.ModeSSHRemote:
-		if c.SSH == nil || strings.TrimSpace(c.SSH.Host) == "" {
-			return errors.New("ssh host is required")
-		}
-		if c.Remote == nil {
-			return errors.New("remote cluster settings are required")
-		}
-		switch c.Remote.CredSource {
-		case model.CredRemoteKubeconfig:
-			c.Cluster = nil
-		case model.CredKbx:
-			needCluster = true
-		default:
-			return fmt.Errorf("unknown credential source %q", c.Remote.CredSource)
-		}
+		c.SSH.ProxyCommand = strings.TrimSpace(c.SSH.ProxyCommand)
 	default:
 		return fmt.Errorf("unknown mode %q", c.Mode)
 	}
-	if needCluster {
-		if c.Cluster == nil || strings.TrimSpace(c.Cluster.Server) == "" {
-			return errors.New("cluster server is required")
-		}
-		switch c.Cluster.Auth.Type {
-		case model.AuthToken, model.AuthClientCert:
-		case model.AuthExec:
-			if c.IsRemote() {
-				return errors.New("exec plugins run on this computer, so they need a direct connection or SSH port forwarding")
-			}
-			if c.Cluster.Auth.Exec == nil || c.Cluster.Auth.Exec.Command == "" {
-				return errors.New("exec command is required")
-			}
-		default:
-			return fmt.Errorf("unknown auth type %q", c.Cluster.Auth.Type)
-		}
+	if c.Cluster == nil || strings.TrimSpace(c.Cluster.Server) == "" {
+		return errors.New("cluster server is required")
 	}
-	if c.SSH != nil {
-		c.SSH.ProxyCommand = strings.TrimSpace(c.SSH.ProxyCommand)
+	switch c.Cluster.Auth.Type {
+	case model.AuthToken, model.AuthClientCert:
+	case model.AuthExec:
+		if c.Cluster.Auth.Exec == nil || c.Cluster.Auth.Exec.Command == "" {
+			return errors.New("exec command is required")
+		}
+	default:
+		return fmt.Errorf("unknown auth type %q", c.Cluster.Auth.Type)
 	}
-	if needCluster && c.Cluster.ProxyURL != "" && !isURL(c.Cluster.ProxyURL, "http", "https", "socks5") {
+	if c.Cluster.ProxyURL != "" && !isURL(c.Cluster.ProxyURL, "http", "https", "socks5") {
 		return fmt.Errorf("invalid proxy %q: it must start with http://, https:// or socks5://", c.Cluster.ProxyURL)
-	}
-	if c.MCPAuth != nil && !needCluster {
-		return errors.New("MCP credentials need kbx-held cluster settings")
 	}
 	if c.MCPAuth != nil && c.MCPAuth.Type != model.AuthToken && c.MCPAuth.Type != model.AuthClientCert {
 		return errors.New("MCP credentials must be a token or a client certificate")
@@ -463,7 +434,6 @@ func (c *Core) test(ctx context.Context, op string, cfg *store.Config, id string
 	progress := c.progress(op)
 	f := cluster.NewFactory(cfg, cluster.Options{
 		Secrets:     secrets,
-		Dist:        c.opts.Dist,
 		Interactive: true,
 		LauncherEnv: c.opts.LauncherEnv,
 		Progress:    func(_, step string) { progress(step) },

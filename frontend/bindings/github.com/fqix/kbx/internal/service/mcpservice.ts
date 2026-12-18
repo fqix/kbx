@@ -19,9 +19,8 @@ import * as model$0 from "../model/models.js";
 import * as $models from "./models.js";
 
 /**
- * Install copies the bundled kbx-mcp to ~/.kbx/bin and the bundled agent
- * packages to ~/.kbx/agent, replacing older versions, and returns the new
- * status. Registering kbx-mcp with an AI agent is left to the user.
+ * Install copies the bundled kbx-mcp to ~/.kbx/bin, replacing an older version,
+ * and returns the new status. Registering it with an AI agent is left to the user.
  */
 export function Install(): $CancellablePromise<$models.MCPStatus> {
     return $Call.ByID(2673704554);
@@ -42,7 +41,7 @@ export function Settings(): $CancellablePromise<$models.MCPSettings> {
 }
 
 /**
- * Status checks ~/.kbx/bin/kbx-mcp and the agent packages; it changes nothing.
+ * Status checks ~/.kbx/bin/kbx-mcp; it changes nothing.
  */
 export function Status(): $CancellablePromise<$models.MCPStatus> {
     return $Call.ByID(2543774109);

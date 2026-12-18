@@ -1,7 +1,7 @@
 // Package update holds what kbx adds to Wails' in-app updater: the update
 // manifest each release publishes, its ed25519 signatures, and the files that
-// ship next to the executable on Linux and Windows (agent packages and
-// kbx-mcp), which the updater itself does not replace.
+// ship next to the executable on Linux and Windows (kbx-mcp), which the updater
+// itself does not replace.
 //
 // The manifest is the Wails update manifest (schema 1) as read by
 // github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint, with the extra
@@ -143,7 +143,7 @@ type File struct {
 
 // filePathRE lists what a manifest may place next to the executable; anything
 // else is refused, so a manifest cannot write elsewhere.
-var filePathRE = regexp.MustCompile(`^(kbx-mcp|kbx-mcp\.exe|agent/kbx-agent-[0-9A-Za-z.+-]+-linux-(amd64|arm64)\.gz)$`)
+var filePathRE = regexp.MustCompile(`^kbx-mcp(\.exe)?$`)
 
 // FilesFrom reads the files of a release from the metadata the Wails updater
 // hands back (the manifest's metadata object) and keeps those for the given
@@ -195,8 +195,6 @@ func releaseAssets(v string) []asset {
 		{name: "kbx-mcp-" + v + "-linux-arm64", path: "kbx-mcp", platform: "linux", arch: "arm64"},
 		{name: "kbx-mcp-" + v + "-windows-amd64.exe", path: "kbx-mcp.exe", platform: "windows", arch: "amd64"},
 		{name: "kbx-mcp-" + v + "-windows-arm64.exe", path: "kbx-mcp.exe", platform: "windows", arch: "arm64"},
-		{name: "kbx-agent-" + v + "-linux-amd64.gz", path: "agent/kbx-agent-" + v + "-linux-amd64.gz"},
-		{name: "kbx-agent-" + v + "-linux-arm64.gz", path: "agent/kbx-agent-" + v + "-linux-arm64.gz"},
 	}
 }
 

@@ -7,8 +7,7 @@
 # Output: dist/package/kbx-<version>-windows-<arch>-setup.exe, kbx-<version>-windows-<arch>.zip,
 #         kbx-<version>-windows-<arch>-update.zip, kbx-mcp-<version>-windows-<arch>.exe
 # Environment:
-#   KBX_AGENT_PKG_DIR   use prebuilt agent packages (e.g. from the GitHub release) instead of building them
-#   KBX_MCP_DIR         use prebuilt kbx-mcp archives (kbx-mcp_<version>_windows_<arch>.zip) instead of building it
+#   KBX_MCP_DIR  use prebuilt kbx-mcp archives (kbx-mcp_<version>_windows_<arch>.zip) instead of building it
 # Requires: Go, Node.js, wails3, zip, unzip; on Linux makensis (NSIS 3), elsewhere podman,
 # which runs Ubuntu's NSIS in a container (Homebrew's makensis 3.13 crashes on recent macOS).
 set -euo pipefail
@@ -19,7 +18,7 @@ cd "$(dirname "$0")/.."
 OUT=dist/package
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-TOTAL=$(( 2 + 3 * $(echo "$ARCHS" | wc -w) ))
+TOTAL=$(( 1 + 3 * $(echo "$ARCHS" | wc -w) ))
 N=0
 T0=$(date +%s)
 
@@ -59,19 +58,10 @@ find frontend/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
 (cd frontend && npm run build --silent)
 ok "frontend and bindings"
 
-step "agent packages"
-if [ -n "${KBX_AGENT_PKG_DIR:-}" ]; then
-  mkdir -p "$WORK/agent" && cp "$KBX_AGENT_PKG_DIR"/kbx-agent-"$VERSION"-linux-*.gz "$WORK/agent/"
-else
-  scripts/build-agent.sh "$VERSION" "$WORK/agent" | sed 's/^/    /'
-fi
-ls "$WORK"/agent/kbx-agent-"$VERSION"-linux-{amd64,arm64}.gz >/dev/null
-ok "agent packages"
-
 for arch in $ARCHS; do
   name="kbx-$VERSION-windows-$arch"
   pkg="$WORK/$name"
-  mkdir -p "$pkg/agent"
+  mkdir -p "$pkg"
 
   step "kbx.exe and kbx-mcp.exe ($arch)"
   # Wails needs no cgo on Windows; rsrc_windows_<arch>.syso, when present, adds the icon and manifest
@@ -82,7 +72,6 @@ for arch in $ARCHS; do
   else
     CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$pkg/kbx-mcp.exe" ./cmd/kbx-mcp
   fi
-  cp "$WORK"/agent/*.gz "$pkg/agent/"
   ok "kbx.exe and kbx-mcp.exe ($arch)"
 
   step "zip archives ($arch)"

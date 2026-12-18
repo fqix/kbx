@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -27,7 +28,7 @@ func TestMCPWrite(t *testing.T) {
 	cs := mcpSession(t, func(cfg *store.Config) {
 		cfg.MCP.Mode = model.MCPReadWrite
 		cfg.MCP.AllowedTools = policy.AllTools
-		prod := cfg.Connections[1] // ssh-remote
+		prod := cfg.Connections[1] // kind-ssh
 		prod.ID, prod.Name, prod.Production = "p", "kind-prod", true
 		cfg.Connections = append(cfg.Connections, prod)
 		cfg.MCP.AllowedConnections = append(cfg.MCP.AllowedConnections, "p")
@@ -67,6 +68,17 @@ data: {a: "1"}
 				t.Fatalf("dry run should store nothing: %v", err)
 			}
 			mustOK(t, cs, "kbx_apply", args("manifest", manifest), "Deployment/"+name+" in "+writeNS+": created", "ConfigMap/"+name+" in "+writeNS+": created")
+			// the deployment controller adds its revision annotation a moment later, which would show as a change
+			for i := 0; ; i++ {
+				d, err := kc.AppsV1().Deployments(writeNS).Get(ctx, name, metav1.GetOptions{})
+				if err == nil && d.Annotations["deployment.kubernetes.io/revision"] != "" {
+					break
+				}
+				if i == 100 {
+					t.Fatalf("no revision on the deployment after 10s: %v", err)
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
 			mustOK(t, cs, "kbx_apply", args("manifest", manifest), "Deployment/"+name+" in "+writeNS+": unchanged", "ConfigMap/"+name+" in "+writeNS+": unchanged")
 			mustOK(t, cs, "kbx_apply", args("manifest", strings.Replace(manifest, `a: "1"`, `a: "2"`, 1)), "ConfigMap/"+name+" in "+writeNS+": configured", `-  a: "1"`, `+  a: "2"`)
 

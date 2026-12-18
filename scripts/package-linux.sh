@@ -8,8 +8,7 @@
 # Output: dist/package/kbx-<version>-linux-<arch>.deb, .rpm, .tar.gz, kbx-<version>-linux-<arch>-update.tar.gz,
 #         kbx-mcp-<version>-linux-<arch>
 # Environment:
-#   KBX_AGENT_PKG_DIR   use prebuilt agent packages (e.g. from the GitHub release) instead of building them
-#   KBX_MCP_DIR         use prebuilt kbx-mcp archives (kbx-mcp_<version>_linux_<arch>.tar.gz) instead of building it
+#   KBX_MCP_DIR  use prebuilt kbx-mcp archives (kbx-mcp_<version>_linux_<arch>.tar.gz) instead of building it
 # Requires: Go, Node.js, wails3. The app needs cgo with GTK 4 and WebKitGTK 6.0: on Linux of the same
 # architecture it builds here (libgtk-4-dev libwebkitgtk-6.0-dev); otherwise in an Ubuntu 24.04 podman
 # container, emulated for another architecture (slow: count on 10-20 minutes for amd64 on Apple silicon).
@@ -22,7 +21,7 @@ cd "$(dirname "$0")/.."
 OUT=dist/package
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-TOTAL=$(( 2 + 3 * $(echo "$ARCHS" | wc -w) ))
+TOTAL=$(( 1 + 3 * $(echo "$ARCHS" | wc -w) ))
 N=0
 T0=$(date +%s)
 
@@ -75,19 +74,10 @@ find frontend/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
 (cd frontend && npm run build --silent)
 ok "frontend and bindings"
 
-step "agent packages"
-if [ -n "${KBX_AGENT_PKG_DIR:-}" ]; then
-  mkdir -p "$WORK/agent" && cp "$KBX_AGENT_PKG_DIR"/kbx-agent-"$VERSION"-linux-*.gz "$WORK/agent/"
-else
-  scripts/build-agent.sh "$VERSION" "$WORK/agent" | sed 's/^/    /'
-fi
-ls "$WORK"/agent/kbx-agent-"$VERSION"-linux-{amd64,arm64}.gz >/dev/null
-ok "agent packages"
-
 for arch in $ARCHS; do
   name="kbx-$VERSION-linux-$arch"
   pkg="$WORK/$name"
-  mkdir -p "$pkg/agent"
+  mkdir -p "$pkg"
 
   step "kbx and kbx-mcp ($arch)"
   build_kbx "$arch" "$pkg/kbx"
@@ -96,7 +86,6 @@ for arch in $ARCHS; do
   else
     CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$pkg/kbx-mcp" ./cmd/kbx-mcp
   fi
-  cp "$WORK"/agent/*.gz "$pkg/agent/"
   ok "kbx and kbx-mcp ($arch)"
 
   step "tar.gz archives ($arch)"
@@ -134,8 +123,6 @@ contents:
   - src: $pkg/kbx-mcp
     dst: /opt/kbx/kbx-mcp
     file_info: {mode: 0755}
-  - src: $pkg/agent/
-    dst: /opt/kbx/agent/
   - src: $WORK/packaged-by.deb
     dst: /opt/kbx/packaged-by
     packager: deb
