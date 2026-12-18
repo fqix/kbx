@@ -60,8 +60,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      # building wails3 on Linux needs them too, also when packaging for Windows
       - name: Linux GUI dependencies
-        if: matrix.target == 'linux'
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
       - name: NSIS
         if: matrix.target == 'windows'
