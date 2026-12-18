@@ -1,0 +1,52 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+kbx is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP server (`kbx-mcp`) and a remote agent (`kbx-agent`). The full design, including decisions and per-milestone behavior, is in `docs/design.md` (Chinese); plugins are in `docs/plugins.md`. Read the relevant section there before changing a subsystem.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Dev with hot reload | `wails3 dev` (uses `build/config.yml` → `scripts/dev.sh`; builds `bin/kbx` without the `production` tag) |
+| Build the GUI | `scripts/build-gui.sh [version] [out]` → `dist/kbx` |
+| Regenerate frontend bindings | `wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/kbx` |
+| Go unit tests (as CI) | `go vet ./internal/... ./cmd/kbx-mcp ./cmd/kbx-agent && go test -race ./internal/...` |
+| Single Go test | `go test ./internal/policy -run TestName -v` |
+| Frontend type check | `cd frontend && npm run typecheck` |
+| Integration tests | `test/integration/run.sh [kind-cluster]` (default cluster `k8s`, i.e. context `kind-k8s`; needs podman + kind) |
+| Agent packages | `scripts/build-agent.sh [version] [dir]` |
+| macOS package (universal .app + .dmg) | `scripts/package-macos.sh [version]` → `dist/package/` |
+
+- Tool versions: Go per `go.mod`, Node.js 22, wails3 v3.1.0; Linux GUI builds need `libgtk-4-dev libwebkitgtk-6.0-dev`.
+- `wails3 dev` and plain `go build` use the real data directory; set `KBX_DATA_DIR` to experiment elsewhere. Dev builds find agent packages via `KBX_AGENT_DIR` (default `~/.kbx/agent`).
+- Integration tests use build tag `integration` and skip unless `run.sh` has exported the `KBX_IT_*` environment (sshd container on the kind network, tokens, agent dir). `TestOldCluster` also needs `KBX_IT_OLD_KUBECONFIG` / `KBX_IT_OLD_CONTEXT`.
+- `kbx-mcp` and `kbx-agent` must cross-compile with `CGO_ENABLED=0` for darwin/linux/windows × amd64/arm64 (CI checks this); keep cgo and GUI-only dependencies out of the packages they import.
+- `frontend/dist` is embedded by `embed.go` (`.gitkeep` keeps the pattern valid). `frontend/bindings` is generated but committed: regenerate it whenever an exported method or type of a service in `internal/service` changes.
+
+## Architecture
+
+Three binaries share `internal/*` and a data directory (`os.UserConfigDir()/kbx` or `KBX_DATA_DIR`: `config.json` + AES-GCM-encrypted `secrets.json`, master key in the system keyring). The GUI is the only writer; files are written atomically (temp file + rename) because `kbx-mcp` reads them concurrently. The GUI and `kbx-mcp` are separate processes that never talk to each other.
+
+- **`cmd/kbx`** (GUI): Wails services in `internal/service` (`ConnectionService`, `RemoteService`, `BrowseService`, `MCPService`, `AppService`, `PluginService`, `AskpassService`, `UpdateService`, registered in `cmd/kbx/main.go`) are called from React through the generated bindings, re-exported with typed event subscriptions in `frontend/src/api/index.ts`. Streams (watch, logs, exec, progress) go to the frontend as Wails events.
+- **`cmd/kbx-mcp`** (stdio MCP, `internal/mcpserver`): re-reads the policy from `config.json` on every call; tools pass through `internal/policy` then `internal/sanitize` (truncation, Secret masking). Write tools are only registered when the policy allows them.
+- **`cmd/kbx-agent`** (`internal/agent`): runs on a Linux remote host as `kbx-agent serve --stdio`, reverse-proxies `/k8s/<context>/…` to the API server, and rejects writes for read-only/production contexts.
+
+Cluster access (`internal/cluster`): `cluster.Factory` caches `rest.Config` and clients per connection, rebuilt when the connection's content hash changes. Connection modes:
+- `direct`: client-go straight to the API server. `Proxy` must always be set explicitly (nil makes client-go fall back to `HTTPS_PROXY`).
+- `ssh-remote` / `tsh-remote` (`internal/remote`): launches the system `ssh` / `tsh ssh`, bootstraps or uploads the agent over that session, then runs HTTP/2 (h2c) over the process's stdin/stdout. Locally it is still full client-go with `Host` pointing at the agent prefix, so discovery, server-side Table, watch and logs work the same. One session per remote host. Password/OTP/host-key prompts come back through `internal/askpass` as GUI dialogs; `kbx-mcp` runs ssh in `BatchMode` and tsh with `--no-relogin`.
+
+Shared Kubernetes logic lives in `internal/kube` (resource resolution, server-side Table requests) and is used by both the GUI and MCP. Helm releases are decoded directly from the in-cluster release Secrets/ConfigMaps (no Helm SDK); Helm writes shell out to the local `helm` binary.
+
+The local auth proxy (`internal/service/localproxy.go`) serves a per-connection HTTPS reverse proxy on 127.0.0.1 with a random token, so the in-app terminal's `kubectl`/`helm` and the Helm actions (which run the local `helm`) reach any connection mode without real credentials on disk.
+
+Plugins (`internal/plugin`) are local processes that return UI blocks rendered by kbx's own components; they reach the cluster only through kbx callbacks, filtered by the permissions the user approved.
+
+### Safety invariants
+
+Production connections are read-only on every path, and new code paths must enforce this too: GUI actions (edit, delete, drain, shell, port-forward, Helm writes), the remote agent, the local proxy, plugins and `kbx-mcp`. MCP defaults are the strictest: read-only mode, no connection exposed until the user allows it. Secret values stay masked unless the user explicitly reveals them in the GUI.
+
+## Conventions
+
+- Code comments, error messages, log/progress strings, MCP tool descriptions and test messages are in English (scripts too). `docs/design.md` stays in Chinese; `README.zh-CN.md` mirrors `README.md`, so update both.
+- Release: pushing a `v*` tag runs `.github/workflows/release.yml` (GoReleaser for `kbx-mcp`/agent, then GUI builds and signed update manifests via `scripts/update-manifest`). The update public key is `internal/update/update_key.pub`; the private key is never committed.

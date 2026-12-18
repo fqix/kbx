@@ -1,5 +1,7 @@
 # kbx
 
+English | [简体中文](README.zh-CN.md)
+
 A desktop app for Kubernetes connections, in the spirit of [DBX](https://github.com/t8y2/dbx) for databases, with an MCP server (`kbx-mcp`) that gives Claude Code read-only — or, if you allow it, read-write — access to the clusters you choose.
 
 - **Connections**: direct, or through a remote host (`ssh-remote` via your `ssh` config, `tsh-remote` via Teleport). For remote modes, kbx installs a small agent (`kbx-agent`) on the host over the session and talks HTTP/2 to it; nothing listens on the network.
@@ -41,6 +43,7 @@ Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go ins
 | Build the app for this machine | `scripts/build-gui.sh [version]` → `dist/kbx` |
 | Package for macOS (universal .app + .dmg) | `scripts/package-macos.sh [version]` → `dist/package/` |
 | Agent packages | `scripts/build-agent.sh [version] [dir]` |
+| App icons (after editing `build/icon/*.svg`) | `scripts/build-icons.sh` |
 | Unit tests | `go test ./...` and `cd frontend && npm run typecheck` |
 | Integration tests (kind + podman) | `test/integration/run.sh [kind-cluster]` |
 
