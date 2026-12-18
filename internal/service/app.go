@@ -1,13 +1,16 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -115,6 +118,53 @@ func candidateHash(c kubeimport.Candidate) string {
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
+// syncSource is a context of a synced kubeconfig file.
+type syncSource struct{ path, context string }
+
+// matchSynced finds the context each synced connection (by ID) now comes from.
+// Contexts of the same name in one file are numbered by position, so those are
+// told apart by their server: when the file changes, a connection's production
+// mark and permissions must not move to another cluster.
+func matchSynced(conns []model.Connection, found map[syncSource]kubeimport.Candidate) map[string]syncSource {
+	matched := map[string]syncSource{}
+	claimed := map[syncSource]bool{}
+	sources := slices.SortedFunc(maps.Keys(found), func(a, b syncSource) int {
+		return cmp.Or(strings.Compare(a.path, b.path), strings.Compare(a.context, b.context))
+	})
+	sameName := map[syncSource]int{} // by path and original name
+	for _, src := range sources {
+		sameName[syncSource{src.path, found[src].Original}]++
+	}
+	match := func(ok func(c *model.Connection, src syncSource, cand kubeimport.Candidate) bool) {
+		for i := range conns {
+			c := &conns[i]
+			if _, done := matched[c.ID]; done || c.Synced == nil {
+				continue
+			}
+			for _, src := range sources {
+				if src.path == c.Synced.Path && !claimed[src] && ok(c, src, found[src]) {
+					matched[c.ID], claimed[src] = src, true
+					break
+				}
+			}
+		}
+	}
+	sameServer := func(c *model.Connection, cand kubeimport.Candidate) bool {
+		return c.Cluster != nil && c.Cluster.Server == cand.Connection.Cluster.Server
+	}
+	match(func(c *model.Connection, src syncSource, cand kubeimport.Candidate) bool {
+		return src.context == c.Synced.Context && sameServer(c, cand)
+	})
+	match(func(c *model.Connection, _ syncSource, cand kubeimport.Candidate) bool {
+		return (c.Synced.Context == cand.Original || strings.HasPrefix(c.Synced.Context, cand.Original+" (")) && sameServer(c, cand)
+	})
+	// the server of a context whose name is unique in the file changed
+	match(func(c *model.Connection, src syncSource, cand kubeimport.Candidate) bool {
+		return src.context == c.Synced.Context && sameName[syncSource{src.path, cand.Original}] == 1
+	})
+	return matched
+}
+
 // SyncKubeconfigs makes the connections synced from the configured kubeconfig
 // files match them: new contexts become connections, changed ones are updated
 // (keeping the name, environment, production mark and MCP settings), and
@@ -126,8 +176,7 @@ func (s *AppService) SyncKubeconfigs() (SyncResult, error) {
 		return SyncResult{}, err
 	}
 	res := SyncResult{Added: []string{}, Updated: []string{}, Removed: []string{}, Errors: []string{}}
-	type source struct{ path, context string }
-	found := map[source]kubeimport.Candidate{}
+	found := map[syncSource]kubeimport.Candidate{}
 	unreadable := map[string]bool{} // files that exist but could not be read or parsed
 	for _, f := range syncFiles(s.core.opts.Home, cfg.App.KubeconfigSync) {
 		cands, err := kubeimport.ParseFile(f)
@@ -140,23 +189,24 @@ func (s *AppService) SyncKubeconfigs() (SyncResult, error) {
 		}
 		for _, c := range cands {
 			if c.Unsupported == "" {
-				found[source{f, c.ContextName}] = c
+				found[syncSource{f, c.ContextName}] = c
 			}
 		}
 	}
 	var stale []model.SecretRef
 	err = s.core.update(func(cfg *store.Config) error {
-		seen := map[source]bool{}
+		matched := matchSynced(cfg.Connections, found)
+		seen := map[syncSource]bool{}
 		kept := cfg.Connections[:0]
 		for _, conn := range cfg.Connections {
 			if conn.Synced == nil {
 				kept = append(kept, conn)
 				continue
 			}
-			src := source{conn.Synced.Path, conn.Synced.Context}
-			cand, ok := found[src]
+			src, ok := matched[conn.ID]
+			cand := found[src]
 			if !ok {
-				if unreadable[src.path] {
+				if unreadable[conn.Synced.Path] {
 					kept = append(kept, conn) // the file could not be read this time; keep it
 					continue
 				}
@@ -166,6 +216,7 @@ func (s *AppService) SyncKubeconfigs() (SyncResult, error) {
 				continue
 			}
 			seen[src] = true
+			conn.Synced.Context = src.context // its number may have changed
 			if hash := candidateHash(cand); hash != conn.Synced.Hash {
 				if (len(cand.Token) > 0 || len(cand.Key) > 0) && s.core.secretsAvailable() != nil {
 					return s.core.secretsAvailable()

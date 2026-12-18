@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strings"
 
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
@@ -17,6 +19,7 @@ import (
 // Candidate is the connection to import for one kubeconfig context.
 type Candidate struct {
 	ContextName string
+	Original    string           // the context's name in the file; ContextName adds a number if it was used before
 	Connection  model.Connection // Mode=direct; secret refs are created by Save
 	Token       []byte           // token to be stored encrypted
 	Key         []byte           // client key to be stored encrypted
@@ -33,11 +36,47 @@ func ParseFile(path string) ([]Candidate, error) {
 	return Parse(data, filepath.Dir(path))
 }
 
-// Parse parses kubeconfig data; baseDir resolves relative file references.
+// documentStart matches the marker between YAML documents; what follows it on the line belongs to the document.
+var documentStart = regexp.MustCompile(`(?m)^---(?:[ \t]|\r?$)`)
+
+// Parse parses kubeconfig data, which may hold several kubeconfigs as YAML
+// documents; baseDir resolves relative file references. Documents do not share
+// clusters or users, and a context name used before gets a number.
 func Parse(data []byte, baseDir string) ([]Candidate, error) {
+	var out []Candidate
+	taken := map[string]bool{}
+	n := 0
+	for _, doc := range documentStart.Split(string(data), -1) {
+		if strings.TrimSpace(doc) == "" {
+			continue
+		}
+		n++
+		cands, err := parseDocument([]byte(doc), baseDir)
+		if err != nil {
+			if n > 1 {
+				return nil, fmt.Errorf("parse kubeconfig, document %d: %w", n, err)
+			}
+			return nil, fmt.Errorf("parse kubeconfig: %w", err)
+		}
+		for _, c := range cands {
+			c.Original = c.ContextName
+			for i := 2; taken[c.ContextName]; i++ {
+				c.ContextName = fmt.Sprintf("%s (%d)", c.Original, i)
+			}
+			taken[c.ContextName] = true
+			if c.Unsupported == "" {
+				c.Connection.Name = c.ContextName
+			}
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func parseDocument(data []byte, baseDir string) ([]Candidate, error) {
 	cfg, err := clientcmd.Load(data)
 	if err != nil {
-		return nil, fmt.Errorf("parse kubeconfig: %w", err)
+		return nil, err
 	}
 	names := make([]string, 0, len(cfg.Contexts))
 	for name := range cfg.Contexts {

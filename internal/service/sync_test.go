@@ -1,6 +1,7 @@
 package service
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,4 +106,69 @@ func TestSyncKubeconfigs(t *testing.T) {
 	if cfg, _ = core.load(); len(cfg.Connections) != 1 || cfg.Connections[0].ID != "mine" {
 		t.Fatalf("connections after the file went: %+v", cfg.Connections)
 	}
+}
+
+// Contexts of the same name in one file are numbered by position, so a
+// connection follows its cluster, not its number: the production mark and the
+// permissions must not move to another cluster.
+func TestSyncSameContextName(t *testing.T) {
+	core, _ := newCore(t, nil)
+	app := NewAppService(core)
+	file := filepath.Join(t.TempDir(), "config")
+	write := func(hosts ...string) {
+		t.Helper()
+		var docs []string
+		for _, h := range hosts {
+			docs = append(docs, `clusters: [{name: kubernetes, cluster: {server: "https://`+h+`"}}]
+users: [{name: admin, user: {token: t}}]
+contexts: [{name: admin@kubernetes, context: {cluster: kubernetes, user: admin}}]
+`)
+		}
+		if err := os.WriteFile(file, []byte(strings.Join(docs, "---\n")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if res, err := app.SyncKubeconfigs(); err != nil || len(res.Errors) != 0 {
+			t.Fatalf("sync: %+v %v", res, err)
+		}
+	}
+	// by host: the note given to the connection of that host
+	want := func(notes map[string]string) {
+		t.Helper()
+		cfg, err := core.load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]string{}
+		for _, c := range cfg.Connections {
+			got[strings.TrimPrefix(c.Cluster.Server, "https://")] = c.Note
+		}
+		if len(cfg.Connections) != len(notes) || !maps.Equal(got, notes) {
+			t.Fatalf("got %v, want %v", got, notes)
+		}
+	}
+	if err := app.SaveSettings(model.AppSettings{KubeconfigSync: []string{file}}); err != nil {
+		t.Fatal(err)
+	}
+	write("a", "b", "c")
+	if err := core.update(func(cfg *store.Config) error {
+		for i := range cfg.Connections {
+			c := &cfg.Connections[i]
+			c.Note = "note of " + strings.TrimPrefix(c.Cluster.Server, "https://")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a, b, c := "note of a", "note of b", "note of c"
+	want(map[string]string{"a": a, "b": b, "c": c})
+	write("c", "a", "b") // another order
+	want(map[string]string{"a": a, "b": b, "c": c})
+	write("c", "b") // one in the middle goes
+	want(map[string]string{"b": b, "c": c})
+	write("c", "d") // one is replaced by another cluster
+	want(map[string]string{"c": c, "d": ""})
+	write("c") // the name is unique again
+	want(map[string]string{"c": c})
+	write("e", "c") // a new one comes first
+	want(map[string]string{"c": c, "e": ""})
 }

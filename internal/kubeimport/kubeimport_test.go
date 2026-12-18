@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -142,5 +143,37 @@ func TestSave(t *testing.T) {
 				t.Fatalf("an unsupported candidate should be an error: %v", err)
 			}
 		}
+	}
+}
+
+// Kubeconfigs joined with --- are all read, each with its own clusters and users.
+func TestParseDocuments(t *testing.T) {
+	doc := func(server, token string) string {
+		return `clusters: [{name: kubernetes, cluster: {server: "` + server + `"}}]
+users: [{name: admin, user: {token: ` + token + `}}]
+contexts: [{name: admin@kubernetes, context: {cluster: kubernetes, user: admin}}]
+`
+	}
+	cands, err := Parse([]byte("# clusters of the team\n---\n"+doc("https://a", "tok-a")+"--- # the second\n"+doc("https://b", "tok-b")+"---\n---\r\n"+doc("https://c", "tok-c")+"---\n"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range cands {
+		if c.Unsupported != "" || c.Connection.Name != c.ContextName {
+			t.Fatalf("unexpected candidate: %+v", c)
+		}
+		got = append(got, c.ContextName+" "+c.Connection.Cluster.Server+" "+string(c.Token))
+	}
+	want := []string{"admin@kubernetes https://a tok-a", "admin@kubernetes (2) https://b tok-b", "admin@kubernetes (3) https://c tok-c"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+
+	if _, err := Parse([]byte(doc("https://a", "tok-a")+"---\nclusters: [\n"), ""); err == nil || !strings.Contains(err.Error(), "document 2") {
+		t.Fatalf("want an error naming the broken document, got %v", err)
+	}
+	if cands, err := Parse(nil, ""); err != nil || len(cands) != 0 {
+		t.Fatalf("an empty file has no contexts: %v, %v", cands, err)
 	}
 }

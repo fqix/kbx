@@ -176,6 +176,7 @@ type RemoteKube struct {
 - 读不到密钥库时报 `KBX_KEYRING_ACCESS_FAILED`，不降级为明文。
 - 导入 kubeconfig（direct，或远端 `CredSource=kbx`）：
   - 用 `clientcmd` 解析，每个 context 生成一个候选连接，用户挑选。
+  - 一个文件里用 `---` 拼接的多份 kubeconfig 逐份解析，各用各的 clusters / users；后面的 context 重名时按出现顺序加编号，如 `name (2)`。kubeconfig 同步时重名的 context 按 server 地址对应已有连接，文件里增删或调换顺序不会让生产标记和权限转到别的集群。
   - `certificate-authority`、`client-key` 等文件引用读入后内联；token、私钥进加密存储。
   - 原 kubeconfig 只读，不修改。
   - `exec` 插件原样保存；`auth-provider`、用户名密码认证提示不支持。
