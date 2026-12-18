@@ -133,7 +133,7 @@
     "inst.1.p": "一条命令安装最新版本，下载后会按发布的校验和核对。",
     "inst.1.ps": "Windows 上在 PowerShell 里运行：",
     "inst.1.manual": "也可以到<a href=\"https://github.com/fqix/kbx/releases\">发布页</a>下载安装包：",
-    "inst.1.mac": "<b>macOS：</b>打开 <code>.dmg</code>，把 kbx 拖进「应用程序」。如果首次打开被拦截，到「系统设置 → 隐私与安全性 → 仍要打开」放行。",
+    "inst.1.mac": "<b>macOS：</b>打开 <code>.dmg</code>（Apple 芯片选 <code>arm64</code>，Intel 选 <code>amd64</code>），把 kbx 拖进「应用程序」。如果首次打开被拦截，到「系统设置 → 隐私与安全性 → 仍要打开」放行。",
     "inst.1.win": "<b>Windows：</b>运行对应架构（amd64 或 arm64）的 <code>-setup.exe</code> 安装包，按当前用户安装，不需要管理员权限。",
     "inst.1.linux": "<b>Linux：</b>安装 <code>.deb</code> 或 <code>.rpm</code>（amd64 或 arm64），也可以解压 <code>.tar.gz</code>。装好的包用 apt 或 dnf 升级。",
     "inst.2.t": "添加集群",

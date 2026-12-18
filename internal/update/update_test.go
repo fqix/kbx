@@ -56,7 +56,7 @@ func release(t *testing.T) (dir string, newExe []byte) {
 	write("kbx-"+newVersion+"-linux-amd64-update.tar.gz", tgz.Bytes())
 	write("kbx-"+newVersion+"-linux-arm64-update.tar.gz", tgz.Bytes())
 	// macOS and Windows: zips (only signed here, not installed)
-	for _, name := range []string{"kbx-" + newVersion + "-macos-universal.app.zip", "kbx-" + newVersion + "-windows-amd64-update.zip", "kbx-" + newVersion + "-windows-arm64-update.zip"} {
+	for _, name := range []string{"kbx-" + newVersion + "-macos-amd64.app.zip", "kbx-" + newVersion + "-macos-arm64.app.zip", "kbx-" + newVersion + "-windows-amd64-update.zip", "kbx-" + newVersion + "-windows-arm64-update.zip"} {
 		var zb bytes.Buffer
 		zw := zip.NewWriter(&zb)
 		w, _ := zw.Create("kbx.exe")
@@ -180,7 +180,7 @@ func TestManifestCoversEveryPlatform(t *testing.T) {
 	for _, f := range m.Metadata.Files {
 		files[f.Platform+"/"+f.Arch] = f.Path
 	}
-	for _, pa := range []string{"darwin/", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"} {
+	for _, pa := range []string{"darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"} {
 		if !artifacts[pa] {
 			t.Errorf("no artifact for %s", pa)
 		}

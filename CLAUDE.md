@@ -15,7 +15,7 @@ kbx is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP serve
 | Single Go test | `go test ./internal/policy -run TestName -v` |
 | Frontend type check | `cd frontend && npm run typecheck` |
 | Integration tests | `test/integration/run.sh [kind-cluster]` (default cluster `k8s`, i.e. context `kind-k8s`; needs podman + kind) |
-| macOS package (universal .app + .dmg) | `scripts/package-macos.sh [version]` → `dist/package/` |
+| macOS packages (.app + .dmg, arm64/amd64) | `scripts/package-macos.sh [version] [arch...]` → `dist/package/` |
 | Windows packages (NSIS installer + zip, amd64/arm64) | `scripts/package-windows.sh [version] [arch...]` → `dist/package/` (cross-compiled; NSIS runs in podman off Linux) |
 | Linux packages (deb, rpm, tar.gz) | `scripts/package-linux.sh [version] [arch...]` → `dist/package/` (cgo: native on Linux, else a podman Ubuntu 24.04 container) |
 

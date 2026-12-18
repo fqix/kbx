@@ -22,7 +22,7 @@ Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go ins
 |---|---|
 | Develop with hot reload | `wails3 dev` |
 | Build the app for this machine | `scripts/build-gui.sh [version]` → `dist/kbx` |
-| Package for macOS (universal .app + .dmg) | `scripts/package-macos.sh [version]` → `dist/package/` |
+| Package for macOS (.app + .dmg, arm64 and amd64) | `scripts/package-macos.sh [version] [arch...]` → `dist/package/` |
 | Package for Windows (installer + zip, amd64 and arm64) | `scripts/package-windows.sh [version] [arch...]` → `dist/package/` |
 | Package for Linux (deb, rpm, tar.gz) | `scripts/package-linux.sh [version] [arch...]` → `dist/package/` |
 | App icons (after editing `build/icon/*.svg`) | `scripts/build-icons.sh` |
@@ -33,7 +33,7 @@ Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go ins
 
 ## Releasing
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `kbx-mcp` for all platforms, then the desktop app is packaged for macOS (universal), Linux and Windows (amd64 and arm64; Windows is cross-compiled on Linux) with that same `kbx-mcp` bundled and attached to the (draft) release. A last job signs the update archives and the files next to the executable and uploads `kbx-update.json`; installed apps see the release once the draft is published.
+Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `kbx-mcp` for all platforms, then the desktop app is packaged for macOS, Linux and Windows (each amd64 and arm64; Windows is cross-compiled on Linux) with that same `kbx-mcp` bundled and attached to the (draft) release. A last job signs the update archives and the files next to the executable and uploads `kbx-update.json`; installed apps see the release once the draft is published.
 
 In-app updates need a signing key. Create it once, keep the private key out of Git, and store it as the `KBX_UPDATE_SIGNING_KEY` repository secret; commit the public key the command writes to `internal/update/update_key.pub` (builds without it don't update):
 

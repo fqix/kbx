@@ -69,7 +69,7 @@ irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
 
 | 平台 | 文件 | 方法 |
 |---|---|---|
-| macOS（Apple 芯片、Intel） | `kbx-<version>-macos-universal.dmg` | 打开后把 kbx 拖进「应用程序」 |
+| macOS（Apple 芯片、Intel） | `kbx-<version>-macos-<arch>.dmg` | Apple 芯片（M1 及以后）选 `arm64`，Intel 选 `amd64`；打开后把 kbx 拖进「应用程序」 |
 | Windows（amd64、arm64） | `kbx-<version>-windows-<arch>-setup.exe` | 直接运行；按当前用户安装，不需要管理员权限。也可以解压 `.zip` |
 | Debian、Ubuntu（amd64、arm64） | `kbx-<version>-linux-<arch>.deb` | `sudo apt install ./kbx-….deb` |
 | Fedora 等（amd64、arm64） | `kbx-<version>-linux-<arch>.rpm` | `sudo dnf install ./kbx-….rpm` |

@@ -100,8 +100,11 @@ install_macos() {
   [ -w "$dest_dir" ] || fail "$dest_dir is not writable; set KBX_INSTALL_APP_DIR, for example to \$HOME/Applications"
   dest="$dest_dir/$APP_BUNDLE"
 
-  # One universal package for Apple silicon and Intel.
-  package="kbx-$version-macos-universal.dmg"
+  package="kbx-$version-macos-$arch.dmg"
+  # The first release has one package for both architectures.
+  if [ "$version" = 0.1.0 ]; then
+    package="kbx-$version-macos-universal.dmg"
+  fi
   fetch "$package"
 
   mount_point="$tmp/mnt"
@@ -281,6 +284,10 @@ main() {
     x86_64 | amd64) arch=amd64 ;;
     *) fail "unsupported architecture: $machine" ;;
   esac
+  # A shell running under Rosetta reports x86_64 on Apple silicon.
+  if [ "$os" = Darwin ] && [ "$(sysctl -n sysctl.proc_translated 2> /dev/null || true)" = 1 ]; then
+    arch=arm64
+  fi
 
   tag=$(resolve_tag)
   version=${tag#v}
@@ -292,7 +299,7 @@ main() {
   trap 'exit 1' INT TERM
 
   case "$os" in
-    Darwin) say "Installing kbx $version (macOS)" ;;
+    Darwin) say "Installing kbx $version (macOS, $arch)" ;;
     Linux)
       format=$(linux_format)
       say "Installing kbx $version (Linux, $arch, $format)"

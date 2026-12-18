@@ -110,7 +110,7 @@ type Manifest struct {
 
 // Artifact is what the Wails updater downloads and swaps in: a zipped .app
 // on macOS, an archive holding just the executable elsewhere. An empty Arch
-// matches every architecture (the macOS app is universal).
+// matches every architecture.
 type Artifact struct {
 	URL           string `json:"url"`
 	Filename      string `json:"filename"`
@@ -186,7 +186,8 @@ type asset struct {
 // releaseAssets lists every file of a release that goes into the manifest.
 func releaseAssets(v string) []asset {
 	return []asset{
-		{name: "kbx-" + v + "-macos-universal.app.zip", artifact: true, platform: "darwin"},
+		{name: "kbx-" + v + "-macos-amd64.app.zip", artifact: true, platform: "darwin", arch: "amd64"},
+		{name: "kbx-" + v + "-macos-arm64.app.zip", artifact: true, platform: "darwin", arch: "arm64"},
 		{name: "kbx-" + v + "-linux-amd64-update.tar.gz", artifact: true, platform: "linux", arch: "amd64"},
 		{name: "kbx-" + v + "-linux-arm64-update.tar.gz", artifact: true, platform: "linux", arch: "arm64"},
 		{name: "kbx-" + v + "-windows-amd64-update.zip", artifact: true, platform: "windows", arch: "amd64"},

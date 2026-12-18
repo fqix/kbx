@@ -69,7 +69,7 @@ Or download a package from the [releases page](https://github.com/fqix/kbx/relea
 
 | Platform | File | How |
 |---|---|---|
-| macOS (Apple silicon, Intel) | `kbx-<version>-macos-universal.dmg` | Open it and drag kbx to Applications |
+| macOS (Apple silicon, Intel) | `kbx-<version>-macos-<arch>.dmg` | Pick `arm64` for Apple silicon (M1 and later), `amd64` for Intel. Open it and drag kbx to Applications |
 | Windows (amd64, arm64) | `kbx-<version>-windows-<arch>-setup.exe` | Run it; installs for your user, without administrator rights. Or unpack the `.zip` |
 | Debian, Ubuntu (amd64, arm64) | `kbx-<version>-linux-<arch>.deb` | `sudo apt install ./kbx-….deb` |
 | Fedora and others (amd64, arm64) | `kbx-<version>-linux-<arch>.rpm` | `sudo dnf install ./kbx-….rpm` |
