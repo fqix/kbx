@@ -551,8 +551,8 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | `github.com/zalando/go-keyring` | v0.2.9 | 系统密钥库 | 已加入 |
 | `golang.org/x/net` | v0.65.0 | `http2`（h2c 通道） | 已加入 |
 | `github.com/wailsapp/wails/v3` | v3.1.0 | 桌面框架 | 已加入 |
-| 前端：react 18、vite 8、typescript 5、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |
-| 前端：recharts 3.11（及 peer 依赖 react-is 18） | 见 frontend/package-lock.json | 概览页图表 | M7 |
+| 前端：react 19、vite 8、typescript 7、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |
+| 前端：recharts 3.11（及 peer 依赖 react-is 19） | 见 frontend/package-lock.json | 概览页图表 | M7 |
 | 前端：@xterm/xterm 6.0、@xterm/addon-fit 0.11 | 见 frontend/package-lock.json | exec 终端 | M8 |
 | `github.com/aymanbagabas/go-pty` | v0.2.3（带入 creack/pty、u-root 为 indirect） | 本地终端的伪终端（macOS / Linux / Windows ConPTY） | M9 |
 | `gorilla/websocket`、`moby/spdystream`、`k8s.io/streaming`（indirect） | 见 go.mod | client-go 的 remotecommand / portforward 自带的依赖 | M8 |
