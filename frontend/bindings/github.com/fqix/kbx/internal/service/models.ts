@@ -1159,6 +1159,100 @@ export interface TestResult {
 }
 
 /**
+ * TransferRequest copies a file or directory between this computer and a container.
+ */
+export interface TransferRequest {
+    "conn_id": string;
+    "namespace": string;
+    "pod": string;
+    "container": string;
+    "upload": boolean;
+
+    /**
+     * what to upload, or the directory to download into
+     */
+    "local": string;
+
+    /**
+     * an absolute path: what to download, or where to upload to
+     */
+    "remote": string;
+
+    /**
+     * the user agreed to the conflict StartTransfer reported
+     */
+    "overwrite": boolean;
+}
+
+/**
+ * TransferStart is a started transfer, or what stands in its way: with a
+ * Conflict nothing was started, and the user has to agree first (Overwrite).
+ */
+export interface TransferStart {
+    "id": string;
+
+    /**
+     * file: replaced; dir: merged into; unknown: the container has no shell to check with
+     */
+    "conflict": string;
+
+    /**
+     * the full path of the copy
+     */
+    "target": string;
+}
+
+/**
+ * TransferView is a file transfer.
+ */
+export interface TransferView {
+    "id": string;
+    "conn_id": string;
+    "namespace": string;
+    "pod": string;
+    "container": string;
+    "upload": boolean;
+    "local": string;
+    "remote": string;
+    "state": string;
+
+    /**
+     * all data is there and is being compared
+     */
+    "verifying": boolean;
+    "bytes": number;
+
+    /**
+     * -1 if unknown
+     */
+    "total": number;
+
+    /**
+     * bytes per second
+     */
+    "rate": number;
+    "resumable": boolean;
+
+    /**
+     * links and special files left out
+     */
+    "skipped": number;
+
+    /**
+     * sha256 or size, for single files
+     */
+    "verified": string;
+    "warning"?: string;
+    "error"?: string;
+}
+
+/**
+ * TransfersEvent is emitted with EventTransfers.
+ */
+export interface TransfersEvent {
+}
+
+/**
  * UpdateBytes is how much of the update has been downloaded.
  */
 export interface UpdateBytes {

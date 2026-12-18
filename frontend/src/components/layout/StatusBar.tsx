@@ -1,5 +1,5 @@
 // Bottom workspace status bar: active connection target, safety mode pill,
-// running port forwards, and quick terminal dock toggle.
+// file transfers, running port forwards, and quick terminal dock toggle.
 import { DatabaseZapIcon, LockIcon, SquareTerminalIcon } from "lucide-react";
 import type { ConnectionView } from "@/api";
 import { StatusDot } from "@/components/common";
@@ -9,6 +9,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { connLabel, describeTarget, isReadOnly } from "@/utils/connection";
 import { PortForwards } from "./PortForwards";
+import { Transfers } from "./Transfers";
 
 export function StatusBar(props: {
   selected?: ConnectionView;
@@ -51,6 +52,7 @@ export function StatusBar(props: {
         )}
       </div>
       <div className="flex-1" />
+      <Transfers connections={props.connections} />
       <PortForwards connections={props.connections} />
       <Tip label={t("shell.toolbar.terminal", { shortcut: TOGGLE_SHORTCUT })} side="top">
         <button

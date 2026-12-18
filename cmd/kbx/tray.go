@@ -19,8 +19,9 @@ type mainWindow struct {
 }
 
 // setupTray adds the tray icon and makes closing win hide it. Where the
-// desktop shows no tray icons, closing the window still quits kbx.
-func setupTray(app *application.App, win *application.WebviewWindow) *mainWindow {
+// desktop shows no tray icons, closing the window still quits kbx; while
+// transfers run, it stays open until the user has agreed (see confirmQuit).
+func setupTray(app *application.App, win *application.WebviewWindow, transfers func() int) *mainWindow {
 	m := &mainWindow{win: win}
 	menu := app.NewMenu()
 	menu.Add("Open KBX").OnClick(func(*application.Context) { m.show() })
@@ -38,6 +39,10 @@ func setupTray(app *application.App, win *application.WebviewWindow) *mainWindow
 
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if !trayAvailable() {
+			if transfers() > 0 {
+				e.Cancel()
+				go app.Quit() // asks; not from this hook, which the window waits for
+			}
 			return
 		}
 		e.Cancel()

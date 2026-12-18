@@ -70,6 +70,8 @@ export type {
   SyncResult,
   TermEvent,
   TestResult,
+  TransferStart,
+  TransferView,
   Usage,
   UsageList,
   UpdateStatus,
@@ -94,7 +96,7 @@ export type { Model as ChatModel } from "../../bindings/github.com/fqix/kbx/inte
 export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/kbx/internal/helm";
 export type { Series as MetricSeries } from "../../bindings/github.com/fqix/kbx/internal/prom";
 
-import { KbxAskpass, KbxChanged, KbxChat, KbxConnections, KbxForwards, KbxLog, KbxPluginProgress, KbxProgress, KbxTerm, KbxUpdate } from "../../bindings/events";
+import { KbxAskpass, KbxChanged, KbxChat, KbxConnections, KbxForwards, KbxLog, KbxPluginProgress, KbxProgress, KbxTerm, KbxTransfers, KbxUpdate } from "../../bindings/events";
 import type { AskpassEvent, ChatEvent, LogEvent, TermEvent, UpdateStatus } from "../../bindings/github.com/fqix/kbx/internal/service";
 
 /** Subscribes to progress steps of one operation; returns the unsubscribe function. */
@@ -153,6 +155,11 @@ export function onUpdate(cb: (s: UpdateStatus) => void): () => void {
 /** Subscribes to changes of the port forward list. */
 export function onForwards(cb: () => void): () => void {
   return Events.On(KbxForwards, () => cb());
+}
+
+/** Subscribes to changes of the file transfer list, including progress. */
+export function onTransfers(cb: () => void): () => void {
+  return Events.On(KbxTransfers, () => cb());
 }
 
 let opCounter = 0;

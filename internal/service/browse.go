@@ -55,17 +55,20 @@ type LogEvent struct {
 type BrowseService struct {
 	core *Core
 
-	mu       sync.Mutex
-	factory  *cluster.Factory
-	conns    map[string]*liveConn // connections in use, by ID
-	streams  map[string]*stream   // watches, log follows and terminals, by ID
-	forwards map[string]*forward  // port forwards, by ID
-	proxies  map[string]*localProxy
-	tmpDir   string // kubeconfigs of the local proxies
+	mu        sync.Mutex
+	factory   *cluster.Factory
+	conns     map[string]*liveConn // connections in use, by ID
+	streams   map[string]*stream   // watches, log follows and terminals, by ID
+	forwards  map[string]*forward  // port forwards, by ID
+	transfers map[string]*transfer // file transfers, by ID
+	proxies   map[string]*localProxy
+	tmpDir    string // kubeconfigs of the local proxies
 
 	proxyCertPEM, proxyKeyPEM []byte // the local proxies' certificate, made once per process
 
 	localResize map[string]chan [2]int // resizes of local terminals, by stream ID
+
+	execerFor func(connID string) (execer, error) // replaces the cluster for file transfers in tests
 
 	onDisconnect func(connID string) // closes what others hold for a connection; set before the app runs
 }
@@ -75,14 +78,14 @@ func NewBrowseService(c *Core) *BrowseService {
 	return &BrowseService{core: c, conns: map[string]*liveConn{}, streams: map[string]*stream{}, localResize: map[string]chan [2]int{}}
 }
 
-// shutdownCleanup is how long quitting and disconnecting wait for node shell pods to be deleted.
+// shutdownCleanup is how long quitting and disconnecting wait for node shell pods and partial uploads to be deleted.
 const shutdownCleanup = 5 * time.Second
 
 // liveConn is the use of a connection from its first request until Disconnect.
 type liveConn struct {
 	ctx      context.Context // done on Disconnect
 	cancel   context.CancelFunc
-	cleanups sync.WaitGroup // node shell pods to delete when their terminal ends
+	cleanups sync.WaitGroup // node shell pods to delete when their terminal ends, and file transfers
 }
 
 var errDisconnected = errors.New("disconnected")
@@ -105,7 +108,7 @@ func (s *BrowseService) liveLocked(connID string) *liveConn {
 	return lc
 }
 
-// waitCleanups waits a moment for node shell pods to be deleted.
+// waitCleanups waits a moment for node shell pods to be deleted and file transfers to end.
 func waitCleanups(conns ...*liveConn) {
 	cleaned := make(chan struct{})
 	go func() {
@@ -121,9 +124,10 @@ func waitCleanups(conns ...*liveConn) {
 }
 
 // Disconnect closes everything kbx has open to a connection's cluster: watches,
-// log follows, terminals, port forwards, the local proxy, the AI chat's clients
-// and the SSH tunnel. Then it runs the connection's disconnect command, whose
-// error it returns. Using the connection again connects it again.
+// log follows, terminals, port forwards, file transfers (a single file can be
+// resumed later), the local proxy, the AI chat's clients and the SSH tunnel.
+// Then it runs the connection's disconnect command, whose error it returns.
+// Using the connection again connects it again.
 func (s *BrowseService) Disconnect(ctx context.Context, connID string) error {
 	s.mu.Lock()
 	lc, used := s.conns[connID]
@@ -183,7 +187,7 @@ func (s *BrowseService) disconnectCommand(ctx context.Context, connID string) er
 	return conncmd.Run(ctx, "disconnect command", c.DisconnectCommand)
 }
 
-// ServiceShutdown stops all streams, port forwards, local proxies and SSH tunnels. Wails calls it when
+// ServiceShutdown stops all streams, port forwards, file transfers, local proxies and SSH tunnels. Wails calls it when
 // the app quits; lifecycle methods are not exposed to the frontend.
 func (s *BrowseService) ServiceShutdown() error {
 	s.mu.Lock()
@@ -195,6 +199,7 @@ func (s *BrowseService) ServiceShutdown() error {
 		fw.stop()
 		delete(s.forwards, id)
 	}
+	s.stopTransfersLocked()
 	f := s.factory
 	conns := slices.Collect(maps.Values(s.conns))
 	s.mu.Unlock()

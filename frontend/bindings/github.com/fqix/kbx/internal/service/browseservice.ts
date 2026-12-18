@@ -28,6 +28,20 @@ export function Apply(connID: string, manifest: string, $namespace: string, dryR
 }
 
 /**
+ * CancelTransfer ends a transfer and deletes its partial copy.
+ */
+export function CancelTransfer(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1427302488, id);
+}
+
+/**
+ * ClearTransfers forgets the transfers that ended, with the partial copies of failed ones.
+ */
+export function ClearTransfers(): $CancellablePromise<void> {
+    return $Call.ByID(3980450982);
+}
+
+/**
  * ContainerUsage returns the live usage of a pod's containers.
  */
 export function ContainerUsage(connID: string, $namespace: string, pod: string): $CancellablePromise<$models.UsageList> {
@@ -57,9 +71,10 @@ export function Delete(ref: $models.ObjectRef): $CancellablePromise<$models.Chan
 
 /**
  * Disconnect closes everything kbx has open to a connection's cluster: watches,
- * log follows, terminals, port forwards, the local proxy, the AI chat's clients
- * and the SSH tunnel. Then it runs the connection's disconnect command, whose
- * error it returns. Using the connection again connects it again.
+ * log follows, terminals, port forwards, file transfers (a single file can be
+ * resumed later), the local proxy, the AI chat's clients and the SSH tunnel.
+ * Then it runs the connection's disconnect command, whose error it returns.
+ * Using the connection again connects it again.
  */
 export function Disconnect(connID: string): $CancellablePromise<void> {
     return $Call.ByID(1287950723, connID);
@@ -250,6 +265,21 @@ export function Overview(connID: string, $namespace: string): $CancellablePromis
 }
 
 /**
+ * PauseTransfer stops a running transfer of a single file, keeping what was copied.
+ */
+export function PauseTransfer(id: string): $CancellablePromise<void> {
+    return $Call.ByID(633779638, id);
+}
+
+/**
+ * PickTransferPath asks for a local file, or with folder a directory. It
+ * returns "" when the user cancelled.
+ */
+export function PickTransferPath(folder: boolean): $CancellablePromise<string> {
+    return $Call.ByID(152576532, folder);
+}
+
+/**
  * PortForwards lists the running port forwards, oldest first.
  */
 export function PortForwards(): $CancellablePromise<$models.PortForwardView[] | null> {
@@ -278,6 +308,21 @@ export function ResourceTypes(connID: string): $CancellablePromise<$models.Resou
  */
 export function Restart(ref: $models.ObjectRef): $CancellablePromise<$models.Change> {
     return $Call.ByID(729309044, ref);
+}
+
+/**
+ * ResumeTransfer goes on with a paused or failed transfer: where it stopped if
+ * it is a single file that did not change, else from the start.
+ */
+export function ResumeTransfer(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1924736217, id);
+}
+
+/**
+ * RevealTransfer shows a downloaded file in the system's file manager.
+ */
+export function RevealTransfer(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1625837643, id);
 }
 
 /**
@@ -335,6 +380,15 @@ export function StartPortForward(r: $models.PortForwardRequest): $CancellablePro
 }
 
 /**
+ * StartTransfer checks both ends of a copy and starts it in the background,
+ * unless something is in the way (TransferStart.Conflict). EventTransfers
+ * follows its progress.
+ */
+export function StartTransfer(r: $models.TransferRequest): $CancellablePromise<$models.TransferStart> {
+    return $Call.ByID(1383924796, r);
+}
+
+/**
  * StopPortForward stops a port forward and closes its connections; unknown IDs are ignored.
  */
 export function StopPortForward(id: string): $CancellablePromise<void> {
@@ -353,6 +407,13 @@ export function StopStream(id: string): $CancellablePromise<void> {
  */
 export function SuspendCronJob(ref: $models.ObjectRef, on: boolean): $CancellablePromise<$models.Change> {
     return $Call.ByID(3462519454, ref, on);
+}
+
+/**
+ * Transfers lists the file transfers of this session, newest first.
+ */
+export function Transfers(): $CancellablePromise<$models.TransferView[] | null> {
+    return $Call.ByID(1391264775);
 }
 
 /**

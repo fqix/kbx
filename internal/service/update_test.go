@@ -166,6 +166,36 @@ func TestUpdateCheckAndInstall(t *testing.T) {
 	}
 }
 
+// Restarting would cancel file transfers, and kbx asks before it does that.
+func TestUpdateWaitsForTransfers(t *testing.T) {
+	c, _ := newCore(t, nil)
+	s := NewUpdateService(c)
+	s.platform = "darwin"
+	fu := &fakeUpdater{rel: &updater.Release{Version: "1.1.0"}}
+	AttachUpdater(s, fu, nil, "")
+	running := 1
+	HoldUpdates(s, func() int { return running })
+	if _, err := s.Check(); err != nil {
+		t.Fatal(err)
+	}
+	fu.calls = nil
+	if err := s.Install(); err == nil || !strings.Contains(err.Error(), "transferred") || len(fu.calls) != 0 || s.Status().Installing {
+		t.Fatalf("Install = %v, calls %v, %+v", err, fu.calls, s.Status())
+	}
+	// one that starts during the download
+	checks := 0
+	HoldUpdates(s, func() int { checks++; return checks - 1 })
+	if err := s.Install(); err == nil || strings.Join(fu.calls, ",") != "download" || s.Status().Installing {
+		t.Fatalf("Install = %v, calls %v", err, fu.calls)
+	}
+	running = 0
+	HoldUpdates(s, func() int { return running })
+	fu.calls = nil
+	if err := s.Install(); err != nil || strings.Join(fu.calls, ",") != "download,restart" {
+		t.Fatalf("Install = %v, calls %v", err, fu.calls)
+	}
+}
+
 func TestInstallTarget(t *testing.T) {
 	for exe, want := range map[string]string{
 		"/Applications/kbx.app/Contents/MacOS/kbx": "/Applications/kbx.app",

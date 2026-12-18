@@ -1,14 +1,15 @@
 // The details drawer: slides in from the right over a list or the overview
 // page and shows one object (overview, YAML, events and, for pods, logs) with
-// scale, restart, port forward, a shell in the terminal panel and delete where they apply. Links to other objects push them
+// scale, restart, port forward, file transfer, a shell in the terminal panel and delete where they apply. Links to other objects push them
 // on a stack, so Back returns to the previous one.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
 import { BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
 import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PortForwardDialog } from "@/components/dialogs/PortForwardDialog";
+import { TransferDialog } from "@/components/dialogs/TransferDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -199,6 +200,7 @@ function DrawerBody(props: {
   const unavailable = target.tab === "logs" && !isPod;
   const [tab, setTab] = useState<string>(unavailable ? "overview" : (target.tab ?? "overview"));
   const [forwarding, setForwarding] = useState(false);
+  const [transferring, setTransferring] = useState(false);
   const terminals = useTerminals();
   const forwardable = target.kind === "Pod" || target.kind === "Service";
   const [action, setAction] = useState<ObjectAction | null>(null);
@@ -274,6 +276,15 @@ function DrawerBody(props: {
               </span>
             </Tip>
           )}
+          {isPod && (
+            <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.filesTip")}>
+              <span>
+                <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setTransferring(true)}>
+                  <FolderSyncIcon /> {t("object.actions.files")}
+                </Button>
+              </span>
+            </Tip>
+          )}
           {forwardable && (
             <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.forwardTip")}>
               <span>
@@ -319,6 +330,7 @@ function DrawerBody(props: {
           onClose={() => setForwarding(false)}
         />
       )}
+      {transferring && <TransferDialog conn={props.conn} namespace={target.namespace} pod={target.name} onClose={() => setTransferring(false)} />}
       {pluginRun && <PluginActionDialog action={pluginRun} objRef={ref} kind={target.kind} onClose={() => setPluginRun(null)} onDone={() => setVersion((v) => v + 1)} />}
       {draining && <DrainDialog objRef={ref} onClose={() => setDraining(false)} onDone={() => setVersion((v) => v + 1)} />}
       {action && (

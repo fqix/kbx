@@ -10,6 +10,7 @@ import {
   CopyIcon,
   FileCode2Icon,
   FilePlus2Icon,
+  FolderSyncIcon,
   InfoIcon,
   ListIcon,
   LoaderCircleIcon,
@@ -27,6 +28,7 @@ import { Notice } from "@/components/common";
 import { ApplyDialog } from "@/components/dialogs/ApplyDialog";
 import { BatchDeleteDialog } from "@/components/dialogs/BatchDeleteDialog";
 import { ObjectActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
+import { TransferDialog } from "@/components/dialogs/TransferDialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -84,6 +86,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [action, setAction] = useState<{ action: ObjectAction; ref: ObjectRef } | null>(null);
   const [batchDelete, setBatchDelete] = useState(false);
+  const [transfer, setTransfer] = useState<{ namespace: string; pod: string } | null>(null);
   const [usage, setUsage] = useState<UsageList | null>(null);
   const request = useRef(0); // ignores responses of superseded requests
   const usageAt = useRef(0); // when usage was last loaded
@@ -382,6 +385,11 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                           <SquareTerminalIcon /> Shell
                         </ContextMenuItem>
                       )}
+                      {kind === "Pod" && (
+                        <ContextMenuItem disabled={readOnly} onSelect={() => setTransfer({ namespace: r.namespace, pod: r.name })}>
+                          <FolderSyncIcon /> {t("resource.list.files")}
+                        </ContextMenuItem>
+                      )}
                       <ContextMenuItem onSelect={() => setDrawer([target(r, "yaml")])}>
                         <FileCode2Icon /> YAML
                       </ContextMenuItem>
@@ -435,6 +443,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
           }}
         />
       )}
+      {transfer && <TransferDialog conn={conn} namespace={transfer.namespace} pod={transfer.pod} onClose={() => setTransfer(null)} />}
       {batchDelete && (
         <BatchDeleteDialog
           kind={kind}

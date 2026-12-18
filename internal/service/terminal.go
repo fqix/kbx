@@ -154,7 +154,7 @@ func (s *BrowseService) terminal(id string) (*stream, error) {
 	return st, nil
 }
 
-// checkWritable refuses exec and port-forward on read-only connections.
+// checkWritable refuses exec, port-forward and file transfers on read-only connections.
 func (s *BrowseService) checkWritable(connID string) error {
 	cfg, err := s.core.load()
 	if err != nil {

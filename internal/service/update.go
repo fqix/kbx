@@ -87,6 +87,8 @@ type UpdateService struct {
 	arch     string
 	pending  string // file recording an update in progress across the restart; "" when unknown
 	auto     bool   // check automatically (cached: progress events read the status often)
+
+	transfers func() int // file transfers that restarting would cancel; nil: none
 }
 
 // NewUpdateService creates an UpdateService; AttachUpdater turns it on.
@@ -113,6 +115,25 @@ func AttachUpdater(s *UpdateService, upd Updater, pub ed25519.PublicKey, disable
 	if upd != nil {
 		s.disabled = ""
 	}
+}
+
+// HoldUpdates makes s refuse to install an update while running reports file
+// transfers: kbx asks before it quits then, and the updater's helper does not
+// wait long for the answer. A function, like AttachUpdater.
+func HoldUpdates(s *UpdateService, running func() int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.transfers = running
+}
+
+func (s *UpdateService) checkTransfers() error {
+	s.mu.Lock()
+	running := s.transfers
+	s.mu.Unlock()
+	if running != nil && running() > 0 {
+		return errors.New("files are still being transferred: wait for them or cancel them, then update")
+	}
+	return nil
 }
 
 // Status returns the update state.
@@ -240,6 +261,9 @@ func (s *UpdateService) Install() error {
 }
 
 func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.PublicKey) error {
+	if err := s.checkTransfers(); err != nil {
+		return err
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -268,6 +292,9 @@ func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.P
 		if err := update.InstallFiles(ctx, s.client, files, s.core.opts.BundleDir, pub); err != nil {
 			return fmt.Errorf("update kbx-mcp: %w", err)
 		}
+	}
+	if err := s.checkTransfers(); err != nil { // one may have started during the download
+		return err
 	}
 	s.setStage("restart")
 	s.writePending(rel.Version)

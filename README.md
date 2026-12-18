@@ -36,6 +36,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx
 | **Inspect** | A details drawer for each kind, with related objects, YAML, events and logs (all containers, search, save) |
 | **Observe** | Node health, requests and limits against capacity, workloads by status; live usage from metrics-server and charts from the cluster's own Prometheus, found automatically |
 | **Change** | Edit YAML with a diff preview, apply YAML or templates, scale, restart, delete in bulk, cordon and drain nodes, run or suspend CronJobs |
+| **Files** | Upload and download files and folders between this computer and a container, with progress, checksums, and resuming of single files |
 | **Terminals** | A shell in a container, a root shell on a node, port forwards, and a local terminal whose `kubectl` and `helm` already reach the cluster, with no credentials on disk |
 | **Helm** | Values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install with the `helm` on your computer |
 | **MCP** | Get, describe, events, logs, metrics and Helm releases for AI agents; apply, scale, restart and delete if you allow them |
@@ -138,7 +139,7 @@ A connection can also have a **connect command**, run on your computer before kb
 ## Security model
 
 - **Credentials** are encrypted with a key kept in the system keyring. `kubectl` and `helm` in kbx's terminals only get a random token for a proxy on `127.0.0.1`.
-- **Production connections** refuse every change, shell and port forward, whichever way it comes in.
+- **Production connections** refuse every change, shell, port forward and file transfer, whichever way it comes in.
 - **Connect and disconnect commands** run as you, and only the app can set them; MCP clients see neither. They are stored as plain text, so keep passwords out of them.
 - **MCP** starts with nothing exposed and read-only. Secret values stay masked.
 - **AI chat** has limits of its own, also starting with nothing exposed, and changes a cluster only in execute mode, on connections you allow, after you confirm the preview of each change. Saved chats are encrypted. What it reads goes to the model service you choose; agent CLIs run with their own tools switched off.

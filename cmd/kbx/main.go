@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -43,6 +44,7 @@ func init() {
 	application.RegisterEvent[service.LogEvent](service.EventLog)
 	application.RegisterEvent[service.TermEvent](service.EventTerm)
 	application.RegisterEvent[service.ForwardsEvent](service.EventForwards)
+	application.RegisterEvent[service.TransfersEvent](service.EventTransfers)
 	application.RegisterEvent[service.ConnectionsEvent](service.EventConnections)
 	application.RegisterEvent[service.PluginProgressEvent](service.EventPluginProgress)
 	application.RegisterEvent[service.UpdateEvent](service.EventUpdate)
@@ -121,6 +123,7 @@ func run() error {
 		SaveFile: func(title, name string) (string, error) {
 			return app.Dialog.SaveFile().SetMessage(title).SetFilename(name).CanCreateDirectories(true).PromptForSingleSelection()
 		},
+		Reveal:     func(path string) error { return app.Env.OpenFileManager(path, true) },
 		RunCommand: runCommand,
 	})
 
@@ -128,6 +131,8 @@ func run() error {
 	appSvc := service.NewAppService(core)
 	mcpSvc := service.NewMCPService(core)
 	updSvc := service.NewUpdateService(core)
+	transfers := func() int { return service.RunningTransfers(browse) }
+	service.HoldUpdates(updSvc, transfers)
 	go service.RunKubeconfigSync(context.Background(), appSvc)
 	go func() {
 		// after an update: bring the installed kbx-mcp along
@@ -153,6 +158,15 @@ func run() error {
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(kbx.FrontendAssets())},
 		// closing the window hides it in the tray (see setupTray)
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
+		ShouldQuit: confirmQuit(transfers, func(message string, quit func()) {
+			d := app.Dialog.Question().SetTitle("Quit KBX?").SetMessage(message)
+			d.AddButton("Quit").OnClick(func() {
+				quit()
+				go app.Quit() // not from the dialog's own callback, which quitting waits for
+			})
+			d.AddButton("Keep running").SetAsDefault().SetAsCancel()
+			d.Show()
+		}),
 		SingleInstance: singleInstance(dir, func(started string) {
 			if win == nil { // still starting, and about to show
 				return
@@ -175,11 +189,30 @@ func run() error {
 			TitleBar:                application.MacTitleBarHiddenInset,
 			InvisibleTitleBarHeight: 40,
 		},
-	}))
+	}), transfers)
 	setDockIcon(app)
 	service.CheckPendingUpdate(updSvc, dir)
 	setupUpdates(app, updSvc, bundle, logger)
 	return app.Run()
+}
+
+// confirmQuit returns the hook that decides whether kbx may quit: while files
+// are being transferred it asks first. ask shows the question and calls quit
+// if the user agrees; kbx then quits without asking again.
+func confirmQuit(running func() int, ask func(message string, quit func())) func() bool {
+	var agreed atomic.Bool
+	return func() bool {
+		n := running()
+		if n == 0 || agreed.Load() {
+			return true
+		}
+		what := "A file transfer is"
+		if n > 1 {
+			what = fmt.Sprintf("%d file transfers are", n)
+		}
+		ask(what+" still running. Quitting cancels them; they cannot be resumed later.", func() { agreed.Store(true) })
+		return false
+	}
 }
 
 // setupUpdates configures the Wails updater with the signed release feed.

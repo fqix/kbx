@@ -54,6 +54,11 @@ export const KbxProgress = "kbx:progress";
 export const KbxTerm = "kbx:term";
 
 /**
+ * Name of the custom event "kbx:transfers".
+ */
+export const KbxTransfers = "kbx:transfers";
+
+/**
  * Name of the custom event "kbx:update".
  */
 export const KbxUpdate = "kbx:update";

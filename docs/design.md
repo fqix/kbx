@@ -83,6 +83,7 @@ kbx/
 │   ├── remote/             # 启动 ssh、端口转发隧道、远端 kubectl
 │   ├── conncmd/            # 连接命令和断开命令
 │   ├── cluster/            # 连接 → rest.Config → clients
+│   ├── podfile/            # 本地文件和 tar 流互转，供 Pod 文件传输用
 │   ├── policy/  sanitize/  mcpserver/  service/   # M2 / M3
 │   ├── chat/               # AI 对话：模型服务 API 与本机 AI CLI（M12）
 ├── test/integration/       # build tag: integration
@@ -386,6 +387,14 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 列表交互：点表头排序（数字感知，Age 按时长，CPU / 内存按数值），三态切换；namespace 可多选（每个 namespace 各请求一次、各开一个 watch 再合并）；行右键菜单（详情、日志、Shell、YAML、事件、复制名称、扩缩容、重启、删除）；勾选多行批量删除（逐个删除并显示每项结果）。
 - 实时用量（metrics-server，`BrowseService.Usage` / `ContainerUsage`）：Pod、Node 列表加 CPU / 内存列（Node 带占 allocatable 的比例），Pod 详情显示整体和每个容器的用量，Node 详情显示占 allocatable 的比例，概览页加「Usage」环。读不到 metrics API（没装 metrics-server、无权限）时 `available=false`，界面隐藏这些内容，不算错误。每 30 秒刷新，列表变化时最多 10 秒刷新一次。
 - exec 终端：Pod 抽屉的 Shell 标签（xterm.js），可选容器；默认命令先找 bash，没有就用 sh；输出每 20ms 合并成一个事件（base64）推给前端；切换标签不断开，Reconnect 重建。生产连接禁用。
+- Pod 文件传输：Pod 抽屉的 Files 按钮和列表右键菜单，在本机和容器之间上传、下载文件或目录（像 `scp` / `kubectl cp`，不是 scp 协议）。打包、解包在 `internal/podfile`，任务在 `internal/service/transfer.go`、`transferrun.go`。
+  - 入口和任务：对话框里选方向和容器，填本机路径和容器内的绝对路径（不做容器内目录浏览）。上传目标是已有目录时放到它里面，否则就是目标路径本身。`StartTransfer` 先检查两端，目标已存在时返回 `conflict`，用户同意后带 `overwrite` 再调一次。开始后在后台运行，可以同时有多个；状态栏显示任务列表，有进度、速度、暂停、继续、取消、打开所在文件夹、清除已结束的。任务只在内存里，重启后没有。
+  - 命令：单个文件用 `cat` / `tail` 经 exec 直接传，目录用 `tar`。所以容器有 shell 没有 `tar` 时只能传单个文件；有 `tar` 没有 shell 时都能传，但上传前检查不了目标（先问用户），也不能续传；两者都没有（distroless）时报错。
+  - 截断：远端命令把自己的 stdout 重定向走（`sh -c 'cat > f'`）时，exec 会提前结束输入，退出码可能还是 0（2026-12-18 在 containerd 2.3.4 上实测，WebSocket 和 SPDY 都会；`tar` 和外层还有 shell 时不会）。所以 `cat >>` 外面总留着 shell，而且不以退出码为准：单个文件核对大小，容器里有 `sha256sum` 时再核对校验和；上传目录看归档的最后一个标记条目有没有到；下载目录看归档的结束标记。`/proc` 下的文件有内容但大小报 0，没法核对，直接拒绝。
+  - 不留半个文件：单个文件和新目录先写到目标旁边的 `.kbx-<随机>`，核对后改名；下载到已有目录时先完整解包再逐个文件合并。例外是上传到已有目录，`tar` 直接写进去，失败时已写入的文件保留。
+  - 续传：只支持单个文件。暂停、出错或断开连接后保留 `.kbx-` 文件，继续时核对源文件的大小和修改时间，没变就从断点接着传，变了就重新传。取消、清除失败的任务和退出 kbx 会删除它；退出时连接已断的，容器里会残留。有传输在跑时退出会先询问；Linux 桌面没有托盘时关窗也会退出，所以同样先问，窗口保留到用户同意。有传输在跑时不能安装更新，因为更新的辅助进程只等 30 秒。
+  - 取消下载：连接断开后，正在写 stdout 的远端命令不会被杀掉，会一直阻塞。所以下载命令外面的 shell 用一个读 stdin 的进程看着，stdin 关闭就结束它；没有 shell 的容器做不到，界面会提示。
+  - 安全：解包经 `os.Root`，拒绝绝对路径和 `..`；符号链接和特殊文件跳过并计数，硬链接存成副本。上传时符号链接原样发送，不带文件的属主。生产连接和 ssh-kubectl 连接两个方向都拒绝（下载也要 exec），`StartTransfer`、`ResumeTransfer` 和每条命令执行前都检查。
 - port-forward：Pod / Service 抽屉的 Forward 按钮，只监听 127.0.0.1，本地端口可留空自动分配；Service 每条新连接都重新选一个 ready 的 Pod，并解析具名 targetPort；状态栏显示正在运行的转发，可打开、复制、停止。生产连接禁用；退出 kbx 时全部关闭。
 - Helm（只读）：侧栏每个连接下的「Helm releases」。直接读 Helm 3 存在集群里的 release 记录（`owner=helm` 的 `helm.sh/release.v1` Secret，以及 ConfigMap 驱动），解 base64 + gzip + JSON，不引入 Helm SDK。列表显示每个 release 的最新版本；抽屉显示状态、chart、notes、manifest 里的资源（可点开）、hooks、用户 values 与 chart 默认 values、渲染后的 manifest（其中 Secret 的值默认打码，二次确认后显示）、历史版本，以及任意两个版本的 values + manifest diff。卸载、回滚、升级不做。
 
@@ -529,6 +538,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | D21 | AI 对话的前端 | 集成 assistant-ui，不用它的云服务（2026-12-18） |
 | D22 | AI 对话对齐 DBX 的范围 | 附件、多对话同时运行、Skills 都做；不加更多 CLI，不做低风险写操作自动执行（与 D18 冲突）（2026-12-18） |
 | D23 | 登录失效怎么办 | 每个连接可设连接命令和断开命令，kbx 不内置任何登录方式（2026-12-18） |
+| D24 | Pod 文件传输 | 在 GUI 内上传 / 下载，只填路径；生产连接两个方向都拒绝；只有单个文件能续传（2026-12-18） |
 
 作废：D2（MCP 专用凭据，2026-12-18 去掉，改为给连接用只读的 kubeconfig）、D3（ProxyCommand 白名单，改由 ssh 配置负责）、D12（Windows ssh-agent 命名管道，改由系统 ssh 负责）、D16（远端集群凭据）和 D17（agent 分发），两项随 `ssh-remote` 去掉。
 
@@ -554,6 +564,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | ssh-tunnel | 单元测试用假的 ssh 覆盖重启、出错和随 kbx 退出；集成测试用真实 sshd 覆盖 exec、port-forward、Helm、ControlMaster 和断线恢复 |
 | 集成环境里的观测组件 | `test/integration/run.sh` 第 2 步在 kind 里装 metrics-server（`--kubelet-insecure-tls`）和精简版 Prometheus（prometheus-community chart，只留 server），已装则跳过；helm 用临时的空仓库配置，不碰用户自己的。kind 上 cAdvisor 指标的节点名在 `instance` 标签 |
 | 老版本与多节点 | `TestOldCluster` 需要设置 `KBX_IT_OLD_KUBECONFIG` / `KBX_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
+| Pod 文件传输 | `internal/podfile` 单元测试覆盖路径穿越、链接逃逸、归档截断；`internal/service` 用本机的 sh 和 tar 代替容器，覆盖只读拒绝、冲突、续传、截断、取消、断开和退出；集成测试在 direct 和 ssh-tunnel 上对 BusyBox、GNU、没有 tar 和 distroless 的容器跑 |
 | 插件 | `internal/plugin` 单元测试编译示例插件，走完整协议（面板、回调 kube.list、写动作只在确认期间可写、只读连接拒绝、权限外资源拒绝、命令、重启）；集成测试在 kind 上安装、批准、渲染、执行写动作、生产连接拒绝 |
 
 ---
