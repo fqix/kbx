@@ -1,0 +1,23 @@
+# Prow-style /lgtm and /approve commands for maintainers. The workflow lives in
+# fqix/.github, shared with the other fqix repositories; see its header for the
+# commands and the MERGE_TOKEN secret. The triggers and the permissions stay
+# here: a called workflow sees this event and cannot raise these permissions.
+name: lgtm
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [synchronize]
+
+permissions:
+  contents: read
+  checks: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  lgtm:
+    uses: fqix/.github/.github/workflows/lgtm.yml@main
+    secrets:
+      MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}

@@ -1,0 +1,60 @@
+# Weekly version updates for the Go modules, the frontend's npm packages and
+# the actions the workflows use.
+#
+# Wails is bumped by hand: the module, @wailsio/runtime, the wails3 CLI the
+# workflows and scripts install, and the generated frontend/bindings have to
+# move together. The k8s.io modules share one version, so they get their own
+# pull request. React, React DOM, react-is and their types move together: npm
+# refuses a react that does not match react-dom's peer range. monaco-yaml runs
+# on monaco-editor, so they are upgraded and tested together; @tailwindcss/vite
+# follows tailwindcss, and @vitejs/plugin-react pins the vite major it supports.
+# The Go version (go.mod, the workflows read it from there) is bumped by hand.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: github.com/wailsapp/wails/v3
+    groups:
+      kubernetes:
+        patterns: ["k8s.io/*"]
+      go-modules:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "@wailsio/runtime"
+    groups:
+      react:
+        patterns: ["react", "react-dom", "react-is", "@types/react", "@types/react-dom"]
+      monaco:
+        patterns: ["monaco-editor", "monaco-yaml"]
+      tailwind:
+        patterns: ["tailwindcss", "@tailwindcss/vite"]
+      vite:
+        patterns: ["vite", "@vitejs/plugin-react"]
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+      include: scope

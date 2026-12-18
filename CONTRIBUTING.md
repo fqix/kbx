@@ -12,6 +12,7 @@ Bug reports, ideas and pull requests are welcome in the [issue tracker](https://
 - Code comments and error messages are in English. Interface text goes through `frontend/src/i18n`, in English and Simplified Chinese.
 - A change in behavior also updates `README.md` and `README.zh-CN.md`, and `docs/design.md` (Chinese) where it describes that behavior.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/).
+- Pull requests are merged by comments, as in Prow: a maintainer writes `/lgtm` after a review (github-actions then approves the pull request) and `/approve` to merge. Once both labels are on and the checks pass, the pull request is merged with a merge commit; a new push takes `lgtm` off again.
 
 ## Build from source
 
