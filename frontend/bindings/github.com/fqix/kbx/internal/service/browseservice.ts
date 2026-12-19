@@ -222,6 +222,15 @@ export function List(connID: string, resource: string, $namespace: string, label
 }
 
 /**
+ * ListContainerDir lists a directory in a container, so that the user can pick
+ * what to copy; an empty path is the container's working directory. It runs a
+ * command there, so read-only connections refuse it.
+ */
+export function ListContainerDir(connID: string, $namespace: string, pod: string, container: string, dir: string): $CancellablePromise<$models.ContainerDir> {
+    return $Call.ByID(2446518051, connID, $namespace, pod, container, dir);
+}
+
+/**
  * ManifestSchema returns, as JSON, a JSON Schema for manifests of the given
  * types, built from the connection's OpenAPI v3 documents: the YAML editor
  * uses it for completion, hover and validation. Types the cluster doesn't

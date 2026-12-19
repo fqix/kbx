@@ -576,6 +576,36 @@ export interface ConnectionsEvent {
 }
 
 /**
+ * ContainerDir is the content of a directory in a container, directories first.
+ */
+export interface ContainerDir {
+    "path": string;
+    "entries": ContainerEntry[] | null;
+
+    /**
+     * there are more than maxDirEntries
+     */
+    "more": boolean;
+}
+
+/**
+ * ContainerEntry is a file or directory in a container.
+ */
+export interface ContainerEntry {
+    "name": string;
+
+    /**
+     * dir, file, or other (devices, dangling links); links count as what they point to
+     */
+    "kind": string;
+
+    /**
+     * of a file; -1 if unknown
+     */
+    "size": number;
+}
+
+/**
  * ContainerInfo is a container of a pod.
  */
 export interface ContainerInfo {

@@ -46,6 +46,8 @@ export type {
     ConnRef,
     ConnectionView,
     ConnectionsEvent,
+    ContainerDir,
+    ContainerEntry,
     ContainerInfo,
     DrainRequest,
     EventView,

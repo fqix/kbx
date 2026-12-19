@@ -131,6 +131,14 @@ func TestTransfers(t *testing.T) {
 				if v := waitTransfer(t, b, id, ended); v.State != service.TransferDone {
 					t.Fatalf("%+v", v)
 				}
+				d, err := b.ListContainerDir(ctx, conn.ID, transferNS, "box", container, home)
+				if err != nil || d.Path != home || len(d.Entries) != 2 || d.Entries[0] != (service.ContainerEntry{Name: "tree", Kind: "dir", Size: -1}) ||
+					d.Entries[1] != (service.ContainerEntry{Name: "big file.bin", Kind: "file", Size: int64(len(big))}) {
+					t.Errorf("listed %+v, %v", d, err)
+				}
+				if d, err = b.ListContainerDir(ctx, conn.ID, transferNS, "box", container, ""); err != nil || d.Path != "/" {
+					t.Errorf("working directory: %+v, %v", d, err)
+				}
 				run(t, container, "cd "+home+"/tree && echo keep > keep && ln -s /etc/passwd link")
 				id = start(t, service.TransferRequest{Container: container, Upload: true, Local: tree, Remote: home, Overwrite: true})
 				if v := waitTransfer(t, b, id, ended); v.State != service.TransferDone {
@@ -205,6 +213,13 @@ func TestTransfers(t *testing.T) {
 		t.Errorf("a directory without tar: %v", err)
 	}
 
+	if d, err := b.ListContainerDir(ctx, direct.ID, transferNS, "box", "notar", "/few"); err != nil || len(d.Entries) != 10 {
+		t.Errorf("listed %+v, %v", d, err)
+	}
+	if _, err := b.ListContainerDir(ctx, direct.ID, transferNS, "box", "distroless", "/"); err == nil || !strings.Contains(err.Error(), "no shell") {
+		t.Errorf("listed without a shell: %v", err)
+	}
+
 	// neither: the upload asks first, as it cannot check the target, and then fails with a reason
 	r = base
 	r.Container = "distroless"
@@ -224,6 +239,9 @@ func TestTransfers(t *testing.T) {
 	prod.Production = true
 	if _, err := conns.Save(service.SaveInput{Connection: prod}); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := b.ListContainerDir(ctx, direct.ID, transferNS, "box", "busybox", "/"); err == nil || !strings.Contains(err.Error(), "production") {
+		t.Errorf("listed on production: %v", err)
 	}
 	for _, up := range []bool{true, false} {
 		r := service.TransferRequest{ConnID: direct.ID, Namespace: transferNS, Pod: "box", Container: "busybox", Upload: up, Local: src, Remote: "/etc"}

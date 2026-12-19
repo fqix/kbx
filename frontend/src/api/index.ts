@@ -31,6 +31,7 @@ export type {
   ChatSummary,
   ChatTest,
   Change,
+  ContainerDir,
   ContainerInfo,
   EventView,
   ExecRequest,
