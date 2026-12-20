@@ -1,6 +1,6 @@
 // Workspace tabs rendered inline inside the unified top chrome.
 import { useEffect, useRef } from "react";
-import { LayoutDashboardIcon, LayoutGridIcon, PackageIcon, ServerIcon, XIcon } from "lucide-react";
+import { CpuIcon, LayoutDashboardIcon, LayoutGridIcon, PackageIcon, ServerIcon, XIcon } from "lucide-react";
 import type { ConnectionView } from "@/api";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { t, useT } from "@/i18n";
@@ -19,6 +19,8 @@ export function tabTitle(tab: Tab, conns: ConnectionView[]): string {
       return `${tab.title} · ${conn}`;
     case "overview":
       return t("shell.tabs.overview", { conn });
+    case "gpu":
+      return t("shell.tabs.gpu", { conn });
     case "helm":
       return t(tab.view === "charts" ? "shell.tabs.helmCharts" : "shell.tabs.helm", { conn });
   }
@@ -64,7 +66,9 @@ export function AppTabBar(props: {
               ? resourceIconOf(tab.resource)
               : tab.kind === "helm"
                 ? PackageIcon
-                : LayoutDashboardIcon;
+                : tab.kind === "gpu"
+                  ? CpuIcon
+                  : LayoutDashboardIcon;
         const conn = props.connections.find((c) => c.id === tab.connId);
         const others = ids((x) => x.id !== tab.id);
         const right = ids((_, i) => i > idx);

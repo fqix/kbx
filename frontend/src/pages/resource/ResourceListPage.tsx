@@ -23,7 +23,7 @@ import {
   SquareTerminalIcon,
   Trash2Icon,
 } from "lucide-react";
-import { BrowseService, errorMessage, newOpId, onChanged, type ConnectionView, type ObjectRef, type TableView, type UsageList } from "@/api";
+import { BrowseService, errorMessage, newOpId, onChanged, type ConnectionView, type GPUNode, type ObjectRef, type TableView, type UsageList } from "@/api";
 import { Notice } from "@/components/common";
 import { ApplyDialog } from "@/components/dialogs/ApplyDialog";
 import { BatchDeleteDialog } from "@/components/dialogs/BatchDeleteDialog";
@@ -88,6 +88,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
   const [batchDelete, setBatchDelete] = useState(false);
   const [transfer, setTransfer] = useState<{ namespace: string; pod: string } | null>(null);
   const [usage, setUsage] = useState<UsageList | null>(null);
+  const [gpus, setGPUs] = useState<Map<string, GPUNode>>(new Map()); // of the nodes that have any
   const request = useRef(0); // ignores responses of superseded requests
   const usageAt = useRef(0); // when usage was last loaded
   const usageKind = USAGE_KINDS[resource];
@@ -167,6 +168,22 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
     const timer = window.setInterval(() => document.visibilityState === "visible" && void loadUsage(), USAGE_REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [loadUsage]);
+  // GPUs of nodes; they do not need metrics-server
+  useEffect(() => {
+    setGPUs(new Map());
+    if (usageKind !== "nodes") return;
+    let alive = true;
+    const loadGPUs = () =>
+      BrowseService.NodeGPUs(conn.id)
+        .then((l) => alive && setGPUs(new Map((l ?? []).map((n) => [n.name, n]))))
+        .catch(() => {}); // what was loaded before stays
+    void loadGPUs();
+    const timer = window.setInterval(() => document.visibilityState === "visible" && void loadGPUs(), USAGE_REFRESH_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [conn.id, usageKind]);
   // a changed list (a new pod, say) refreshes usage too, at most every 10s
   useEffect(() => {
     if (listVersion > 0 && Date.now() - usageAt.current > 10_000) void loadUsage();
@@ -193,18 +210,21 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
     const shown = q ? all.filter((r) => r.name.toLowerCase().includes(q) || r.namespace.toLowerCase().includes(q)) : all;
     if (!sort) return shown;
     const isAge = sort.col >= 0 && columns[sort.col] === "Age";
-    const usageCol = sort.col >= columns.length ? (sort.col === columns.length ? "cpu" : "memory") : null;
+    const gpuCol = sort.col === columns.length + 2;
+    const usageCol = !gpuCol && sort.col >= columns.length ? (sort.col === columns.length ? "cpu" : "memory") : null;
     const value = (r: Row) => (sort.col < 0 ? r.namespace : (r.cells[sort.col] ?? ""));
     const sorted = [...shown].sort((a, b) => {
-      const c = usageCol
-        ? (usageOf(a)?.[usageCol] ?? -1) - (usageOf(b)?.[usageCol] ?? -1)
-        : isAge
-          ? ageSeconds(value(a)) - ageSeconds(value(b))
-          : value(a).localeCompare(value(b), undefined, { numeric: true, sensitivity: "base" });
+      const c = gpuCol
+        ? requestedGPUs(gpus.get(a.name)) - requestedGPUs(gpus.get(b.name))
+        : usageCol
+          ? (usageOf(a)?.[usageCol] ?? -1) - (usageOf(b)?.[usageCol] ?? -1)
+          : isAge
+            ? ageSeconds(value(a)) - ageSeconds(value(b))
+            : value(a).localeCompare(value(b), undefined, { numeric: true, sensitivity: "base" });
       return c || a.name.localeCompare(b.name);
     });
     return sort.desc ? sorted.reverse() : sorted;
-  }, [table, filter, sort, columns, usageOf]);
+  }, [table, filter, sort, columns, usageOf, gpus]);
 
   const showNS = props.namespaced && scope.length !== 1;
   const selected = drawer.length > 0 ? targetKey(drawer[0]) : "";
@@ -316,6 +336,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                   {columns.map((c, i) => header(c, i))}
                   {showUsage && header("CPU", columns.length)}
                   {showUsage && header("Memory", columns.length + 1)}
+                  {gpus.size > 0 && header("GPU", columns.length + 2)}
                 </tr>
               </thead>
               <tbody>
@@ -369,6 +390,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                           );
                         })}
                         {showUsage && <UsageCells value={usageOf(r)} allocatable={usageKind === "nodes" ? usage?.allocatable?.[r.name] : undefined} />}
+                        {gpus.size > 0 && <GPUCell node={gpus.get(r.name)} />}
                       </tr>
                     </ContextMenuTrigger>
                     <ContextMenuContent>
@@ -502,6 +524,25 @@ function ageSeconds(age: string): number {
   const parts = [...age.matchAll(/(\d+)([ydhms])/g)];
   if (parts.length === 0) return Number.MAX_SAFE_INTEGER;
   return parts.reduce((sum, [, n, u]) => sum + Number(n) * units[u], 0);
+}
+
+/** For sorting: the GPUs requested on a node, less than none for a node without any. */
+const requestedGPUs = (n: GPUNode | undefined) => (n?.resources ?? []).reduce((sum, r) => sum + r.requested, n ? 0 : -1);
+
+/** GPUs requested of those a node offers, a line for each resource. */
+function GPUCell({ node }: { node?: GPUNode }) {
+  const resources = node?.resources ?? [];
+  return (
+    <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
+      {resources.length === 0 && <span className="text-muted-foreground">-</span>}
+      {resources.map((r) => (
+        <div key={r.name} title={r.name}>
+          {r.requested} / {r.allocatable}
+          {(resources.length > 1 || r.name !== "nvidia.com/gpu") && <span className="text-xs text-muted-foreground"> {r.name.slice(r.name.indexOf("/") + 1)}</span>}
+        </div>
+      ))}
+    </td>
+  );
 }
 
 /** Live CPU and memory cells; for nodes also the share of what they can allocate. */

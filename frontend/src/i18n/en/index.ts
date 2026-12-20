@@ -8,7 +8,8 @@ import { resource } from "./resource";
 import { object } from "./object";
 import { details } from "./details";
 import { overview } from "./overview";
+import { gpu } from "./gpu";
 import { helm } from "./helm";
 import { chat } from "./chat";
 
-export const en = { common, shell, welcome, connection, settings, resource, object, details, overview, helm, chat };
+export const en = { common, shell, welcome, connection, settings, resource, object, details, overview, gpu, helm, chat };

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
+import { GPUTotals } from "@/pages/gpu/GPUTotals";
 import { ObjectDrawer } from "@/pages/object/ObjectDrawer";
 import { MetricsCharts } from "@/pages/object/details/MetricsCharts";
 import { cn } from "@/utils";
@@ -35,7 +36,7 @@ const STATUS_TONE: Record<string, Tone> = {
   "Scaled to zero": "muted",
 };
 
-export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resource: string, title: string) => void }) {
+export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resource: string, title: string) => void; onOpenGPUs: () => void }) {
   const t = useT();
   const { conn } = props;
   const [namespaces, setNamespaces] = useState<string[]>([]);
@@ -125,6 +126,11 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
                 <UsageCard title="CPU" usage={shownNS.cpu} live={shownNS.metrics} format={(v) => (v >= 1 ? t("overview.cores", { value: formatCores(v) }) : formatCores(v))} />
                 <UsageCard title={t("overview.memory")} usage={shownNS.memory} live={shownNS.metrics} format={formatBytes} />
               </div>
+              {(shownNS.gpus ?? []).length > 0 && (
+                <Card title={t("gpu.title")} onTitle={props.onOpenGPUs}>
+                  <GPUTotals totals={shownNS.gpus ?? []} />
+                </Card>
+              )}
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {(shownNS.workloads ?? []).map((w) => (
                   <WorkloadCard key={w.kind} w={w} onOpen={() => props.onOpenList(w.resource, w.resource.split(".")[0])} />
@@ -145,7 +151,7 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
   );
 }
 
-function Card(props: { title: string; children: ReactNode; aside?: ReactNode; onTitle?: () => void; className?: string }) {
+export function Card(props: { title: string; children: ReactNode; aside?: ReactNode; onTitle?: () => void; className?: string }) {
   return (
     <div className={cn("rounded-xl border border-border/85 bg-card p-4 shadow-2xs transition-colors hover:border-border", props.className)}>
       <div className="mb-3 flex items-center gap-2">

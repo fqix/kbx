@@ -136,6 +136,13 @@ export function FollowWorkloadLogs(stream: string, o: $models.WorkloadLogOptions
 }
 
 /**
+ * GPUs returns the GPUs of the cluster and the pods that hold or wait for them.
+ */
+export function GPUs(connID: string): $CancellablePromise<$models.GPUView> {
+    return $Call.ByID(2030664586, connID);
+}
+
+/**
  * HelmDiff compares two revisions of a release: their values, then their
  * manifests (Secret values masked), as unified diffs.
  */
@@ -263,6 +270,14 @@ export function Metrics(r: $models.MetricsRequest): $CancellablePromise<$models.
  */
 export function Namespaces(connID: string): $CancellablePromise<string[] | null> {
     return $Call.ByID(3316283297, connID);
+}
+
+/**
+ * NodeGPUs returns the nodes with GPUs, for the list of nodes. Without any it
+ * does not list the pods.
+ */
+export function NodeGPUs(connID: string): $CancellablePromise<$models.GPUNode[] | null> {
+    return $Call.ByID(506318354, connID);
 }
 
 /**

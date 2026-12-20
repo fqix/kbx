@@ -25,6 +25,7 @@ type Overview struct {
 	Nodes     *NodeStats      `json:"nodes,omitempty"`     // only for the whole cluster, if nodes can be listed
 	CPU       Usage           `json:"cpu"`                 // cores
 	Memory    Usage           `json:"memory"`              // bytes
+	GPUs      []GPUTotal      `json:"gpus"`                // by resource; empty without GPUs
 	Workloads []WorkloadStats `json:"workloads"`           // in a fixed order
 	Warnings  []WarningEvent  `json:"warnings"`            // newest first
 	Errors    []string        `json:"errors,omitempty"`    // parts that could not be loaded
@@ -105,6 +106,9 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 	kc := cl.Kube
 	ov := Overview{Namespace: namespace}
 	var mu sync.Mutex
+	var nodes []corev1.Node // for the GPUs, with pods
+	var pods []corev1.Pod
+	podsListed := false
 	fail := func(what string, err error) {
 		mu.Lock()
 		ov.Errors = append(ov.Errors, fmt.Sprintf("%s: %v", what, err))
@@ -124,7 +128,7 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 	}
 	if namespace == "" {
 		run(func() {
-			nodes, more, err := listNodes(ctx, kc)
+			items, more, err := listNodes(ctx, kc)
 			if err != nil {
 				fail("nodes", err)
 				return
@@ -132,8 +136,9 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 			if more {
 				truncated()
 			}
-			st, cpu, mem := nodeStats(nodes)
+			st, cpu, mem := nodeStats(items)
 			mu.Lock()
+			nodes = items
 			ov.Nodes = &st
 			ov.CPU.Capacity, ov.CPU.Allocatable = cpu[0], cpu[1]
 			ov.Memory.Capacity, ov.Memory.Allocatable = mem[0], mem[1]
@@ -143,7 +148,7 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 	stats := make([]WorkloadStats, len(workloadKinds))
 	for i, k := range workloadKinds {
 		run(func() {
-			counts, pods, more, err := k.count(ctx, kc, namespace)
+			counts, podItems, more, err := k.count(ctx, kc, namespace)
 			stats[i] = newWorkloadStats(k.kind, k.resource, counts)
 			if err != nil {
 				stats[i].Error = err.Error()
@@ -152,9 +157,10 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 			if more {
 				truncated()
 			}
-			if pods != nil {
-				cpu, mem := podRequests(pods)
+			if k.kind == "Pod" {
+				cpu, mem := podRequests(podItems)
 				mu.Lock()
+				pods, podsListed = podItems, true
 				ov.CPU.Requests, ov.CPU.Limits = cpu[0], cpu[1]
 				ov.Memory.Requests, ov.Memory.Limits = mem[0], mem[1]
 				mu.Unlock()
@@ -179,6 +185,10 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 	})
 	wg.Wait()
 	ov.Workloads = stats
+	ov.GPUs = []GPUTotal{}
+	if podsListed { // or everything would look free
+		ov.GPUs = gpuView(nodes, pods).Resources
+	}
 	sort.Strings(ov.Errors)
 	return ov, nil
 }
@@ -201,13 +211,7 @@ type workloadKind struct {
 
 var workloadKinds = []workloadKind{
 	{"Pod", "pods", func(ctx context.Context, kc kubernetes.Interface, ns string) (map[string]int, []corev1.Pod, bool, error) {
-		items, more, err := listAll(ctx, func(o metav1.ListOptions) ([]corev1.Pod, string, error) {
-			l, err := kc.CoreV1().Pods(ns).List(ctx, o)
-			if err != nil {
-				return nil, "", err
-			}
-			return l.Items, l.Continue, nil
-		})
+		items, more, err := listPods(ctx, kc, ns)
 		counts := map[string]int{}
 		for _, p := range items {
 			counts[podStatus(p)]++

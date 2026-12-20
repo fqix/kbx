@@ -63,6 +63,7 @@ export const shell: Messages["shell"] = {
   },
   tabs: {
     overview: "概览 · {conn}",
+    gpu: "GPU · {conn}",
     helm: "Helm · {conn}",
     helmCharts: "Helm Charts · {conn}",
     closeTab: "关闭标签页",

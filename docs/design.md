@@ -380,6 +380,11 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - Overview 按 kind 展示：通用的 metadata（创建时间、Controlled by、labels、annotations、finalizers）+ 专用详情：Pod（状态、节点、IP、QoS、容器的状态 / 镜像 / 端口 / requests / limits / 探针 / 挂载 / 环境变量来源、卷、容忍）、Deployment / StatefulSet / DaemonSet / ReplicaSet / ReplicationController / Job / CronJob（副本或完成情况、策略、selector、conditions、Pod 模板）、Service（类型、IP、端口、selector）、Ingress（规则、TLS）、ConfigMap（键值）、Secret（键与打码长度）、Node（地址、系统信息、capacity / allocatable、taints、conditions、镜像）、Namespace、PVC、PV；其他 kind 只显示 metadata 与 conditions。数据来自 `BrowseService.Object`（净化后的对象）。
 - 关联对象（`BrowseService.Related`，复用服务端 Table）：Deployment → 它拥有的 ReplicaSet + selector 匹配的 Pod；ReplicaSet / StatefulSet / DaemonSet / Job / ReplicationController → selector 匹配且 ownerReference 指向它的 Pod；CronJob → 它拥有的 Job；Service → selector 匹配的 Pod；Node → `spec.nodeName` 为它的 Pod；PVC → 挂载它的 Pod（含通用临时卷）。
 - 概览页（侧栏每个连接下的 Overview，`BrowseService.Overview`）：全集群或单个 namespace；节点 Ready / 总数 / 已 cordon；CPU、内存的 requests、limits 占 allocatable 的比例（按调度器口径计算：app 容器与 sidecar 相加，取与 init 容器的较大值，加 overhead，不计还没调度到节点（没有 `spec.nodeName`）和已结束的 Pod；不是实时用量，实时用量需要 metrics-server，未做）；Pod / Deployment / StatefulSet / DaemonSet / ReplicaSet / Job / CronJob 按状态计数的环形图；最近 50 条 Warning 事件，可点开对象。每类最多统计 20000 个对象，超出时提示；连接无权读取的部分单独报错，其余照常显示；页面每 30 秒刷新一次。图表用 recharts。
+- GPU（`internal/service/gpu.go`）：概览页在有 GPU 时多一张卡片，Nodes 列表多一列「已申请 / 可分配」，点卡片标题或从命令面板打开 GPU 页（节点、占用 GPU 的 Pod、等待 GPU 的 Pod 及调度器给出的原因）。只读，每 30 秒刷新。
+  - 数据：节点的 allocatable 和 Pod 的申请量，口径同概览页；不是实际用量。不同资源（整卡、各种 MIG 规格）分开列，不相加。空闲只算就绪且没有 cordon 的节点。kubelet 把故障设备只计入 capacity，所以 capacity 减 allocatable 显示为「不健康」，GPU 全坏的节点也会列出。节点列表先查节点，没有 GPU 就不再列 Pod。
+  - 资源名：按各插件的默认名字识别（`gpuNames`），包括 NVIDIA（含 MIG、`.shared`）、AMD 的三种命名方式、Intel、昇腾、Volcano vGPU，以及 HAMi `values.yaml` 里的国产卡；改过名字的认不出来。带 `mem`、`core` 的是显存和算力，只在 Pod 的申请量里原样列出，单位由插件决定。
+  - 共享：HAMi（默认每张卡报 10 份）、time-slicing 和 MPS 会让节点上报的数量多于物理卡数，所以标为「共享」。依据是资源名、HAMi 的节点注解 `hami.io/node-nvidia-register` / `hami.io/node-register-<型号>`，或 GFD 型号标签的 `-SHARED` 后缀；有 `nvidia.com/gpu.count` 标签时附上物理卡数（MIG single 策略下它是 MIG 设备数，不显示）。
+  - 没有做：利用率和显存用量（要 DCGM 等指标）、HAMi 的显存总量（只在节点注解里）、DRA（ResourceClaim）分配的 GPU、MCP 工具。
 - 列表着色：Status / Phase 列按状态着色（Running 绿、Pending 黄、CrashLoopBackOff 等红），Ready / Completions 的 `a/b` 未满时为黄色，Restarts 非 0 为黄色。
 
 完善（M8 实现）：
@@ -449,7 +454,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | SSH 主机 | 从 `~/.ssh/config` 列出 Host 别名供选择 |
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
 | 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换；工作负载为全部 Pod 的日志） |
-| 概览 | 节点健康、CPU / 内存 requests 与 limits 占比、各类工作负载按状态计数、最近 Warning 事件 |
+| 概览 | 节点健康、CPU / 内存 requests 与 limits 占比、各类工作负载按状态计数、最近 Warning 事件；有 GPU 时显示申请量，可打开 GPU 页 |
 | MCP 设置 | 模式、允许的连接、工具白名单；`kbx-mcp` 安装状态；按所选 AI agent 显示完整的注册命令或配置，由用户执行 |
 | 认证弹框 | ssh 的 askpass：密码、OTP、主机密钥确认 |
 

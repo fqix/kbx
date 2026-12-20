@@ -1,0 +1,26 @@
+// English UI strings: the GPU page, and GPUs on the overview and in the node list.
+export const gpu = {
+  title: "GPU",
+  totals: "{requested} of {allocatable} requested",
+  requestedOnly: "{requested} requested",
+  free: "{count} free",
+  freeTip: "Counts only nodes that are ready and not cordoned",
+  shared: "shared",
+  sharedTip: "Each card is offered several times, so the numbers are shares and not cards",
+  unhealthy: "{count} unhealthy",
+  physical: { one: "{count} card", other: "{count} cards" },
+  none: "No node offers GPUs, and no pod requests any. GPUs allocated through ResourceClaims (DRA) are not shown.",
+  note: "What pods request, not what they use. GPUs allocated through ResourceClaims (DRA) are not included.",
+  nodes: "Nodes",
+  pods: "Pods holding GPUs ({count})",
+  waiting: "Waiting for GPUs ({count})",
+  noPods: "No pod holds a GPU.",
+  columns: {
+    model: "Model",
+    resource: "Resource",
+    allocatable: "Allocatable",
+    requested: "Requested",
+    free: "Free",
+    requests: "Requests",
+  },
+};

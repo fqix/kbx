@@ -2,7 +2,7 @@
 // rail on the left, and a floating inset workspace card on the right hosting the
 // unified tab/action header, main view, docked terminal panel, AI chat, and status bar.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BotIcon, FileInputIcon, FilePlusIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
+import { CpuIcon, BotIcon, FileInputIcon, FilePlusIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
 import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
 import { Browser, System } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
@@ -24,6 +24,7 @@ import { useLoad, useProgressOp, useTheme } from "@/hooks";
 import { useI18n, useT, type LangSetting } from "@/i18n";
 import { THEMES } from "@/styles/themes";
 import { ConnectionPage } from "@/pages/connection/ConnectionPage";
+import { GPUPage } from "@/pages/gpu/GPUPage";
 import { HelmPage } from "@/pages/helm/HelmPage";
 import { OverviewPage } from "@/pages/overview/OverviewPage";
 import { ResourceListPage } from "@/pages/resource/ResourceListPage";
@@ -185,6 +186,7 @@ export default function App() {
     openTab({ id: `list:${c.id}:${resource}`, kind: "list", connId: c.id, resource, title, namespaced });
   const openResource = (c: ConnectionView, rt: ResourceType) => openList(c, rt.resource, rt.name, rt.namespaced);
   const openOverview = (c: ConnectionView) => openTab({ id: `overview:${c.id}`, kind: "overview", connId: c.id });
+  const openGPUs = (c: ConnectionView) => openTab({ id: `gpu:${c.id}`, kind: "gpu", connId: c.id });
   const openHelm = (c: ConnectionView, view: "releases" | "charts" = "releases") =>
     openTab({ id: view === "charts" ? `helm:${c.id}:charts` : `helm:${c.id}`, kind: "helm", connId: c.id, view });
   // terminals in the panel; a pod or node already open is shown again, not opened
@@ -381,6 +383,7 @@ export default function App() {
       out.push(
         { id: `conn:${c.id}`, label: connLabel(c), group: t("shell.commands.groups.connection"), icon: <ServerIcon />, run: () => openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id }) },
         { id: `ov:${c.id}`, label: t("shell.menu.overview"), hint: connLabel(c), group: t("shell.commands.groups.overview"), icon: <LayoutDashboardIcon />, run: () => openOverview(c) },
+        { id: `gpu:${c.id}`, label: "GPU", hint: connLabel(c), group: t("shell.commands.groups.overview"), icon: <CpuIcon />, run: () => openGPUs(c) },
         { id: `helm:${c.id}`, label: "Helm", hint: connLabel(c), group: t("shell.commands.groups.helm"), icon: <PackageIcon />, run: () => openHelm(c) },
         { id: `term:${c.id}`, label: t("shell.sidebar.openTerminal"), hint: connLabel(c), group: t("shell.commands.groups.terminal"), icon: <SquareTerminalIcon />, run: () => openTerminal(c) },
       );
@@ -426,7 +429,9 @@ export default function App() {
           />
         );
       case "overview":
-        return <OverviewPage key={t.id} conn={c} onOpenList={(resource, title) => openList(c, resource, title, resource !== "nodes")} />;
+        return <OverviewPage key={t.id} conn={c} onOpenList={(resource, title) => openList(c, resource, title, resource !== "nodes")} onOpenGPUs={() => openGPUs(c)} />;
+      case "gpu":
+        return <GPUPage key={t.id} conn={c} />;
       case "helm":
         return <HelmPage key={t.id} conn={c} initialView={t.view} />;
     }

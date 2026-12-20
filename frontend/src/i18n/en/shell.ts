@@ -62,6 +62,7 @@ export const shell = {
   },
   tabs: {
     overview: "Overview · {conn}",
+    gpu: "GPU · {conn}",
     helm: "Helm · {conn}",
     helmCharts: "Helm Charts · {conn}",
     closeTab: "Close tab",
