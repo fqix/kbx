@@ -13,7 +13,7 @@
 
 [English](README.md) | 简体中文 | [网站](https://fqix.github.io/kbx/?lang=zh)
 
-<img src="site/img/overview.png" width="900" alt="kbx 集群概览：节点、CPU 和内存、按状态统计的工作负载，以及来自 Prometheus 的 CPU 曲线">
+<img src="site/img/overview.png" width="900" alt="kbx 集群概览：节点、CPU 和内存与容量的对比、GPU，以及按状态统计的工作负载">
 
 </div>
 
@@ -42,11 +42,13 @@
 | **MCP** | AI agent 可以查看对象、事件、日志、指标和 Helm release；经你允许还可以 apply、扩缩容、重启和删除 |
 | **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、kubeconfig 文件自动同步、八套配色主题、中英文界面、带签名的应用内更新 |
 
-| Pod 列表与详情 | 跟随日志 |
+| Pod 列表与详情 | 整个工作负载的日志 |
 |---|---|
-| ![Pod 列表和详情抽屉，显示状态、用量、节点和 conditions](site/img/pods-drawer.png) | ![带时间戳实时跟随 Pod 日志](site/img/logs.png) |
+| ![Pod 列表和详情抽屉，显示状态、用量、节点和 conditions](site/img/pods-drawer.png) | ![Deployment 的日志：三个 Pod 的日志在同一个视图里，每行标出来自哪个 Pod](site/img/logs.png) |
+| **GPU 以及谁在占用** | **调试运行中的 Pod** |
+| ![GPU 页面：已申请和空闲的 GPU、等待中的 Pod 及调度器给出的原因、各节点的 GPU，以及占用它们的 Pod](site/img/gpu.png) | ![Pod 列表下方的调试容器终端，显示 Pod 原有容器的进程](site/img/debug.png) |
 | **Helm release** | **AI agent 的访问权限** |
-| ![Helm release 详情：状态、chart、来源和它安装的资源](site/img/helm.png) | ![MCP 访问设置：只读模式，以及每个连接的 namespace 和禁止访问的资源](site/img/mcp.png) |
+| ![Helm release 详情：状态、chart、来源和它安装的资源](site/img/helm.png) | ![MCP 访问设置：只读模式，以及每个连接的开关](site/img/mcp.png) |
 
 与 Lens、Freelens 的对比见[网站](https://fqix.github.io/kbx/?lang=zh#compare)。
 

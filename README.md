@@ -13,7 +13,7 @@
 
 English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx/)
 
-<img src="site/img/overview.png" width="900" alt="kbx cluster overview: nodes, CPU and memory, workloads by status, and a CPU chart from Prometheus">
+<img src="site/img/overview.png" width="900" alt="kbx cluster overview: nodes, CPU and memory against capacity, GPUs, and workloads by status">
 
 </div>
 
@@ -42,11 +42,13 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx
 | **MCP** | Get, describe, events, logs, metrics and Helm releases for AI agents; apply, scale, restart and delete if you allow them |
 | **And** | Tray icon, command palette (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>), kubeconfig files kept in sync, eight color themes, English and Simplified Chinese, signed in-app updates |
 
-| Pods and their details | Following logs |
+| Pods and their details | Logs of a whole workload |
 |---|---|
-| ![Pod list with a details drawer showing status, usage, node and conditions](site/img/pods-drawer.png) | ![Following a pod's logs with timestamps](site/img/logs.png) |
+| ![Pod list with a details drawer showing status, usage, node and conditions](site/img/pods-drawer.png) | ![Logs of a Deployment: the lines of its three pods in one view, each marked with its pod](site/img/logs.png) |
+| **GPUs, and who holds them** | **Debugging a running pod** |
+| ![GPU page: requested and free GPUs, a pod waiting with the scheduler's reason, GPUs on each node, and the pods that hold them](site/img/gpu.png) | ![A debug container's terminal under the pod list, showing the processes of the pod's own container](site/img/debug.png) |
 | **Helm releases** | **What AI agents may access** |
-| ![Helm release details: status, chart, sources and the resources it installed](site/img/helm.png) | ![MCP access settings: read-only mode, and per-connection namespaces and denied resources](site/img/mcp.png) |
+| ![Helm release details: status, chart, sources and the resources it installed](site/img/helm.png) | ![MCP access settings: read-only mode, and a switch for each connection](site/img/mcp.png) |
 
 How it compares with Lens and Freelens: see the [website](https://fqix.github.io/kbx/#compare).
 

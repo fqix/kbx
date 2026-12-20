@@ -164,8 +164,8 @@ footer a { color: var(--muted); }
     </div>
     <div class="platforms" data-i18n="hero.platforms">macOS (Apple silicon and Intel) · Windows · Linux</div>
     <figure class="shot">
-      <img src="img/overview.png" width="1800" height="1129" data-i18n-alt="shot.overview.alt" alt="kbx cluster overview: nodes, CPU and memory, workloads by status, and a CPU chart from Prometheus">
-      <figcaption data-i18n="shot.overview.cap">Cluster overview: live usage from metrics-server, history from the cluster's Prometheus.</figcaption>
+      <img src="img/overview.png" width="1800" height="1130" data-i18n-alt="shot.overview.alt" alt="kbx cluster overview: nodes, CPU and memory against capacity, GPUs, and workloads by status">
+      <figcaption data-i18n="shot.overview.cap">Cluster overview: live usage, GPUs and workloads by status, then charts from the cluster's own Prometheus.</figcaption>
     </figure>
   </div>
 </div>
@@ -175,10 +175,11 @@ footer a { color: var(--muted); }
     <div class="sec-head">
       <div class="kicker" data-i18n="remote.kicker">Remote clusters</div>
       <h2 data-i18n="remote.title">Clusters only a bastion can reach work like any other.</h2>
-      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host. kbx goes through that host for you: with the SSH port forwarding you already have. Nothing is installed on it, and nothing new listens on the network.</p>
+      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host. kbx goes through that host for you, with SSH port forwarding, or with the host's own <code>kubectl</code> where forwarding is not allowed. Nothing is installed on it, and nothing new listens on the network.</p>
     </div>
     <div class="modes">
       <div class="mode"><b>ssh-tunnel</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.host">host from ~/.ssh/config</span><span class="arrow" data-i18n="remote.flow.forward">── port forwarding ──▶</span><span class="node">API server</span></div></div>
+      <div class="mode"><b>ssh-kubectl</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh2">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.kubectl">kubectl get on the host</span><span class="arrow">──▶</span><span class="node">API server</span><span class="pill" data-i18n="remote.flow.ro">read-only</span></div></div>
       <div class="mode"><b>direct</b><div class="flow"><span class="node">kbx</span><span class="arrow">── HTTPS ──▶</span><span class="node">API server</span></div></div>
     </div>
     <div class="grid">
@@ -192,14 +193,14 @@ footer a { color: var(--muted); }
       <div class="card">
         <h3 data-i18n="remote.c2.t">Credentials stay put</h3>
         <ul>
-          <li data-i18n="remote.c2.1">Tokens and keys stay on your computer; nothing is copied to the SSH host.</li>
-          <li data-i18n="remote.c2.2">They are encrypted with a key kept in your system keyring.</li>
+          <li data-i18n="remote.c2.1">Through a tunnel, tokens and keys stay on your computer and the host sees only encrypted traffic.</li>
+          <li data-i18n="remote.c2.2">Saved credentials are encrypted with a key kept in your system keyring.</li>
         </ul>
       </div>
       <div class="card">
-        <h3 data-i18n="remote.c3.t">Everything works remotely</h3>
+        <h3 data-i18n="remote.c3.t">Everything works through a tunnel</h3>
         <ul>
-          <li data-i18n="remote.c3.1">Browsing, logs, shells, port forwards, Helm and metrics.</li>
+          <li data-i18n="remote.c3.1">Browsing, logs, shells, file transfers, port forwards, Helm and metrics.</li>
           <li data-i18n="remote.c3.2">Even your own <code>kubectl</code> and <code>helm</code>, in a terminal kbx opens.</li>
         </ul>
       </div>
@@ -212,7 +213,7 @@ footer a { color: var(--muted); }
     <div class="sec-head">
       <div class="kicker">kbx-mcp</div>
       <h2 data-i18n="mcp.title">Let your AI agent debug your clusters, only as far as you allow.</h2>
-      <p data-i18n="mcp.lead">kbx ships an MCP server for Claude Code, Codex, Cursor, VS Code, GitHub Copilot CLI, Gemini CLI, opencode, Qwen Code and other MCP clients. They use the connections you saved in kbx, including the ones behind SSH hosts, with the limits you set for each.</p>
+      <p data-i18n="mcp.lead">kbx ships an MCP server for Claude Code, Codex, Cursor, VS Code, GitHub Copilot CLI, Gemini CLI, opencode, Qwen Code and other MCP clients. They use the connections you saved in kbx, including the ones behind SSH hosts.</p>
     </div>
     <div class="two">
       <div class="stack">
@@ -228,15 +229,15 @@ footer a { color: var(--muted); }
           <ul>
             <li data-i18n="mcp.ctl.1">No connection is shared until you turn it on.</li>
             <li data-i18n="mcp.ctl.2">Read-only by default; write tools are turned on one by one.</li>
-            <li data-i18n="mcp.ctl.3">Limit each connection to some namespaces, block resource types, mask Secret values.</li>
+            <li data-i18n="mcp.ctl.3">Secret values are masked by default.</li>
             <li data-i18n="mcp.ctl.4">Production connections are always read-only.</li>
           </ul>
         </div>
       </div>
       <div class="stack">
         <figure class="shot">
-          <img src="img/mcp.png" width="1200" height="835" loading="lazy" data-i18n-alt="shot.mcp.alt" alt="MCP access settings: read-only mode, and per-connection namespaces and denied resources">
-          <figcaption data-i18n="shot.mcp.cap">Choose which connections AI agents may use, and how far.</figcaption>
+          <img src="img/mcp.png" width="1350" height="960" loading="lazy" data-i18n-alt="shot.mcp.alt" alt="MCP access settings: read-only mode, and a switch for each connection">
+          <figcaption data-i18n="shot.mcp.cap">Choose which connections AI agents may use.</figcaption>
         </figure>
         <div class="scroll-x">
           <table class="tools">
@@ -252,6 +253,7 @@ footer a { color: var(--muted); }
         </div>
       </div>
     </div>
+    <p class="note" data-i18n="mcp.note">You can also ask in the app: its AI chat answers through Claude Code, Codex, Antigravity CLI or opencode on your computer, an Anthropic API key, or your own OpenAI-compatible model. It has limits of its own, starts read-only, and changes a cluster only after you confirm a preview.</p>
   </div>
 </section>
 
@@ -262,11 +264,11 @@ footer a { color: var(--muted); }
       <h2 data-i18n="safety.title">Mark a connection as production, and every path refuses changes.</h2>
     </div>
     <div class="layers">
-      <div class="layer"><div class="n">01</div><h3 data-i18n="safety.1.t">The app</h3><p data-i18n="safety.1.p">Edits, deletes, drains, shells and port forwards are off.</p></div>
+      <div class="layer"><div class="n">01</div><h3 data-i18n="safety.1.t">The app</h3><p data-i18n="safety.1.p">Edits, deletes, drains, shells, debug containers, file transfers and port forwards are off.</p></div>
       <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">Your terminal</h3><p data-i18n="safety.2.p"><code>kubectl</code> and <code>helm</code> in kbx terminals can only read, too.</p></div>
       <div class="layer"><div class="n">03</div><h3 data-i18n="safety.3.t">AI agents</h3><p data-i18n="safety.3.p">Write tools refuse before contacting the cluster.</p></div>
     </div>
-    <p class="note" data-i18n="safety.note">Kubernetes RBAC is still the final guard: for connections you share with AI agents, you can give kbx-mcp its own read-only credentials.</p>
+    <p class="note" data-i18n="safety.note">Kubernetes RBAC is still the final guard: for connections you share with AI agents, use a kubeconfig with read-only credentials.</p>
   </div>
 </section>
 
@@ -278,12 +280,20 @@ footer a { color: var(--muted); }
     </div>
     <div class="gallery">
       <figure class="shot">
-        <img src="img/pods-drawer.png" width="1800" height="1129" loading="lazy" data-i18n-alt="shot.pods.alt" alt="Pod list with a details drawer showing status, usage, node and conditions">
+        <img src="img/pods-drawer.png" width="1800" height="1130" loading="lazy" data-i18n-alt="shot.pods.alt" alt="Pod list with a details drawer showing status, usage, node and conditions">
         <figcaption data-i18n="shot.pods.cap">Live lists, and a details drawer for every kind.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="img/logs.png" width="1800" height="1129" loading="lazy" data-i18n-alt="shot.logs.alt" alt="Following a pod's logs with timestamps">
-        <figcaption data-i18n="shot.logs.cap">Follow logs from one container or all of them, search them, save them.</figcaption>
+        <img src="img/logs.png" width="1800" height="1130" loading="lazy" data-i18n-alt="shot.logs.alt" alt="Logs of a Deployment: the lines of its three pods in one view, each marked with its pod">
+        <figcaption data-i18n="shot.logs.cap">Follow the logs of all pods of a workload at once.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/gpu.png" width="1800" height="1130" loading="lazy" data-i18n-alt="shot.gpu.alt" alt="GPU page: requested and free GPUs, a pod waiting with the scheduler's reason, GPUs on each node, and the pods that hold them">
+        <figcaption data-i18n="shot.gpu.cap">See which GPUs are free, who holds the rest, and why a pod is still waiting.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/debug.png" width="1800" height="1130" loading="lazy" data-i18n-alt="shot.debug.alt" alt="A debug container's terminal under the pod list, showing the processes of the pod's own container">
+        <figcaption data-i18n="shot.debug.cap">Debug a running pod whose image has no shell.</figcaption>
       </figure>
     </div>
     <div class="grid">
@@ -304,11 +314,33 @@ footer a { color: var(--muted); }
         </ul>
       </div>
       <div class="card">
+        <h3 data-i18n="feat.logs.t">Logs</h3>
+        <ul>
+          <li data-i18n="feat.logs.1">One container, all containers of a pod, or all pods of a workload; a workload's lines are marked with their pod.</li>
+          <li data-i18n="feat.logs.2">New pods and restarted containers are picked up while you watch.</li>
+          <li data-i18n="feat.logs.3">Search them, or save the whole logs to a file.</li>
+        </ul>
+      </div>
+      <div class="card">
         <h3 data-i18n="feat.term.t">Shells and port forwards</h3>
         <ul>
-          <li data-i18n="feat.term.1">A shell in any container, or a root shell on a Node.</li>
+          <li data-i18n="feat.term.1">A shell in a container, or a root shell on a Node. No shell in the image? Add a debug container to the running Pod.</li>
           <li data-i18n="feat.term.2">Forward ports from Pods and Services to your computer.</li>
           <li data-i18n="feat.term.3">A local terminal where <code>kubectl</code> and <code>helm</code> already point at the cluster, with no real credentials on disk.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="feat.files.t">Files</h3>
+        <ul>
+          <li data-i18n="feat.files.1">Upload and download files and folders between your computer and a container, and browse its folders to pick them.</li>
+          <li data-i18n="feat.files.2">Progress, checksums, and resuming of single files.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="feat.gpu.t">GPUs</h3>
+        <ul>
+          <li data-i18n="feat.gpu.1">Requested and free GPUs on each Node, the Pods that hold them, and those that wait, with the scheduler's reason.</li>
+          <li data-i18n="feat.gpu.2">NVIDIA (MIG included), AMD, Intel and Ascend, and cards shared with HAMi, Volcano, time-slicing or MPS.</li>
         </ul>
       </div>
       <div class="card">
@@ -335,7 +367,7 @@ footer a { color: var(--muted); }
       </div>
     </div>
     <figure class="shot" style="margin-top:36px">
-      <img src="img/helm.png" width="1800" height="1129" loading="lazy" data-i18n-alt="shot.helm.alt" alt="Helm release details: status, chart, sources and the resources it installed">
+      <img src="img/helm.png" width="1800" height="1130" loading="lazy" data-i18n-alt="shot.helm.alt" alt="Helm release details: status, chart, sources and the resources it installed">
       <figcaption data-i18n="shot.helm.cap">Helm releases are read from the cluster; changes go through your local helm.</figcaption>
     </figure>
   </div>
@@ -354,7 +386,7 @@ footer a { color: var(--muted); }
         <tbody>
           <tr><td data-i18n="cmp.r.ssh">Clusters behind an SSH bastion</td><td class="y" data-i18n="cmp.kbx.ssh">Built in, through your ssh config</td><td class="n" data-i18n="cmp.lens.ssh">Not documented (direct or HTTP proxy)</td><td class="n" data-i18n="cmp.fl.ssh">Not built in (HTTP / SOCKS proxy setting)</td></tr>
           <tr><td data-i18n="cmp.r.ro">Read-only production connections</td><td class="y" data-i18n="cmp.kbx.ro">Yes, enforced in the app, terminal and MCP</td><td class="n" data-i18n="cmp.lens.ro">Not documented; use read-only RBAC</td><td class="n" data-i18n="cmp.fl.ro">Not found</td></tr>
-          <tr><td data-i18n="cmp.r.mcp">MCP server for AI agents</td><td class="y" data-i18n="cmp.kbx.mcp">Included; read-only by default, limits per connection</td><td class="p" data-i18n="cmp.lens.mcp">Paid plans</td><td class="p" data-i18n="cmp.fl.mcp">Community extensions</td></tr>
+          <tr><td data-i18n="cmp.r.mcp">MCP server for AI agents</td><td class="y" data-i18n="cmp.kbx.mcp">Included; read-only by default, only connections you turn on</td><td class="p" data-i18n="cmp.lens.mcp">Paid plans</td><td class="p" data-i18n="cmp.fl.mcp">Community extensions</td></tr>
           <tr><td data-i18n="cmp.r.acct">Account required</td><td class="y" data-i18n="cmp.no1">No</td><td class="p" data-i18n="cmp.lens.acct">Yes, a Lens ID</td><td class="y" data-i18n="cmp.no2">No</td></tr>
           <tr><td data-i18n="cmp.r.ext">Extensions</td><td class="y" data-i18n="cmp.kbx.ext">Plugins, with permissions you approve</td><td class="p" data-i18n="cmp.lens.ext">Paid plans</td><td class="y" data-i18n="cmp.yes0">Yes</td></tr>
           <tr><td data-i18n="cmp.r.prom">Prometheus charts</td><td class="y" data-i18n="cmp.kbx.prom">Finds the cluster's Prometheus</td><td class="y" data-i18n="cmp.lens.prom">Auto-detected, or install Lens Metrics</td><td class="y" data-i18n="cmp.fl.prom">Auto-detected</td></tr>
