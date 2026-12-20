@@ -48,6 +48,8 @@ type LogEvent struct {
 	Text   string `json:"text,omitempty"`
 	Done   bool   `json:"done,omitempty"`
 	Error  string `json:"error,omitempty"`
+
+	Workload *WorkloadLogStatus `json:"workload,omitempty"` // a workload's logs only: replaces the status sent before
 }
 
 // BrowseService lets the GUI browse a cluster: resource types, tables, YAML,
@@ -688,17 +690,7 @@ func scanLogs(streams []logStream, prefix bool, lines chan<- string) <-chan erro
 	var once sync.Once
 	for _, l := range streams {
 		wg.Go(func() {
-			defer l.rc.Close()
-			sc := bufio.NewScanner(l.rc)
-			sc.Buffer(make([]byte, 64*1024), 1024*1024)
-			for sc.Scan() {
-				if prefix {
-					lines <- "[" + l.container + "] " + sc.Text()
-				} else {
-					lines <- sc.Text()
-				}
-			}
-			if err := sc.Err(); err != nil {
+			if err := scanLog(l, prefix, lines); err != nil {
 				once.Do(func() { errc <- err })
 			}
 		})
@@ -709,6 +701,62 @@ func scanLogs(streams []logStream, prefix bool, lines chan<- string) <-chan erro
 		once.Do(func() { errc <- nil })
 	}()
 	return errc
+}
+
+// maxLogLine is the length at which longer lines are broken.
+const maxLogLine = 1024 * 1024
+
+// scanLog sends the lines of one stream to lines and closes the stream.
+func scanLog(l logStream, prefix bool, lines chan<- string) error {
+	defer l.rc.Close()
+	sc := bufio.NewScanner(l.rc)
+	sc.Buffer(make([]byte, 64*1024), maxLogLine)
+	sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		advance, token, err := bufio.ScanLines(data, atEOF)
+		if advance == 0 && token == nil && err == nil && len(data) >= maxLogLine {
+			return len(data), data, nil // instead of giving up on the log
+		}
+		return advance, token, err
+	})
+	for sc.Scan() {
+		if prefix {
+			lines <- "[" + l.container + "] " + sc.Text()
+		} else {
+			lines <- sc.Text()
+		}
+	}
+	return sc.Err()
+}
+
+// batchLines passes on what arrived every 100ms, so a busy log does not flood
+// the frontend and a quiet one is not held back. It returns when lines is
+// closed.
+func batchLines(lines <-chan string, emit func(text string)) {
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	var batch strings.Builder
+	flush := func() {
+		if batch.Len() > 0 {
+			emit(batch.String())
+			batch.Reset()
+		}
+	}
+	for {
+		select {
+		case line, ok := <-lines:
+			if !ok {
+				flush()
+				return
+			}
+			batch.WriteString(line)
+			batch.WriteByte('\n')
+			if batch.Len() > 32*1024 {
+				flush()
+			}
+		case <-tick.C:
+			flush()
+		}
+	}
 }
 
 // FollowLogs streams a container's log (or all of a pod's containers') as
@@ -727,38 +775,12 @@ func (s *BrowseService) FollowLogs(ctx context.Context, stream string, o LogOpti
 		emit := func(e LogEvent) { e.Stream = stream; s.core.opts.Emit(EventLog, e) }
 		lines := make(chan string, 256)
 		errc := scanLogs(streams, o.AllContainers, lines)
-		// send what arrived every 100ms, so a busy log does not flood the
-		// frontend and a quiet one is not held back
-		tick := time.NewTicker(100 * time.Millisecond)
-		defer tick.Stop()
-		var batch strings.Builder
-		flush := func() {
-			if batch.Len() > 0 {
-				emit(LogEvent{Text: batch.String()})
-				batch.Reset()
-			}
+		batchLines(lines, func(text string) { emit(LogEvent{Text: text}) })
+		end := LogEvent{Done: true}
+		if err := <-errc; err != nil && sctx.Err() == nil {
+			end.Error = err.Error()
 		}
-		for {
-			select {
-			case line, ok := <-lines:
-				if !ok {
-					flush()
-					end := LogEvent{Done: true}
-					if err := <-errc; err != nil && sctx.Err() == nil {
-						end.Error = err.Error()
-					}
-					emit(end)
-					return
-				}
-				batch.WriteString(line)
-				batch.WriteByte('\n')
-				if batch.Len() > 32*1024 {
-					flush()
-				}
-			case <-tick.C:
-				flush()
-			}
-		}
+		emit(end)
 	}()
 	return nil
 }
@@ -789,9 +811,15 @@ func (s *BrowseService) SaveLogs(ctx context.Context, o LogOptions) (string, err
 		}
 		return "", err
 	}
-	w := bufio.NewWriter(f)
 	lines := make(chan string, 256)
 	errc := scanLogs(streams, o.AllContainers, lines)
+	return writeLines(path, f, lines, errc)
+}
+
+// writeLines writes the lines to f, the file at path, and closes it. errc gets
+// the error of reading them once lines is closed.
+func writeLines(path string, f *os.File, lines <-chan string, errc <-chan error) (string, error) {
+	w := bufio.NewWriter(f)
 	for line := range lines {
 		w.WriteString(line)
 		w.WriteByte('\n')

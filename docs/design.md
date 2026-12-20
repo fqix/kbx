@@ -400,7 +400,12 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 对齐 Lens（M9 实现）：
 - 运维动作：Node 抽屉的 Cordon / Uncordon、Drain（先 cordon，再用 Eviction API 逐个驱逐以遵守 PDB，被 PDB 挡住时每 5 秒重试直到超时；跳过 DaemonSet 和静态 Pod；无控制器的 Pod、带 emptyDir 的 Pod 需要勾选对应选项；逐步进度显示在对话框）、Node Shell（在该节点建一个特权 Pod，hostPID / hostNetwork / hostIPC、容忍所有污点，再 `nsenter -t 1` 进宿主机；会话结束删除 Pod，Pod 本身 6 小时后自动结束；镜像在设置里可改，默认 alpine）。Pod Shell 标签可切换 Attach。CronJob 抽屉有 Run now（按模板建 Job，ownerReference 指向 CronJob，标注 `cronjob.kubernetes.io/instantiate=manual`）和 Suspend / Resume。生产连接全部禁用。
-- 日志：全部容器（每行前缀 `[容器名]`）、时间戳、自动折行开关（默认开，记在 localStorage）、搜索（只显示匹配行并高亮）、保存完整日志到文件（系统保存对话框，不只是当前视图）。
+- 日志：全部容器（每行前缀 `[容器名]`）、时间戳、自动折行开关（默认开，记在 localStorage）、搜索（只显示匹配行并高亮）、保存完整日志到文件（系统保存对话框，不只是当前视图）。超过 1 MB 的行拆成几行。
+- 工作负载聚合日志（`internal/service/workloadlogs.go`）：Deployment、StatefulSet、DaemonSet、ReplicaSet、ReplicationController、Job 的抽屉也有 Logs 标签，列表右键菜单可直接打开；前端按 kind 加 API group 判断，Volcano 的 Job 不算。
+  - 内容：跟随它所有 Pod 的日志，每行前缀 `[pod]`，选全部容器时为 `[pod/容器]`（总是可选，因为 Pod 里可能有模板没写的注入 sidecar）；按到达顺序显示，不按时间重排。开始时每个容器取最近 100 行。「上一次运行」只在单个 Pod 里有。
+  - 新 Pod 和重启：每 5 秒列一次 Pod，按容器 ID 识别每次运行，所以重启后的容器会接上，已经读完的不会重读。新出现的容器最多补 1000 行。日志连接断了时，从收到最后一行的时间（按系统时钟，睡眠期间也算）用 `sinceSeconds` 接上，可能重复一两行；已退出的容器如果日志读到一半出错，也会接着读。
+  - 上限：同时最多跟随 20 个容器，`ssh-kubectl` 为 3 个（每个占一个 ssh 会话，不计入 `kubectlSessions`，而 sshd 的 `MaxSessions` 默认是 10）。较新的 Pod 优先，有容器结束就补上下一个；超出时界面写明正在跟随几个、共几个。
+  - 保存：逐个 Pod 写入完整日志，不受上限限制；读不到的写一行说明，全部读不到才算失败。
 - 按权限隐藏：ResourceTypes 发一次 SelfSubjectRulesReview（连接的默认 namespace，没有就用 default；ClusterRoleBinding 的规则在任何 namespace 都生效），本地匹配每个类型的 list 权限；没权限的类型在侧栏折叠，可展开。审查失败或结果不完整（某些授权器列不出规则）时视为有权限。逐个类型发 SelfSubjectAccessReview 会被 client-go 默认 5 QPS 限流，85 个类型要十几秒，所以不用。
 - 侧栏菜单对齐 Lens（`frontend/src/utils/sidebarMenu.ts`）：连接展开后依次为 Cluster（概览页）、Nodes、Workloads（Overview / Pods / Deployments / Daemon Sets / Stateful Sets / Replica Sets / Replication Controllers / Jobs / Cron Jobs）、Config、Network、Storage、Namespaces、Events、Helm（Charts / Releases）、Access Control、Custom Resources（Definitions，其余 CRD 按 API group 分子目录）；顺序和显示名固定，连接没有的类型不显示。Lens 菜单里没有的内置类型（EndpointSlices、CSI、APIServices、VolumeAttachments、FlowSchemas 等）不在侧栏出现，只能从命令面板打开。内置 API group 用明确清单判断，`gateway.networking.k8s.io`、`snapshot.storage.k8s.io` 这类 `*.k8s.io` 的 CRD 归入 Custom Resources。
 - 环境：连接的 `env` 字段决定它在侧栏的分组；`config.json` 顶层的 `environments` 另存用户新建的环境，没有连接时也显示；没设环境的连接归在 `default` 下，这个名字保留，不能新建、重命名或删除。侧栏空白处右键新建环境；环境上右键可在其中新建连接、重命名（其中的连接一起改）、删除（仅限没有连接的环境）。
@@ -443,7 +448,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | 连接 | 按环境分组，生产红色标识；新建和编辑用同一个面板：上面是 kubeconfig 文本框（YAML / JSON 可切换，有多个 context 时可选；已存的 token、私钥显示为 `<stored>`，不改就保持原值；没改过的文本不重新解析），下面是访问方式、连接命令、名称和 namespace，其余收在「更多设置」里；`ssh-kubectl` 的 kubeconfig 可选，留空时填主机上的 context。集群、TLS、代理（`proxy-url`，支持 SOCKS5）和凭据都在 kubeconfig 里改/ 导入 kubeconfig / 测试连接（逐步进度） |
 | SSH 主机 | 从 `~/.ssh/config` 列出 Host 别名供选择 |
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
-| 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换） |
+| 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换；工作负载为全部 Pod 的日志） |
 | 概览 | 节点健康、CPU / 内存 requests 与 limits 占比、各类工作负载按状态计数、最近 Warning 事件 |
 | MCP 设置 | 模式、允许的连接、工具白名单；`kbx-mcp` 安装状态；按所选 AI agent 显示完整的注册命令或配置，由用户执行 |
 | 认证弹框 | ssh 的 askpass：密码、OTP、主机密钥确认 |

@@ -126,6 +126,16 @@ export function FollowLogs(stream: string, o: $models.LogOptions): $CancellableP
 }
 
 /**
+ * FollowWorkloadLogs streams the logs of all pods of a workload as EventLog
+ * events with the given stream ID until StopStream, each line prefixed with
+ * [pod] or [pod/container]. It picks up new pods and restarted containers. It
+ * returns once the pods have been found.
+ */
+export function FollowWorkloadLogs(stream: string, o: $models.WorkloadLogOptions): $CancellablePromise<void> {
+    return $Call.ByID(994868578, stream, o);
+}
+
+/**
  * HelmDiff compares two revisions of a release: their values, then their
  * manifests (Secret values masked), as unified diffs.
  */
@@ -340,6 +350,16 @@ export function RevealTransfer(id: string): $CancellablePromise<void> {
  */
 export function SaveLogs(o: $models.LogOptions): $CancellablePromise<string> {
     return $Call.ByID(3427657315, o);
+}
+
+/**
+ * SaveWorkloadLogs asks where to save and writes the whole logs of the
+ * workload's pods there, one after another. A log that cannot be read, e.g. of
+ * a container that is gone, gets a line that says so. It returns the path, or
+ * "" when the user cancelled.
+ */
+export function SaveWorkloadLogs(o: $models.WorkloadLogOptions): $CancellablePromise<string> {
+    return $Call.ByID(1481858138, o);
 }
 
 /**

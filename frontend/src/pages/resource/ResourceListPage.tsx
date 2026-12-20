@@ -37,7 +37,7 @@ import { Input } from "@/components/ui/input";
 import { Tip } from "@/components/ui/tooltip";
 import { useTerminals } from "@/components/layout/TerminalPanel";
 import { useT } from "@/i18n";
-import { ObjectDrawer, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
+import { ObjectDrawer, hasLogs, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
 import { cn } from "@/utils";
 import { cellTone, formatBytes, formatCores, targetKey, TONE_TEXT, type DrawerTab, type ObjectTarget } from "@/utils/k8s";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
@@ -375,7 +375,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                       <ContextMenuItem onSelect={() => setDrawer([target(r)])}>
                         <InfoIcon /> {t("resource.list.details")}
                       </ContextMenuItem>
-                      {kind === "Pod" && (
+                      {hasLogs(kind, resource) && (
                         <ContextMenuItem onSelect={() => setDrawer([target(r, "logs")])}>
                           <ScrollTextIcon /> {t("resource.list.logs")}
                         </ContextMenuItem>

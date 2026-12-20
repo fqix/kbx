@@ -733,6 +733,11 @@ export interface LogEvent {
     "text"?: string;
     "done"?: boolean;
     "error"?: string;
+
+    /**
+     * a workload's logs only: replaces the status sent before
+     */
+    "workload"?: WorkloadLogStatus | null;
 }
 
 /**
@@ -1403,6 +1408,36 @@ export interface WarningEvent {
     "message": string;
     "count": number;
     "age": string;
+}
+
+/**
+ * WorkloadLogOptions selects the logs of a workload's pods.
+ */
+export interface WorkloadLogOptions {
+    "conn_id": string;
+    "resource": string;
+    "namespace": string;
+    "name": string;
+    "container": string;
+    "all_containers": boolean;
+    "timestamps": boolean;
+}
+
+/**
+ * WorkloadLogStatus tells how many containers of a workload are followed.
+ */
+export interface WorkloadLogStatus {
+    "following": number;
+
+    /**
+     * not followed, because too many others are
+     */
+    "waiting": number;
+
+    /**
+     * why pods cannot be listed or a log cannot be read; it is tried again
+     */
+    "error"?: string;
 }
 
 /**

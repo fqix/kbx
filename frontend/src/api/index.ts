@@ -78,6 +78,7 @@ export type {
   UpdateStatus,
   UsageValue,
   WarningEvent,
+  WorkloadLogStatus,
   WorkloadStats,
 } from "../../bindings/github.com/fqix/kbx/internal/service";
 export type {

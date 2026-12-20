@@ -57,19 +57,15 @@ func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGr
 	ns, uid := obj.GetNamespace(), obj.GetUID()
 	q := relatedQuery{s: s, cl: cl}
 	switch r.GVK.GroupKind().String() {
-	case "Deployment.apps":
-		sel, err := selectorAt(obj, "spec", "selector")
+	case "Deployment.apps", "ReplicaSet.apps", "StatefulSet.apps", "DaemonSet.apps", "Job.batch", "ReplicationController":
+		sel, keep, err := workloadPods(obj)
 		if err != nil {
 			return nil, err
 		}
-		q.add(ctx, "ReplicaSets", "replicasets.v1.apps", ns, sel, "", ownedBy(uid))
-		q.add(ctx, "Pods", "pods", ns, sel, "", nil)
-	case "ReplicaSet.apps", "StatefulSet.apps", "DaemonSet.apps", "Job.batch":
-		sel, err := selectorAt(obj, "spec", "selector")
-		if err != nil {
-			return nil, err
+		if r.GVK.Kind == "Deployment" {
+			q.add(ctx, "ReplicaSets", "replicasets.v1.apps", ns, sel, "", ownedBy(uid))
 		}
-		q.add(ctx, "Pods", "pods", ns, sel, "", ownedBy(uid))
+		q.add(ctx, "Pods", "pods", ns, sel, "", keep)
 	case "PodDisruptionBudget.policy", "NetworkPolicy.networking.k8s.io":
 		field := "selector"
 		if r.GVK.Kind == "NetworkPolicy" {
@@ -82,11 +78,6 @@ func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGr
 				return nil, err
 			}
 			q.add(ctx, "Pods", "pods", ns, sel, "", nil)
-		}
-	case "ReplicationController":
-		sel, _, _ := unstructured.NestedStringMap(obj.Object, "spec", "selector")
-		if len(sel) > 0 {
-			q.add(ctx, "Pods", "pods", ns, labels.SelectorFromSet(sel).String(), "", ownedBy(uid))
 		}
 	case "CronJob.batch":
 		q.add(ctx, "Jobs", "jobs.v1.batch", ns, "", "", ownedBy(uid))
@@ -107,6 +98,23 @@ func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGr
 		}
 	}
 	return q.groups, q.err
+}
+
+// workloadPods tells which pods belong to a workload: those that match the
+// label selector and that keep, unless it is nil, accepts.
+func workloadPods(obj *unstructured.Unstructured) (selector string, keep func(metav1.ObjectMeta) bool, err error) {
+	switch obj.GroupVersionKind().GroupKind().String() {
+	case "Deployment.apps": // its ReplicaSets own the pods
+		selector, err = selectorAt(obj, "spec", "selector")
+		return selector, nil, err
+	case "ReplicaSet.apps", "StatefulSet.apps", "DaemonSet.apps", "Job.batch":
+		selector, err = selectorAt(obj, "spec", "selector")
+		return selector, ownedBy(obj.GetUID()), err
+	case "ReplicationController":
+		sel, _, _ := unstructured.NestedStringMap(obj.Object, "spec", "selector")
+		return labels.SelectorFromSet(sel).String(), ownedBy(obj.GetUID()), nil
+	}
+	return "", nil, fmt.Errorf("%s is not a workload with pods of its own", obj.GetKind())
 }
 
 // relatedQuery collects related groups; the first error stops it.

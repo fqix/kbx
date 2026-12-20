@@ -1,10 +1,10 @@
 // The details drawer: slides in from the right over a list or the overview
-// page and shows one object (overview, YAML, events and, for pods, logs) with
+// page and shows one object (overview, YAML, events and, for pods and workloads, logs) with
 // scale, restart, port forward, file transfer, a shell in the terminal panel and delete where they apply. Links to other objects push them
 // on a stack, so Back returns to the previous one.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
-import { BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef } from "@/api";
+import { BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef, type WorkloadLogStatus } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
 import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -29,6 +29,10 @@ import { isReadOnly, readOnlyReason } from "@/utils/connection";
 
 export const SCALABLE = ["Deployment", "StatefulSet", "ReplicaSet", "ReplicationController"];
 export const RESTARTABLE = ["Deployment", "StatefulSet", "DaemonSet"];
+/** The API groups of the workloads whose pods' logs can be followed together. */
+const LOG_WORKLOADS: Record<string, string> = { Deployment: "apps", StatefulSet: "apps", DaemonSet: "apps", ReplicaSet: "apps", ReplicationController: "", Job: "batch" };
+/** Whether an object has logs. The group matters: Volcano has a Job of its own. */
+export const hasLogs = (kind: string, resource: string) => kind === "Pod" || LOG_WORKLOADS[kind] === groupOfResource(resource);
 
 const WIDTH_KEY = "kbx.drawer.width";
 const MIN_WIDTH = 420;
@@ -197,7 +201,8 @@ function DrawerBody(props: {
   const isCronJob = target.kind === "CronJob";
   const hasShell = isPod || isNode;
   const readOnly = isReadOnly(props.conn);
-  const unavailable = target.tab === "logs" && !isPod;
+  const logs = hasLogs(target.kind, target.resource);
+  const unavailable = target.tab === "logs" && !logs;
   const [tab, setTab] = useState<string>(unavailable ? "overview" : (target.tab ?? "overview"));
   const [forwarding, setForwarding] = useState(false);
   const [transferring, setTransferring] = useState(false);
@@ -353,7 +358,7 @@ function DrawerBody(props: {
             <TabsTrigger value="overview">{t("object.tabs.overview")}</TabsTrigger>
             <TabsTrigger value="yaml">{t("object.tabs.yaml")}</TabsTrigger>
             <TabsTrigger value="events">{t("object.tabs.events")}</TabsTrigger>
-            {isPod && <TabsTrigger value="logs">{t("object.tabs.logs")}</TabsTrigger>}
+            {logs && <TabsTrigger value="logs">{t("object.tabs.logs")}</TabsTrigger>}
           </TabsList>
         </div>
         <TabsContent value="overview" className="min-h-0">
@@ -365,9 +370,9 @@ function DrawerBody(props: {
         <TabsContent value="events" className="min-h-0">
           <EventsView objRef={ref} />
         </TabsContent>
-        {isPod && (
+        {logs && (
           <TabsContent value="logs" className="min-h-0">
-            <LogsView conn={props.conn} namespace={target.namespace} pod={target.name} />
+            <LogsView conn={props.conn} target={target} />
           </TabsContent>
         )}
       </Tabs>
@@ -587,7 +592,10 @@ const MAX_LOG_CHARS = 2_000_000; // keep the view responsive on chatty pods
 const LOG_WRAP_KEY = "kbx.logs.wrap";
 const ALL_CONTAINERS = "__all__";
 
-function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: string; pod: string }) {
+/** The log of a pod, or of all pods of a workload. */
+function LogsView({ conn, target }: { conn: ConnectionView; target: ObjectTarget }) {
+  const { resource, namespace, name } = target;
+  const isPod = target.kind === "Pod";
   const t = useT();
   const [containers, setContainers] = useState<ContainerInfo[]>([]);
   const [container, setContainer] = useState("");
@@ -600,13 +608,17 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [running, setRunning] = useState(false);
+  const [workload, setWorkload] = useState<WorkloadLogStatus | null>(null);
   const pre = useRef<HTMLPreElement>(null);
   const stick = useRef(true);
   const all = container === ALL_CONTAINERS;
-  const options = { conn_id: conn.id, namespace, pod, container: all ? "" : container, all_containers: all, previous, timestamps, tail: 500 };
+  const common = { conn_id: conn.id, namespace, container: all ? "" : container, all_containers: all, timestamps };
+  const podOptions = { ...common, pod: name, previous, tail: 500 };
+  const workloadOptions = { ...common, resource, name };
 
   useEffect(() => {
-    BrowseService.Containers(conn.id, namespace, pod)
+    const load = isPod ? BrowseService.Containers(conn.id, namespace, name) : templateContainers({ conn_id: conn.id, resource, namespace, name });
+    load
       .then((list) => {
         const all = list ?? [];
         setContainers(all);
@@ -614,29 +626,35 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
         setContainer((c) => c || all.find((x) => !x.init)?.name || all[0]?.name || "");
       })
       .catch((e) => setError(errorMessage(e)));
-  }, [conn.id, namespace, pod]);
+  }, [conn.id, isPod, resource, namespace, name]);
 
   useEffect(() => {
     if (!container || !following) return;
     const stream = newOpId("logs");
+    let stopped = false;
     setText("");
     setError("");
+    setWorkload(null);
     setRunning(true);
     const off = onLog(stream, (e) => {
       if (e.text) setText((prev) => (prev + e.text).slice(-MAX_LOG_CHARS));
+      if (e.workload) setWorkload(e.workload);
       if (e.error) setError(e.error);
       if (e.done) setRunning(false);
     });
-    BrowseService.FollowLogs(stream, options).catch((e) => {
+    const follow = isPod ? BrowseService.FollowLogs(stream, podOptions) : BrowseService.FollowWorkloadLogs(stream, workloadOptions);
+    follow.catch((e) => {
+      if (stopped) return; // the error belongs to a log that is no longer shown
       setError(errorMessage(e));
       setRunning(false);
     });
     return () => {
+      stopped = true;
       off();
       void BrowseService.StopStream(stream);
       setRunning(false);
     };
-  }, [conn.id, namespace, pod, container, previous, timestamps, following]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [conn.id, isPod, resource, namespace, name, container, previous, timestamps, following]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the lines matching the search, or everything
   const q = query.trim().toLowerCase();
@@ -651,7 +669,7 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
   const save = async () => {
     setSaved("");
     try {
-      const path = await BrowseService.SaveLogs(options);
+      const path = await (isPod ? BrowseService.SaveLogs(podOptions) : BrowseService.SaveWorkloadLogs(workloadOptions));
       if (path) setSaved(path);
     } catch (e) {
       setError(errorMessage(e));
@@ -666,7 +684,8 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
             <SelectValue placeholder={t("object.logs.container")} />
           </SelectTrigger>
           <SelectContent>
-            {containers.length > 1 && <SelectItem value={ALL_CONTAINERS}>{t("object.logs.allContainers")}</SelectItem>}
+            {/* a workload's pods may have injected sidecars that its template does not list */}
+            {(containers.length > 1 || !isPod) && <SelectItem value={ALL_CONTAINERS}>{t("object.logs.allContainers")}</SelectItem>}
             {containers.map((c) => (
               <SelectItem key={c.name} value={c.name}>
                 {c.init ? t("object.logs.initContainer", { name: c.name }) : c.name}
@@ -674,10 +693,12 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
             ))}
           </SelectContent>
         </Select>
-        <Label className="font-normal">
-          <Checkbox checked={previous} onCheckedChange={(v) => setPrevious(v === true)} />
-          {t("object.logs.previous")}
-        </Label>
+        {isPod && (
+          <Label className="font-normal">
+            <Checkbox checked={previous} onCheckedChange={(v) => setPrevious(v === true)} />
+            {t("object.logs.previous")}
+          </Label>
+        )}
         <Label className="font-normal">
           <Checkbox checked={timestamps} onCheckedChange={(v) => setTimestamps(v === true)} />
           {t("object.logs.timestamps")}
@@ -700,18 +721,22 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
         <Button variant="ghost" size="xs" onClick={() => setFollowing((f) => !f)}>
           {following ? <PauseIcon /> : <PlayIcon />} {following ? t("object.logs.pause") : t("object.logs.resume")}
         </Button>
-        <Tip label={t("object.logs.saveTip")}>
+        <Tip label={t(isPod ? "object.logs.saveTip" : "object.logs.saveAllTip")}>
           <Button variant="ghost" size="xs" onClick={() => void save()}>
             <DownloadIcon /> {t("common.save")}
           </Button>
         </Tip>
         {running && (
           <span className="flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
-            <LoaderCircleIcon className="size-3 animate-spin" /> {t("object.logs.following")}
+            <LoaderCircleIcon className="size-3 animate-spin" /> {workload ? t("object.logs.followingCount", { count: workload.following }) : t("object.logs.following")}
           </span>
         )}
       </div>
       {error && <Notice kind="error" className="mx-3">{error}</Notice>}
+      {running && workload?.error && <Notice kind="warning" className="mx-3 mb-2">{t("object.logs.retrying", { error: workload.error })}</Notice>}
+      {running && !!workload?.waiting && (
+        <Notice kind="info" className="mx-3 mb-2">{t("object.logs.limited", { following: workload.following, total: workload.following + workload.waiting })}</Notice>
+      )}
       {saved && <Notice kind="success" className="mx-3 mb-2">{t("object.logs.savedTo", { path: saved })}</Notice>}
       <pre
         ref={pre}
@@ -724,10 +749,18 @@ function LogsView({ conn, namespace, pod }: { conn: ConnectionView; namespace: s
           wrap ? "break-words whitespace-pre-wrap" : "whitespace-pre",
         )}
       >
-        {shown ? <Highlighted lines={shown} query={q} /> : text || (running ? "" : t("object.logs.noLines"))}
+        {shown ? <Highlighted lines={shown} query={q} /> : text || (!running ? t("object.logs.noLines") : workload?.following === 0 ? t("object.logs.noPods") : "")}
       </pre>
     </div>
   );
+}
+
+/** The containers in a workload's pod template, init containers first. */
+async function templateContainers(ref: ObjectRef): Promise<ContainerInfo[]> {
+  const obj = await BrowseService.Object(ref);
+  const spec = obj?.spec?.template?.spec ?? {};
+  const names = (list: { name: string }[] | undefined, init: boolean) => (list ?? []).map((c) => ({ name: c.name, init }));
+  return [...names(spec.initContainers, true), ...names(spec.containers, false)];
 }
 
 /** Lines with the matches of query marked. */

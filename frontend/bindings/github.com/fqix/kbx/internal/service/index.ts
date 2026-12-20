@@ -100,5 +100,7 @@ export type {
     UsageList,
     UsageValue,
     WarningEvent,
+    WorkloadLogOptions,
+    WorkloadLogStatus,
     WorkloadStats
 } from "./models.js";
