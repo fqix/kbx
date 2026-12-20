@@ -1,4 +1,4 @@
-// Package model defines the connection config types shared by kbx components.
+// Package model defines the connection config types shared by Theseus components.
 package model
 
 import "slices"
@@ -37,7 +37,7 @@ type Connection struct {
 	SSH     *SSHTarget     `json:"ssh,omitempty"`
 	Kubectl *KubectlTarget `json:"kubectl,omitempty"` // in ssh-kubectl mode without a Cluster: the host's kubeconfig
 
-	// Shell commands of the user, run on this computer: before kbx first uses the
+	// Shell commands of the user, run on this computer: before Theseus first uses the
 	// connection (e.g. to log in; again when a login seems to have expired), and
 	// after the user disconnects it in the GUI.
 	ConnectCommand    string `json:"connect_command,omitempty"`
@@ -46,7 +46,7 @@ type Connection struct {
 	Synced *SyncSource `json:"synced,omitempty"` // set on connections kept in step with a kubeconfig file
 }
 
-// ReadOnly reports whether kbx may only read through the connection, whatever
+// ReadOnly reports whether Theseus may only read through the connection, whatever
 // the MCP and chat permissions say.
 func (c *Connection) ReadOnly() bool { return c.Production || c.Mode == ModeSSHKubectl }
 
@@ -57,7 +57,7 @@ type SyncSource struct {
 	Hash    string `json:"hash"` // of the context's settings, to notice changes
 }
 
-// AppSettings are kbx's own settings.
+// AppSettings are Theseus's own settings.
 type AppSettings struct {
 	NodeShellImage string                 `json:"node_shell_image,omitempty"` // empty uses DefaultNodeShellImage
 	KubeconfigSync []string               `json:"kubeconfig_sync,omitempty"`  // kubeconfig files or folders whose contexts become connections
@@ -74,7 +74,7 @@ type PluginState struct {
 // DefaultNodeShellImage runs node shells: it needs sh and nsenter.
 const DefaultNodeShellImage = "docker.io/library/alpine:3.21"
 
-// ClusterAccess is cluster access information kept by kbx.
+// ClusterAccess is cluster access information kept by Theseus.
 type ClusterAccess struct {
 	Server          string     `json:"server"`
 	CAData          []byte     `json:"ca_data,omitempty"`
@@ -145,7 +145,7 @@ type ChatSettings struct {
 	Templates    []ChatTemplate `json:"templates,omitempty"`
 	MaxSteps     int            `json:"max_steps,omitempty"`    // model calls for one message; 0 means the default
 	MaxRetries   *int           `json:"max_retries,omitempty"`  // of API requests that failed for a passing reason; nil means the default
-	RestoreLast  bool           `json:"restore_last,omitempty"` // open the latest chat when kbx starts
+	RestoreLast  bool           `json:"restore_last,omitempty"` // open the latest chat when Theseus starts
 	SkillsDir    string         `json:"skills_dir,omitempty"`   // another folder of skills, besides ~/.agents/skills
 	SkillsAuto   bool           `json:"skills_auto,omitempty"`  // offer all skills, not only the ones picked in a chat
 }
@@ -201,7 +201,7 @@ const (
 	MCPReadWrite = "read_write"
 )
 
-// MCPPolicy holds kbx-mcp permissions. The zero value is the strictest: read-only, no connections exposed.
+// MCPPolicy holds theseus-mcp permissions. The zero value is the strictest: read-only, no connections exposed.
 type MCPPolicy struct {
 	Mode               string                `json:"mode,omitempty"`                // empty means read_only
 	AllowedConnections []string              `json:"allowed_connections,omitempty"` // empty: none exposed

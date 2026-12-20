@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
 )
 
 func newStore(t *testing.T) *Store {
@@ -89,9 +89,9 @@ func TestSecrets(t *testing.T) {
 }
 
 func TestDefaultDir(t *testing.T) {
-	t.Setenv("KBX_DATA_DIR", "/x/y")
+	t.Setenv("THESEUS_DATA_DIR", "/x/y")
 	if d, _ := DefaultDir(); d != "/x/y" {
-		t.Fatalf("should use KBX_DATA_DIR, got %s", d)
+		t.Fatalf("should use THESEUS_DATA_DIR, got %s", d)
 	}
 }
 

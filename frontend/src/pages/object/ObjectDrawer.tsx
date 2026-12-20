@@ -35,11 +35,11 @@ const LOG_WORKLOADS: Record<string, string> = { Deployment: "apps", StatefulSet:
 /** Whether an object has logs. The group matters: Volcano has a Job of its own. */
 export const hasLogs = (kind: string, resource: string) => kind === "Pod" || LOG_WORKLOADS[kind] === groupOfResource(resource);
 
-const WIDTH_KEY = "kbx.drawer.width";
+const WIDTH_KEY = "theseus.drawer.width";
 const MIN_WIDTH = 420;
 
 // Whether drawers stay open on a click elsewhere: one setting for all of them, remembered.
-const PIN_KEY = "kbx.drawer.pinned";
+const PIN_KEY = "theseus.drawer.pinned";
 const pinListeners = new Set<() => void>();
 const isPinned = () => localStorage.getItem(PIN_KEY) === "1";
 
@@ -601,7 +601,7 @@ function EventsView({ objRef }: { objRef: ObjectRef }) {
 }
 
 const MAX_LOG_CHARS = 2_000_000; // keep the view responsive on chatty pods
-const LOG_WRAP_KEY = "kbx.logs.wrap";
+const LOG_WRAP_KEY = "theseus.logs.wrap";
 const ALL_CONTAINERS = "__all__";
 
 /** The log of a pod, or of all pods of a workload. */

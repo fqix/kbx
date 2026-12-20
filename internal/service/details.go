@@ -13,9 +13,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/sanitize"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/sanitize"
 )
 
 // Object returns an object for the details panel: without managedFields and

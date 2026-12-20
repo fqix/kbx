@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- kbx app icon: three boxes (containers) with a shell prompt on the front one.
-       The tile follows the macOS icon grid (824 px on a 1024 px canvas).
+  <!-- Theseus app icon: a container ship as the ship of Theseus, one of its
+       containers just replaced, with a shell prompt on the hull. The tile
+       follows the macOS icon grid (824 px on a 1024 px canvas).
        appicon-full.svg has the same artwork on a larger tile, for Windows,
        Linux and the web. -->
   <defs>
@@ -8,33 +9,34 @@
       <stop offset="0" stop-color="#FFFFFF"/>
       <stop offset="1" stop-color="#EDF0F5"/>
     </linearGradient>
-    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#93C5FD"/>
-      <stop offset="1" stop-color="#60A5FA"/>
+    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#60A5FA"/>
+      <stop offset="1" stop-color="#3B82F6"/>
     </linearGradient>
-    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#3B82F6"/>
-      <stop offset="1" stop-color="#2F6FE4"/>
+      <stop offset="1" stop-color="#2563EB"/>
     </linearGradient>
-    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#1E56D0"/>
       <stop offset="1" stop-color="#1A45AE"/>
     </linearGradient>
+    <linearGradient id="new" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FDBA4D"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" stroke="#DADDE3" stroke-width="4"/>
-  <g transform="translate(512 512) scale(1.32) translate(-512 -503)" stroke-linejoin="round">
-    <path d="M412 300 L512 358 L412 416 L312 358 Z" fill="url(#top)"/>
-    <path d="M312 358 L412 416 L412 532 L312 474 Z" fill="url(#left)"/>
-    <path d="M412 416 L512 358 L512 474 L412 532 Z" fill="url(#right)"/>
-    <path d="M612 300 L712 358 L612 416 L512 358 Z" fill="url(#top)"/>
-    <path d="M512 358 L612 416 L612 532 L512 474 Z" fill="url(#left)"/>
-    <path d="M612 416 L712 358 L712 474 L612 532 Z" fill="url(#right)"/>
-    <path d="M512 474 L612 532 L512 590 L412 532 Z" fill="url(#top)"/>
-    <path d="M412 532 L512 590 L512 706 L412 648 Z" fill="url(#left)"/>
-    <path d="M512 590 L612 532 L612 648 L512 706 Z" fill="url(#right)"/>
-    <g transform="matrix(1 0.58 0 1 412 532)" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M24 34 L50 52 L24 70"/>
-      <path d="M58 82 L80 82"/>
-    </g>
+  <g transform="translate(512 512) scale(0.94) translate(-518 -518)">
+    <rect x="394" y="236" width="120" height="120" rx="18" fill="url(#light)"/>
+    <rect x="262" y="368" width="120" height="120" rx="18" fill="url(#mid)"/>
+    <rect x="394" y="368" width="120" height="120" rx="18" fill="url(#new)"/>
+    <rect x="526" y="368" width="120" height="120" rx="18" fill="url(#light)"/>
+    <rect x="262" y="500" width="120" height="120" rx="18" fill="url(#light)"/>
+    <rect x="394" y="500" width="120" height="120" rx="18" fill="url(#mid)"/>
+    <rect x="526" y="500" width="120" height="120" rx="18" fill="url(#mid)"/>
+    <rect x="658" y="500" width="120" height="120" rx="18" fill="url(#light)"/>
+    <path d="M190 640 H846 C858 640 866 652 861 663 L812 766 C802 787 782 800 759 800 H279 C256 800 236 787 226 766 L175 663 C170 652 178 640 190 640 Z" fill="url(#hull)"/>
+    <path d="M286 694 L318 720 L286 746 M340 748 H384" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>

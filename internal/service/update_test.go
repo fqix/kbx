@@ -16,7 +16,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
-	"github.com/fqix/kbx/internal/update"
+	"github.com/fqix/theseus/internal/update"
 )
 
 // fakeUpdater records what UpdateService asks of the Wails updater.
@@ -80,7 +80,7 @@ func TestUpdateAutoCheckSetting(t *testing.T) {
 
 func TestUpdateCheckAndInstall(t *testing.T) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	mcp := []byte("kbx-mcp 1.1.0")
+	mcp := []byte("theseus-mcp 1.1.0")
 	digest, sig, size, err := update.Sign(priv, strings.NewReader(string(mcp)))
 	if err != nil {
 		t.Fatal(err)
@@ -126,15 +126,15 @@ func TestUpdateCheckAndInstall(t *testing.T) {
 
 	fu.checkErr = nil
 	fu.rel = &updater.Release{Version: "1.1.0", Notes: "what's new", Metadata: map[string]any{"files": []any{
-		map[string]any{"path": "kbx-mcp", "platform": "linux", "arch": "amd64", "url": srv.URL + "/kbx-mcp", "size": size, "digest": digest, "signature": sig},
-		map[string]any{"path": "kbx-mcp.exe", "platform": "windows", "url": srv.URL + "/x", "digest": digest, "signature": sig},
+		map[string]any{"path": "theseus-mcp", "platform": "linux", "arch": "amd64", "url": srv.URL + "/theseus-mcp", "size": size, "digest": digest, "signature": sig},
+		map[string]any{"path": "theseus-mcp.exe", "platform": "windows", "url": srv.URL + "/x", "digest": digest, "signature": sig},
 	}}}
 	st, err = s.Check()
 	if err != nil || st.Available == nil || st.Available.Version != "1.1.0" || st.Available.Notes != "what's new" {
 		t.Fatalf("Check = %+v, %v", st, err)
 	}
 
-	// a failed download leaves kbx as it was
+	// a failed download leaves Theseus as it was
 	fu.dlErr = errors.New("disk full")
 	fu.calls = nil
 	if err := s.Install(); err == nil || s.Status().Installing {
@@ -152,10 +152,10 @@ func TestUpdateCheckAndInstall(t *testing.T) {
 	if strings.Join(fu.calls, ",") != "download,restart" {
 		t.Errorf("calls = %v", fu.calls)
 	}
-	if got, err := os.ReadFile(filepath.Join(bundle, "kbx-mcp")); err != nil || string(got) != string(mcp) {
-		t.Errorf("kbx-mcp next to the executable = %q, %v", got, err)
+	if got, err := os.ReadFile(filepath.Join(bundle, "theseus-mcp")); err != nil || string(got) != string(mcp) {
+		t.Errorf("theseus-mcp next to the executable = %q, %v", got, err)
 	}
-	if _, err := os.Stat(filepath.Join(bundle, "kbx-mcp.exe")); err == nil {
+	if _, err := os.Stat(filepath.Join(bundle, "theseus-mcp.exe")); err == nil {
 		t.Error("the Windows file was installed on Linux")
 	}
 	if st := s.Status(); !st.Installing || st.Stage != "restart" {
@@ -166,7 +166,7 @@ func TestUpdateCheckAndInstall(t *testing.T) {
 	}
 }
 
-// Restarting would cancel file transfers, and kbx asks before it does that.
+// Restarting would cancel file transfers, and Theseus asks before it does that.
 func TestUpdateWaitsForTransfers(t *testing.T) {
 	c, _ := newCore(t, nil)
 	s := NewUpdateService(c)
@@ -198,9 +198,9 @@ func TestUpdateWaitsForTransfers(t *testing.T) {
 
 func TestInstallTarget(t *testing.T) {
 	for exe, want := range map[string]string{
-		"/Applications/kbx.app/Contents/MacOS/kbx": "/Applications/kbx.app",
-		"/opt/kbx/kbx":   "/opt/kbx/kbx",
-		`C:\kbx\kbx.exe`: `C:\kbx\kbx.exe`,
+		"/Applications/theseus.app/Contents/MacOS/theseus": "/Applications/theseus.app",
+		"/opt/theseus/theseus":                             "/opt/theseus/theseus",
+		`C:\theseus\theseus.exe`:                           `C:\theseus\theseus.exe`,
 	} {
 		if got := installTarget(filepath.FromSlash(exe)); got != filepath.FromSlash(want) {
 			t.Errorf("installTarget(%s) = %s", exe, got)
@@ -217,7 +217,7 @@ func TestPendingUpdate(t *testing.T) {
 	// the swap failed: the old version starts again
 	s2 := NewUpdateService(c)
 	CheckPendingUpdate(s2, dir)
-	if e := s2.Status().Failed; !strings.Contains(e, "kbx 1.1.0 was not installed") || !strings.Contains(e, "wails-update-") {
+	if e := s2.Status().Failed; !strings.Contains(e, "Theseus 1.1.0 was not installed") || !strings.Contains(e, "wails-update-") {
 		t.Fatalf("Failed = %q", e)
 	}
 	// a later (automatic) check keeps the notice
@@ -238,12 +238,12 @@ func TestPendingUpdate(t *testing.T) {
 	}
 }
 
-// The GUI reads the kbx-mcp status while kbx, just updated, brings the
-// installed kbx-mcp along: it must not see the old version and offer an update.
+// The GUI reads the theseus-mcp status while Theseus, just updated, brings the
+// installed theseus-mcp along: it must not see the old version and offer an update.
 func TestMCPStatusWaitsForRefresh(t *testing.T) {
 	bundle := t.TempDir()
 	home := t.TempDir()
-	installed := filepath.Join(home, ".kbx", "bin", exeName("kbx-mcp"))
+	installed := filepath.Join(home, ".theseus", "bin", exeName("theseus-mcp"))
 	refreshing, goOn := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	core, _ := newCore(t, func(o *Options) {
@@ -259,7 +259,7 @@ func TestMCPStatusWaitsForRefresh(t *testing.T) {
 	})
 	for p, content := range map[string]string{
 		installed: "v0",
-		filepath.Join(bundle, exeName("kbx-mcp")): "v1",
+		filepath.Join(bundle, exeName("theseus-mcp")): "v1",
 	} {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)

@@ -10,7 +10,6 @@ import {
   ChevronsDownUpIcon,
   FileDownIcon,
   FolderPlusIcon,
-  HexagonIcon,
   LoaderCircleIcon,
   MoonIcon,
   PanelLeftCloseIcon,
@@ -29,6 +28,7 @@ import {
 } from "lucide-react";
 import type { ConnectionView, ResourceType } from "@/api";
 import { ModeIcon, StatusDot } from "@/components/common";
+import { Logo } from "@/components/common/Logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -42,7 +42,7 @@ import { inMenu, MENU_TYPES, SIDEBAR_MENU, typeKey, type MenuLeaf } from "@/util
 
 const isMac = System.IsMac();
 const DEFAULT_ENV = "default"; // reserved group for connections without an environment (see environments.go)
-const WIDTH_KEY = "kbx.sidebar.width";
+const WIDTH_KEY = "theseus.sidebar.width";
 const MIN_WIDTH = 216;
 const MAX_WIDTH = 380;
 
@@ -192,9 +192,9 @@ export function AppSidebar(props: {
         {!isMac && (
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/14 text-primary ring-1 ring-primary/25">
-              <HexagonIcon className="size-3.5" />
+              <Logo className="size-3.5" />
             </span>
-            <span className="truncate text-[13px] font-semibold tracking-tight">KBX</span>
+            <span className="truncate text-[13px] font-semibold tracking-tight">Theseus</span>
           </div>
         )}
         <div className="flex-1" />

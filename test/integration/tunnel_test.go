@@ -13,27 +13,27 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/kubeimport"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/kubeimport"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // tunnelConnection reaches the cluster at its address inside the kind network,
 // which only the SSH host can.
 func tunnelConnection(t *testing.T) service.SaveInput {
 	t.Helper()
-	cands, err := kubeimport.ParseFile(env(t, "KBX_IT_HOST_KUBECONFIG"))
+	cands, err := kubeimport.ParseFile(env(t, "THESEUS_IT_HOST_KUBECONFIG"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range cands {
-		if c.ContextName == env(t, "KBX_IT_HOST_CONTEXT") {
+		if c.ContextName == env(t, "THESEUS_IT_HOST_CONTEXT") {
 			conn := c.Connection
 			conn.Name, conn.Mode, conn.SSH = "tunnel", model.ModeSSHTunnel, sshTarget(t)
-			conn.Cluster.Server = env(t, "KBX_IT_SERVER_INTERNAL")
+			conn.Cluster.Server = env(t, "THESEUS_IT_SERVER_INTERNAL")
 			return service.SaveInput{Connection: conn, Token: string(c.Token), ClientKey: string(c.Key)}
 		}
 	}
@@ -44,7 +44,7 @@ func tunnelConnection(t *testing.T) service.SaveInput {
 // kubectlConnection runs kubectl on the SSH host, which has a kubeconfig of its own.
 func kubectlConnection(t *testing.T) model.Connection {
 	t.Helper()
-	return model.Connection{Name: "kubectl", Mode: model.ModeSSHKubectl, SSH: sshTarget(t), Kubectl: &model.KubectlTarget{Context: env(t, "KBX_IT_HOST_CONTEXT")}}
+	return model.Connection{Name: "kubectl", Mode: model.ModeSSHKubectl, SSH: sshTarget(t), Kubectl: &model.KubectlTarget{Context: env(t, "THESEUS_IT_HOST_CONTEXT")}}
 }
 
 // socksProxy runs a SOCKS5 proxy on the SSH host (ssh -D) and returns its address.
@@ -57,7 +57,7 @@ func socksProxy(t *testing.T) string {
 	addr := ln.Addr().String()
 	ln.Close()
 	target := sshTarget(t)
-	args := append([]string{"-N", "-D", addr, "-p", env(t, "KBX_IT_SSH_PORT")}, target.ExtraArgs...)
+	args := append([]string{"-N", "-D", addr, "-p", env(t, "THESEUS_IT_SSH_PORT")}, target.ExtraArgs...)
 	cmd := exec.Command("ssh", append(args, target.Host)...)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestSSHProxyCommand(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	in := tunnelConnection(t)
-	port := env(t, "KBX_IT_SSH_PORT")
+	port := env(t, "THESEUS_IT_SSH_PORT")
 	in.Connection.SSH = &model.SSHTarget{Host: "root@bastion.invalid", ProxyCommand: "nc 127.0.0.1 " + port,
 		ExtraArgs: append(sshTarget(t).ExtraArgs, "-o", "HostKeyAlias=[127.0.0.1]:"+port)}
 	if res, err := conns.TestDraft(ctx, "op", in); err != nil || !res.OK {
@@ -148,7 +148,7 @@ func TestSSHTunnel(t *testing.T) {
 // no new login, and nothing may be left in the master afterwards.
 func TestSSHTunnelControlMaster(t *testing.T) {
 	in := tunnelConnection(t)
-	dir, err := os.MkdirTemp("", "kbx-cm-")
+	dir, err := os.MkdirTemp("", "theseus-cm-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestSSHTunnelControlMaster(t *testing.T) {
 	target.ExtraArgs = append(target.ExtraArgs, "-o", "ControlPath="+filepath.Join(dir, "m"))
 	ssh := func(args ...string) *exec.Cmd {
 		args = append(args, target.ExtraArgs...)
-		return exec.Command("ssh", append(args, "-p", env(t, "KBX_IT_SSH_PORT"), target.Host)...)
+		return exec.Command("ssh", append(args, "-p", env(t, "THESEUS_IT_SSH_PORT"), target.Host)...)
 	}
 	if out, err := ssh("-M", "-N", "-f").CombinedOutput(); err != nil {
 		t.Fatalf("start the master: %v %s", err, out)
@@ -176,18 +176,18 @@ func TestSSHTunnelControlMaster(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	before, _ := filepath.Glob(filepath.Join(os.TempDir(), "kbx-ssh-*", "s"))
+	before, _ := filepath.Glob(filepath.Join(os.TempDir(), "theseus-ssh-*", "s"))
 	for range 2 {
 		if _, err := cluster.ServerVersion(ctx, cl); err != nil {
 			t.Fatal(err)
 		}
 	}
-	after, _ := filepath.Glob(filepath.Join(os.TempDir(), "kbx-ssh-*", "s"))
+	after, _ := filepath.Glob(filepath.Join(os.TempDir(), "theseus-ssh-*", "s"))
 	if len(after) != len(before)+1 {
 		t.Fatalf("want one forwarding: %v, then %v", before, after)
 	}
 	f.Disconnect("cm")()
-	left, _ := filepath.Glob(filepath.Join(os.TempDir(), "kbx-ssh-*", "s"))
+	left, _ := filepath.Glob(filepath.Join(os.TempDir(), "theseus-ssh-*", "s"))
 	if len(left) != len(before) {
 		t.Fatalf("the socket is left behind: %v", left)
 	}

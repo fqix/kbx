@@ -12,9 +12,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // Cordon marks a node unschedulable, or schedulable again with on=false.
@@ -83,7 +83,7 @@ func (s *BrowseService) SuspendCronJob(ctx context.Context, ref ObjectRef, on bo
 
 const (
 	nodeShellNS    = "kube-system"
-	nodeShellLabel = "kbx.fqix.io/node-shell"
+	nodeShellLabel = "theseus.fqix.io/node-shell"
 )
 
 // NodeShellRequest opens a root shell on a node.
@@ -120,7 +120,7 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 	progress := s.core.progress(r.Op)
 	suffix := make([]byte, 3)
 	_, _ = rand.Read(suffix)
-	name := fmt.Sprintf("kbx-node-shell-%s", hex.EncodeToString(suffix))
+	name := fmt.Sprintf("theseus-node-shell-%s", hex.EncodeToString(suffix))
 	privileged := true
 	pod := &corev1.Pod{
 		Name: name, Namespace: nodeShellNS, Labels: map[string]string{nodeShellLabel: r.Node},
@@ -128,7 +128,7 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 			NodeName: r.Node, HostPID: true, HostNetwork: true, HostIPC: true,
 			RestartPolicy: corev1.RestartPolicyNever,
 			Tolerations:   []corev1.Toleration{{Operator: corev1.TolerationOpExists}},
-			// a forgotten pod (kbx crashed) goes away after 6 hours
+			// a forgotten pod (Theseus crashed) goes away after 6 hours
 			ActiveDeadlineSeconds:         new(int64(6 * 3600)),
 			TerminationGracePeriodSeconds: new(int64(0)),
 			Containers: []corev1.Container{{

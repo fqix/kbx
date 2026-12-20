@@ -43,7 +43,7 @@ export default function MonacoYaml(props: YamlEditorProps) {
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const onChange = useRef(props.onChange);
   onChange.current = props.onChange;
-  const [uri] = useState(() => `file:///kbx/${++nextModel}.yaml`);
+  const [uri] = useState(() => `file:///theseus/${++nextModel}.yaml`);
   const [text, setText] = useState(props.value);
   const readOnly = !props.onChange;
 

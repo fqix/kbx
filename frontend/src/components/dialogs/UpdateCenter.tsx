@@ -1,5 +1,5 @@
-// The Update Center, opened from the toolbar: new versions of kbx and of the
-// installed kbx-mcp, and the release notes (DBX update center layout).
+// The Update Center, opened from the toolbar: new versions of Theseus and of the
+// installed theseus-mcp, and the release notes (DBX update center layout).
 import { useState, type ReactNode } from "react";
 import { LoaderCircleIcon, RefreshCwIcon } from "lucide-react";
 import { MCPService, UpdateService, errorMessage, type MCPStatus } from "@/api";
@@ -28,7 +28,7 @@ export function UpdateCenter(props: { mcp?: MCPStatus; onMCPChanged: () => void;
   const count = (app ? 1 : 0) + (mcpNew ? 1 : 0);
   const updating = installingMCP || !!status?.installing;
   const busy = updating || !!status?.checking; // a check may change which version gets installed
-  const tab = chosen ?? (!app && mcpNew ? "mcp" : "kbx");
+  const tab = chosen ?? (!app && mcpNew ? "mcp" : "theseus");
   const progress = status?.installing && status.stage === "download" && status.progress?.total ? status.progress.written / status.progress.total : undefined;
 
   const run = async (fn: () => Promise<unknown>) => {
@@ -49,7 +49,7 @@ export function UpdateCenter(props: { mcp?: MCPStatus; onMCPChanged: () => void;
       setInstallingMCP(false);
     }
   };
-  // kbx last: it restarts
+  // Theseus last: it restarts
   const updateAll = async () => {
     if (mcpNew) await updateMCP();
     if (app) await UpdateService.Install();
@@ -82,8 +82,8 @@ export function UpdateCenter(props: { mcp?: MCPStatus; onMCPChanged: () => void;
 
         <Tabs value={tab} onValueChange={setTab} className="gap-3 p-4">
           <TabsList className="h-auto gap-5 rounded-none border-0 bg-transparent p-0">
-            <TabsTrigger value="kbx" className={tabClass}>
-              kbx {app && <Badge variant="secondary">1</Badge>}
+            <TabsTrigger value="theseus" className={tabClass}>
+              Theseus {app && <Badge variant="secondary">1</Badge>}
             </TabsTrigger>
             <TabsTrigger value="mcp" className={tabClass}>
               MCP {mcpNew && <Badge variant="secondary">1</Badge>}
@@ -93,15 +93,15 @@ export function UpdateCenter(props: { mcp?: MCPStatus; onMCPChanged: () => void;
             </TabsTrigger>
           </TabsList>
           <div className="max-h-60 min-h-20 overflow-y-auto text-sm">
-            <TabsContent value="kbx" className="flex flex-col gap-2">
-              <Row name="kbx" from={status?.current} to={app?.version}>
+            <TabsContent value="theseus" className="flex flex-col gap-2">
+              <Row name="theseus" from={status?.current} to={app?.version}>
                 {app ? <Badge variant="secondary">{t("settings.updates.updateAvailable")}</Badge> : status?.last_checked && !status.error && <Badge variant="success">{t("settings.updates.latest")}</Badge>}
               </Row>
               {app && <p className="text-xs text-muted-foreground">{t("settings.updates.installHint")}</p>}
               {status && !status.enabled && <p className="text-xs text-muted-foreground">{t("settings.updates.off", { reason: status.disabled })}</p>}
             </TabsContent>
             <TabsContent value="mcp" className="flex flex-col gap-2">
-              <Row name="kbx-mcp" from={mcp?.installed ? mcp.version : undefined} to={mcpNew ? mcp?.app_version : undefined}>
+              <Row name="theseus-mcp" from={mcp?.installed ? mcp.version : undefined} to={mcpNew ? mcp?.app_version : undefined}>
                 {mcpNew ? (
                   <Badge variant="secondary">{t("settings.updates.updateAvailable")}</Badge>
                 ) : mcp && !mcp.installed ? (

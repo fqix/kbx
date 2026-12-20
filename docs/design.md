@@ -1,11 +1,11 @@
-# kbx 设计方案
+# Theseus 设计方案
 
 > 状态：v0.2（2026-12-18），M1–M10 已实现（插件系统见 docs/plugins.md）
 > 一句话：像 dbx 管数据库那样管 Kubernetes 集群——桌面客户端保存连接与加密凭据，可直连，也可经跳板机的 SSH 端口转发，或用跳板机上的 kubectl 访问集群；附带一个受权限约束的 MCP server，让 AI 按连接名安全地查集群。
 >
 > v0.2 变更：去掉通用隧道链（SOCKS5 / HTTP CONNECT / direct-tcpip 串联），改为 `direct` / `ssh-remote` / `tsh-remote` 三种连接模式；补充跨平台。
 >
-> 2026-12-18 变更：加入 `ssh-tunnel`（SSH 端口转发），去掉 `tsh-remote`（Teleport）；去掉 `ssh-remote` 和远端 agent `kbx-agent`，经 SSH 主机访问集群只用端口转发。
+> 2026-12-18 变更：加入 `ssh-tunnel`（SSH 端口转发），去掉 `tsh-remote`（Teleport）；去掉 `ssh-remote` 和远端 agent `theseus-agent`，经 SSH 主机访问集群只用端口转发。
 >
 > 2026-12-18 变更：加入 `ssh-kubectl`（在 SSH 主机上执行 `kubectl get`，只读，§6.3），用于不支持端口转发的堡垒机；加入连接命令和断开命令（§7.1）。
 
@@ -13,19 +13,19 @@
 
 ## 0. 项目名称
 
-**推荐：`kbx`**（Kube + box，与 dbx 对称）
+**推荐：`theseus`**（Kube + box，与 dbx 对称）
 
 | 用途 | 名称 |
 |---|---|
-| 桌面应用 | `kbx`（macOS 下为 `KBX.app`；界面上的应用名是 KBX） |
-| MCP server | `kbx-mcp`，安装到 `~/.kbx/bin/kbx-mcp`（Windows 加 `.exe`） |
-| MCP 工具前缀 | `kbx_`（如 `kbx_get`、`kbx_logs`） |
-| 数据目录 | `os.UserConfigDir()/kbx`（各平台路径见 §5.1），可用 `KBX_DATA_DIR` 覆盖 |
-| 系统密钥库服务名 | `kbx.secret-store.v1` |
-| Go module | `github.com/fqix/kbx` |
+| 桌面应用 | `theseus`（macOS 下为 `Theseus.app`；界面上的应用名是 Theseus） |
+| MCP server | `theseus-mcp`，安装到 `~/.theseus/bin/theseus-mcp`（Windows 加 `.exe`） |
+| MCP 工具前缀 | `theseus_`（如 `theseus_get`、`theseus_logs`） |
+| 数据目录 | `os.UserConfigDir()/theseus`（各平台路径见 §5.1），可用 `THESEUS_DATA_DIR` 覆盖 |
+| 系统密钥库服务名 | `theseus.secret-store.v1` |
+| Go module | `github.com/fqix/theseus` |
 
 撞名核查（2026-12-17，`gh search repos --match name`、`brew info`）：
-- `kbx`：GitHub 同名项目都与 K8s 无关（ESP32 红外等），Homebrew 无同名 formula。
+- `theseus`：GitHub 同名项目都与 K8s 无关（ESP32 红外等），Homebrew 无同名 formula。
 - 备选 `kubox`：已有 JS 状态管理库 `UpperCod/kubox`、`sciencebox/kuboxed`，容易混淆。
 - 不建议 `kubedeck`：已有 `KubeDeckio/KubeDeck` 和一个 Tauri 写的 K8s 桌面客户端 `cardoso010/kubedeck`。
 
@@ -35,11 +35,11 @@
 
 **目标（v1）**
 1. 管理多个集群连接，三种模式：
-   - `direct`：本机直连 API server，凭据由 kbx 加密保管（可选 client-go 自带的 `proxy-url`）。
+   - `direct`：本机直连 API server，凭据由 Theseus 加密保管（可选 client-go 自带的 `proxy-url`）。
    - `ssh-tunnel`：同 `direct`，但经 SSH 主机的端口转发访问 API server，主机上不运行任何程序（§6）。
-   - `ssh-kubectl`：在 SSH 主机上执行 `kubectl get`，用主机上的或 kbx 保存的 kubeconfig，只读（§6.3）。
+   - `ssh-kubectl`：在 SSH 主机上执行 `kubectl get`，用主机上的或 Theseus 保存的 kubeconfig，只读（§6.3）。
 2. 桌面 GUI：连接管理、资源浏览（含 CRD）、YAML、事件、日志、MCP 权限设置。
-3. `kbx-mcp`：只读查询工具，默认最严权限，结果截断与打码。
+3. `theseus-mcp`：只读查询工具，默认最严权限，结果截断与打码。
 4. 支持 macOS / Windows / Linux。
 
 **非目标（v1 不做）**
@@ -50,7 +50,7 @@
 ## 2. 总体架构
 
 ```
-┌──────────────────── KBX.app（Wails v3）────────────────────┐   ┌──── kbx-mcp（stdio）────┐
+┌────────────────── Theseus.app（Wails v3）──────────────────┐   ┌── theseus-mcp（stdio）──┐
 │ React + TS 前端 ⇄ Go service                               │   │ 工具 → 策略 → 净化       │
 └──────────────────────────────┬─────────────────────────────┘   └────────────┬───────────┘
                                └──────────── 共用 internal/* ─────────────────┘
@@ -60,7 +60,7 @@
         client-go ──TLS──▶ API server          client-go ──TLS──▶ 本进程的代理 ──▶ ssh -L ──▶ SSH 主机 ──▶ API server
 ```
 
-- GUI 和 `kbx-mcp` 是两个独立进程，各自起自己的 ssh 进程，不互相通信；共享的只有数据目录。GUI 是唯一写方。
+- GUI 和 `theseus-mcp` 是两个独立进程，各自起自己的 ssh 进程，不互相通信；共享的只有数据目录。GUI 是唯一写方。
 - 图中两种模式用的都是完整的 client-go，TLS 直接建到 API server；SSH 主机只转发加密后的数据。
 - `ssh-kubectl`（图中未画）也用 client-go，但它的 HTTP 传输换成在 SSH 主机上执行 `kubectl get`。
 
@@ -71,10 +71,10 @@
 以 Wails v3 模板生成的结构为准，业务代码统一放 `internal/`：
 
 ```
-kbx/
+theseus/
 ├── main.go 等              # Wails v3 模板入口（M3）
 ├── frontend/               # React + TS + Vite（M3）
-├── cmd/kbx-mcp/            # MCP server（M2）
+├── cmd/theseus-mcp/        # MCP server（M2）
 ├── internal/
 │   ├── model/              # Connection 等共享类型
 │   ├── secret/             # 主密钥（KeyStore 接口）与 AES-GCM
@@ -97,14 +97,14 @@ kbx/
 ### 4.1 存储布局
 
 ```
-$KBX_DATA_DIR/
+$THESEUS_DATA_DIR/
 ├── config.json    # 连接、MCP 策略；不含任何明文密钥
 └── secrets.json   # { secret_id: base64(nonce|ciphertext) }，AES-256-GCM
 ```
 
-- 写入：先写临时文件再 `rename`，保证 `kbx-mcp` 读到的总是完整文件（Windows 见 §5.1）。
+- 写入：先写临时文件再 `rename`，保证 `theseus-mcp` 读到的总是完整文件（Windows 见 §5.1）。
 - 配置带 `schema_version`，升级时迁移。
-- SSH 主机密钥、SSH 凭据都交给系统 ssh 管，kbx 不存。
+- SSH 主机密钥、SSH 凭据都交给系统 ssh 管，Theseus 不存。
 
 ### 4.2 结构草图
 
@@ -129,7 +129,7 @@ type KubectlTarget struct {
     Kubeconfig string // 主机上的路径，可以用 ~/ 开头；空表示 kubectl 的默认位置
 }
 
-// kbx 保管的集群访问信息
+// Theseus 保管的集群访问信息
 type ClusterAccess struct {
     Server          string
     CAData          []byte // CA 不是密钥，明文存
@@ -162,9 +162,9 @@ type SSHTarget struct {
 
 ## 5. 凭据与加密
 
-- 主密钥：首次启动生成 32 字节随机数，base64 后存入系统密钥库（服务名 `kbx.secret-store.v1`，账号 `master-key`）。`kbx-mcp` 只读取，不创建。
+- 主密钥：首次启动生成 32 字节随机数，base64 后存入系统密钥库（服务名 `theseus.secret-store.v1`，账号 `master-key`）。`theseus-mcp` 只读取，不创建。
 - 每个密文独立 nonce，AES-256-GCM，附加数据（AAD）绑定 `secret_id`，防止密文互换。
-- 读不到密钥库时报 `KBX_KEYRING_ACCESS_FAILED`，不降级为明文。
+- 读不到密钥库时报 `THESEUS_KEYRING_ACCESS_FAILED`，不降级为明文。
 - 导入 kubeconfig：
   - 用 `clientcmd` 解析，每个 context 生成一个候选连接，用户挑选。
   - 一个文件里用 `---` 拼接的多份 kubeconfig 逐份解析，各用各的 clusters / users；后面的 context 重名时按出现顺序加编号，如 `name (2)`。kubeconfig 同步时重名的 context 按 server 地址对应已有连接，文件里增删或调换顺序不会让生产标记和权限转到别的集群。
@@ -180,8 +180,8 @@ type SSHTarget struct {
 
 | 项 | macOS | Windows | Linux |
 |---|---|---|---|
-| 数据目录（`os.UserConfigDir()/kbx`） | `~/Library/Application Support/kbx` | `%AppData%\kbx` | `$XDG_CONFIG_HOME/kbx`，默认 `~/.config/kbx` |
-| `kbx-mcp` 安装位置 | `~/.kbx/bin/kbx-mcp` | `%USERPROFILE%\.kbx\bin\kbx-mcp.exe` | `~/.kbx/bin/kbx-mcp` |
+| 数据目录（`os.UserConfigDir()/theseus`） | `~/Library/Application Support/theseus` | `%AppData%\theseus` | `$XDG_CONFIG_HOME/theseus`，默认 `~/.config/theseus` |
+| `theseus-mcp` 安装位置 | `~/.theseus/bin/theseus-mcp` | `%USERPROFILE%\.theseus\bin\theseus-mcp.exe` | `~/.theseus/bin/theseus-mcp` |
 | 主密钥（go-keyring） | 钥匙串，经 `/usr/bin/security` 读写 | 凭据管理器（wincred） | Secret Service（D-Bus） |
 | 文件权限 | 0600 / 0700 | 继承用户目录 ACL | 0600 / 0700 |
 | 原子替换配置 | `rename` | `rename`（MoveFileEx 替换）；目标被读方短暂占用时重试 | `rename` |
@@ -206,10 +206,10 @@ type SSHTarget struct {
 | 项 | 做法 |
 |---|---|
 | 参数 | `-o RequestTTY=no -o RemoteCommand=none -o ServerAliveInterval=15 -o ServerAliveCountMax=3`，再加连接里的端口、ProxyCommand 和额外参数 |
-| 非交互（kbx-mcp） | 加 `-o BatchMode=yes`：要输密码 / OTP / 确认主机密钥时直接失败 |
-| 交互（GUI） | `SSH_ASKPASS=<kbx> askpass`、`SSH_ASKPASS_REQUIRE=force`，密码、OTP、主机密钥确认都弹到 GUI |
+| 非交互（theseus-mcp） | 加 `-o BatchMode=yes`：要输密码 / OTP / 确认主机密钥时直接失败 |
+| 交互（GUI） | `SSH_ASKPASS=<theseus> askpass`、`SSH_ASKPASS_REQUIRE=force`，密码、OTP、主机密钥确认都弹到 GUI |
 | 复用已有配置 | `~/.ssh/config` 的 ProxyJump、ProxyCommand（含 `autoflow proxy`）、ControlMaster、ssh-agent、known_hosts |
-| 失败错误码 | `KBX_SSH_FAILED`（附 ssh 的 stderr 末尾几行） |
+| 失败错误码 | `THESEUS_SSH_FAILED`（附 ssh 的 stderr 末尾几行） |
 
 ### 6.2 隧道
 
@@ -217,8 +217,8 @@ type SSHTarget struct {
 - 客户端怎么进隧道：本进程在 127.0.0.1 上起一个 HTTP CONNECT 代理，带随机密码，写进 `rest.Config.Proxy`。不用 `rest.Config.Dial`，因为 client-go 的 WebSocket 传输不支持它（`transport/websocket/roundtripper.go`），而 HTTP、WebSocket、SPDY 三种传输都支持带密码的代理；地址、TLS 名和 Host 头也都不变。只承载 TLS，所以 API server 必须是 `https://`。
 - ControlMaster：已有主连接时直接用它，不再登录；这时 ssh 把转发交给主连接后以 0 退出，所以关闭时用 `ssh -O cancel` 收回。`ControlMaster=no` 保证隧道自己不会变成主连接而留在后台。
 - 生命周期：第一个请求时启动，ssh 断开后下一个请求重新启动；关闭连接、退出时结束。连接被编辑后旧隧道保留到没有连接且空闲 2 分钟，已打开的终端不中断。
-- 随 kbx 退出：`ssh -N` 不读 stdin，kbx 被强杀时它会留下。macOS / Linux 上由一段 `sh` 脚本看着与 kbx 相连的管道，管道关闭就结束 ssh；Windows 上没有这层保护。
-- 生产只读和 direct 一样，靠 kbx 自己的检查和 RBAC。
+- 随 Theseus 退出：`ssh -N` 不读 stdin，Theseus 被强杀时它会留下。macOS / Linux 上由一段 `sh` 脚本看着与 Theseus 相连的管道，管道关闭就结束 ssh；Windows 上没有这层保护。
+- 生产只读和 direct 一样，靠 Theseus 自己的检查和 RBAC。
 
 ### 6.3 远端 kubectl（ssh-kubectl）
 
@@ -239,7 +239,7 @@ type SSHTarget struct {
 - **注入**：命令行经过远端 shell，每个词都用单引号转义；资源名和对象名放在 `--` 之后，不会被当成参数。
 - **kubeconfig 两种来源**：
   - 连接里没有集群信息时用主机上的，凭据不离开主机。编辑这种连接时，面板用 `kubectl config view --minify` 读出来显示（kubectl 会隐去凭据）；文本没改就仍用主机上的。
-  - 填了 kubeconfig 就用它：kbx 加密保存，每次经 ssh 的标准输入交给 `kubectl --kubeconfig=/dev/stdin`，中间由 `sh` 内置的 `printf` 转交，所以不落盘，也不出现在任何进程的命令行里；但它会经过主机的内存，主机的管理员能拿到。
+  - 填了 kubeconfig 就用它：Theseus 加密保存，每次经 ssh 的标准输入交给 `kubectl --kubeconfig=/dev/stdin`，中间由 `sh` 内置的 `printf` 转交，所以不落盘，也不出现在任何进程的命令行里；但它会经过主机的内存，主机的管理员能拿到。
   - 带 exec 插件的 kubeconfig 会被拒绝：插件会在主机上执行，破坏「只执行 `kubectl get`」。
 
 ---
@@ -259,15 +259,15 @@ type SSHTarget struct {
 每个连接可以设置两条 shell 命令，在本机执行（`internal/conncmd`）。
 
 - **连接命令**：首次使用连接前执行，典型用途是登录。请求因登录失效而失败时（401、exec 插件失败、ssh 会话失败）再执行一次，成功后只重试读请求，且只重试一次。刚成功执行过 1 分钟内不再执行：这时的失败另有原因。
-- **不锁账号**：失败后 1 分钟内不再执行，失败时间记在锁文件里，所以对其他 kbx 进程也有效。
-- **跨进程互斥**：GUI 和多个 `kbx-mcp` 会同时用同一个登录，所以按命令内容在用户缓存目录的 `kbx/` 下加文件锁。命令应当可以重复执行，例如 `tsh status || tsh login`。
-- **断开命令**：只在 GUI 里断开连接时执行；退出 kbx、`kbx-mcp` 退出时都不执行。
-- 用 `/bin/sh -c`（Windows 是 `cmd /C`）执行，没有终端，不能等待输入；`PATH` 后面补上常见的安装目录。输出写到临时文件而不是管道，这样命令留在后台的进程（如 ssh 主连接）不会让 kbx 一直等待。
+- **不锁账号**：失败后 1 分钟内不再执行，失败时间记在锁文件里，所以对其他 Theseus 进程也有效。
+- **跨进程互斥**：GUI 和多个 `theseus-mcp` 会同时用同一个登录，所以按命令内容在用户缓存目录的 `theseus/` 下加文件锁。命令应当可以重复执行，例如 `tsh status || tsh login`。
+- **断开命令**：只在 GUI 里断开连接时执行；退出 Theseus、`theseus-mcp` 退出时都不执行。
+- 用 `/bin/sh -c`（Windows 是 `cmd /C`）执行，没有终端，不能等待输入；`PATH` 后面补上常见的安装目录。输出写到临时文件而不是管道，这样命令留在后台的进程（如 ssh 主连接）不会让 Theseus 一直等待。
 - **安全**：命令以用户身份执行，等同于 exec 插件，只能在 GUI 里设置；报错附带输出末尾，但不含命令本身。粘贴的 kubeconfig 带不进这两条命令。
 
 ---
 
-## 8. MCP server（kbx-mcp）
+## 8. MCP server（theseus-mcp）
 
 ### 8.1 运行方式
 
@@ -277,8 +277,8 @@ type SSHTarget struct {
 - 每次调用默认超时 15s，可通过参数调大，上限 60s。
 - ssh 用 `BatchMode=yes`，不会卡在交互提示上。
 - 实现要点（M2）：
-  - 环境变量：`KBX_DATA_DIR`（数据目录）。
-  - 主密钥按需读取：只有用到 kbx 保管的凭据时才访问系统密钥库；还没有主密钥时报 `KBX_KEYRING_ACCESS_FAILED` 并提示先打开一次 kbx。
+  - 环境变量：`THESEUS_DATA_DIR`（数据目录）。
+  - 主密钥按需读取：只有用到 Theseus 保管的凭据时才访问系统密钥库；还没有主密钥时报 `THESEUS_KEYRING_ACCESS_FAILED` 并提示先打开一次 Theseus。
   - namespace 参数为空时用连接的默认 namespace，再没有就用 `default`；`all_namespaces=true` 才跨全部 namespace。
   - 只读靠不注册写工具和写工具自己的检查，以及 RBAC。
   - 代码中的注释和字符串（报错、工具描述、进度提示）一律英文。
@@ -287,16 +287,16 @@ type SSHTarget struct {
 
 | 工具 | 说明 | 关键参数 / 限制 |
 |---|---|---|
-| `kbx_list_connections` | 列出允许的连接：名字、备注、环境、是否生产、模式（经 SSH 主机的给出主机别名） | — |
-| `kbx_api_resources` | 按关键字搜资源类型（含 CRD） | `keyword` |
-| `kbx_get` | 列表或单个对象 | `resource` `namespace` `name` `label_selector` `field_selector` `output=table\|yaml`；默认 100 条，上限 1000 |
-| `kbx_describe` | 对象（净化后 YAML）+ 相关事件 | — |
-| `kbx_events` | 事件 | `namespace` `involved_object` `type` `since`；默认 100 条 |
-| `kbx_logs` | 容器日志 | `pod` `container` `previous` `since`；`tail` 默认 200，上限 2000；不支持 follow |
-| `kbx_top` | 节点 / Pod 资源用量 | 需要 metrics-server，没有时明确报错 |
-| `kbx_explain` | 字段说明（OpenAPI v3） | `resource` `field_path` |
-| `kbx_helm_releases`（M10） | Helm release 列表；指定 `name` 时给历史版本和安装的对象 | 读的是 Helm 存在 Secret 里的记录，所以连接必须允许读 secrets（含 namespace 限制）；values 和 notes 可能含机密，只在连接开了「显示 Secret 值」时给出 |
-| `kbx_metrics`（M10） | Prometheus 里 Pod、namespace、节点或整个集群的 CPU、内存、网络历史，每项给最新值和区间内最小、平均、最大 | `kind` `namespace` `name` `minutes`（默认 60，上限 7 天）；Prometheus 按连接设置或自动查找；Pod / namespace 按 pods 资源、节点 / 集群按 nodes 资源校验权限 |
+| `theseus_list_connections` | 列出允许的连接：名字、备注、环境、是否生产、模式（经 SSH 主机的给出主机别名） | — |
+| `theseus_api_resources` | 按关键字搜资源类型（含 CRD） | `keyword` |
+| `theseus_get` | 列表或单个对象 | `resource` `namespace` `name` `label_selector` `field_selector` `output=table\|yaml`；默认 100 条，上限 1000 |
+| `theseus_describe` | 对象（净化后 YAML）+ 相关事件 | — |
+| `theseus_events` | 事件 | `namespace` `involved_object` `type` `since`；默认 100 条 |
+| `theseus_logs` | 容器日志 | `pod` `container` `previous` `since`；`tail` 默认 200，上限 2000；不支持 follow |
+| `theseus_top` | 节点 / Pod 资源用量 | 需要 metrics-server，没有时明确报错 |
+| `theseus_explain` | 字段说明（OpenAPI v3） | `resource` `field_path` |
+| `theseus_helm_releases`（M10） | Helm release 列表；指定 `name` 时给历史版本和安装的对象 | 读的是 Helm 存在 Secret 里的记录，所以连接必须允许读 secrets（含 namespace 限制）；values 和 notes 可能含机密，只在连接开了「显示 Secret 值」时给出 |
+| `theseus_metrics`（M10） | Prometheus 里 Pod、namespace、节点或整个集群的 CPU、内存、网络历史，每项给最新值和区间内最小、平均、最大 | `kind` `namespace` `name` `minutes`（默认 60，上限 7 天）；Prometheus 按连接设置或自动查找；Pod / namespace 按 pods 资源、节点 / 集群按 nodes 资源校验权限 |
 
 ### 8.2.1 写工具（M6）
 
@@ -304,12 +304,12 @@ type SSHTarget struct {
 
 | 工具 | 说明 | 关键参数 / 限制 |
 |---|---|---|
-| `kbx_apply` | server-side apply（field manager `kbx-mcp`），多文档；逐个对象检查策略，返回每个对象的 created / configured / unchanged 和 diff（Secret 打码） | `manifest` `namespace` `dry_run` `force_conflicts` |
-| `kbx_scale` | 经 scale 子资源设置副本数 | `resource`（默认 deployments） `name` `replicas` |
-| `kbx_rollout_restart` | 改 pod 模板注解 `kubectl.kubernetes.io/restartedAt`，仅 Deployment / StatefulSet / DaemonSet | `resource` `name` |
-| `kbx_delete` | 按名字删除一个对象，后台级联 | `resource` `name`；不支持选择器批量删除 |
+| `theseus_apply` | server-side apply（field manager `theseus-mcp`），多文档；逐个对象检查策略，返回每个对象的 created / configured / unchanged 和 diff（Secret 打码） | `manifest` `namespace` `dry_run` `force_conflicts` |
+| `theseus_scale` | 经 scale 子资源设置副本数 | `resource`（默认 deployments） `name` `replicas` |
+| `theseus_rollout_restart` | 改 pod 模板注解 `kubectl.kubernetes.io/restartedAt`，仅 Deployment / StatefulSet / DaemonSet | `resource` `name` |
+| `theseus_delete` | 按名字删除一个对象，后台级联 | `resource` `name`；不支持选择器批量删除 |
 
-- 只读判断在连接集群之前做：生产 / 只读连接直接返回 `KBX_READ_ONLY`，不会为了拒绝而建立隧道。
+- 只读判断在连接集群之前做：生产 / 只读连接直接返回 `THESEUS_READ_ONLY`，不会为了拒绝而建立隧道。
 - 连接限定了 namespace 时，不能写集群级资源（读时默认放行的 namespaces、nodes 等也不能写）。
 - 多文档 apply 中途被拒或失败时，已写入的对象会在错误里列出。
 
@@ -325,12 +325,12 @@ GUI 写操作（M6）：对象页的 Edit（只把与打开时 YAML 的差异作
 
 | 错误码 | 含义 |
 |---|---|
-| `KBX_POLICY_DENIED` | 连接 / namespace / 资源类型不在允许范围 |
-| `KBX_READ_ONLY` | 只读模式下请求写操作 |
-| `KBX_SSH_FAILED` | ssh 会话失败（认证、主机密钥、网络），附 stderr 末尾 |
-| `KBX_CONNECT_COMMAND_FAILED` | 连接命令失败（§7.1），附输出末尾；提示 AI 不要重试 |
-| `KBX_KEYRING_ACCESS_FAILED` | 读不到系统密钥库 |
-| `KBX_CLUSTER_ERROR` | API server 返回的错误（附 status reason） |
+| `THESEUS_POLICY_DENIED` | 连接 / namespace / 资源类型不在允许范围 |
+| `THESEUS_READ_ONLY` | 只读模式下请求写操作 |
+| `THESEUS_SSH_FAILED` | ssh 会话失败（认证、主机密钥、网络），附 stderr 末尾 |
+| `THESEUS_CONNECT_COMMAND_FAILED` | 连接命令失败（§7.1），附输出末尾；提示 AI 不要重试 |
+| `THESEUS_KEYRING_ACCESS_FAILED` | 读不到系统密钥库 |
+| `THESEUS_CLUSTER_ERROR` | API server 返回的错误（附 status reason） |
 
 ---
 
@@ -338,7 +338,7 @@ GUI 写操作（M6）：对象页的 Edit（只把与打开时 YAML 的差异作
 
 ### 9.1 默认值（与 dbx 相反，默认最严）
 
-dbx 从未配置过 MCP 权限时默认可写、所有连接与工具开放（dbx-core `persistence/storage.rs`）。kbx 的默认值：
+dbx 从未配置过 MCP 权限时默认可写、所有连接与工具开放（dbx-core `persistence/storage.rs`）。Theseus 的默认值：
 
 | 项 | 默认 |
 |---|---|
@@ -363,7 +363,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 ### 9.3 RBAC 才是硬防线
 
-工具层的限制只能约束经过 kbx 的请求。对开放给 MCP 的连接，推荐使用只读 ServiceAccount 的 kubeconfig。
+工具层的限制只能约束经过 Theseus 的请求。对开放给 MCP 的连接，推荐使用只读 ServiceAccount 的 kubeconfig。
 
 ---
 
@@ -373,7 +373,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 布局：左侧是通高的侧栏，宽度可拖动，也可收起（连接树的展开状态保留）：顶部为新建菜单和收起按钮（macOS 上留出红绿灯按钮的位置），中间是搜索和按环境分组的连接树，底部为 MCP 状态、刷新、亮 / 暗切换和设置。右侧是圆角的工作区卡片：顶栏放标签页（放不下时先缩窄再横向滚动，当前标签始终可见）、命令面板入口、更新中心、终端和 AI 对话开关；下面是主区（没有标签页时为欢迎页：统计、Quick Start、Shortcuts、MCP 注册命令），可停靠终端面板和 AI 对话面板；最底部是状态栏。侧栏收起时，展开、新建、亮 / 暗切换和设置按钮移到顶栏。连接对话框为 Basic / Access / Cluster & TLS / MCP credentials 标签页，底部 Test Connection 可测试未保存的草稿；MCP 权限在设置对话框里。
 
-资源浏览（M4 实现）：侧栏展开连接后按 Workloads / Network / Config / Storage / Access / Cluster / Other / Custom Resources 分类列出可 list 的资源类型；点类型在主区以标签页打开服务端 Table（namespace 选择、label selector、按名过滤，watch 实时刷新，单次最多 2000 行）；点行打开对象详情（M7 起改为右侧抽屉，见下）：YAML（隐藏 managedFields，Secret 默认打码、二次确认后显示）、事件、Pod 日志（容器切换、previous、实时跟随，每 100ms 批量推送）。GUI 与 kbx-mcp 共用 `internal/kube` 的资源解析与 Table 请求。
+资源浏览（M4 实现）：侧栏展开连接后按 Workloads / Network / Config / Storage / Access / Cluster / Other / Custom Resources 分类列出可 list 的资源类型；点类型在主区以标签页打开服务端 Table（namespace 选择、label selector、按名过滤，watch 实时刷新，单次最多 2000 行）；点行打开对象详情（M7 起改为右侧抽屉，见下）：YAML（隐藏 managedFields，Secret 默认打码、二次确认后显示）、事件、Pod 日志（容器切换、previous、实时跟随，每 100ms 批量推送）。GUI 与 theseus-mcp 共用 `internal/kube` 的资源解析与 Table 请求。
 
 资源详情与概览（M7 实现，交互参考 Lens）：
 - 详情抽屉：在列表或概览页上从右侧滑出，可拖动调宽（宽度记在 localStorage），按 Esc 或点击页面、侧栏的其他位置关闭；点击列表里的另一行是切换对象，终端、AI 对话面板里的点击不关闭它，YAML 有未应用的修改时也不自动关闭；标题栏的图钉可以固定抽屉（记在 localStorage，Helm release 的抽屉共用），固定后只能用 Esc 或关闭按钮关；标签为 Overview / YAML / Events / Logs（Pod）。抽屉内的链接（所属对象、节点、Service、PVC、ConfigMap、Secret、关联对象等）压栈打开，Back 返回上一个。列表 watch 有变化时抽屉的 Overview 一并刷新。
@@ -394,18 +394,18 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - exec 终端：Pod 抽屉的 Shell 标签（xterm.js），可选容器；默认命令先找 bash，没有就用 sh；输出每 20ms 合并成一个事件（base64）推给前端；切换标签不断开，Reconnect 重建。生产连接禁用。
 - 调试容器（`internal/service/debug.go`，`BrowseService.StartDebug`）：Pod 抽屉的 Debug 按钮和列表右键菜单，往运行中的 Pod 加一个临时容器（ephemeral container），在终端面板里打开它的 shell，用于没有 shell 的镜像，相当于 `kubectl debug -it --target`。
   - 选项：镜像（留空用 Node Shell 的镜像，上次填的记在 localStorage）；共享哪个容器的进程（只能选正在运行的，否则运行时拒绝，容器会一直停在 ContainerCreating）；权限为通用（root 加 `SYS_PTRACE`）、受限（满足 restricted 级别，用目标容器的 `runAsUser`，没有就用 65534）、特权。
-  - 结束：主进程只等标准输入来一行，shell 由 exec 另开。exec 的连接断开后 shell 会留在容器里，所以关闭标签页、断开连接或退出 kbx 时经 attach 送一个换行，主进程退出，运行时把其余进程一并结束。不能发信号：共享进程空间时 1 号进程是目标容器的。kbx 崩溃时 6 小时后自己结束。不共享进程时主进程自己是 1 号进程，所以用 `trap` 处理 SIGTERM，否则删除 Pod 要等满宽限期。Reconnect 在同一个容器里再开一个 shell。
+  - 结束：主进程只等标准输入来一行，shell 由 exec 另开。exec 的连接断开后 shell 会留在容器里，所以关闭标签页、断开连接或退出 Theseus 时经 attach 送一个换行，主进程退出，运行时把其余进程一并结束。不能发信号：共享进程空间时 1 号进程是目标容器的。Theseus 崩溃时 6 小时后自己结束。不共享进程时主进程自己是 1 号进程，所以用 `trap` 处理 SIGTERM，否则删除 Pod 要等满宽限期。Reconnect 在同一个容器里再开一个 shell。
   - 限制：Kubernetes 不能移除加进去的临时容器，结束后仍列在 Pod 里，对话框里先说明。静态 Pod、已结束的 Pod、生产连接和 ssh-kubectl 连接拒绝。需要 `pods/ephemeralcontainers` 的 patch 权限，默认的 admin、edit 角色没有，报错时说明；收尾要用 `pods/attach`，没有这个权限时容器会运行到 6 小时的上限；被 Pod Security 拒绝时提示改用受限权限。
   - 详情页列出临时容器；日志和 Shell 的容器列表里只有还在运行的。没有做：复制 Pod 来调试（`--copy-to`）、自定义命令、MCP 工具。
 - Pod 文件传输：Pod 抽屉的 Files 按钮和列表右键菜单，在本机和容器之间上传、下载文件或目录（像 `scp` / `kubectl cp`，不是 scp 协议）。打包、解包在 `internal/podfile`，任务在 `internal/service/transfer.go`、`transferrun.go`。
   - 入口和任务：对话框里选方向和容器，选本机的文件或目录，容器一侧在对话框里浏览目录来选（`ListContainerDir`，从工作目录开始，最多列 2000 项），也可以直接填绝对路径。列目录只用 shell 内建命令，所以没有 `ls` 的镜像也能用，`stat` 只用来补文件大小；没有 shell 的容器列不出来，只能填路径。上传目标是已有目录时放到它里面，否则就是目标路径本身。`StartTransfer` 先检查两端，目标已存在时返回 `conflict`，用户同意后带 `overwrite` 再调一次。开始后在后台运行，可以同时有多个；状态栏显示任务列表，有进度、速度、暂停、继续、取消、打开所在文件夹、清除已结束的。任务只在内存里，重启后没有。
   - 命令：单个文件用 `cat` / `tail` 经 exec 直接传，目录用 `tar`。所以容器有 shell 没有 `tar` 时只能传单个文件；有 `tar` 没有 shell 时都能传，但上传前检查不了目标（先问用户），也不能续传；两者都没有（distroless）时报错。
   - 截断：远端命令把自己的 stdout 重定向走（`sh -c 'cat > f'`）时，exec 会提前结束输入，退出码可能还是 0（2026-12-18 在 containerd 2.3.4 上实测，WebSocket 和 SPDY 都会；`tar` 和外层还有 shell 时不会）。所以 `cat >>` 外面总留着 shell，而且不以退出码为准：单个文件核对大小，容器里有 `sha256sum` 时再核对校验和；上传目录看归档的最后一个标记条目有没有到；下载目录看归档的结束标记。`/proc` 下的文件有内容但大小报 0，没法核对，直接拒绝。
-  - 不留半个文件：单个文件和新目录先写到目标旁边的 `.kbx-<随机>`，核对后改名；下载到已有目录时先完整解包再逐个文件合并。例外是上传到已有目录，`tar` 直接写进去，失败时已写入的文件保留。
-  - 续传：只支持单个文件。暂停、出错或断开连接后保留 `.kbx-` 文件，继续时核对源文件的大小和修改时间，没变就从断点接着传，变了就重新传。取消、清除失败的任务和退出 kbx 会删除它；退出时连接已断的，容器里会残留。有传输在跑时退出会先询问；Linux 桌面没有托盘时关窗也会退出，所以同样先问，窗口保留到用户同意。有传输在跑时不能安装更新，因为更新的辅助进程只等 30 秒。
+  - 不留半个文件：单个文件和新目录先写到目标旁边的 `.theseus-<随机>`，核对后改名；下载到已有目录时先完整解包再逐个文件合并。例外是上传到已有目录，`tar` 直接写进去，失败时已写入的文件保留。
+  - 续传：只支持单个文件。暂停、出错或断开连接后保留 `.theseus-` 文件，继续时核对源文件的大小和修改时间，没变就从断点接着传，变了就重新传。取消、清除失败的任务和退出 Theseus 会删除它；退出时连接已断的，容器里会残留。有传输在跑时退出会先询问；Linux 桌面没有托盘时关窗也会退出，所以同样先问，窗口保留到用户同意。有传输在跑时不能安装更新，因为更新的辅助进程只等 30 秒。
   - 取消下载：连接断开后，正在写 stdout 的远端命令不会被杀掉，会一直阻塞。所以下载命令外面的 shell 用一个读 stdin 的进程看着，stdin 关闭就结束它；没有 shell 的容器做不到，界面会提示。
   - 安全：解包经 `os.Root`，拒绝绝对路径和 `..`；符号链接和特殊文件跳过并计数，硬链接存成副本。上传时符号链接原样发送，不带文件的属主。生产连接和 ssh-kubectl 连接两个方向都拒绝（下载也要 exec），`StartTransfer`、`ResumeTransfer` 和每条命令执行前都检查。
-- port-forward：Pod / Service 抽屉的 Forward 按钮，只监听 127.0.0.1，本地端口可留空自动分配；Service 每条新连接都重新选一个 ready 的 Pod，并解析具名 targetPort；状态栏显示正在运行的转发，可打开、复制、停止。生产连接禁用；退出 kbx 时全部关闭。
+- port-forward：Pod / Service 抽屉的 Forward 按钮，只监听 127.0.0.1，本地端口可留空自动分配；Service 每条新连接都重新选一个 ready 的 Pod，并解析具名 targetPort；状态栏显示正在运行的转发，可打开、复制、停止。生产连接禁用；退出 Theseus 时全部关闭。
 - Helm（只读）：侧栏每个连接下的「Helm releases」。直接读 Helm 3 存在集群里的 release 记录（`owner=helm` 的 `helm.sh/release.v1` Secret，以及 ConfigMap 驱动），解 base64 + gzip + JSON，不引入 Helm SDK。列表显示每个 release 的最新版本；抽屉显示状态、chart、notes、manifest 里的资源（可点开）、hooks、用户 values 与 chart 默认 values、渲染后的 manifest（其中 Secret 的值默认打码，二次确认后显示）、历史版本，以及任意两个版本的 values + manifest diff。卸载、回滚、升级不做。
 
 对齐 Lens（M9 实现）：
@@ -419,9 +419,9 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 按权限隐藏：ResourceTypes 发一次 SelfSubjectRulesReview（连接的默认 namespace，没有就用 default；ClusterRoleBinding 的规则在任何 namespace 都生效），本地匹配每个类型的 list 权限；没权限的类型在侧栏折叠，可展开。审查失败或结果不完整（某些授权器列不出规则）时视为有权限。逐个类型发 SelfSubjectAccessReview 会被 client-go 默认 5 QPS 限流，85 个类型要十几秒，所以不用。
 - 侧栏菜单对齐 Lens（`frontend/src/utils/sidebarMenu.ts`）：连接展开后依次为 Cluster（概览页）、Nodes、Workloads（Overview / Pods / Deployments / Daemon Sets / Stateful Sets / Replica Sets / Replication Controllers / Jobs / Cron Jobs）、Config、Network、Storage、Namespaces、Events、Helm（Charts / Releases）、Access Control、Custom Resources（Definitions，其余 CRD 按 API group 分子目录）；顺序和显示名固定，连接没有的类型不显示。Lens 菜单里没有的内置类型（EndpointSlices、CSI、APIServices、VolumeAttachments、FlowSchemas 等）不在侧栏出现，只能从命令面板打开。内置 API group 用明确清单判断，`gateway.networking.k8s.io`、`snapshot.storage.k8s.io` 这类 `*.k8s.io` 的 CRD 归入 Custom Resources。
 - 环境：连接的 `env` 字段决定它在侧栏的分组；`config.json` 顶层的 `environments` 另存用户新建的环境，没有连接时也显示；没设环境的连接归在 `default` 下，这个名字保留，不能新建、重命名或删除。侧栏空白处右键新建环境；环境上右键可在其中新建连接、重命名（其中的连接一起改）、删除（仅限没有连接的环境）。
-- 别名：连接可以另设 `alias`，导入 kubeconfig 时可逐个填写，之后在编辑对话框里改；侧栏、标签页、命令面板等界面位置优先显示别名，连接页和 MCP / AI 对话权限列表同时显示原名称，侧栏搜索两者都匹配。`name` 不变，`kbx-mcp`、AI 对话的工具和本地终端的 context 仍用它；kubeconfig 同步不改别名。
-- 连接 / 关闭连接（侧栏右键菜单和连接页，`BrowseService.Disconnect`）：连接即加载资源类型。关闭时取消该连接的 watch、日志和终端，停掉端口转发和本地代理，等 Node Shell 的 Pod 删除（最多 5 秒）后关闭全部 TCP 连接和它的隧道，AI 对话持有的连接一并关闭；前端关闭它的资源标签页和终端，保留连接页和 Create resource 编辑器。之后再使用会自动重新连接。独立进程 `kbx-mcp` 不受影响。
-- 系统托盘（`cmd/kbx/tray*.go`）：菜单只有 Open KBX 和 Quit KBX；macOS 点图标弹菜单，Windows / Linux 左键直接打开窗口、右键弹菜单。关闭窗口（含 Cmd+W）只是隐藏到托盘，端口转发、终端和 kubeconfig 同步继续运行；真正退出用托盘的 Quit 或 Cmd+Q。macOS 点 Dock 图标也能重新打开，全屏时先退出全屏再隐藏。隐藏期间 ssh 要密码、OTP 时自动把窗口显示出来。Linux 桌面没有托盘服务（D-Bus 上没有 `org.kde.StatusNotifierWatcher`，例如没装扩展的 GNOME）时，关窗仍直接退出，否则窗口找不回来。Windows / Linux 上按数据目录只运行一个实例，再次启动会显示已有窗口，版本不同（刚用包管理器升级过）时提示先退出旧版；开发版不限制。Windows 的安装和卸载程序发现 kbx 还在运行时，会要求先从托盘退出。
+- 别名：连接可以另设 `alias`，导入 kubeconfig 时可逐个填写，之后在编辑对话框里改；侧栏、标签页、命令面板等界面位置优先显示别名，连接页和 MCP / AI 对话权限列表同时显示原名称，侧栏搜索两者都匹配。`name` 不变，`theseus-mcp`、AI 对话的工具和本地终端的 context 仍用它；kubeconfig 同步不改别名。
+- 连接 / 关闭连接（侧栏右键菜单和连接页，`BrowseService.Disconnect`）：连接即加载资源类型。关闭时取消该连接的 watch、日志和终端，停掉端口转发和本地代理，等 Node Shell 的 Pod 删除（最多 5 秒）后关闭全部 TCP 连接和它的隧道，AI 对话持有的连接一并关闭；前端关闭它的资源标签页和终端，保留连接页和 Create resource 编辑器。之后再使用会自动重新连接。独立进程 `theseus-mcp` 不受影响。
+- 系统托盘（`cmd/theseus/tray*.go`）：菜单只有 Open Theseus 和 Quit Theseus；macOS 点图标弹菜单，Windows / Linux 左键直接打开窗口、右键弹菜单。关闭窗口（含 Cmd+W）只是隐藏到托盘，端口转发、终端和 kubeconfig 同步继续运行；真正退出用托盘的 Quit 或 Cmd+Q。macOS 点 Dock 图标也能重新打开，全屏时先退出全屏再隐藏。隐藏期间 ssh 要密码、OTP 时自动把窗口显示出来。Linux 桌面没有托盘服务（D-Bus 上没有 `org.kde.StatusNotifierWatcher`，例如没装扩展的 GNOME）时，关窗仍直接退出，否则窗口找不回来。Windows / Linux 上按数据目录只运行一个实例，再次启动会显示已有窗口，版本不同（刚用包管理器升级过）时提示先退出旧版；开发版不限制。Windows 的安装和卸载程序发现 Theseus 还在运行时，会要求先从托盘退出。
 - 命令面板：Cmd/Ctrl+K，搜索连接、概览、Helm、终端、新建资源（只读连接除外）、资源类型和应用命令（子序列模糊匹配）。
 - 文本选择：界面默认不可选，只有输入框和带 `selectable` 类的只读文本（日志、ConfigMap / Secret 的值、Helm notes、diff、详情字段、报错等）可选。Cmd/Ctrl+A 由 `App.tsx` 统一接管：只选中最后点进去的那块 `selectable` 文本，没点进任何一块时什么都不选；输入框、Monaco 编辑器、xterm 终端保留各自的全选。右键菜单用 Wails 默认行为：开发版（debug）始终显示 WebView 菜单，正式构建只在选中文本和输入框上显示系统菜单。
 - 资源模板：Apply YAML 可从 Deployment、Service、Ingress、ConfigMap、Secret、Job、CronJob、PVC、Namespace、ServiceAccount+Role+Binding、HPA 模板开始。
@@ -433,25 +433,25 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 主题：Linear Light、Linear Dark（样式表自带配色）以及 Kubernetes Blue、Catppuccin、Nord、Dracula、Solarized Light / Dark、GitHub Dark、Tokyo Night。主题覆盖 CSS 变量（背景、文字、边框、侧栏、主色、状态色），并给终端和日志视图提供背景、前景和 16 色 ANSI 配色；图表用 CSS 变量所以跟着变。设置 → General 里用色块预览选择，命令面板也能切换，立即生效并记住；侧栏底部的按钮仍是亮 / 暗快速切换。
 
 分发（M5 实现）：
-- macOS：`scripts/package-macos.sh` 按架构（arm64、amd64）各生成一个 KBX.app、dmg 和更新包，`Contents/Resources` 内置 kbx-mcp；只做 ad-hoc 签名，没有 Developer ID 签名和公证。
-- GUI「设置 → About → Install kbx-mcp」把内置的 kbx-mcp 复制到 `~/.kbx/bin`（临时文件 + 改名）；注册到 AI agent 的方法只展示，由用户执行：可选 Claude Code、Codex、VS Code、GitHub Copilot CLI、Gemini CLI、opencode、Qwen Code（给一条命令，用户级生效；Windows 上 VS Code 改给 `mcp.json` 的内容，因为 PowerShell 和 cmd 对 JSON 的引号规则不同），Cursor 和其他 agent（给 `mcpServers` JSON）；列表在 `internal/service/mcpclients.go`，欢迎页和设置页共用。
-- Windows：`scripts/package-windows.sh` 交叉编译 amd64 / arm64（Wails 在 Windows 上不需要 cgo），每个架构出 NSIS 安装包（`-setup.exe`）、zip、更新包和单独的 kbx-mcp。安装包按用户安装到 `%LOCALAPPDATA%\Programs\kbx`，不需要管理员，目录可写，应用内更新照常工作；建开始菜单快捷方式，在「应用和功能」里登记卸载项（HKCU），卸载不删数据目录和 `~/.kbx`。arm64 安装包在非 ARM 的 Windows 上拒绝安装。NSIS 在 Linux 上直接用 `makensis`，其他系统在 podman 的 Ubuntu 容器里跑（Homebrew 的 makensis 3.13 在当前 macOS 上一启动就崩溃）。
-- Linux：`scripts/package-linux.sh` 出 deb、rpm（`wails3 tool package`，即 nfpm）、tar.gz、更新包和单独的 kbx-mcp。GUI 需要 cgo（GTK 4、WebKitGTK 6.0）：同架构的 Linux 上直接编译，否则在 podman 的 Ubuntu 24.04 容器里编译（与 CI 同一 glibc 基线），异架构靠模拟，很慢。deb / rpm 装到 `/opt/kbx`（`/usr/bin/kbx` 是链接，带 .desktop 和图标），依赖分别写 `libgtk-4-1 libwebkitgtk-6.0-4` 和 `gtk4 webkitgtk6.0`（Fedora 的包名）。包里的 `/opt/kbx/packaged-by` 标记由包管理器安装，kbx 读到它就关闭应用内更新，提示用包管理器升级。
-- 发布：GoReleaser（`.goreleaser.yaml`）发布各平台 kbx-mcp；`release.yml` 再构建 GUI：macOS arm64 / amd64 各一个 job，都在 macos-latest（amd64 交叉编译），Linux amd64 / arm64 分别在 ubuntu-24.04 / ubuntu-24.04-arm 原生编译，Windows amd64 / arm64 各一个 job，都在 ubuntu-24.04 上交叉编译，内置同一份 kbx-mcp。
-- 一键安装：`scripts/install.sh`（macOS、Linux）和 `scripts/install.ps1`（Windows）从 GitHub 发布页下载本平台的安装包，先按发布里的 `SHA256SUMS`（`release.yml` 的 checksums job 对所有 `kbx-<ver>-*` 安装包生成）核对，再安装：macOS 下载本机架构的 dmg（Rosetta 下的 shell 也按 arm64 算；v0.1.0 只有 universal 包，单独处理），把 `KBX.app` 复制到 `/Applications`（先复制到旁边再替换，清掉隔离属性）；Linux 按包管理器选 deb（apt-get，带上 GTK / WebKitGTK 依赖）或 rpm（dnf、yum、zypper），都没有时把 tar.gz 解压到 `~/.local/share/kbx` 并链接到 `~/.local/bin/kbx`，这样应用内更新仍可写；Windows 静默运行 NSIS 安装包（`/S`，按用户安装，kbx 运行中时先提示退出）。默认装最新版本（读 `/releases/latest` 的跳转，不走 API 限流），`KBX_INSTALL_VERSION` 指定版本，`KBX_INSTALL_BASE_URL` 换镜像。
-- CI：`ci.yml` 跑 Go 测试、按 GOOS 分 job 交叉编译 kbx-mcp（ amd64 / arm64），并在 macOS / Windows / Linux 上构建 GUI。仓库尚未创建，工作流只做了 actionlint 与本地 GoReleaser 快照验证。
+- macOS：`scripts/package-macos.sh` 按架构（arm64、amd64）各生成一个 Theseus.app、dmg 和更新包，`Contents/Resources` 内置 theseus-mcp；只做 ad-hoc 签名，没有 Developer ID 签名和公证。
+- GUI「设置 → About → Install theseus-mcp」把内置的 theseus-mcp 复制到 `~/.theseus/bin`（临时文件 + 改名）；注册到 AI agent 的方法只展示，由用户执行：可选 Claude Code、Codex、VS Code、GitHub Copilot CLI、Gemini CLI、opencode、Qwen Code（给一条命令，用户级生效；Windows 上 VS Code 改给 `mcp.json` 的内容，因为 PowerShell 和 cmd 对 JSON 的引号规则不同），Cursor 和其他 agent（给 `mcpServers` JSON）；列表在 `internal/service/mcpclients.go`，欢迎页和设置页共用。
+- Windows：`scripts/package-windows.sh` 交叉编译 amd64 / arm64（Wails 在 Windows 上不需要 cgo），每个架构出 NSIS 安装包（`-setup.exe`）、zip、更新包和单独的 theseus-mcp。安装包按用户安装到 `%LOCALAPPDATA%\Programs\theseus`，不需要管理员，目录可写，应用内更新照常工作；建开始菜单快捷方式，在「应用和功能」里登记卸载项（HKCU），卸载不删数据目录和 `~/.theseus`。arm64 安装包在非 ARM 的 Windows 上拒绝安装。NSIS 在 Linux 上直接用 `makensis`，其他系统在 podman 的 Ubuntu 容器里跑（Homebrew 的 makensis 3.13 在当前 macOS 上一启动就崩溃）。
+- Linux：`scripts/package-linux.sh` 出 deb、rpm（`wails3 tool package`，即 nfpm）、tar.gz、更新包和单独的 theseus-mcp。GUI 需要 cgo（GTK 4、WebKitGTK 6.0）：同架构的 Linux 上直接编译，否则在 podman 的 Ubuntu 24.04 容器里编译（与 CI 同一 glibc 基线），异架构靠模拟，很慢。deb / rpm 装到 `/opt/theseus`（包名和命令都是 `theseus-desktop`，因为 Debian / Ubuntu 已有生物信息学软件包 `theseus`，也占用 `/usr/bin/theseus`；`/usr/bin/theseus-desktop` 是链接，带 .desktop 和图标），依赖分别写 `libgtk-4-1 libwebkitgtk-6.0-4` 和 `gtk4 webkitgtk6.0`（Fedora 的包名）。包里的 `/opt/theseus/packaged-by` 标记由包管理器安装，Theseus 读到它就关闭应用内更新，提示用包管理器升级。
+- 发布：GoReleaser（`.goreleaser.yaml`）发布各平台 theseus-mcp；`release.yml` 再构建 GUI：macOS arm64 / amd64 各一个 job，都在 macos-latest（amd64 交叉编译），Linux amd64 / arm64 分别在 ubuntu-24.04 / ubuntu-24.04-arm 原生编译，Windows amd64 / arm64 各一个 job，都在 ubuntu-24.04 上交叉编译，内置同一份 theseus-mcp。
+- 一键安装：`scripts/install.sh`（macOS、Linux）和 `scripts/install.ps1`（Windows）从 GitHub 发布页下载本平台的安装包，先按发布里的 `SHA256SUMS`（`release.yml` 的 checksums job 对所有 `theseus-<ver>-*` 安装包生成）核对，再安装：macOS 下载本机架构的 dmg（Rosetta 下的 shell 也按 arm64 算；v0.1.0 只有 universal 包，单独处理），把 `Theseus.app` 复制到 `/Applications`（先复制到旁边再替换，清掉隔离属性）；Linux 按包管理器选 deb（apt-get，带上 GTK / WebKitGTK 依赖）或 rpm（dnf、yum、zypper），都没有时把 tar.gz 解压到 `~/.local/share/theseus` 并链接到 `~/.local/bin/theseus-desktop`，这样应用内更新仍可写；Windows 静默运行 NSIS 安装包（`/S`，按用户安装，Theseus 运行中时先提示退出）。默认装最新版本（读 `/releases/latest` 的跳转，不走 API 限流），`THESEUS_INSTALL_VERSION` 指定版本，`THESEUS_INSTALL_BASE_URL` 换镜像。
+- CI：`ci.yml` 跑 Go 测试、按 GOOS 分 job 交叉编译 theseus-mcp（ amd64 / arm64），并在 macOS / Windows / Linux 上构建 GUI。仓库尚未创建，工作流只做了 actionlint 与本地 GoReleaser 快照验证。
 
 应用内更新（M11）：
-- 基于 Wails v3.1 自带的 `pkg/updater`（下载、校验、经辅助进程替换并重启、失败回滚），kbx 只补发布清单、签名和附带文件，不引入新的直接依赖。
-- 更新源：最新正式 release 的 `kbx-update.json`（`releases/latest/download/`，草稿和预发布不会被看到）。格式是 Wails 的 update manifest（schema 1），由 `scripts/update-manifest` 生成。
-- 签名：每个更新包和附带文件都带 SHA-256 和对该摘要的 ed25519 签名。公钥编译进 kbx（`internal/update/update_key.pub`），私钥只在 Actions secret `KBX_UPDATE_SIGNING_KEY` 里。配置了公钥后，没有签名的清单一律拒绝；没有公钥的构建和开发版不开放更新。
-- 更新包（每个平台都是 amd64、arm64 各一份，按运行中的 kbx 的架构选）：macOS 是 `kbx-<ver>-macos-<arch>.app.zip`（`ditto --norsrc --noextattr`，否则 `._` 文件会破坏包签名），替换整个 .app，Resources 里的 kbx-mcp 随之更新；Linux 和 Windows 是只含可执行文件的 `-update.tar.gz` / `.zip`。deb / rpm 安装的副本不走应用内更新。
-- 附带文件：Linux 和 Windows 上 kbx-mcp 放在可执行文件旁边，updater 不会替换它。所以清单的 `metadata.files` 列出它（路径限定为 `kbx-mcp[.exe]`），kbx 在重启前校验签名后放到位。`~/.kbx/bin/kbx-mcp` 已安装且版本不一致时自动重新安装。
-- 时机：启动 15 秒后检查一次，之后每 24 小时检查一次，设置 → About 可以关闭。发现新版本只提示，用户点「Update and restart」后才下载、安装并重启。工具栏的云下载图标打开更新中心，有可更新的内容时变成「Update」按钮；更新中心分 kbx、MCP（已安装的 `kbx-mcp` 与本版本不一致时可更新）和更新日志三页，「Update all」先更新 kbx-mcp 再更新 kbx，更新过程中关闭弹窗不会中断。
-- 失败处理：替换前先确认安装目录可写（例如从只读的 dmg 里直接运行时会提示先移到 Applications）。新版本校验或启动失败时 updater 会还原旧版本，kbx 用重启前写下的 `update-pending.json` 在下次启动时提示「未安装」，并给出 updater 的日志路径。
+- 基于 Wails v3.1 自带的 `pkg/updater`（下载、校验、经辅助进程替换并重启、失败回滚），Theseus 只补发布清单、签名和附带文件，不引入新的直接依赖。
+- 更新源：最新正式 release 的 `theseus-update.json`（`releases/latest/download/`，草稿和预发布不会被看到）。格式是 Wails 的 update manifest（schema 1），由 `scripts/update-manifest` 生成。
+- 签名：每个更新包和附带文件都带 SHA-256 和对该摘要的 ed25519 签名。公钥编译进 Theseus（`internal/update/update_key.pub`），私钥只在 Actions secret `THESEUS_UPDATE_SIGNING_KEY` 里。配置了公钥后，没有签名的清单一律拒绝；没有公钥的构建和开发版不开放更新。
+- 更新包（每个平台都是 amd64、arm64 各一份，按运行中的 Theseus 的架构选）：macOS 是 `theseus-<ver>-macos-<arch>.app.zip`（`ditto --norsrc --noextattr`，否则 `._` 文件会破坏包签名），替换整个 .app，Resources 里的 theseus-mcp 随之更新；Linux 和 Windows 是只含可执行文件的 `-update.tar.gz` / `.zip`。deb / rpm 安装的副本不走应用内更新。
+- 附带文件：Linux 和 Windows 上 theseus-mcp 放在可执行文件旁边，updater 不会替换它。所以清单的 `metadata.files` 列出它（路径限定为 `theseus-mcp[.exe]`），Theseus 在重启前校验签名后放到位。`~/.theseus/bin/theseus-mcp` 已安装且版本不一致时自动重新安装。
+- 时机：启动 15 秒后检查一次，之后每 24 小时检查一次，设置 → About 可以关闭。发现新版本只提示，用户点「Update and restart」后才下载、安装并重启。工具栏的云下载图标打开更新中心，有可更新的内容时变成「Update」按钮；更新中心分 Theseus、MCP（已安装的 `theseus-mcp` 与本版本不一致时可更新）和更新日志三页，「Update all」先更新 theseus-mcp 再更新 Theseus，更新过程中关闭弹窗不会中断。
+- 失败处理：替换前先确认安装目录可写（例如从只读的 dmg 里直接运行时会提示先移到 Applications）。新版本校验或启动失败时 updater 会还原旧版本，Theseus 用重启前写下的 `update-pending.json` 在下次启动时提示「未安装」，并给出 updater 的日志路径。
 - macOS 用 ad-hoc 签名时，每个版本的代码签名都不同，更新后第一次读取钥匙串里的主密钥，系统可能会再问一次密码。用 Developer ID 签名则不会。
 
-开发：`wails3 dev` 读取 `build/config.yml` 的 `dev_mode`，经 `scripts/dev.sh` 生成绑定、构建 `bin/KBX`、启动 Vite；正式构建用 `scripts/build-gui.sh`（带 `production` 标签）。
+开发：`wails3 dev` 读取 `build/config.yml` 的 `dev_mode`，经 `scripts/dev.sh` 生成绑定、构建 `bin/Theseus`、启动 Vite；正式构建用 `scripts/build-gui.sh`（带 `production` 标签）。
 
 | 页面 | 内容 |
 |---|---|
@@ -460,7 +460,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
 | 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换；工作负载为全部 Pod 的日志） |
 | 概览 | 节点健康、CPU / 内存 requests 与 limits 占比、各类工作负载按状态计数、最近 Warning 事件；有 GPU 时显示申请量，可打开 GPU 页 |
-| MCP 设置 | 模式、允许的连接、工具白名单；`kbx-mcp` 安装状态；按所选 AI agent 显示完整的注册命令或配置，由用户执行 |
+| MCP 设置 | 模式、允许的连接、工具白名单；`theseus-mcp` 安装状态；按所选 AI agent 显示完整的注册命令或配置，由用户执行 |
 | 认证弹框 | ssh 的 askpass：密码、OTP、主机密钥确认 |
 
 ### 10.1 AI 对话（M12）
@@ -472,9 +472,9 @@ namespace / 资源类型命中限制 ──▶ DENIED
 | 模式 | 能做什么 |
 |---|---|
 | 计划 | 只读。所有连接都按只读处理，写工具一律拒绝；需要改动时给出命令或 YAML |
-| 执行 | 可以用 kbx-mcp 的四个写工具（apply / scale / rollout restart / delete），只限用户允许修改的连接（选「执行」时当场确认；在设置里关闭这个连接即收回），默认一个都没有；生产连接始终只读 |
+| 执行 | 可以用 theseus-mcp 的四个写工具（apply / scale / rollout restart / delete），只限用户允许修改的连接（选「执行」时当场确认；在设置里关闭这个连接即收回），默认一个都没有；生产连接始终只读 |
 
-执行模式下每次修改都要用户确认：kbx 先用同样的参数做一次 dry run，把目标和 diff 显示在对话里，用户点「执行」才真正写入；dry run 失败就直接把错误还给模型，不打扰用户。拒绝和停止回答都视为不执行；切换对话不影响，它会继续等待，历史按钮上有提示。确认在 kbx 的工具入口（`chatTools.write`）完成，模型服务 API 和本机 CLI 都绕不过去。
+执行模式下每次修改都要用户确认：Theseus 先用同样的参数做一次 dry run，把目标和 diff 显示在对话里，用户点「执行」才真正写入；dry run 失败就直接把错误还给模型，不打扰用户。拒绝和停止回答都视为不执行；切换对话不影响，它会继续等待，历史按钮上有提示。确认在 Theseus 的工具入口（`chatTools.write`）完成，模型服务 API 和本机 CLI 都绕不过去。
 
 **输入框**
 - `@` 引用对象（只列出对话有权读的，当前打开的对象排第一），`/` 选常用问题（填入后可以再改）。
@@ -486,11 +486,11 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 **多个对话**：最多 4 个同时回答，每个有自己的工具会话。计划和执行模式各用一套工具服务，互不影响。内存里保留最近 8 个空闲对话的模型会话，其余从保存的记录恢复。事件带序号（`ChatEvent.Seq`），切换对话时先取快照再接后续事件，不重复也不遗漏。
 
-**历史**：对话存到数据目录的 `chats/<id>`，用主密钥加密（AES-GCM，和凭据同一套），因为里面有从集群读到的内容和附件；没有钥匙串时不保存。可以搜索、置顶、重命名、重新打开、删除、导出成 Markdown（明文，权限 0600），也可以设置启动时打开最近的对话。kbx 的记录是唯一依据：模型会话重新开始时（重启、换模型服务、编辑消息，以及本机 CLI 的每条消息），kbx 把之前双方的文字、用过哪些工具、最近两次回答的工具结果（每个截到 4 KB，总共 60 KB）告诉模型。
+**历史**：对话存到数据目录的 `chats/<id>`，用主密钥加密（AES-GCM，和凭据同一套），因为里面有从集群读到的内容和附件；没有钥匙串时不保存。可以搜索、置顶、重命名、重新打开、删除、导出成 Markdown（明文，权限 0600），也可以设置启动时打开最近的对话。Theseus 的记录是唯一依据：模型会话重新开始时（重启、换模型服务、编辑消息，以及本机 CLI 的每条消息），Theseus 把之前双方的文字、用过哪些工具、最近两次回答的工具结果（每个截到 4 KB，总共 60 KB）告诉模型。
 
 **上下文压缩**（API）：历史快超出模型的上下文窗口，或服务报告超长时，让模型把较早的部分总结成摘要，最近的部分保留原文；用户看到的内容不变，对话里会标出。窗口大小取设置值，否则向服务查询（Anthropic 的模型接口，vLLM 的 `max_model_len`），都没有时按 Anthropic 200k、OpenAI 兼容 128k 估计。
 
-**Skills 和提示模板**：模板是用户自己写的规则，选中后随消息发送。Skills 来自 `~/.agents/skills` 和可选的另一个目录，只在使用 API 时可用：模型先看到名字和说明，需要时用 `use_skill` / `read_skill_file` 读取内容；kbx 只读文件、不运行脚本，路径出不了该 Skill 的目录。
+**Skills 和提示模板**：模板是用户自己写的规则，选中后随消息发送。Skills 来自 `~/.agents/skills` 和可选的另一个目录，只在使用 API 时可用：模型先看到名字和说明，需要时用 `use_skill` / `read_skill_file` 读取内容；Theseus 只读文件、不运行脚本，路径出不了该 Skill 的目录。
 
 **前端**：用 assistant-ui 的外部状态运行时渲染消息、审批和 `@` `/` 菜单，对话状态仍由 Go 端的事件决定；没有接它的云服务，不会外联。
 
@@ -498,8 +498,8 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 | 类型 | 说明 |
 |---|---|
-| 本机 AI CLI | 自动发现 `claude`、`codex`、`agy`（Antigravity CLI）、`opencode`：先查 PATH，再查常见安装目录（从 Finder 启动的应用 PATH 很短）。用用户自己的登录，kbx 只启动未修改的程序，不读取、不转发凭据 |
-| Anthropic API | 官方 Go SDK；只用 kbx 里填的 key 和地址，忽略 `ANTHROPIC_*` 环境变量；默认模型 `claude-opus-5-5`。直连官方 API 且模型支持时，开启服务端 fallback（被安全分类器拒绝时换模型重答） |
+| 本机 AI CLI | 自动发现 `claude`、`codex`、`agy`（Antigravity CLI）、`opencode`：先查 PATH，再查常见安装目录（从 Finder 启动的应用 PATH 很短）。用用户自己的登录，Theseus 只启动未修改的程序，不读取、不转发凭据 |
+| Anthropic API | 官方 Go SDK；只用 Theseus 里填的 key 和地址，忽略 `ANTHROPIC_*` 环境变量；默认模型 `claude-opus-5-5`。直连官方 API 且模型支持时，开启服务端 fallback（被安全分类器拒绝时换模型重答） |
 | OpenAI 兼容接口 | chat completions 流式接口，用标准库实现；vLLM、SGLang、Ollama 等，模型必须支持工具调用 |
 
 API 可以配置多套，每套有名称、地址、key、模型、推理强度、代理、附加请求头、是否跳过 TLS 校验、上下文窗口和输出上限；保存前可以测试。发现的 CLI 也在同一个列表里，可以指定程序路径和环境变量。步数上限（默认 40）和重试次数（默认 2）对所有 API 生效。
@@ -509,20 +509,20 @@ API 可以配置多套，每套有名称、地址、key、模型、推理强度�
 API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json`，不回传前端。
 
 **工具与权限**
-- 工具就是 kbx-mcp 的工具（`internal/mcpserver`），在 GUI 进程内运行；权限是对话自己的一份（`config.json` 的 `chat`：允许的连接、namespace、禁止的资源、Secret 打码），与 MCP 访问互相独立，默认一个连接都不开放，每次调用都重新读取。
+- 工具就是 theseus-mcp 的工具（`internal/mcpserver`），在 GUI 进程内运行；权限是对话自己的一份（`config.json` 的 `chat`：允许的连接、namespace、禁止的资源、Secret 打码），与 MCP 访问互相独立，默认一个连接都不开放，每次调用都重新读取。
 - 没有任何连接允许修改时，写工具根本不注册。
 - 界面上选中的连接只有开放给对话时，才会把名字告诉模型。
 - 每次工具调用都显示在回答里，可展开看参数和实际发给模型的内容。
 - 系统提示词可改，可恢复默认，对新对话生效；它不承担任何限制，限制都在工具和权限里。
 - 模型的回答按不可信内容处理：不渲染 HTML，不加载图片，链接只允许 http(s) 且在浏览器里打开。
 
-**本机 AI CLI 的接法**：每条消息以无界面模式运行一次 CLI，不留会话（claude `--no-session-persistence`，codex `--ephemeral`，opencode 用内存数据库；agy 没有这样的选项，会留下自己的记录），之前的内容由 kbx 放进消息；工具通过只监听 127.0.0.1 的 MCP 端点提供，每个对话一个随机 token。工作目录是每个对话一个的私有空目录，对话结束即删除；用户设置的环境变量不能覆盖限制用的那些；停止时结束整个进程组。工具超时设为 1 小时，因为写操作要等用户确认。CLI 自带的工具都要关掉，否则就绕过了 kbx 的权限：
+**本机 AI CLI 的接法**：每条消息以无界面模式运行一次 CLI，不留会话（claude `--no-session-persistence`，codex `--ephemeral`，opencode 用内存数据库；agy 没有这样的选项，会留下自己的记录），之前的内容由 Theseus 放进消息；工具通过只监听 127.0.0.1 的 MCP 端点提供，每个对话一个随机 token。工作目录是每个对话一个的私有空目录，对话结束即删除；用户设置的环境变量不能覆盖限制用的那些；停止时结束整个进程组。工具超时设为 1 小时，因为写操作要等用户确认。CLI 自带的工具都要关掉，否则就绕过了 Theseus 的权限：
 
-| CLI | 怎样限制到只剩 kbx 的工具 | 验证（2026-12-18） |
+| CLI | 怎样限制到只剩 Theseus 的工具 | 验证（2026-12-18） |
 |---|---|---|
 | claude 2.1.345 | `--restricted --tools= --strict-mcp-config`（`--safe-mode` 会连 `--mcp-config` 一起忽略，不能用） | 真实账号，两轮对话，图片 |
 | codex 0.179.0 | `--ignore-user-config --ignore-rules`，只读沙箱，逐个关闭带工具的 feature | 真实 CLI + 模拟模型服务：发给模型的工具里没有命令和文件类；图片和推理强度能送达 |
-| opencode 1.19.6 | 自定义 agent，权限 `* = deny`、`kbx_* = allow`，`--pure` | 同上；用户配置为全部放行且带其他 MCP 时仍然有效 |
+| opencode 1.19.6 | 自定义 agent，权限 `* = deny`、`theseus_* = allow`，`--pure` | 同上；用户配置为全部放行且带其他 MCP 时仍然有效 |
 | agy 1.6.0 | 仅本次有效的 `--settings`：deny 命令、文件、网页，`toolPermission=request-review`，`agentMode` 不用 auto。自带工具仍会列给模型，但执行时被拒绝 | 真实 CLI + 模拟 Gemini 端点：命令、读写文件、`run_workflow`、其他 MCP 都被拒绝 |
 
 因此用户在这些 CLI 配置文件里写的网关、自定义模型供应商，claude 和 codex 不会读取。升级 CLI 后参数可能变化，需要按上表重新验证。
@@ -537,14 +537,14 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 | # | 决策 | 结论 |
 |---|---|---|
-| D1 | 项目名 | `kbx` |
+| D1 | 项目名 | `theseus` |
 | D4 | 配置存储 | JSON 文件 |
 | D5 | 导出给 kubectl | 不做 |
 | D6 | describe 实现 | 自己组合「对象 + 事件」 |
 | D7 | MCP 审计日志 | v1 不做 |
 | D8 | 前端框架 | React + TS |
-| D9 | Go module | `github.com/fqix/kbx` |
-| D10 | `kbx-mcp` 是否运行 exec 凭据插件 | 支持（direct 模式） |
+| D9 | Go module | `github.com/fqix/theseus` |
+| D10 | `theseus-mcp` 是否运行 exec 凭据插件 | 支持（direct 模式） |
 | D14 | 接入方式 | 去掉通用隧道链；`direct` / `ssh-tunnel` / `ssh-kubectl` 三种模式（2026-12-18 加入 `ssh-tunnel`，去掉 Teleport 的 `tsh-remote` 和要在远端运行 agent 的 `ssh-remote`；同日加入只读的 `ssh-kubectl`，它不用在远端安装任何东西） |
 | D15 | SSH 实现 | 调用系统 `ssh` |
 | D18 | AI 对话能否修改集群 | 计划 / 执行两种模式，执行模式下每次修改都由用户确认（2026-12-18） |
@@ -552,8 +552,9 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | D20 | AI 对话由谁回答 | Anthropic API、OpenAI 兼容接口、自动发现的本机 AI CLI（2026-12-18） |
 | D21 | AI 对话的前端 | 集成 assistant-ui，不用它的云服务（2026-12-18） |
 | D22 | AI 对话对齐 DBX 的范围 | 附件、多对话同时运行、Skills 都做；不加更多 CLI，不做低风险写操作自动执行（与 D18 冲突）（2026-12-18） |
-| D23 | 登录失效怎么办 | 每个连接可设连接命令和断开命令，kbx 不内置任何登录方式（2026-12-18） |
+| D23 | 登录失效怎么办 | 每个连接可设连接命令和断开命令，Theseus 不内置任何登录方式（2026-12-18） |
 | D24 | Pod 文件传输 | 在 GUI 内上传 / 下载，容器一侧可以浏览目录（2026-12-19 加）；生产连接两个方向都拒绝；只有单个文件能续传（2026-12-18） |
+| D25 | 项目名 | Theseus，原名 kbx；全部改名，不兼容旧版的数据目录、钥匙串、更新清单、MCP 工具名和插件清单（2026-12-20） |
 
 作废：D2（MCP 专用凭据，2026-12-18 去掉，改为给连接用只读的 kubeconfig）、D3（ProxyCommand 白名单，改由 ssh 配置负责）、D12（Windows ssh-agent 命名管道，改由系统 ssh 负责）、D16（远端集群凭据）和 D17（agent 分发），两项随 `ssh-remote` 去掉。
 
@@ -561,7 +562,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 | # | 问题 | 默认（建议） | 备选 |
 |---|---|---|---|
-| D11 | Linux 没有 Secret Service 时 | 报 `KBX_KEYRING_ACCESS_FAILED`，不降级 | 允许 `KBX_MASTER_KEY_FILE` 指向 0600 密钥文件 |
+| D11 | Linux 没有 Secret Service 时 | 报 `THESEUS_KEYRING_ACCESS_FAILED`，不降级 | 允许 `THESEUS_MASTER_KEY_FILE` 指向 0600 密钥文件 |
 | D13 | macOS 主密钥隔离 | M1 用 go-keyring（经 `security` 工具） | M5 打包签名时改原生 Keychain API（cgo，新依赖） |
 
 ---
@@ -576,9 +577,9 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | ssh 参数 | 表驱动测试：ssh 在交互与非交互下生成的命令行 |
 | 跨平台 | `GOOS=darwin/windows/linux` × `GOARCH=amd64/arm64` 交叉编译；Linux 单元测试在 podman 的 golang 容器里跑；Windows 只验证编译 |
 | 集成（`-tags integration`） | podman 跑一个 openssh-server 容器，加入 kind 的网络作为「跳板机」；本机用真实 `ssh` 经它的端口转发访问 API server，读、写、终端、MCP 和 AI 对话都在 direct 和 ssh-tunnel 两种连接上各跑一遍 |
-| ssh-tunnel | 单元测试用假的 ssh 覆盖重启、出错和随 kbx 退出；集成测试用真实 sshd 覆盖 exec、port-forward、Helm、ControlMaster 和断线恢复 |
+| ssh-tunnel | 单元测试用假的 ssh 覆盖重启、出错和随 Theseus 退出；集成测试用真实 sshd 覆盖 exec、port-forward、Helm、ControlMaster 和断线恢复 |
 | 集成环境里的观测组件 | `test/integration/run.sh` 第 2 步在 kind 里装 metrics-server（`--kubelet-insecure-tls`）和精简版 Prometheus（prometheus-community chart，只留 server），已装则跳过；helm 用临时的空仓库配置，不碰用户自己的。kind 上 cAdvisor 指标的节点名在 `instance` 标签 |
-| 老版本与多节点 | `TestOldCluster` 需要设置 `KBX_IT_OLD_KUBECONFIG` / `KBX_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
+| 老版本与多节点 | `TestOldCluster` 需要设置 `THESEUS_IT_OLD_KUBECONFIG` / `THESEUS_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
 | Pod 文件传输 | `internal/podfile` 单元测试覆盖路径穿越、链接逃逸、归档截断；`internal/service` 用本机的 sh 和 tar 代替容器，覆盖只读拒绝、冲突、续传、截断、取消、断开和退出；集成测试在 direct 和 ssh-tunnel 上对 BusyBox、GNU、没有 tar 和 distroless 的容器跑 |
 | 插件 | `internal/plugin` 单元测试编译示例插件，走完整协议（面板、回调 kube.list、写动作只在确认期间可写、只读连接拒绝、权限外资源拒绝、命令、重启）；集成测试在 kind 上安装、批准、渲染、执行写动作、生产连接拒绝 |
 
@@ -590,17 +591,17 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 | 里程碑 | 内容 | 完成标准 |
 |---|---|---|
-| M1 core | model、secret、store、kubeimport、cluster（direct）、remote + kbx-agent（ssh-remote） | 单元测试通过（macOS + Linux 容器）；六个平台组合交叉编译通过；集成测试经 ssh-remote 列出 kind 的 namespaces |
-| M2 kbx-mcp | §8 工具、§9 策略、净化 | 集成测试覆盖全部工具与拒绝路径；Claude Code 里实际调通 |
+| M1 core | model、secret、store、kubeimport、cluster（direct）、remote + theseus-agent（ssh-remote） | 单元测试通过（macOS + Linux 容器）；六个平台组合交叉编译通过；集成测试经 ssh-remote 列出 kind 的 namespaces |
+| M2 theseus-mcp | §8 工具、§9 策略、净化 | 集成测试覆盖全部工具与拒绝路径；Claude Code 里实际调通 |
 | M3 GUI 骨架 | 连接（三种模式）、远端选择、askpass、MCP 设置 | 能在 GUI 里导入、测试、开放给 MCP |
 | M4 资源浏览 | 资源树、Table、YAML、事件、日志 | 对 kind 和一个远端模式的集群走查通过 |
-| M5 分发 | 发布流程（agent 构建、sha256、GitHub Release）、`kbx-mcp` 安装、打包 | 新机器按文档能装起来，远端能自动下载 agent |
+| M5 分发 | 发布流程（agent 构建、sha256、GitHub Release）、`theseus-mcp` 安装、打包 | 新机器按文档能装起来，远端能自动下载 agent |
 | M6 写操作 | MCP：apply / scale / restart / delete（dry-run + diff）；GUI：编辑、Apply YAML、扩缩容、重启、删除 | 集成测试覆盖 direct / ssh-remote 的写操作和拒绝路径；exec / port-forward 未做 |
 | M7 详情与概览 | 右侧详情抽屉（按 kind 的详情、关联对象）、集群 / namespace 概览页、列表状态着色 | 集成测试覆盖 direct / ssh-remote 的 Object / Related / Overview；GUI 走查 |
 | M9 对齐 Lens | 节点 cordon / drain / shell、attach、CronJob 触发与暂停、日志增强、按权限隐藏、命令面板、资源模板、kubeconfig 同步、Prometheus 曲线、本地认证代理 + Helm 写操作（helm 命令）、本地 kubectl 终端、配色主题 | 集成测试覆盖 direct / ssh-remote；GUI 未走查 |
-| M10 插件与收尾 | 插件系统（方案 A，GUI）、示例插件、kbx-mcp 的 `kbx_helm_releases` / `kbx_metrics`、Helm / Prometheus 读取逻辑抽成 `internal/helm`、`internal/prom` 供 GUI 和 MCP 共用 | 单元测试含插件协议全流程；集成测试在装了 metrics-server 和 Prometheus 的 kind 上覆盖插件、MCP 新工具、实时用量和历史曲线；另在临时 1.29 双节点集群上测 SPDY 回退和 drain |
+| M10 插件与收尾 | 插件系统（方案 A，GUI）、示例插件、theseus-mcp 的 `theseus_helm_releases` / `theseus_metrics`、Helm / Prometheus 读取逻辑抽成 `internal/helm`、`internal/prom` 供 GUI 和 MCP 共用 | 单元测试含插件协议全流程；集成测试在装了 metrics-server 和 Prometheus 的 kind 上覆盖插件、MCP 新工具、实时用量和历史曲线；另在临时 1.29 双节点集群上测 SPDY 回退和 drain |
 | M8 完善 | 其余资源详情、列表交互（排序 / 多 namespace / 右键菜单 / 批量删除）、metrics-server 实时用量、exec 终端与 port-forward（agent 协议 v2）、Helm release 只读浏览 | 集成测试覆盖 direct / ssh-remote 的 exec、port-forward、用量、Helm；GUI 未走查 |
-| M11 应用内更新 | Wails updater + 签名清单、发布流程生成更新包和 `kbx-update.json`、Linux / Windows 附带文件、About 页与工具栏提示 | 单元测试覆盖签名、防篡改、换钥、附带文件；用最小程序在 macOS（.app.zip）和 Linux 容器（tar.gz）上实测替换并重启；kbx 本体的 GUI 升级和 Windows 未实测 |
+| M11 应用内更新 | Wails updater + 签名清单、发布流程生成更新包和 `theseus-update.json`、Linux / Windows 附带文件、About 页与工具栏提示 | 单元测试覆盖签名、防篡改、换钥、附带文件；用最小程序在 macOS（.app.zip）和 Linux 容器（tar.gz）上实测替换并重启；Theseus 本体的 GUI 升级和 Windows 未实测 |
 | M12 AI 对话 | 右侧对话面板、计划 / 执行模式、两种模型服务 API、四个本机 AI CLI、独立权限、可改的系统提示词、加密历史、附件、并行对话、上下文压缩、Skills（§10.1） | 单元测试覆盖工具循环、停止、报错、重试、压缩、确认、权限、并行、历史、附件、Skills 和 CLI 参数；集成测试覆盖 direct / ssh-remote 的读、计划模式拒绝、拒绝和确认修改、生产只读；界面用真实 claude 对 kind 走查；codex、opencode、agy 见 §10.1；Anthropic API 未用真实 key 实测，Windows 未实测 |
 
 ---
@@ -620,8 +621,8 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | `gorilla/websocket`、`moby/spdystream`、`k8s.io/streaming`（indirect） | 见 go.mod | client-go 的 remotecommand / portforward 自带的依赖 | M8 |
 | `github.com/modelcontextprotocol/go-sdk` | v1.9.1 | MCP server | M2 |
 | 前端：@assistant-ui/react 0.15（带入 zustand、zod、assistant-stream 等 17 个包，均为 MIT） | 见 frontend/package-lock.json | AI 对话的消息和输入框 | M12 |
-| `k8s.io/metrics` | v0.38.0 | `kbx_top` | M2 |
-| `github.com/anthropics/anthropic-sdk-go/v2` | v2.24.0 | AI 对话的 Anthropic API；只有 GUI 引入，kbx-mcp 不依赖 | M12 |
+| `k8s.io/metrics` | v0.38.0 | `theseus_top` | M2 |
+| `github.com/anthropics/anthropic-sdk-go/v2` | v2.24.0 | AI 对话的 Anthropic API；只有 GUI 引入，theseus-mcp 不依赖 | M12 |
 
 `golang.org/x/crypto` 不再需要（SSH 交给系统命令）。版本核实来源：`gh release list`、`go list -m`（2026-12-17）。
 

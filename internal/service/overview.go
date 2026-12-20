@@ -16,7 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/duration"
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/fqix/kbx/internal/kube"
+	"github.com/fqix/theseus/internal/kube"
 )
 
 // Overview summarizes a cluster, or one namespace of it, for the overview page.

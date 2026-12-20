@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fqix/kbx/internal/kube"
+	"github.com/fqix/theseus/internal/kube"
 )
 
 type fakeAPI struct {
@@ -103,7 +103,7 @@ func TestHost(t *testing.T) {
 		"status": map[string]any{"readyReplicas": 1},
 	}
 
-	// a panel, built with a kube.list call back to kbx
+	// a panel, built with a kube.list call back to Theseus
 	var panel struct {
 		Blocks []map[string]any `json:"blocks"`
 	}
@@ -114,7 +114,7 @@ func TestHost(t *testing.T) {
 		t.Fatalf("panel: %s", toJSON(panel.Blocks))
 	}
 
-	// a write action writes only while kbx runs it as one
+	// a write action writes only while Theseus runs it as one
 	act := map[string]any{"id": "mark-reviewed", "connection": "c1", "object": deploy}
 	if err := h.Call(ctx, m, "action.run", act, nil, "c1", false); err == nil || !strings.Contains(err.Error(), "only while an action") {
 		t.Fatalf("write outside an action: %v", err)
@@ -123,7 +123,7 @@ func TestHost(t *testing.T) {
 	if err := h.Call(ctx, m, "action.run", act, &res, "c1", true); err != nil || !strings.HasPrefix(res.Message, "Marked reviewed") {
 		t.Fatalf("action: %+v %v", res, err)
 	}
-	if len(api.patches) != 1 || !strings.HasPrefix(api.patches[0], "kbx-plugin-deployment-info apps/web ") || len(progress) != 2 {
+	if len(api.patches) != 1 || !strings.HasPrefix(api.patches[0], "theseus-plugin-deployment-info apps/web ") || len(progress) != 2 {
 		t.Fatalf("patches %v, progress %v", api.patches, progress)
 	}
 	api.readOnly = true

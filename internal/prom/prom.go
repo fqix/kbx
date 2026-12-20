@@ -168,7 +168,7 @@ func Queries(r Request) (map[string]string, error) {
 	return q, nil
 }
 
-// response is the part of a query_range answer kbx reads.
+// response is the part of a query_range answer Theseus reads.
 type response struct {
 	Status string `json:"status"`
 	Error  string `json:"error"`

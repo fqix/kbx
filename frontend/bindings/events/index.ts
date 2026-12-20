@@ -9,57 +9,57 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
- * Name of the custom event "kbx:askpass".
+ * Name of the custom event "theseus:askpass".
  */
-export const KbxAskpass = "kbx:askpass";
+export const TheseusAskpass = "theseus:askpass";
 
 /**
- * Name of the custom event "kbx:changed".
+ * Name of the custom event "theseus:changed".
  */
-export const KbxChanged = "kbx:changed";
+export const TheseusChanged = "theseus:changed";
 
 /**
- * Name of the custom event "kbx:chat".
+ * Name of the custom event "theseus:chat".
  */
-export const KbxChat = "kbx:chat";
+export const TheseusChat = "theseus:chat";
 
 /**
- * Name of the custom event "kbx:connections".
+ * Name of the custom event "theseus:connections".
  */
-export const KbxConnections = "kbx:connections";
+export const TheseusConnections = "theseus:connections";
 
 /**
- * Name of the custom event "kbx:forwards".
+ * Name of the custom event "theseus:forwards".
  */
-export const KbxForwards = "kbx:forwards";
+export const TheseusForwards = "theseus:forwards";
 
 /**
- * Name of the custom event "kbx:log".
+ * Name of the custom event "theseus:log".
  */
-export const KbxLog = "kbx:log";
+export const TheseusLog = "theseus:log";
 
 /**
- * Name of the custom event "kbx:plugin-progress".
+ * Name of the custom event "theseus:plugin-progress".
  */
-export const KbxPluginProgress = "kbx:plugin-progress";
+export const TheseusPluginProgress = "theseus:plugin-progress";
 
 /**
- * Name of the custom event "kbx:progress".
+ * Name of the custom event "theseus:progress".
  */
-export const KbxProgress = "kbx:progress";
+export const TheseusProgress = "theseus:progress";
 
 /**
- * Name of the custom event "kbx:term".
+ * Name of the custom event "theseus:term".
  */
-export const KbxTerm = "kbx:term";
+export const TheseusTerm = "theseus:term";
 
 /**
- * Name of the custom event "kbx:transfers".
+ * Name of the custom event "theseus:transfers".
  */
-export const KbxTransfers = "kbx:transfers";
+export const TheseusTransfers = "theseus:transfers";
 
 /**
- * Name of the custom event "kbx:update".
+ * Name of the custom event "theseus:update".
  */
-export const KbxUpdate = "kbx:update";
+export const TheseusUpdate = "theseus:update";
 

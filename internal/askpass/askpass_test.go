@@ -32,7 +32,7 @@ func answering(answer string, ok bool, seen *Request) *Broker {
 
 func TestRoundTrip(t *testing.T) {
 	var got Request
-	s, err := NewServer("/path/to/kbx", answering("s3cret", true, &got).Handle)
+	s, err := NewServer("/path/to/theseus", answering("s3cret", true, &got).Handle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,13 +48,13 @@ func TestRoundTrip(t *testing.T) {
 	if out.String() != "s3cret\n" || got.Kind != KindSecret || !strings.Contains(got.Prompt, "password") {
 		t.Fatalf("got answer %q for %+v", out.String(), got)
 	}
-	if os.Getenv("SSH_ASKPASS") != "/path/to/kbx" || os.Getenv("SSH_ASKPASS_REQUIRE") != "force" {
+	if os.Getenv("SSH_ASKPASS") != "/path/to/theseus" || os.Getenv("SSH_ASKPASS_REQUIRE") != "force" {
 		t.Fatal("ssh should be told to use the given executable as askpass")
 	}
 }
 
 func TestCancel(t *testing.T) {
-	s, err := NewServer("kbx", answering("", false, nil).Handle)
+	s, err := NewServer("theseus", answering("", false, nil).Handle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestKindOf(t *testing.T) {
 
 func TestWrongTokenIsIgnored(t *testing.T) {
 	called := false
-	s, err := NewServer("kbx", func(context.Context, Request) (string, bool) { called = true; return "x", true })
+	s, err := NewServer("theseus", func(context.Context, Request) (string, bool) { called = true; return "x", true })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestWrongTokenIsIgnored(t *testing.T) {
 }
 
 func TestCleanup(t *testing.T) {
-	s, err := NewServer("kbx", func(context.Context, Request) (string, bool) { return "", false })
+	s, err := NewServer("theseus", func(context.Context, Request) (string, bool) { return "", false })
 	if err != nil {
 		t.Fatal(err)
 	}

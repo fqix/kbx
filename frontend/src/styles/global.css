@@ -140,7 +140,7 @@
   --wails-draggable: no-drag;
 }
 
-.kbx-kbd {
+.theseus-kbd {
   @apply inline-flex h-4.5 min-w-4.5 items-center justify-center rounded border border-border/80 bg-muted/70 px-1 font-sans text-[10px] font-medium leading-none text-muted-foreground;
 }
 

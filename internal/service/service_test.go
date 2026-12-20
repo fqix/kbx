@@ -17,11 +17,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/store"
 )
 
 func newCore(t *testing.T, mod func(*Options)) (*Core, *store.Store) {
@@ -323,7 +323,7 @@ func TestMCPSettings(t *testing.T) {
 	conns := NewConnectionService(core)
 	id, _ := conns.Save(SaveInput{Connection: direct("dev", model.AuthToken), Token: "x"})
 	svc := NewMCPService(core)
-	if err := svc.SaveSettings(model.MCPPolicy{AllowedTools: []string{"kbx_rm_rf"}}); err == nil {
+	if err := svc.SaveSettings(model.MCPPolicy{AllowedTools: []string{"theseus_rm_rf"}}); err == nil {
 		t.Fatal("unknown tools should be rejected")
 	}
 	if err := svc.SaveSettings(model.MCPPolicy{AllowedConnections: []string{"nope"}}); err == nil {
@@ -354,7 +354,7 @@ func TestMCPStatus(t *testing.T) {
 	})
 	svc := NewMCPService(core)
 	st := svc.Status()
-	if st.Installed || len(st.Clients) == 0 || !strings.HasPrefix(st.Clients[0].Command, "claude mcp add --scope user kbx -- ") {
+	if st.Installed || len(st.Clients) == 0 || !strings.HasPrefix(st.Clients[0].Command, "claude mcp add --scope user theseus -- ") {
 		t.Fatalf("not installed yet: %+v", st)
 	}
 	if err := os.MkdirAll(filepath.Dir(st.Path), 0o755); err != nil {
@@ -384,18 +384,18 @@ func TestMCPClients(t *testing.T) {
 		return m
 	}
 	for _, c := range []struct{ path, goos, id, want string }{
-		{"/h/.kbx/bin/kbx-mcp", "darwin", "claude-code", "claude mcp add --scope user kbx -- /h/.kbx/bin/kbx-mcp"},
-		{"/h/.kbx/bin/kbx-mcp", "darwin", "codex", "codex mcp add kbx -- /h/.kbx/bin/kbx-mcp"},
-		{"/h/.kbx/bin/kbx-mcp", "darwin", "gemini-cli", "gemini mcp add --scope user kbx /h/.kbx/bin/kbx-mcp"},
-		{"/h/.kbx/bin/kbx-mcp", "darwin", "vscode", `code --add-mcp '{"name":"kbx","command":"/h/.kbx/bin/kbx-mcp"}'`},
-		{"/h/.kbx/bin/kbx-mcp", "darwin", "copilot-cli", "copilot mcp add kbx -- /h/.kbx/bin/kbx-mcp"},
-		{"/h/.kbx/bin/kbx-mcp", "darwin", "opencode", "opencode mcp add kbx -- /h/.kbx/bin/kbx-mcp"},
-		{"/h/.kbx/bin/kbx-mcp", "darwin", "qwen-code", "qwen mcp add --scope user kbx /h/.kbx/bin/kbx-mcp"},
-		{"/h/it's me/kbx-mcp", "linux", "codex", `codex mcp add kbx -- '/h/it'\''s me/kbx-mcp'`},
-		{`C:\Users\A B\kbx-mcp.exe`, "windows", "codex", `codex mcp add kbx -- "C:\Users\A B\kbx-mcp.exe"`},
-		{"/h/a&b/kbx-mcp", "darwin", "codex", "codex mcp add kbx -- '/h/a&b/kbx-mcp'"},
-		{`C:\k\kbx-mcp.exe`, "windows", "codex", `codex mcp add kbx -- C:\k\kbx-mcp.exe`},
-		{`C:\k\kbx-mcp.exe`, "windows", "vscode", ""}, // PowerShell and cmd.exe quote JSON differently
+		{"/h/.theseus/bin/theseus-mcp", "darwin", "claude-code", "claude mcp add --scope user theseus -- /h/.theseus/bin/theseus-mcp"},
+		{"/h/.theseus/bin/theseus-mcp", "darwin", "codex", "codex mcp add theseus -- /h/.theseus/bin/theseus-mcp"},
+		{"/h/.theseus/bin/theseus-mcp", "darwin", "gemini-cli", "gemini mcp add --scope user theseus /h/.theseus/bin/theseus-mcp"},
+		{"/h/.theseus/bin/theseus-mcp", "darwin", "vscode", `code --add-mcp '{"name":"theseus","command":"/h/.theseus/bin/theseus-mcp"}'`},
+		{"/h/.theseus/bin/theseus-mcp", "darwin", "copilot-cli", "copilot mcp add theseus -- /h/.theseus/bin/theseus-mcp"},
+		{"/h/.theseus/bin/theseus-mcp", "darwin", "opencode", "opencode mcp add theseus -- /h/.theseus/bin/theseus-mcp"},
+		{"/h/.theseus/bin/theseus-mcp", "darwin", "qwen-code", "qwen mcp add --scope user theseus /h/.theseus/bin/theseus-mcp"},
+		{"/h/it's me/theseus-mcp", "linux", "codex", `codex mcp add theseus -- '/h/it'\''s me/theseus-mcp'`},
+		{`C:\Users\A B\theseus-mcp.exe`, "windows", "codex", `codex mcp add theseus -- "C:\Users\A B\theseus-mcp.exe"`},
+		{"/h/a&b/theseus-mcp", "darwin", "codex", "codex mcp add theseus -- '/h/a&b/theseus-mcp'"},
+		{`C:\k\theseus-mcp.exe`, "windows", "codex", `codex mcp add theseus -- C:\k\theseus-mcp.exe`},
+		{`C:\k\theseus-mcp.exe`, "windows", "vscode", ""}, // PowerShell and cmd.exe quote JSON differently
 	} {
 		if got := byID(c.path, c.goos)[c.id].Command; got != c.want {
 			t.Errorf("%s on %s:\n got %s\nwant %s", c.id, c.goos, got, c.want)
@@ -403,8 +403,8 @@ func TestMCPClients(t *testing.T) {
 	}
 	for id, key := range map[string]string{"cursor": "mcpServers", "vscode": "servers", "other": "mcpServers"} {
 		var cfg map[string]map[string]struct{ Command string }
-		c := byID(`C:\k\kbx-mcp.exe`, "windows")[id]
-		if err := json.Unmarshal([]byte(c.Config), &cfg); err != nil || cfg[key]["kbx"].Command != `C:\k\kbx-mcp.exe` {
+		c := byID(`C:\k\theseus-mcp.exe`, "windows")[id]
+		if err := json.Unmarshal([]byte(c.Config), &cfg); err != nil || cfg[key]["theseus"].Command != `C:\k\theseus-mcp.exe` {
 			t.Errorf("%s config: %v %s", id, err, c.Config)
 		}
 	}
@@ -597,12 +597,12 @@ func TestInstall(t *testing.T) {
 	})
 	svc := NewMCPService(core)
 	if st := svc.Status(); st.CanInstall {
-		t.Fatal("without a bundled kbx-mcp, install should not be offered")
+		t.Fatal("without a bundled theseus-mcp, install should not be offered")
 	}
 	if _, err := svc.Install(); err == nil {
-		t.Fatal("install without a bundled kbx-mcp should fail")
+		t.Fatal("install without a bundled theseus-mcp should fail")
 	}
-	os.WriteFile(filepath.Join(bundle, exeName("kbx-mcp")), []byte("new-binary"), 0o755)
+	os.WriteFile(filepath.Join(bundle, exeName("theseus-mcp")), []byte("new-binary"), 0o755)
 	home := core.opts.Home
 
 	st, err := svc.Install()
@@ -612,9 +612,9 @@ func TestInstall(t *testing.T) {
 	if !st.Installed || !st.CanInstall || st.Version != "v1" {
 		t.Fatalf("status after install: %+v", st)
 	}
-	bin, _ := os.ReadFile(filepath.Join(home, ".kbx", "bin", exeName("kbx-mcp")))
-	fi, _ := os.Stat(filepath.Join(home, ".kbx", "bin", exeName("kbx-mcp")))
+	bin, _ := os.ReadFile(filepath.Join(home, ".theseus", "bin", exeName("theseus-mcp")))
+	fi, _ := os.Stat(filepath.Join(home, ".theseus", "bin", exeName("theseus-mcp")))
 	if string(bin) != "new-binary" || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755) {
-		t.Fatalf("kbx-mcp not installed correctly: %q %v", bin, fi.Mode())
+		t.Fatalf("theseus-mcp not installed correctly: %q %v", bin, fi.Mode())
 	}
 }

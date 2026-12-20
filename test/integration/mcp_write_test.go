@@ -12,12 +12,12 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/store"
 )
 
-const writeNS = "kbx-it-mcp-write"
+const writeNS = "theseus-it-mcp-write"
 
 func TestMCPWrite(t *testing.T) {
 	kc := hostClient(t)
@@ -34,7 +34,7 @@ func TestMCPWrite(t *testing.T) {
 		cfg.MCP.AllowedConnections = append(cfg.MCP.AllowedConnections, "p")
 	})
 
-	mustOK(t, cs, "kbx_apply", map[string]any{"connection": "kind-direct", "manifest": "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: " + writeNS + "\n"}, "Namespace/"+writeNS+": created")
+	mustOK(t, cs, "theseus_apply", map[string]any{"connection": "kind-direct", "manifest": "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: " + writeNS + "\n"}, "Namespace/"+writeNS+": created")
 
 	for _, conn := range []string{"kind-direct", "kind-ssh"} {
 		t.Run(conn, func(t *testing.T) {
@@ -63,11 +63,11 @@ data: {a: "1"}
 				return m
 			}
 
-			mustOK(t, cs, "kbx_apply", args("manifest", manifest, "dry_run", true), "Deployment/"+name+" in "+writeNS+": created (dry run", "+  replicas: 1")
+			mustOK(t, cs, "theseus_apply", args("manifest", manifest, "dry_run", true), "Deployment/"+name+" in "+writeNS+": created (dry run", "+  replicas: 1")
 			if _, err := kc.AppsV1().Deployments(writeNS).Get(ctx, name, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
 				t.Fatalf("dry run should store nothing: %v", err)
 			}
-			mustOK(t, cs, "kbx_apply", args("manifest", manifest), "Deployment/"+name+" in "+writeNS+": created", "ConfigMap/"+name+" in "+writeNS+": created")
+			mustOK(t, cs, "theseus_apply", args("manifest", manifest), "Deployment/"+name+" in "+writeNS+": created", "ConfigMap/"+name+" in "+writeNS+": created")
 			// the deployment controller adds its revision annotation a moment later, which would show as a change
 			for i := 0; ; i++ {
 				d, err := kc.AppsV1().Deployments(writeNS).Get(ctx, name, metav1.GetOptions{})
@@ -79,51 +79,51 @@ data: {a: "1"}
 				}
 				time.Sleep(100 * time.Millisecond)
 			}
-			mustOK(t, cs, "kbx_apply", args("manifest", manifest), "Deployment/"+name+" in "+writeNS+": unchanged", "ConfigMap/"+name+" in "+writeNS+": unchanged")
-			mustOK(t, cs, "kbx_apply", args("manifest", strings.Replace(manifest, `a: "1"`, `a: "2"`, 1)), "ConfigMap/"+name+" in "+writeNS+": configured", `-  a: "1"`, `+  a: "2"`)
+			mustOK(t, cs, "theseus_apply", args("manifest", manifest), "Deployment/"+name+" in "+writeNS+": unchanged", "ConfigMap/"+name+" in "+writeNS+": unchanged")
+			mustOK(t, cs, "theseus_apply", args("manifest", strings.Replace(manifest, `a: "1"`, `a: "2"`, 1)), "ConfigMap/"+name+" in "+writeNS+": configured", `-  a: "1"`, `+  a: "2"`)
 
-			mustOK(t, cs, "kbx_scale", args("name", name, "replicas", 2), "scaled", "+spec.replicas: 2")
+			mustOK(t, cs, "theseus_scale", args("name", name, "replicas", 2), "scaled", "+spec.replicas: 2")
 			if d, _ := kc.AppsV1().Deployments(writeNS).Get(ctx, name, metav1.GetOptions{}); d == nil || *d.Spec.Replicas != 2 {
 				t.Fatal("scale did not take effect")
 			}
-			mustOK(t, cs, "kbx_scale", args("name", name, "replicas", 0, "dry_run", true), "dry run")
+			mustOK(t, cs, "theseus_scale", args("name", name, "replicas", 0, "dry_run", true), "dry run")
 			if d, _ := kc.AppsV1().Deployments(writeNS).Get(ctx, name, metav1.GetOptions{}); *d.Spec.Replicas != 2 {
 				t.Fatal("a dry-run scale changed replicas")
 			}
-			mustOK(t, cs, "kbx_rollout_restart", args("resource", "deploy", "name", name), "restarted")
+			mustOK(t, cs, "theseus_rollout_restart", args("resource", "deploy", "name", name), "restarted")
 			if d, _ := kc.AppsV1().Deployments(writeNS).Get(ctx, name, metav1.GetOptions{}); d.Spec.Template.Annotations["kubectl.kubernetes.io/restartedAt"] == "" {
 				t.Fatal("restart did not set the annotation")
 			}
-			mustErr(t, cs, "kbx_rollout_restart", args("resource", "configmaps", "name", name), "cannot be restarted")
+			mustErr(t, cs, "theseus_rollout_restart", args("resource", "configmaps", "name", name), "cannot be restarted")
 
 			secret := fmt.Sprintf("apiVersion: v1\nkind: Secret\nmetadata: {name: %s}\nstringData: {password: hunter2-%s}\n", name, conn)
-			out := mustOK(t, cs, "kbx_apply", args("manifest", secret), "Secret/"+name)
+			out := mustOK(t, cs, "theseus_apply", args("manifest", secret), "Secret/"+name)
 			if strings.Contains(out, "hunter2") {
 				t.Fatalf("secret value leaked in the diff:\n%s", out)
 			}
 
-			mustOK(t, cs, "kbx_delete", args("resource", "configmaps", "name", name, "dry_run", true), "deleted (dry run")
-			mustOK(t, cs, "kbx_delete", args("resource", "configmaps", "name", name), "ConfigMap/"+name+" in "+writeNS+": deleted")
+			mustOK(t, cs, "theseus_delete", args("resource", "configmaps", "name", name, "dry_run", true), "deleted (dry run")
+			mustOK(t, cs, "theseus_delete", args("resource", "configmaps", "name", name), "ConfigMap/"+name+" in "+writeNS+": deleted")
 			if _, err := kc.CoreV1().ConfigMaps(writeNS).Get(ctx, name, metav1.GetOptions{}); !apierrors.IsNotFound(err) {
 				t.Fatalf("configmap should be gone: %v", err)
 			}
-			mustErr(t, cs, "kbx_delete", args("name", name), `missing properties: ["resource"]`)
+			mustErr(t, cs, "theseus_delete", args("name", name), `missing properties: ["resource"]`)
 		})
 	}
 
 	// policy limits
 	cm := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n"
-	mustErr(t, cs, "kbx_apply", map[string]any{"connection": "kind-prod", "namespace": writeNS, "manifest": cm}, "KBX_READ_ONLY")
-	mustErr(t, cs, "kbx_delete", map[string]any{"connection": "kind-prod", "namespace": writeNS, "resource": "deploy", "name": "web-ssh"}, "production")
-	mustErr(t, cs, "kbx_apply", map[string]any{"connection": "kind-limited", "namespace": writeNS, "manifest": "apiVersion: v1\nkind: Secret\nmetadata: {name: x}\n"}, "may not access namespace")
-	mustErr(t, cs, "kbx_apply", map[string]any{"connection": "kind-limited", "manifest": cm}, "may not access resource configmaps")
-	mustErr(t, cs, "kbx_delete", map[string]any{"connection": "kind-limited", "resource": "namespaces", "name": writeNS}, "cluster-scoped")
+	mustErr(t, cs, "theseus_apply", map[string]any{"connection": "kind-prod", "namespace": writeNS, "manifest": cm}, "THESEUS_READ_ONLY")
+	mustErr(t, cs, "theseus_delete", map[string]any{"connection": "kind-prod", "namespace": writeNS, "resource": "deploy", "name": "web-ssh"}, "production")
+	mustErr(t, cs, "theseus_apply", map[string]any{"connection": "kind-limited", "namespace": writeNS, "manifest": "apiVersion: v1\nkind: Secret\nmetadata: {name: x}\n"}, "may not access namespace")
+	mustErr(t, cs, "theseus_apply", map[string]any{"connection": "kind-limited", "manifest": cm}, "may not access resource configmaps")
+	mustErr(t, cs, "theseus_delete", map[string]any{"connection": "kind-limited", "resource": "namespaces", "name": writeNS}, "cluster-scoped")
 	// every object is checked before any is written: the denied second object stops the first too
-	mixed := "apiVersion: v1\nkind: Secret\nmetadata: {name: kbx-it-ok, namespace: kube-system}\n---\n" + cm
-	mustErr(t, cs, "kbx_apply", map[string]any{"connection": "kind-limited", "manifest": mixed}, "may not access resource configmaps")
-	if _, err := kc.CoreV1().Secrets("kube-system").Get(ctx, "kbx-it-ok", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
-		_ = kc.CoreV1().Secrets("kube-system").Delete(ctx, "kbx-it-ok", metav1.DeleteOptions{})
+	mixed := "apiVersion: v1\nkind: Secret\nmetadata: {name: theseus-it-ok, namespace: kube-system}\n---\n" + cm
+	mustErr(t, cs, "theseus_apply", map[string]any{"connection": "kind-limited", "manifest": mixed}, "may not access resource configmaps")
+	if _, err := kc.CoreV1().Secrets("kube-system").Get(ctx, "theseus-it-ok", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+		_ = kc.CoreV1().Secrets("kube-system").Delete(ctx, "theseus-it-ok", metav1.DeleteOptions{})
 		t.Fatalf("a denied manifest should write nothing: %v", err)
 	}
-	mustErr(t, cs, "kbx_apply", map[string]any{"connection": "kind-direct", "namespace": writeNS, "manifest": "apiVersion: v1\nkind: Secret\nmetadata: {name: m}\nstringData: {p: \"***(6 bytes)\"}\n"}, "masked values")
+	mustErr(t, cs, "theseus_apply", map[string]any{"connection": "kind-direct", "namespace": writeNS, "manifest": "apiVersion: v1\nkind: Secret\nmetadata: {name: m}\nstringData: {p: \"***(6 bytes)\"}\n"}, "masked values")
 }

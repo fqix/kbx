@@ -3,7 +3,6 @@ import {
   ArrowRightIcon,
   BotIcon,
   FileDownIcon,
-  HexagonIcon,
   LayersIcon,
   PlusIcon,
   ServerCogIcon,
@@ -11,6 +10,7 @@ import {
 } from "lucide-react";
 import type { ConnectionView, MCPStatus } from "@/api";
 import { ModeIcon, StatusDot } from "@/components/common";
+import { Logo } from "@/components/common/Logo";
 import { MCPClientSetup } from "@/components/common/MCPClientSetup";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,7 @@ export function WelcomePage(props: {
         <div className="flex flex-wrap items-center justify-between gap-4 pb-1">
           <div className="flex items-center gap-3.5">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary shadow-2xs ring-1 ring-primary/25">
-              <HexagonIcon className="size-5" />
+              <Logo className="size-5" />
             </span>
             <div>
               <h1 className="text-lg font-semibold tracking-tight">{t("welcome.heroTitle")}</h1>
@@ -194,7 +194,7 @@ export function WelcomePage(props: {
           </CardContent>
         </Card>
 
-        <p className="text-center font-mono text-[11px] text-muted-foreground/75">kbx {props.mcp?.app_version ?? ""}</p>
+        <p className="text-center font-mono text-[11px] text-muted-foreground/75">Theseus {props.mcp?.app_version ?? ""}</p>
       </div>
     </div>
   );

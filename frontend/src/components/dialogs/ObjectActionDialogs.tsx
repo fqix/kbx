@@ -170,7 +170,7 @@ export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onD
 
 /**
  * Runs a plugin action on an object. One that writes is confirmed first; the
- * result lists what kbx changed for the plugin.
+ * result lists what Theseus changed for the plugin.
  */
 export function PluginActionDialog(props: { action: PluginAction; objRef: ObjectRef; kind: string; onClose: () => void; onDone: () => void }) {
   const t = useT();

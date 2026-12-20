@@ -270,7 +270,7 @@ export function DebugTerminal({ conn, namespace, pod, options, id }: { conn: Con
   );
 }
 
-/** A root shell on a node, through a privileged pod that kbx deletes afterwards. */
+/** A root shell on a node, through a privileged pod that Theseus deletes afterwards. */
 export function NodeTerminal({ conn, node, reopen }: { conn: ConnectionView; node: string; reopen?: number }) {
   const t = useT();
   return (

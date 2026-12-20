@@ -13,10 +13,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
-var testTools = []Tool{{Name: "kbx_get", Description: "Get resources", Schema: map[string]any{
+var testTools = []Tool{{Name: "theseus_get", Description: "Get resources", Schema: map[string]any{
 	"type": "object", "properties": map[string]any{"resource": map[string]any{"type": "string"}},
 	"required": []any{"resource"}, "additionalProperties": false,
 }}}
@@ -105,7 +105,7 @@ var (
 		`{"type":"content_block_stop","index":0}`,
 	}
 	toolBlock = []string{
-		`{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"tu_1","name":"kbx_get","input":{}}}`,
+		`{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"tu_1","name":"theseus_get","input":{}}}`,
 		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"resource\":"}}`,
 		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"pods\"}"}}`,
 		`{"type":"content_block_stop","index":1}`,
@@ -119,7 +119,7 @@ var (
 )
 
 func TestAnthropicToolLoop(t *testing.T) {
-	// must not leak into requests that use the key set in kbx
+	// must not leak into requests that use the key set in Theseus
 	t.Setenv("ANTHROPIC_AUTH_TOKEN", "env-token")
 	t.Setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
 	f := newFakeService(t, anthropicStream("tool_use", slices.Concat(thinkingBlock, toolBlock)...), anthropicStream("end_turn", textBlock...))
@@ -131,7 +131,7 @@ func TestAnthropicToolLoop(t *testing.T) {
 	if err := c.Send(context.Background(), Endpoint{BaseURL: f.URL, Key: "k1"}, Message{Text: "pods?"}, rec.handler()); err != nil {
 		t.Fatal(err)
 	}
-	if rec.text.String() != "web-1 runs" || !slices.Equal(rec.calls, []string{`kbx_get{"resource":"pods"}`}) {
+	if rec.text.String() != "web-1 runs" || !slices.Equal(rec.calls, []string{`theseus_get{"resource":"pods"}`}) {
 		t.Fatalf("text %q, calls %v", rec.text.String(), rec.calls)
 	}
 	if h := f.headers[0]; h.Get("Authorization") != "Bearer k1" {
@@ -185,9 +185,9 @@ func TestOpenAIToolLoop(t *testing.T) {
 	f := newFakeService(t,
 		// two calls in one reply, their arguments in pieces; "stop" despite the calls, as some servers do
 		oaStream(
-			`{"choices":[{"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"a","type":"function","function":{"name":"kbx_get","arguments":"{\"resource\":"}}]}}]}`,
+			`{"choices":[{"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"a","type":"function","function":{"name":"theseus_get","arguments":"{\"resource\":"}}]}}]}`,
 			`{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"pods\"}"}}]}}]}`,
-			`{"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"name":"kbx_get","arguments":""}}]}}]}`,
+			`{"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"name":"theseus_get","arguments":""}}]}}]}`,
 			`{"choices":[{"delta":{},"finish_reason":"stop"}]}`,
 			`{"choices":[],"usage":{}}`),
 		oaStream(`{"choices":[{"delta":{"content":"web-1 "}}]}`, `{"choices":[{"delta":{"content":"runs"},"finish_reason":"stop"}]}`))
@@ -197,7 +197,7 @@ func TestOpenAIToolLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(rec.calls)
-	if rec.text.String() != "web-1 runs" || !slices.Equal(rec.calls, []string{`kbx_get{"resource":"pods"}`, `kbx_get{}`}) {
+	if rec.text.String() != "web-1 runs" || !slices.Equal(rec.calls, []string{`theseus_get{"resource":"pods"}`, `theseus_get{}`}) {
 		t.Fatalf("text %q, calls %v", rec.text.String(), rec.calls)
 	}
 	if f.paths[0] != "/v1/chat/completions" || f.headers[0].Get("Authorization") != "" {
@@ -220,7 +220,7 @@ func TestOpenAIErrors(t *testing.T) {
 	tests := []struct {
 		name, stream, want string
 	}{
-		{"cut off", oaStream(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"kbx_get","arguments":"{\"reso"}}]},"finish_reason":"length"}]}`), "cut off"},
+		{"cut off", oaStream(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"theseus_get","arguments":"{\"reso"}}]},"finish_reason":"length"}]}`), "cut off"},
 		{"early end", "data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n", "before the answer was complete"},
 		{"error in stream", "data: {\"error\":{\"message\":\"out of memory\"}}\n\n", "out of memory"},
 		{"filtered", oaStream(`{"choices":[{"delta":{},"finish_reason":"content_filter"}]}`), "declined"},
@@ -254,7 +254,7 @@ func TestOpenAIErrors(t *testing.T) {
 // Stopping while a tool runs must leave a history the service accepts: every
 // call has a result.
 func TestStopDuringTool(t *testing.T) {
-	call := `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"kbx_get","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`
+	call := `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"theseus_get","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`
 	f := newFakeService(t, oaStream(call), oaStream(`{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}`))
 	c, _ := New(model.ChatOpenAI, "sys", testTools, 0)
 	ctx, cancel := context.WithCancel(context.Background())

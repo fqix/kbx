@@ -30,7 +30,7 @@ export function useUpdateStatus(): UpdateStatus | null {
   return status;
 }
 
-/** Whether the installed kbx-mcp is of another version than the one this kbx brings. */
+/** Whether the installed theseus-mcp is of another version than the one this Theseus brings. */
 export function mcpOutdated(mcp?: MCPStatus): boolean {
   return !!mcp?.installed && !mcp.version_matches && mcp.can_install;
 }

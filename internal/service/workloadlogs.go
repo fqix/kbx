@@ -15,8 +15,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/model"
 )
 
 const (
@@ -26,7 +26,7 @@ const (
 	maxWorkloadLogsKubectl = 3
 
 	workloadLogTail    = 100  // lines of each container that was there at the start
-	workloadLogTailNew = 1000 // lines of one that came later: what it logged before kbx noticed it
+	workloadLogTailNew = 1000 // lines of one that came later: what it logged before Theseus noticed it
 )
 
 // workloadLogPoll is how often the pods of a followed workload are listed.
@@ -365,7 +365,7 @@ func (s *BrowseService) SaveWorkloadLogs(ctx context.Context, o WorkloadLogOptio
 			}
 			if err != nil {
 				failed = fmt.Errorf("read the log of %s: %w", src.label, err)
-				lines <- "[" + src.label + "] kbx: cannot read the log: " + err.Error()
+				lines <- "[" + src.label + "] Theseus: cannot read the log: " + err.Error()
 				continue
 			}
 			read++

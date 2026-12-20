@@ -14,8 +14,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 func debugPod() *corev1.Pod {

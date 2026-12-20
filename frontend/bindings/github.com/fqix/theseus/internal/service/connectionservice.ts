@@ -22,28 +22,28 @@ import * as $models from "./models.js";
  * ConvertKubeconfig rewrites a kubeconfig as YAML or JSON.
  */
 export function ConvertKubeconfig(text: string, format: string): $CancellablePromise<string> {
-    return $Call.ByID(2050522173, text, format);
+    return $Call.ByID(1097476161, text, format);
 }
 
 /**
  * CreateEnvironment adds an environment without connections.
  */
 export function CreateEnvironment(name: string): $CancellablePromise<void> {
-    return $Call.ByID(3089322448, name);
+    return $Call.ByID(1177981788, name);
 }
 
 /**
  * Delete removes a connection, its secrets and its MCP settings.
  */
 export function Delete(id: string): $CancellablePromise<void> {
-    return $Call.ByID(793629388, id);
+    return $Call.ByID(2779872304, id);
 }
 
 /**
  * DeleteEnvironment removes an environment that has no connections.
  */
 export function DeleteEnvironment(name: string): $CancellablePromise<void> {
-    return $Call.ByID(1553174829, name);
+    return $Call.ByID(4183037281, name);
 }
 
 /**
@@ -51,7 +51,7 @@ export function DeleteEnvironment(name: string): $CancellablePromise<void> {
  * connections may name others.
  */
 export function Environments(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(3350796657);
+    return $Call.ByID(1449393357);
 }
 
 /**
@@ -59,7 +59,7 @@ export function Environments(): $CancellablePromise<string[] | null> {
  * kubeconfig to edit. The default namespace is left out: it is a field of its own.
  */
 export function FormatKubeconfig(c: model$0.Connection): $CancellablePromise<string> {
-    return $Call.ByID(194174951, c);
+    return $Call.ByID(1201150411, c);
 }
 
 /**
@@ -67,7 +67,7 @@ export function FormatKubeconfig(c: model$0.Connection): $CancellablePromise<str
  * connection uses. kubectl hides the credentials, which stay on the host.
  */
 export function HostKubeconfig(id: string): $CancellablePromise<string> {
-    return $Call.ByID(2067887674, id);
+    return $Call.ByID(1232813182, id);
 }
 
 /**
@@ -75,21 +75,21 @@ export function HostKubeconfig(id: string): $CancellablePromise<string> {
  * names (made unique with a suffix if needed). aliases, by context, are optional.
  */
 export function Import(path: string, contexts: string[] | null, aliases: { [_ in string]?: string } | null): $CancellablePromise<string[] | null> {
-    return $Call.ByID(2543537886, path, contexts, aliases);
+    return $Call.ByID(2535533930, path, contexts, aliases);
 }
 
 /**
  * List returns all connections in config order.
  */
 export function List(): $CancellablePromise<$models.ConnectionView[] | null> {
-    return $Call.ByID(4094828247);
+    return $Call.ByID(929637691);
 }
 
 /**
  * ParseKubeconfig lists the contexts of a kubeconfig file without importing.
  */
 export function ParseKubeconfig(path: string): $CancellablePromise<$models.CandidateView[] | null> {
-    return $Call.ByID(4033292197, path);
+    return $Call.ByID(1164983993, path);
 }
 
 /**
@@ -97,7 +97,7 @@ export function ParseKubeconfig(path: string): $CancellablePromise<$models.Candi
  * ("" if cancelled).
  */
 export function PickKubeconfig(): $CancellablePromise<string> {
-    return $Call.ByID(538418645);
+    return $Call.ByID(381561113);
 }
 
 /**
@@ -106,14 +106,14 @@ export function PickKubeconfig(): $CancellablePromise<string> {
  * Credentials shown as storedSecret come back empty: Save then keeps the stored ones.
  */
 export function ReadKubeconfig(text: string): $CancellablePromise<$models.PastedContext[] | null> {
-    return $Call.ByID(1261173272, text);
+    return $Call.ByID(42578828, text);
 }
 
 /**
  * RenameEnvironment renames an environment and moves its connections along.
  */
 export function RenameEnvironment(name: string, newName: string): $CancellablePromise<void> {
-    return $Call.ByID(842253050, name, newName);
+    return $Call.ByID(2069235422, name, newName);
 }
 
 /**
@@ -121,21 +121,21 @@ export function RenameEnvironment(name: string, newName: string): $CancellablePr
  * includes; wildcard patterns are skipped.
  */
 export function SSHHosts(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(2862159478);
+    return $Call.ByID(2806410794);
 }
 
 /**
  * Save creates or updates a connection and returns its ID.
  */
 export function Save($in: $models.SaveInput): $CancellablePromise<string> {
-    return $Call.ByID(2937086586, $in);
+    return $Call.ByID(2355428174, $in);
 }
 
 /**
  * Secrets reports whether the master key could be loaded.
  */
 export function Secrets(): $CancellablePromise<$models.SecretsStatus> {
-    return $Call.ByID(1117237852);
+    return $Call.ByID(2573618112);
 }
 
 /**
@@ -144,7 +144,7 @@ export function Secrets(): $CancellablePromise<$models.SecretsStatus> {
  * the askpass dialog.
  */
 export function Test(op: string, id: string): $CancellablePromise<$models.TestResult> {
-    return $Call.ByID(3171176667, op, id);
+    return $Call.ByID(58985255, op, id);
 }
 
 /**
@@ -152,5 +152,5 @@ export function Test(op: string, id: string): $CancellablePromise<$models.TestRe
  * in the form are used, and empty ones fall back to the stored secrets.
  */
 export function TestDraft(op: string, $in: $models.SaveInput): $CancellablePromise<$models.TestResult> {
-    return $Call.ByID(2586614102, op, $in);
+    return $Call.ByID(3647982434, op, $in);
 }

@@ -11,8 +11,8 @@ import (
 
 	"k8s.io/client-go/kubernetes"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/prom"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/prom"
 )
 
 // Metrics history as the GUI asks for it; see package prom.

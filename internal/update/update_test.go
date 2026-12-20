@@ -37,7 +37,7 @@ const newVersion = "1.1.0"
 func release(t *testing.T) (dir string, newExe []byte) {
 	t.Helper()
 	dir = t.TempDir()
-	newExe = []byte("#!/bin/sh\necho kbx " + newVersion + "\n")
+	newExe = []byte("#!/bin/sh\necho Theseus " + newVersion + "\n")
 	write := func(name string, data []byte) {
 		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
 			t.Fatal(err)
@@ -47,27 +47,27 @@ func release(t *testing.T) (dir string, newExe []byte) {
 	var tgz bytes.Buffer
 	gz := gzip.NewWriter(&tgz)
 	tw := tar.NewWriter(gz)
-	if err := tw.WriteHeader(&tar.Header{Name: "kbx", Mode: 0o755, Size: int64(len(newExe)), Typeflag: tar.TypeReg}); err != nil {
+	if err := tw.WriteHeader(&tar.Header{Name: "theseus", Mode: 0o755, Size: int64(len(newExe)), Typeflag: tar.TypeReg}); err != nil {
 		t.Fatal(err)
 	}
 	_, _ = tw.Write(newExe)
 	_ = tw.Close()
 	_ = gz.Close()
-	write("kbx-"+newVersion+"-linux-amd64-update.tar.gz", tgz.Bytes())
-	write("kbx-"+newVersion+"-linux-arm64-update.tar.gz", tgz.Bytes())
+	write("theseus-"+newVersion+"-linux-amd64-update.tar.gz", tgz.Bytes())
+	write("theseus-"+newVersion+"-linux-arm64-update.tar.gz", tgz.Bytes())
 	// macOS and Windows: zips (only signed here, not installed)
-	for _, name := range []string{"kbx-" + newVersion + "-macos-amd64.app.zip", "kbx-" + newVersion + "-macos-arm64.app.zip", "kbx-" + newVersion + "-windows-amd64-update.zip", "kbx-" + newVersion + "-windows-arm64-update.zip"} {
+	for _, name := range []string{"theseus-" + newVersion + "-macos-amd64.app.zip", "theseus-" + newVersion + "-macos-arm64.app.zip", "theseus-" + newVersion + "-windows-amd64-update.zip", "theseus-" + newVersion + "-windows-arm64-update.zip"} {
 		var zb bytes.Buffer
 		zw := zip.NewWriter(&zb)
-		w, _ := zw.Create("kbx.exe")
+		w, _ := zw.Create("theseus.exe")
 		_, _ = w.Write(newExe)
 		_ = zw.Close()
 		write(name, zb.Bytes())
 	}
-	write("kbx-mcp-"+newVersion+"-linux-amd64", []byte("kbx-mcp linux"))
-	write("kbx-mcp-"+newVersion+"-linux-arm64", []byte("kbx-mcp linux arm64"))
-	write("kbx-mcp-"+newVersion+"-windows-amd64.exe", []byte("kbx-mcp windows"))
-	write("kbx-mcp-"+newVersion+"-windows-arm64.exe", []byte("kbx-mcp windows arm64"))
+	write("theseus-mcp-"+newVersion+"-linux-amd64", []byte("theseus-mcp linux"))
+	write("theseus-mcp-"+newVersion+"-linux-arm64", []byte("theseus-mcp linux arm64"))
+	write("theseus-mcp-"+newVersion+"-windows-amd64.exe", []byte("theseus-mcp windows"))
+	write("theseus-mcp-"+newVersion+"-windows-arm64.exe", []byte("theseus-mcp windows arm64"))
 	return dir, newExe
 }
 
@@ -121,8 +121,8 @@ func newUpdater(t *testing.T, url string, pub ed25519.PublicKey) *updater.Update
 	return u
 }
 
-// TestUpdateEndToEnd runs a release through the tools kbx publishes it with
-// and the Wails updater kbx installs it with.
+// TestUpdateEndToEnd runs a release through the tools Theseus publishes it with
+// and the Wails updater Theseus installs it with.
 func TestUpdateEndToEnd(t *testing.T) {
 	pub, priv := newKey(t)
 	dir, newExe := release(t)
@@ -151,20 +151,20 @@ func TestUpdateEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
-		"kbx-mcp": "kbx-mcp linux",
+		"theseus-mcp": "theseus-mcp linux",
 	} {
 		got, err := os.ReadFile(filepath.Join(app, path))
 		if err != nil || string(got) != want {
 			t.Errorf("%s = %q, %v", path, got, err)
 		}
 	}
-	if st, _ := os.Stat(filepath.Join(app, "kbx-mcp")); st.Mode().Perm()&0o100 == 0 {
-		t.Errorf("kbx-mcp is not executable: %v", st.Mode())
+	if st, _ := os.Stat(filepath.Join(app, "theseus-mcp")); st.Mode().Perm()&0o100 == 0 {
+		t.Errorf("theseus-mcp is not executable: %v", st.Mode())
 	}
 }
 
 // TestManifestCoversEveryPlatform checks that every platform the release
-// workflow builds gets an artifact and its kbx-mcp.
+// workflow builds gets an artifact and its theseus-mcp.
 func TestManifestCoversEveryPlatform(t *testing.T) {
 	_, priv := newKey(t)
 	dir, _ := release(t)
@@ -185,9 +185,9 @@ func TestManifestCoversEveryPlatform(t *testing.T) {
 			t.Errorf("no artifact for %s", pa)
 		}
 	}
-	for pa, want := range map[string]string{"linux/amd64": "kbx-mcp", "linux/arm64": "kbx-mcp", "windows/amd64": "kbx-mcp.exe", "windows/arm64": "kbx-mcp.exe"} {
+	for pa, want := range map[string]string{"linux/amd64": "theseus-mcp", "linux/arm64": "theseus-mcp", "windows/amd64": "theseus-mcp.exe", "windows/arm64": "theseus-mcp.exe"} {
 		if files[pa] != want {
-			t.Errorf("kbx-mcp for %s: got %q, want %q", pa, files[pa], want)
+			t.Errorf("theseus-mcp for %s: got %q, want %q", pa, files[pa], want)
 		}
 	}
 }
@@ -197,7 +197,7 @@ func TestUpdateRejectsTamperedArtifact(t *testing.T) {
 	dir, _ := release(t)
 	srv, _ := serve(t, dir, priv)
 	// replaced after signing, as a compromised download server would
-	if err := os.WriteFile(filepath.Join(dir, "kbx-"+newVersion+"-linux-amd64-update.tar.gz"), []byte("evil"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "theseus-"+newVersion+"-linux-amd64-update.tar.gz"), []byte("evil"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	u := newUpdater(t, srv.URL+"/"+ManifestName, pub)
@@ -240,17 +240,17 @@ func TestInstallFilesChecksDigest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "kbx-mcp-"+newVersion+"-linux-amd64"), []byte("evil"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "theseus-mcp-"+newVersion+"-linux-amd64"), []byte("evil"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	app := t.TempDir()
-	old := filepath.Join(app, "kbx-mcp")
+	old := filepath.Join(app, "theseus-mcp")
 	if err := os.WriteFile(old, []byte("old"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	var files []File
 	for _, f := range m.Metadata.Files {
-		if f.Path == "kbx-mcp" {
+		if f.Path == "theseus-mcp" {
 			files = append(files, f)
 		}
 	}
@@ -260,21 +260,21 @@ func TestInstallFilesChecksDigest(t *testing.T) {
 	if got, _ := os.ReadFile(old); string(got) != "old" {
 		t.Errorf("the working file was replaced: %q", got)
 	}
-	if left, _ := filepath.Glob(filepath.Join(app, ".kbx-mcp.update-*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(app, ".theseus-mcp.update-*")); len(left) != 0 {
 		t.Errorf("temporary files left: %v", left)
 	}
 }
 
 func TestFilesFrom(t *testing.T) {
 	meta := map[string]any{"files": []any{
-		map[string]any{"path": "kbx-mcp", "platform": "linux", "arch": "amd64"},
-		map[string]any{"path": "kbx-mcp.exe", "platform": "windows", "arch": "amd64"},
+		map[string]any{"path": "theseus-mcp", "platform": "linux", "arch": "amd64"},
+		map[string]any{"path": "theseus-mcp.exe", "platform": "windows", "arch": "amd64"},
 	}}
 	files, err := FilesFrom(meta, "windows", "amd64")
-	if err != nil || len(files) != 1 || files[0].Path != "kbx-mcp.exe" {
+	if err != nil || len(files) != 1 || files[0].Path != "theseus-mcp.exe" {
 		t.Fatalf("FilesFrom(windows) = %+v, %v", files, err)
 	}
-	for _, bad := range []string{"../kbx", "/etc/passwd", "sub/../kbx-mcp", "sub/kbx-mcp", "kbx"} {
+	for _, bad := range []string{"../theseus", "/etc/passwd", "sub/../theseus-mcp", "sub/theseus-mcp", "theseus"} {
 		meta := map[string]any{"files": []any{map[string]any{"path": bad}}}
 		if _, err := FilesFrom(meta, "linux", "amd64"); err == nil {
 			t.Errorf("FilesFrom accepted %q", bad)
@@ -290,7 +290,7 @@ func TestKeys(t *testing.T) {
 		t.Error("empty key file accepted")
 	}
 	pub, priv := newKey(t)
-	k, err := ParsePublicKey("# kbx\n" + base64.StdEncoding.EncodeToString(pub) + "\n")
+	k, err := ParsePublicKey("# Theseus\n" + base64.StdEncoding.EncodeToString(pub) + "\n")
 	if err != nil || !k.Equal(pub) {
 		t.Fatalf("ParsePublicKey = %v, %v", k, err)
 	}

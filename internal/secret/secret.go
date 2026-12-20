@@ -14,7 +14,7 @@ import (
 
 const (
 	// Service is the master key's service name in the system keyring.
-	Service = "kbx.secret-store.v1"
+	Service = "theseus.secret-store.v1"
 	account = "master-key"
 	// KeySize is the master key length (AES-256).
 	KeySize = 32
@@ -23,8 +23,8 @@ const (
 var (
 	// ErrNotFound means the keyring has no master key yet.
 	ErrNotFound = errors.New("master key not found")
-	// ErrKeyringAccess means reading or writing the system keyring failed (error code KBX_KEYRING_ACCESS_FAILED).
-	ErrKeyringAccess = errors.New("KBX_KEYRING_ACCESS_FAILED")
+	// ErrKeyringAccess means reading or writing the system keyring failed (error code THESEUS_KEYRING_ACCESS_FAILED).
+	ErrKeyringAccess = errors.New("THESEUS_KEYRING_ACCESS_FAILED")
 )
 
 // KeyStore stores the base64-encoded master key.
@@ -56,7 +56,7 @@ func (systemKeyStore) Set(value string) error {
 	return nil
 }
 
-// LoadMasterKey reads the existing master key, or returns ErrNotFound. kbx-mcp only uses this.
+// LoadMasterKey reads the existing master key, or returns ErrNotFound. theseus-mcp only uses this.
 func LoadMasterKey(ks KeyStore) ([]byte, error) {
 	v, err := ks.Get()
 	if err != nil {

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<!-- Embedded into kbx.exe by scripts/build-icons.sh (cmd/kbx/rsrc_windows_<arch>.syso), from the Wails v3 template.
+<!-- Embedded into theseus.exe by scripts/build-icons.sh (cmd/theseus/rsrc_windows_<arch>.syso), from the Wails v3 template.
      The DPI settings match what Wails sets at startup; the assembly version is not the app version. -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
-    <assemblyIdentity type="win32" name="io.github.fqix.kbx" version="1.0.0.0" processorArchitecture="*"/>
+    <assemblyIdentity type="win32" name="io.github.fqix.theseus" version="1.0.0.0" processorArchitecture="*"/>
     <dependency>
         <dependentAssembly>
             <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>

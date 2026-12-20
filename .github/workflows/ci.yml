@@ -17,11 +17,11 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go vet
-        run: go vet ./internal/... ./cmd/kbx-mcp
+        run: go vet ./internal/... ./cmd/theseus-mcp
       - name: go test
         run: go test -race ./internal/...
 
-  # kbx-mcp ships for every platform, so it must build without cgo
+  # theseus-mcp ships for every platform, so it must build without cgo
   cross:
     strategy:
       fail-fast: false
@@ -33,10 +33,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: cross-compile kbx-mcp
+      - name: cross-compile theseus-mcp
         run: |
           for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=$arch go build ./cmd/kbx-mcp
+            CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=$arch go build ./cmd/theseus-mcp
           done
 
   gui:
@@ -66,4 +66,4 @@ jobs:
       - name: frontend type check
         run: cd frontend && npm ci --no-audit --no-fund && npm run typecheck
       - name: build
-        run: scripts/build-gui.sh ci "dist/kbx${{ runner.os == 'Windows' && '.exe' || '' }}"
+        run: scripts/build-gui.sh ci "dist/theseus${{ runner.os == 'Windows' && '.exe' || '' }}"

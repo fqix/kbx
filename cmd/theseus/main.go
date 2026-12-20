@@ -1,4 +1,4 @@
-// kbx is the desktop app: it manages cluster connections and the kbx-mcp
+// Theseus is the desktop app: it manages cluster connections and the theseus-mcp
 // permissions.
 //
 // When ssh runs this binary as SSH_ASKPASS, it acts as the askpass client
@@ -6,7 +6,7 @@
 //
 // Environment:
 //
-//	KBX_DATA_DIR  kbx data directory (default: os.UserConfigDir()/kbx)
+//	THESEUS_DATA_DIR  Theseus data directory (default: os.UserConfigDir()/theseus)
 package main
 
 import (
@@ -25,13 +25,13 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 
-	"github.com/fqix/kbx"
-	"github.com/fqix/kbx/internal/askpass"
-	"github.com/fqix/kbx/internal/remote"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
-	"github.com/fqix/kbx/internal/update"
+	"github.com/fqix/theseus"
+	"github.com/fqix/theseus/internal/askpass"
+	"github.com/fqix/theseus/internal/remote"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
+	"github.com/fqix/theseus/internal/update"
 )
 
 var version = "dev"
@@ -52,7 +52,7 @@ func init() {
 }
 
 func main() {
-	// An update restarts kbx through a helper copy of this executable; it
+	// An update restarts Theseus through a helper copy of this executable; it
 	// must swap the app before anything else runs (no keyring access).
 	updater.HandleHelperMode()
 	if askpass.ClientMode() {
@@ -64,7 +64,7 @@ func main() {
 }
 
 func run() error {
-	logger := log.New(os.Stderr, "kbx: ", log.LstdFlags)
+	logger := log.New(os.Stderr, "theseus: ", log.LstdFlags)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -75,7 +75,7 @@ func run() error {
 	}
 
 	// The GUI creates the master key on first start; if the keyring is
-	// unavailable the app still runs, without kbx-held credentials.
+	// unavailable the app still runs, without theseus-held credentials.
 	var st *store.Store
 	key, secretsErr := secret.LoadOrCreateMasterKey(secret.SystemKeyStore())
 	if secretsErr == nil {
@@ -91,7 +91,7 @@ func run() error {
 
 	exe, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("locate kbx executable: %w", err)
+		return fmt.Errorf("locate Theseus executable: %w", err)
 	}
 	bundle := bundleDir(exe)
 	var app *application.App
@@ -135,14 +135,14 @@ func run() error {
 	service.HoldUpdates(updSvc, transfers)
 	go service.RunKubeconfigSync(context.Background(), appSvc)
 	go func() {
-		// after an update: bring the installed kbx-mcp along
+		// after an update: bring the installed theseus-mcp along
 		if err := service.RefreshInstalledMCP(mcpSvc); err != nil {
-			logger.Printf("update kbx-mcp: %v", err)
+			logger.Printf("update theseus-mcp: %v", err)
 		}
 	}()
 
 	app = application.New(application.Options{
-		Name:        "KBX",
+		Name:        "Theseus",
 		Description: "Kubernetes connections and MCP access",
 		Services: []application.Service{
 			application.NewService(service.NewConnectionService(core)),
@@ -155,11 +155,11 @@ func run() error {
 			application.NewService(updSvc),
 		},
 		Icon:   appIcon,
-		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(kbx.FrontendAssets())},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(theseus.FrontendAssets())},
 		// closing the window hides it in the tray (see setupTray)
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		ShouldQuit: confirmQuit(transfers, func(message string, quit func()) {
-			d := app.Dialog.Question().SetTitle("Quit KBX?").SetMessage(message)
+			d := app.Dialog.Question().SetTitle("Quit Theseus?").SetMessage(message)
 			d.AddButton("Quit").OnClick(func() {
 				quit()
 				go app.Quit() // not from the dialog's own callback, which quitting waits for
@@ -173,12 +173,12 @@ func run() error {
 			}
 			win.show()
 			if started != version {
-				app.Dialog.Info().SetTitle("Restart KBX to update").SetMessage(otherVersionMessage(started)).Show()
+				app.Dialog.Info().SetTitle("Restart Theseus to update").SetMessage(otherVersionMessage(started)).Show()
 			}
 		}),
 	})
 	win = setupTray(app, app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:     "KBX",
+		Title:     "Theseus",
 		Width:     1200,
 		Height:    780,
 		MinWidth:  900,
@@ -196,9 +196,9 @@ func run() error {
 	return app.Run()
 }
 
-// confirmQuit returns the hook that decides whether kbx may quit: while files
+// confirmQuit returns the hook that decides whether Theseus may quit: while files
 // are being transferred it asks first. ask shows the question and calls quit
-// if the user agrees; kbx then quits without asking again.
+// if the user agrees; Theseus then quits without asking again.
 func confirmQuit(running func() int, ask func(message string, quit func())) func() bool {
 	var agreed atomic.Bool
 	return func() bool {
@@ -222,7 +222,7 @@ func setupUpdates(app *application.App, svc *service.UpdateService, bundle strin
 	pub := update.PublicKey()
 	switch {
 	case packageManager(bundle) != "":
-		service.AttachUpdater(svc, nil, nil, "installed from a "+packageManager(bundle)+" package: update kbx with your package manager")
+		service.AttachUpdater(svc, nil, nil, "installed from a "+packageManager(bundle)+" package: update Theseus with your package manager")
 		return
 	case !releaseVersionRE.MatchString(version):
 		service.AttachUpdater(svc, nil, nil, "development build")
@@ -255,11 +255,11 @@ func setupUpdates(app *application.App, svc *service.UpdateService, bundle strin
 }
 
 // packagedByFile marks a copy installed from a .deb or .rpm: it holds the
-// package format. The package manager owns those files, so kbx must not
+// package format. The package manager owns those files, so Theseus must not
 // replace them itself.
 const packagedByFile = "packaged-by"
 
-// packageManager returns the package format that installed kbx, or "".
+// packageManager returns the package format that installed Theseus, or "".
 func packageManager(bundle string) string {
 	b, err := os.ReadFile(filepath.Join(bundle, packagedByFile))
 	if err != nil {
@@ -271,7 +271,7 @@ func packageManager(bundle string) string {
 // releaseVersionRE matches the versions releases are tagged with.
 var releaseVersionRE = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
 
-// bundleDir is where a packaged app keeps kbx-mcp:
+// bundleDir is where a packaged app keeps theseus-mcp:
 // Contents/Resources in a macOS .app, next to the executable elsewhere.
 func bundleDir(exe string) string {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {

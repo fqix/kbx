@@ -18,20 +18,20 @@ func exeName(name string) string {
 	return name
 }
 
-// bundledMCP returns the kbx-mcp shipped with the app, or "" if there is none
+// bundledMCP returns the theseus-mcp shipped with the app, or "" if there is none
 // (development builds).
 func (c *Core) bundledMCP() string {
 	if c.opts.BundleDir == "" {
 		return ""
 	}
-	p := filepath.Join(c.opts.BundleDir, exeName("kbx-mcp"))
+	p := filepath.Join(c.opts.BundleDir, exeName("theseus-mcp"))
 	if _, err := os.Stat(p); err != nil {
 		return ""
 	}
 	return p
 }
 
-// Install copies the bundled kbx-mcp to ~/.kbx/bin, replacing an older version,
+// Install copies the bundled theseus-mcp to ~/.theseus/bin, replacing an older version,
 // and returns the new status. Registering it with an AI agent is left to the user.
 func (s *MCPService) Install() (MCPStatus, error) {
 	s.install.Lock()
@@ -42,16 +42,16 @@ func (s *MCPService) Install() (MCPStatus, error) {
 func (s *MCPService) installLocked() (MCPStatus, error) {
 	src := s.core.bundledMCP()
 	if src == "" {
-		return MCPStatus{}, errors.New("this build of kbx does not include kbx-mcp (development build); package it with scripts/package-macos.sh")
+		return MCPStatus{}, errors.New("this build of Theseus does not include theseus-mcp (development build); package it with scripts/package-macos.sh")
 	}
-	if err := copyFile(src, filepath.Join(s.core.opts.Home, ".kbx", "bin", exeName("kbx-mcp")), 0o755); err != nil {
-		return MCPStatus{}, fmt.Errorf("install kbx-mcp: %w", err)
+	if err := copyFile(src, filepath.Join(s.core.opts.Home, ".theseus", "bin", exeName("theseus-mcp")), 0o755); err != nil {
+		return MCPStatus{}, fmt.Errorf("install theseus-mcp: %w", err)
 	}
 	return s.statusLocked(), nil
 }
 
 // copyFile copies src to dst through a temp file in dst's directory, so a
-// running kbx-mcp is never left with a half-written binary.
+// running theseus-mcp is never left with a half-written binary.
 func copyFile(src, dst string, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
@@ -79,7 +79,7 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	if err := os.Rename(tmp.Name(), dst); err != nil {
 		// Windows refuses to replace a running executable (access denied)
 		if runtime.GOOS == "windows" && errors.Is(err, fs.ErrPermission) {
-			return fmt.Errorf("%w (quit the AI agents that run kbx-mcp, and try again)", err)
+			return fmt.Errorf("%w (quit the AI agents that run theseus-mcp, and try again)", err)
 		}
 		return err
 	}

@@ -21,17 +21,17 @@ import (
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/conncmd"
-	"github.com/fqix/kbx/internal/kstream"
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/sanitize"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/conncmd"
+	"github.com/fqix/theseus/internal/kstream"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/sanitize"
 )
 
 // Events emitted by BrowseService.
 const (
-	EventChanged = "kbx:changed" // ChangedEvent: a watched list changed
-	EventLog     = "kbx:log"     // LogEvent: a chunk of a followed log
+	EventChanged = "theseus:changed" // ChangedEvent: a watched list changed
+	EventLog     = "theseus:log"     // LogEvent: a chunk of a followed log
 )
 
 // ChangedEvent says that the list behind a watch changed; the frontend reloads
@@ -125,7 +125,7 @@ func waitCleanups(conns ...*liveConn) {
 	}
 }
 
-// Disconnect closes everything kbx has open to a connection's cluster: watches,
+// Disconnect closes everything Theseus has open to a connection's cluster: watches,
 // log follows, terminals, port forwards, file transfers (a single file can be
 // resumed later), the local proxy, the AI chat's clients and the SSH tunnel.
 // Then it runs the connection's disconnect command, whose error it returns.

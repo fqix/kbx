@@ -1,4 +1,4 @@
-module github.com/fqix/kbx
+module github.com/fqix/theseus
 
 go 1.27.5
 

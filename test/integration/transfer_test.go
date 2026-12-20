@@ -17,13 +17,13 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
-const transferNS = "kbx-it-transfer"
+const transferNS = "theseus-it-transfer"
 
 // The containers differ in their tools: BusyBox, GNU, a shell without tar, and neither.
 const (
@@ -39,7 +39,7 @@ func TestTransfers(t *testing.T) {
 	sink := &termSink{out: map[string]*strings.Builder{}, end: map[string]service.TermEvent{}}
 	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: t.TempDir(), Emit: sink.emit})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {
@@ -171,7 +171,7 @@ func TestTransfers(t *testing.T) {
 						t.Fatalf("%+v", v)
 					}
 				}
-				check := `ls -a ` + home + ` | grep -e '^\.kbx-' -e canceled; for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -e '^tar ' -e '^tail ' -e '^cat'; done; true`
+				check := `ls -a ` + home + ` | grep -e '^\.theseus-' -e canceled; for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -e '^tar ' -e '^tail ' -e '^cat'; done; true`
 				left := ""
 				for range 20 { // the commands end when the closed connection reaches them
 					if left = run(t, container, check); left == "" {
@@ -182,7 +182,7 @@ func TestTransfers(t *testing.T) {
 				if left != "" {
 					t.Errorf("left in the container: %s", left)
 				}
-				if l, _ := filepath.Glob(filepath.Join(down, ".kbx-*")); len(l) != 0 {
+				if l, _ := filepath.Glob(filepath.Join(down, ".theseus-*")); len(l) != 0 {
 					t.Errorf("left here: %v", l)
 				}
 				run(t, container, "rm -rf "+home)

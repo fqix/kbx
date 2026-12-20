@@ -21,7 +21,7 @@ var reviewPaths = map[string]bool{
 }
 
 // promQuery matches Prometheus queries through the service proxy, which
-// read-only connections allow so kbx can draw metrics: only GET of the query
+// read-only connections allow so Theseus can draw metrics: only GET of the query
 // endpoints, under an optional route prefix.
 var promQuery = regexp.MustCompile(`^/api/v1/namespaces/[a-z0-9-]+/services/[a-z0-9.:-]+/proxy(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*/api/v1/(query|query_range)$`)
 

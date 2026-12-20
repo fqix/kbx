@@ -363,7 +363,7 @@ function ConfirmChange({ part }: { part: ChatPart }) {
     <div className="flex flex-col gap-2 border-t p-2">
       <div>
         {t("chat.confirm.question", { conn: String(args.connection ?? "?") })}
-        {part.tool === "kbx_delete" && <span className="font-medium text-destructive"> {t("chat.confirm.delete")}</span>}
+        {part.tool === "theseus_delete" && <span className="font-medium text-destructive"> {t("chat.confirm.delete")}</span>}
         {args.force_conflicts === true && <span className="font-medium text-destructive"> {t("chat.confirm.force")}</span>}
       </div>
       <DiffView diff={part.preview ?? ""} className="max-h-72" />
@@ -372,7 +372,7 @@ function ConfirmChange({ part }: { part: ChatPart }) {
         <Button size="xs" variant="outline" disabled={sent} onClick={() => void answer(false)}>
           {t("chat.confirm.decline")}
         </Button>
-        <Button size="xs" variant={part.tool === "kbx_delete" ? "destructive" : "default"} disabled={sent} onClick={() => void answer(true)}>
+        <Button size="xs" variant={part.tool === "theseus_delete" ? "destructive" : "default"} disabled={sent} onClick={() => void answer(true)}>
           {t("chat.confirm.apply")}
         </Button>
       </div>

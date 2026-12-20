@@ -1,9 +1,9 @@
-// kbx-mcp is the MCP server for kbx: it serves read-only Kubernetes tools over
-// stdio, using the connections and permissions configured in kbx.
+// theseus-mcp is the MCP server for Theseus: it serves read-only Kubernetes tools over
+// stdio, using the connections and permissions configured in Theseus.
 //
 // Environment:
 //
-//	KBX_DATA_DIR  kbx data directory (default: os.UserConfigDir()/kbx)
+//	THESEUS_DATA_DIR  Theseus data directory (default: os.UserConfigDir()/theseus)
 package main
 
 import (
@@ -18,10 +18,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/fqix/kbx/internal/mcpserver"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/mcpserver"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/store"
 )
 
 var version = "dev"
@@ -31,7 +31,7 @@ func main() {
 		fmt.Println(version)
 		return
 	}
-	logger := log.New(os.Stderr, "kbx-mcp: ", log.LstdFlags)
+	logger := log.New(os.Stderr, "theseus-mcp: ", log.LstdFlags)
 	if err := run(logger); err != nil {
 		logger.Fatal(err)
 	}
@@ -61,8 +61,8 @@ func run(logger *log.Logger) error {
 	return nil
 }
 
-// lazySecrets opens the master key on first use, so kbx-mcp touches the
-// system keyring only when a connection needs kbx-held credentials.
+// lazySecrets opens the master key on first use, so theseus-mcp touches the
+// system keyring only when a connection needs theseus-held credentials.
 // A failure is not cached: once the user unlocks the keyring, the next call works.
 type lazySecrets struct {
 	dir string
@@ -75,7 +75,7 @@ func (l *lazySecrets) GetSecret(ref model.SecretRef) ([]byte, error) {
 	if l.st == nil {
 		key, err := secret.LoadMasterKey(secret.SystemKeyStore())
 		if errors.Is(err, secret.ErrNotFound) {
-			err = fmt.Errorf("%w: no master key yet; open kbx once to create it", secret.ErrKeyringAccess)
+			err = fmt.Errorf("%w: no master key yet; open Theseus once to create it", secret.ErrKeyringAccess)
 		}
 		if err != nil {
 			l.mu.Unlock()

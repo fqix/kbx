@@ -16,7 +16,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // fakeKubectl returns a Kubectl whose host runs script as kubectl, and a
@@ -239,7 +239,7 @@ func TestKubectlDiscovery(t *testing.T) {
 	}
 }
 
-// kbx's own kubeconfig reaches every kubectl through standard input only.
+// Theseus's own kubeconfig reaches every kubectl through standard input only.
 func TestKubectlWithConfig(t *testing.T) {
 	dir := t.TempDir()
 	k, args := fakeKubectl(t, model.KubectlTarget{}, `cat /dev/stdin >> '`+dir+`/config'; echo >> '`+dir+`/config'

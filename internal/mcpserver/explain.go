@@ -9,12 +9,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/sanitize"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/sanitize"
 )
 
 type explainInput struct {
-	Connection  string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection  string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Resource    string `json:"resource" jsonschema:"resource type, e.g. deployments, deploy or a CRD plural"`
 	FieldPath   string `json:"field_path,omitempty" jsonschema:"dot-separated field path, e.g. spec.template.spec.containers; empty describes the whole type"`
 	TimeoutSecs int    `json:"timeout_secs,omitempty" jsonschema:"request timeout in seconds, default 15, max 60"`
@@ -46,7 +46,7 @@ type oaDoc struct {
 }
 
 func (s *Server) explain(ctx context.Context, _ *mcp.CallToolRequest, in explainInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_explain", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_explain", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}

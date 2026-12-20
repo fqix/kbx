@@ -1,8 +1,8 @@
-# Contributing to kbx
+# Contributing to Theseus
 
-Bug reports, ideas and pull requests are welcome in the [issue tracker](https://github.com/fqix/kbx/issues).
+Bug reports, ideas and pull requests are welcome in the [issue tracker](https://github.com/fqix/theseus/issues).
 
-- **Bugs**: include the kbx version, your operating system, the connection mode (`direct`, `ssh-tunnel` or `ssh-kubectl`) and the Kubernetes version. Leave out kubeconfigs, tokens and cluster addresses.
+- **Bugs**: include the Theseus version, your operating system, the connection mode (`direct`, `ssh-tunnel` or `ssh-kubectl`) and the Kubernetes version. Leave out kubeconfigs, tokens and cluster addresses.
 - **Larger changes**: open an issue first, so the approach is settled before you write the code.
 
 ## Pull requests
@@ -21,7 +21,7 @@ Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go ins
 | Task | Command |
 |---|---|
 | Develop with hot reload | `wails3 dev` |
-| Build the app for this machine | `scripts/build-gui.sh [version]` → `dist/kbx` |
+| Build the app for this machine | `scripts/build-gui.sh [version]` → `dist/theseus` |
 | Package for macOS (.app + .dmg, arm64 and amd64) | `scripts/package-macos.sh [version] [arch...]` → `dist/package/` |
 | Package for Windows (installer + zip, amd64 and arm64) | `scripts/package-windows.sh [version] [arch...]` → `dist/package/` |
 | Package for Linux (deb, rpm, tar.gz) | `scripts/package-linux.sh [version] [arch...]` → `dist/package/` |
@@ -29,14 +29,14 @@ Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go ins
 | Unit tests | `go test ./...` and `cd frontend && npm run typecheck` |
 | Integration tests (kind + podman) | `test/integration/run.sh [kind-cluster]` |
 
-`wails3 dev` and a plain `go build` use your real data directory; set `KBX_DATA_DIR` to try things out elsewhere.
+`wails3 dev` and a plain `go build` use your real data directory; set `THESEUS_DATA_DIR` to try things out elsewhere.
 
 ## Releasing
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `kbx-mcp` for all platforms, then the desktop app is packaged for macOS, Linux and Windows (each amd64 and arm64; Windows is cross-compiled on Linux) with that same `kbx-mcp` bundled and attached to the (draft) release. A last job signs the update archives and the files next to the executable and uploads `kbx-update.json`; installed apps see the release once the draft is published.
+Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `theseus-mcp` for all platforms, then the desktop app is packaged for macOS, Linux and Windows (each amd64 and arm64; Windows is cross-compiled on Linux) with that same `theseus-mcp` bundled and attached to the (draft) release. A last job signs the update archives and the files next to the executable and uploads `theseus-update.json`; installed apps see the release once the draft is published.
 
-In-app updates need a signing key. Create it once, keep the private key out of Git, and store it as the `KBX_UPDATE_SIGNING_KEY` repository secret; commit the public key the command writes to `internal/update/update_key.pub` (builds without it don't update):
+In-app updates need a signing key. Create it once, keep the private key out of Git, and store it as the `THESEUS_UPDATE_SIGNING_KEY` repository secret; commit the public key the command writes to `internal/update/update_key.pub` (builds without it don't update):
 
 ```bash
-go run ./scripts/update-manifest genkey -private ~/kbx-update-signing.key
+go run ./scripts/update-manifest genkey -private ~/theseus-update-signing.key
 ```

@@ -19,7 +19,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { connLabel, isReadOnly } from "@/utils/connection";
 
-const WIDTH_KEY = "kbx.chat.width";
+const WIDTH_KEY = "theseus.chat.width";
 const MIN_WIDTH = 340;
 const MAIN_MIN_WIDTH = 360; // left for the main area while resizing
 
@@ -100,7 +100,7 @@ export function ChatPanel(props: {
     }
   };
 
-  // the latest chat comes back when kbx starts, if the user wants that
+  // the latest chat comes back when Theseus starts, if the user wants that
   const restored = useRef(false);
   useEffect(() => {
     if (!cfg || restored.current) return;

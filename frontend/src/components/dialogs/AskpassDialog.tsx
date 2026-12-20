@@ -1,5 +1,5 @@
 // Shows ssh prompts (passwords, OTP codes, host key confirmations) raised
-// through kbx's SSH_ASKPASS and sends the answer back.
+// through Theseus's SSH_ASKPASS and sends the answer back.
 import { useEffect, useState } from "react";
 import { KeyRoundIcon, ShieldQuestionIcon } from "lucide-react";
 import { AskpassService, errorMessage, onAskpass, type AskpassEvent } from "@/api";

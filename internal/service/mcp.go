@@ -10,16 +10,16 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/fqix/kbx/internal/askpass"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/askpass"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/store"
 )
 
-// MCPService reads and writes the kbx-mcp permissions.
+// MCPService reads and writes the theseus-mcp permissions.
 type MCPService struct {
 	core    *Core
-	install sync.Mutex // held while kbx-mcp is replaced, so that Status reports the result
+	install sync.Mutex // held while theseus-mcp is replaced, so that Status reports the result
 }
 
 // NewMCPService creates an MCPService.
@@ -109,21 +109,21 @@ func cleanList(in []string) []string {
 	return out
 }
 
-// MCPStatus describes the local kbx-mcp installation.
+// MCPStatus describes the local theseus-mcp installation.
 type MCPStatus struct {
 	Path           string `json:"path"`
 	Installed      bool   `json:"installed"`
 	Version        string `json:"version,omitempty"`
 	VersionMatches bool   `json:"version_matches"`
-	// Clients are the AI agents kbx-mcp can be registered with.
+	// Clients are the AI agents theseus-mcp can be registered with.
 	Clients    []MCPClient `json:"clients"`
 	Error      string      `json:"error,omitempty"`
 	AppVersion string      `json:"app_version"`
-	// CanInstall is true when this app ships kbx-mcp, so Install works.
+	// CanInstall is true when this app ships theseus-mcp, so Install works.
 	CanInstall bool `json:"can_install"`
 }
 
-// Status checks ~/.kbx/bin/kbx-mcp; it changes nothing.
+// Status checks ~/.theseus/bin/theseus-mcp; it changes nothing.
 func (s *MCPService) Status() MCPStatus {
 	s.install.Lock()
 	defer s.install.Unlock()
@@ -132,7 +132,7 @@ func (s *MCPService) Status() MCPStatus {
 
 func (s *MCPService) statusLocked() MCPStatus {
 	st := MCPStatus{
-		Path:       filepath.Join(s.core.opts.Home, ".kbx", "bin", exeName("kbx-mcp")),
+		Path:       filepath.Join(s.core.opts.Home, ".theseus", "bin", exeName("theseus-mcp")),
 		AppVersion: s.core.opts.Version,
 		CanInstall: s.core.bundledMCP() != "",
 	}
@@ -146,7 +146,7 @@ func (s *MCPService) statusLocked() MCPStatus {
 	st.Installed = true
 	out, err := s.core.run(st.Path, "version")
 	if err != nil {
-		st.Error = "kbx-mcp version failed: " + err.Error()
+		st.Error = "theseus-mcp version failed: " + err.Error()
 		return st
 	}
 	st.Version = strings.TrimSpace(string(out))

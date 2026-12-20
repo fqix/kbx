@@ -1,7 +1,7 @@
 // Package helm reads Helm 3 releases straight from the cluster: each revision
 // is stored in a Secret (the default driver) or a ConfigMap labeled
 // owner=helm, its "release" key holding the release as gzipped JSON in
-// base64. Reading them needs no Helm library. The GUI and kbx-mcp both use it.
+// base64. Reading them needs no Helm library. The GUI and theseus-mcp both use it.
 package helm
 
 import (
@@ -25,8 +25,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/yaml"
 
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/sanitize"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/sanitize"
 )
 
 // Release is one revision of a release, as listed.
@@ -73,7 +73,7 @@ type Hook struct {
 	LastRun string   `json:"last_run"` // phase, e.g. Succeeded
 }
 
-// helmRecord is the part of Helm's release JSON kbx uses.
+// helmRecord is the part of Helm's release JSON Theseus uses.
 type helmRecord struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
@@ -261,7 +261,7 @@ func manifestResources(manifest, namespace string) []Resource {
 	for {
 		var m map[string]any
 		if err := dec.Decode(&m); err != nil {
-			break // EOF, or a document kbx cannot parse: list what came before
+			break // EOF, or a document Theseus cannot parse: list what came before
 		}
 		obj := unstructured.Unstructured{Object: m}
 		if obj.GetKind() == "" || obj.GetName() == "" {

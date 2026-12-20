@@ -1,6 +1,6 @@
-// Package store reads and writes the kbx config file and encrypted credentials.
+// Package store reads and writes the Theseus config file and encrypted credentials.
 //
-// The GUI is the only writer and kbx-mcp only reads; writes go to a temp file that replaces the target, so readers always see a complete file.
+// The GUI is the only writer and theseus-mcp only reads; writes go to a temp file that replaces the target, so readers always see a complete file.
 package store
 
 import (
@@ -17,8 +17,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
 )
 
 // SchemaVersion is the current config format version.
@@ -62,16 +62,16 @@ func (c *Config) Connection(id string) (*model.Connection, bool) {
 	return nil, false
 }
 
-// DefaultDir returns the data directory: KBX_DATA_DIR, or os.UserConfigDir()/kbx.
+// DefaultDir returns the data directory: THESEUS_DATA_DIR, or os.UserConfigDir()/theseus.
 func DefaultDir() (string, error) {
-	if d := os.Getenv("KBX_DATA_DIR"); d != "" {
+	if d := os.Getenv("THESEUS_DATA_DIR"); d != "" {
 		return d, nil
 	}
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("get user config directory: %w", err)
 	}
-	return filepath.Join(base, "kbx"), nil
+	return filepath.Join(base, "theseus"), nil
 }
 
 // Store reads and writes the data directory.
@@ -103,7 +103,7 @@ func (s *Store) LoadConfig() (*Config, error) {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
 	if cfg.SchemaVersion > SchemaVersion {
-		return nil, fmt.Errorf("config version %d is newer than the supported %d; upgrade kbx", cfg.SchemaVersion, SchemaVersion)
+		return nil, fmt.Errorf("config version %d is newer than the supported %d; upgrade Theseus", cfg.SchemaVersion, SchemaVersion)
 	}
 	return &cfg, nil
 }

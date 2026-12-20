@@ -15,7 +15,7 @@ import (
 )
 
 // EventTransfers says that the list of file transfers, or one's progress, changed.
-const EventTransfers = "kbx:transfers"
+const EventTransfers = "theseus:transfers"
 
 // TransfersEvent is emitted with EventTransfers.
 type TransfersEvent struct{}
@@ -581,7 +581,7 @@ func RunningTransfers(s *BrowseService) int {
 	return n
 }
 
-// stopTransfersLocked cancels all transfers when kbx quits, as they cannot be
+// stopTransfersLocked cancels all transfers when Theseus quits, as they cannot be
 // resumed later. Partial copies in containers are deleted only over connections
 // still in use: quitting must not connect again. s.mu is held.
 func (s *BrowseService) stopTransfersLocked() {

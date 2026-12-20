@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/kubeimport"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/kubeimport"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 func env(t *testing.T, k string) string {
@@ -30,28 +30,28 @@ type memSecrets map[model.SecretRef][]byte
 func (m memSecrets) GetSecret(r model.SecretRef) ([]byte, error) { return m[r], nil }
 
 func sshTarget(t *testing.T) *model.SSHTarget {
-	port, _ := strconv.Atoi(env(t, "KBX_IT_SSH_PORT"))
+	port, _ := strconv.Atoi(env(t, "THESEUS_IT_SSH_PORT"))
 	return &model.SSHTarget{
 		Host: "root@127.0.0.1",
 		Port: port,
 		ExtraArgs: []string{
 			"-F", "/dev/null", // ignore the user's ~/.ssh/config
-			"-i", env(t, "KBX_IT_SSH_KEY"),
+			"-i", env(t, "THESEUS_IT_SSH_KEY"),
 			"-o", "IdentitiesOnly=yes",
-			"-o", "UserKnownHostsFile=" + env(t, "KBX_IT_KNOWN_HOSTS"),
+			"-o", "UserKnownHostsFile=" + env(t, "THESEUS_IT_KNOWN_HOSTS"),
 			"-o", "StrictHostKeyChecking=yes",
 		},
 	}
 }
 
 func TestDirectImport(t *testing.T) {
-	cands, err := kubeimport.ParseFile(env(t, "KBX_IT_HOST_KUBECONFIG"))
+	cands, err := kubeimport.ParseFile(env(t, "THESEUS_IT_HOST_KUBECONFIG"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var cand *kubeimport.Candidate
 	for i := range cands {
-		if cands[i].ContextName == env(t, "KBX_IT_HOST_CONTEXT") {
+		if cands[i].ContextName == env(t, "THESEUS_IT_HOST_CONTEXT") {
 			cand = &cands[i]
 		}
 	}

@@ -1,8 +1,8 @@
-// Package plugin runs kbx plugins: separate programs, in any language, that
+// Package plugin runs Theseus plugins: separate programs, in any language, that
 // add details panels, actions and commands for the user's own resources. A
 // plugin talks JSON-RPC 2.0 over its stdin and stdout, one message per line.
 // It never sees credentials: it reads and writes the cluster only by asking
-// kbx, which allows the resources its manifest lists and the user approved,
+// Theseus, which allows the resources its manifest lists and the user approved,
 // refuses writes on production connections and masks Secret values.
 // See docs/plugins.md.
 package plugin
@@ -21,7 +21,7 @@ import (
 )
 
 // ManifestFile is the manifest's name in a plugin's folder.
-const ManifestFile = "kbx-plugin.json"
+const ManifestFile = "theseus-plugin.json"
 
 // Manifest describes a plugin.
 type Manifest struct {
@@ -34,14 +34,14 @@ type Manifest struct {
 	TimeoutSecs int         `json:"timeout_secs,omitempty"` // per call; default 30, max 300
 }
 
-// Permissions are what a plugin may do through kbx: resources as
+// Permissions are what a plugin may do through Theseus: resources as
 // "group/resource" ("pods" for the core group, "*" for any).
 type Permissions struct {
 	Read  []string `json:"read"`
 	Write []string `json:"write"`
 }
 
-// Contributes is what a plugin adds to kbx.
+// Contributes is what a plugin adds to Theseus.
 type Contributes struct {
 	Details  []DetailsContribution `json:"details"`
 	Actions  []ActionContribution  `json:"actions"`
@@ -61,7 +61,7 @@ type ActionContribution struct {
 	Title string `json:"title"`
 	Group string `json:"group"`
 	Kind  string `json:"kind"`
-	Write bool   `json:"write"` // it changes the cluster: kbx asks before running it
+	Write bool   `json:"write"` // it changes the cluster: Theseus asks before running it
 }
 
 // CommandContribution adds a command to the command palette.

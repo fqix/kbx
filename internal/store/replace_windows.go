@@ -8,7 +8,7 @@ import (
 )
 
 // replaceFile replaces a file on Windows. os.Rename overwrites the target with MoveFileEx,
-// but fails briefly while kbx-mcp is reading it, so retry a few times.
+// but fails briefly while theseus-mcp is reading it, so retry a few times.
 func replaceFile(src, dst string) error {
 	var err error
 	for i := 0; i < 10; i++ {

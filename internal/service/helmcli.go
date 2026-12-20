@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fqix/kbx/internal/remote"
+	"github.com/fqix/theseus/internal/remote"
 )
 
 // Helm changes (uninstall, rollback, upgrade, install) run the helm command
@@ -138,7 +138,7 @@ func (s *BrowseService) HelmUpgrade(ctx context.Context, r HelmUpgradeRequest) (
 		args = append(args, "--version", r.Version)
 	}
 	if strings.TrimSpace(r.Values) != "" {
-		dir, err := os.MkdirTemp("", "kbx-values-")
+		dir, err := os.MkdirTemp("", "theseus-values-")
 		if err != nil {
 			return "", err
 		}

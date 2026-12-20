@@ -15,13 +15,13 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
-const opsNS = "kbx-it-ops"
+const opsNS = "theseus-it-ops"
 
 // TestOps covers this round's GUI calls over a direct and an ssh-tunnel
 // connection: attach, logs of all containers, CronJob actions, cordon,
@@ -38,7 +38,7 @@ func TestOps(t *testing.T) {
 		SaveFile: func(_, name string) (string, error) { return filepath.Join(saveDir, name), nil },
 	})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {
@@ -213,7 +213,7 @@ func TestOps(t *testing.T) {
 			t.Fatalf("node shell: %+v\n%s", end, out)
 		}
 		time.Sleep(2 * time.Second)
-		pods, _ := kc.CoreV1().Pods("kube-system").List(ctx, metav1.ListOptions{LabelSelector: "kbx.fqix.io/node-shell"})
+		pods, _ := kc.CoreV1().Pods("kube-system").List(ctx, metav1.ListOptions{LabelSelector: "theseus.fqix.io/node-shell"})
 		for _, p := range pods.Items {
 			if p.DeletionTimestamp == nil {
 				t.Errorf("node shell pod %s was not deleted", p.Name)
@@ -241,14 +241,14 @@ func TestOps(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(2 * time.Second)
-	if err := b.ExecInput(stream, "kubectl -n "+opsNS+" create configmap kbx-prod-check; kubectl get ns "+opsNS+" -o name; exit\r"); err != nil {
+	if err := b.ExecInput(stream, "kubectl -n "+opsNS+" create configmap theseus-prod-check; kubectl get ns "+opsNS+" -o name; exit\r"); err != nil {
 		t.Fatal(err)
 	}
 	out, _ := terms.waitEnd(t, stream)
 	if !strings.Contains(out, "read-only") || !strings.Contains(out, "namespace/"+opsNS) {
 		t.Fatalf("production terminal:\n%s", out)
 	}
-	if _, err := kc.CoreV1().ConfigMaps(opsNS).Get(ctx, "kbx-prod-check", metav1.GetOptions{}); err == nil {
+	if _, err := kc.CoreV1().ConfigMaps(opsNS).Get(ctx, "theseus-prod-check", metav1.GetOptions{}); err == nil {
 		t.Fatal("a production terminal created an object")
 	}
 }

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/kubeimport"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/kubeimport"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // ConnectionService manages connections: list, save, delete, import, test.
@@ -30,7 +30,7 @@ type ConnectionView struct {
 	ExposedToMCP bool `json:"exposed_to_mcp"`
 }
 
-// SecretsStatus tells the frontend whether kbx-held credentials can be used.
+// SecretsStatus tells the frontend whether theseus-held credentials can be used.
 type SecretsStatus struct {
 	Available bool   `json:"available"`
 	Error     string `json:"error,omitempty"`

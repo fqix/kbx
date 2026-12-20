@@ -1,5 +1,5 @@
-// Settings dialog with a sidebar of sections: General (kbx's own settings),
-// AI chat, MCP (the kbx-mcp permissions) and About (DBX settings layout).
+// Settings dialog with a sidebar of sections: General (Theseus's own settings),
+// AI chat, MCP (the theseus-mcp permissions) and About (DBX settings layout).
 import { useEffect, useState } from "react";
 import { BotIcon, FolderOpenIcon, InfoIcon, BotMessageSquareIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
 import { AppService, MCPService, PluginService, errorMessage, type PluginView, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
@@ -233,12 +233,12 @@ function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: ()
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <h3 className="font-semibold">kbx {status.app_version}</h3>
+        <h3 className="font-semibold">Theseus {status.app_version}</h3>
         <UpdatesPanel />
       </div>
       <div className="flex flex-col gap-2 text-sm">
         <div className="flex items-center gap-2">
-          kbx-mcp {status.installed ? <Badge variant="success">{t("settings.about.installed", { version: status.version })}</Badge> : <Badge variant="destructive">{t("settings.about.notInstalled")}</Badge>}
+          theseus-mcp {status.installed ? <Badge variant="success">{t("settings.about.installed", { version: status.version })}</Badge> : <Badge variant="destructive">{t("settings.about.notInstalled")}</Badge>}
           {status.installed && !status.version_matches && <Badge>{t("settings.about.differs")}</Badge>}
           <code className="selectable font-mono text-xs text-muted-foreground">{status.path}</code>
         </div>
@@ -262,7 +262,7 @@ function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: ()
   );
 }
 
-/** kbx's own settings: the node shell image and the kubeconfigs to keep in sync. */
+/** Theseus's own settings: the node shell image and the kubeconfigs to keep in sync. */
 function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; theme: Theme; onTheme: (id: string) => void }) {
   const t = useT();
   const { setting: langSetting, setLang } = useI18n();

@@ -19,7 +19,7 @@ import (
 )
 
 // EventForwards says that the list of port forwards, or one's state, changed.
-const EventForwards = "kbx:forwards"
+const EventForwards = "theseus:forwards"
 
 // ForwardsEvent is emitted with EventForwards.
 type ForwardsEvent struct{}

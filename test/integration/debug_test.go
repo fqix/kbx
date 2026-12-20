@@ -14,13 +14,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
-const debugNS = "kbx-it-debug"
+const debugNS = "theseus-it-debug"
 
 // TestDebug adds debug containers to a pod whose image has no shell, uses
 // them, and checks that they end while the pod goes on.
@@ -29,7 +29,7 @@ func TestDebug(t *testing.T) {
 	terms := &termSink{out: map[string]*strings.Builder{}, end: map[string]service.TermEvent{}}
 	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: os.Getenv("HOME"), Emit: terms.emit})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {
@@ -154,7 +154,7 @@ func TestDebug(t *testing.T) {
 	if _, err := b.StartDebug(ctx, "crash", bad); err == nil || !strings.Contains(err.Error(), "not running") {
 		t.Errorf("a target that crashed: %v", err)
 	}
-	bad.Target, bad.Image = "", "docker.io/library/no-such-image-kbx:1"
+	bad.Target, bad.Image = "", "docker.io/library/no-such-image-theseus:1"
 	if _, err := b.StartDebug(ctx, "image", bad); err == nil || !strings.Contains(err.Error(), "cannot be pulled") {
 		t.Errorf("an image that does not exist: %v", err)
 	}

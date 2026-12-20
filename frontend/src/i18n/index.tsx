@@ -26,7 +26,7 @@ export type MessageKey = Leaves<typeof en>;
 export type Params = Record<string, string | number | null | undefined>;
 
 const DICTS: Record<Lang, Messages> = { en, "zh-CN": zhCN };
-const STORAGE_KEY = "kbx.lang";
+const STORAGE_KEY = "theseus.lang";
 
 function systemLang(): Lang {
   const langs = navigator.languages?.length ? navigator.languages : [navigator.language];

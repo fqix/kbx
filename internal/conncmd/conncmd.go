@@ -1,5 +1,5 @@
 // Package conncmd runs the shell commands a user sets for a connection: one
-// before kbx connects, typically a login, and one after disconnecting.
+// before Theseus connects, typically a login, and one after disconnecting.
 package conncmd
 
 import (
@@ -55,7 +55,7 @@ type Connect struct {
 	last time.Time     // the end of the latest of them
 }
 
-// New creates a Connect. lockDir holds the lock files that keep several kbx
+// New creates a Connect. lockDir holds the lock files that keep several Theseus
 // processes from logging in at the same time; progress may be nil.
 func New(command, lockDir string, progress func(string)) *Connect {
 	if progress == nil {
@@ -113,14 +113,14 @@ func (c *Connect) run(ctx context.Context) error {
 	name := fmt.Sprintf("connect-%x.lock", sha256.Sum256([]byte(c.command)))
 	f, err := lockFile(ctx, filepath.Join(c.lockDir, name))
 	if err != nil {
-		return &Error{What: what, Err: fmt.Errorf("wait for another kbx process that runs it: %w", err)}
+		return &Error{What: what, Err: fmt.Errorf("wait for another Theseus process that runs it: %w", err)}
 	}
 	defer f.Close() // also unlocks it
 
 	data, _ := io.ReadAll(f)
 	if sec, err := strconv.ParseInt(string(data), 10, 64); err == nil {
 		if wait := failureWait - time.Since(time.Unix(sec, 0)); wait > 0 && wait <= failureWait {
-			return &Error{What: what, Err: fmt.Errorf("it failed moments ago; kbx does not run it again for %d seconds, as failed logins can lock an account", int(wait.Seconds())+1)}
+			return &Error{What: what, Err: fmt.Errorf("it failed moments ago; Theseus does not run it again for %d seconds, as failed logins can lock an account", int(wait.Seconds())+1)}
 		}
 	}
 	record := func(s string) {
@@ -144,7 +144,7 @@ func (c *Connect) run(ctx context.Context) error {
 // running in the background, such as an ssh ControlMaster, is not waited for.
 func Run(ctx context.Context, what, command string) error {
 	// a file, not a pipe: a background process that inherits a pipe would keep Wait from returning
-	out, err := os.CreateTemp("", "kbx-command-")
+	out, err := os.CreateTemp("", "theseus-command-")
 	if err != nil {
 		return &Error{What: what, Err: err}
 	}

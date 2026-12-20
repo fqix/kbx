@@ -4,7 +4,7 @@ import type { Messages } from "..";
 
 export const shell: Messages["shell"] = {
   app: {
-    secretsUnavailable: "kbx 保管的凭据暂不可用：{error}。远端 kubeconfig 和 exec 插件仍可使用。",
+    secretsUnavailable: "Theseus 保管的凭据暂不可用：{error}。远端 kubeconfig 和 exec 插件仍可使用。",
   },
   toolbar: {
     newConnection: "新建连接",
@@ -148,7 +148,7 @@ export const shell: Messages["shell"] = {
     collapseAria: "收起终端面板",
     expandAria: "展开终端面板",
     empty: "没有终端。点 + 新建终端会话，或在 Pod、节点上打开 Shell。",
-    localHint: "你的 shell，KUBECONFIG 经 kbx 指向此连接",
+    localHint: "你的 shell，KUBECONFIG 经 Theseus 指向此连接",
   },
   change: {
     inNamespace: "（{namespace}）",

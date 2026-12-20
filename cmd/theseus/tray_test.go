@@ -6,7 +6,7 @@ import (
 )
 
 func TestInstanceID(t *testing.T) {
-	a, b := instanceID("/home/a/.config/kbx"), instanceID("/tmp/other")
+	a, b := instanceID("/home/a/.config/theseus"), instanceID("/tmp/other")
 	if a == b {
 		t.Fatalf("two data directories share the instance ID %q", a)
 	}

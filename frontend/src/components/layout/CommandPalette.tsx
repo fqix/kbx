@@ -98,7 +98,7 @@ export function CommandPalette(props: { open: boolean; onClose: () => void; comm
               }
             }}
           />
-          <button type="button" onClick={props.onClose} className="kbx-kbd cursor-pointer hover:text-foreground">
+          <button type="button" onClick={props.onClose} className="theseus-kbd cursor-pointer hover:text-foreground">
             ESC
           </button>
         </div>
@@ -132,16 +132,16 @@ export function CommandPalette(props: { open: boolean; onClose: () => void; comm
         </div>
         <div className="flex items-center gap-4 border-t border-border/70 bg-muted/35 px-3.5 py-1.5 text-[11px] text-muted-foreground">
           <span className="flex items-center gap-1.5">
-            <kbd className="kbx-kbd">↑↓</kbd> {t("shell.palette.hintNavigate")}
+            <kbd className="theseus-kbd">↑↓</kbd> {t("shell.palette.hintNavigate")}
           </span>
           <span className="flex items-center gap-1.5">
-            <kbd className="kbx-kbd">
+            <kbd className="theseus-kbd">
               <CornerDownLeftIcon className="size-2.5" />
             </kbd>{" "}
             {t("shell.palette.hintRun")}
           </span>
           <span className="flex items-center gap-1.5">
-            <kbd className="kbx-kbd">Esc</kbd> {t("shell.palette.hintClose")}
+            <kbd className="theseus-kbd">Esc</kbd> {t("shell.palette.hintClose")}
           </span>
         </div>
       </DialogContent>

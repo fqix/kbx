@@ -12,8 +12,8 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // Candidate is the connection to import for one kubeconfig context.
@@ -136,7 +136,7 @@ func parseContext(cfg *clientcmdapi.Config, name, baseDir string) Candidate {
 			ec.Env = append(ec.Env, model.EnvVar{Name: v.Name, Value: v.Value})
 		}
 		if e.ProvideClusterInfo {
-			c.Warnings = append(c.Warnings, "exec plugin asks for provideClusterInfo, which kbx does not pass yet")
+			c.Warnings = append(c.Warnings, "exec plugin asks for provideClusterInfo, which Theseus does not pass yet")
 		}
 		access.Auth = model.AuthConfig{Type: model.AuthExec, Exec: ec}
 	case len(auth.ClientCertificateData) > 0 || auth.ClientCertificate != "":

@@ -1,11 +1,11 @@
 # Wails project config, read by `wails3 dev` (see dev_mode below).
-# kbx builds with its own scripts instead of the Wails Taskfiles, because the
-# app's main package is ./cmd/kbx and the frontend lives in ./frontend.
+# Theseus builds with its own scripts instead of the Wails Taskfiles, because the
+# app's main package is ./cmd/theseus and the frontend lives in ./frontend.
 version: '3'
 
 info:
-  productName: "KBX"
-  productIdentifier: "io.github.fqix.kbx"
+  productName: "Theseus"
+  productIdentifier: "io.github.fqix.theseus"
   description: "Kubernetes connections and MCP access"
   version: "0.0.1"
 

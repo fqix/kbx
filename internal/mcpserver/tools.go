@@ -18,10 +18,10 @@ import (
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/sanitize"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/sanitize"
 )
 
 func registerTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
@@ -29,48 +29,48 @@ func registerTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 	tool := func(name, title, desc string) *mcp.Tool {
 		return &mcp.Tool{Name: name, Title: title, Description: desc, Annotations: ro}
 	}
-	if enabled["kbx_list_connections"] {
-		mcp.AddTool(srv, tool("kbx_list_connections", "List connections",
+	if enabled["theseus_list_connections"] {
+		mcp.AddTool(srv, tool("theseus_list_connections", "List connections",
 			"List the Kubernetes connections exposed to "+s.opts.Client.Name+": name, mode, environment, whether it is production or read-only, and a note. "+
 				"Pass the name as `connection` to the other tools. If two connections look alike (e.g. dev and prod), ask the user which one to use."),
 			s.listConnections)
 	}
-	if enabled["kbx_api_resources"] {
-		mcp.AddTool(srv, tool("kbx_api_resources", "Find resource types",
+	if enabled["theseus_api_resources"] {
+		mcp.AddTool(srv, tool("theseus_api_resources", "Find resource types",
 			"Search the resource types the cluster serves, including CRDs, by name, kind, short name or group. "+
-				"Use it to find the right `resource` for kbx_get instead of guessing."),
+				"Use it to find the right `resource` for theseus_get instead of guessing."),
 			s.apiResources)
 	}
-	if enabled["kbx_get"] {
-		mcp.AddTool(srv, tool("kbx_get", "Get resources",
+	if enabled["theseus_get"] {
+		mcp.AddTool(srv, tool("theseus_get", "Get resources",
 			"List resources or get one by name. Output `table` (default, the same columns as kubectl get) or `yaml` (managedFields removed, Secret values masked). "+
 				"Namespaced resources default to the connection's default namespace; set all_namespaces for all. "+
 				"At most `limit` items (default 100, max 1000); an incomplete result says so."),
 			s.get)
 	}
-	if enabled["kbx_describe"] {
-		mcp.AddTool(srv, tool("kbx_describe", "Describe a resource",
+	if enabled["theseus_describe"] {
+		mcp.AddTool(srv, tool("theseus_describe", "Describe a resource",
 			"Show one object as YAML (managedFields removed, Secret values masked) followed by its events."),
 			s.describe)
 	}
-	if enabled["kbx_events"] {
-		mcp.AddTool(srv, tool("kbx_events", "List events",
+	if enabled["theseus_events"] {
+		mcp.AddTool(srv, tool("theseus_events", "List events",
 			"List events, newest first, optionally filtered by involved object kind/name, type (Normal or Warning) and age (`since`, e.g. 1h). Default 100, max 1000."),
 			s.events)
 	}
-	if enabled["kbx_logs"] {
-		mcp.AddTool(srv, tool("kbx_logs", "Container logs",
+	if enabled["theseus_logs"] {
+		mcp.AddTool(srv, tool("theseus_logs", "Container logs",
 			"Get the last lines of a container's log (tail default 200, max 2000; no follow). Set previous for the last terminated container. "+
 				"Name the container for multi-container pods."),
 			s.logs)
 	}
-	if enabled["kbx_top"] {
-		mcp.AddTool(srv, tool("kbx_top", "Resource usage",
+	if enabled["theseus_top"] {
+		mcp.AddTool(srv, tool("theseus_top", "Resource usage",
 			"Show CPU and memory usage of nodes or pods from metrics-server (metrics.k8s.io)."),
 			s.top)
 	}
-	if enabled["kbx_explain"] {
-		mcp.AddTool(srv, tool("kbx_explain", "Explain fields",
+	if enabled["theseus_explain"] {
+		mcp.AddTool(srv, tool("theseus_explain", "Explain fields",
 			"Describe a resource type or one of its fields from the cluster's OpenAPI schema, e.g. resource=deployments field_path=spec.strategy."),
 			s.explain)
 	}
@@ -82,12 +82,12 @@ func text(s string) (*mcp.CallToolResult, any, error) {
 
 func fail(err error) (*mcp.CallToolResult, any, error) { return nil, nil, mapError(err) }
 
-// ---- kbx_list_connections
+// ---- theseus_list_connections
 
 type listConnectionsInput struct{}
 
 func (s *Server) listConnections(_ context.Context, _ *mcp.CallToolRequest, _ listConnectionsInput) (*mcp.CallToolResult, any, error) {
-	cfg, pol, err := s.loadPolicy("kbx_list_connections")
+	cfg, pol, err := s.loadPolicy("theseus_list_connections")
 	if err != nil {
 		return fail(err)
 	}
@@ -100,7 +100,7 @@ func (s *Server) listConnections(_ context.Context, _ *mcp.CallToolRequest, _ li
 		rows = append(rows, []string{c.Name, c.Mode, via(c), dash(c.Env), yesNo(c.Production), yesNo(pol.ConnectionReadOnly(c)), dash(c.DefaultNamespace), kube.OneLine(c.Note, 120)})
 	}
 	if len(rows) == 0 {
-		return text(fmt.Sprintf("No connections are exposed to %s. Enable them in kbx under %s.", pol.Client().Name, pol.Client().Settings))
+		return text(fmt.Sprintf("No connections are exposed to %s. Enable them in Theseus under %s.", pol.Client().Name, pol.Client().Settings))
 	}
 	return text(renderTable([]string{"NAME", "MODE", "VIA", "ENV", "PRODUCTION", "READ-ONLY", "DEFAULT NAMESPACE", "NOTE"}, rows))
 }
@@ -113,16 +113,16 @@ func via(c *model.Connection) string {
 	return "-"
 }
 
-// ---- kbx_api_resources
+// ---- theseus_api_resources
 
 type apiResourcesInput struct {
-	Connection  string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection  string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Keyword     string `json:"keyword,omitempty" jsonschema:"case-insensitive match on name, kind, short name, group or category; empty lists all"`
 	TimeoutSecs int    `json:"timeout_secs,omitempty" jsonschema:"request timeout in seconds, default 15, max 60"`
 }
 
 func (s *Server) apiResources(ctx context.Context, _ *mcp.CallToolRequest, in apiResourcesInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_api_resources", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_api_resources", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}
@@ -163,10 +163,10 @@ func (s *Server) apiResources(ctx context.Context, _ *mcp.CallToolRequest, in ap
 	return text(sanitize.Truncate(out, "use a more specific keyword") + note)
 }
 
-// ---- kbx_get
+// ---- theseus_get
 
 type getInput struct {
-	Connection    string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection    string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Resource      string `json:"resource" jsonschema:"resource type, e.g. pods, deploy, deployments.apps or a CRD plural"`
 	Name          string `json:"name,omitempty" jsonschema:"object name; empty lists objects"`
 	Namespace     string `json:"namespace,omitempty" jsonschema:"namespace; empty means the connection's default namespace"`
@@ -179,7 +179,7 @@ type getInput struct {
 }
 
 func (s *Server) get(ctx context.Context, _ *mcp.CallToolRequest, in getInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_get", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_get", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}
@@ -320,10 +320,10 @@ func (c *call) resourceClient(r resolved, ns string) dynamic.ResourceInterface {
 	return ri
 }
 
-// ---- kbx_describe
+// ---- theseus_describe
 
 type describeInput struct {
-	Connection  string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection  string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Resource    string `json:"resource" jsonschema:"resource type, e.g. pods, deploy, deployments.apps or a CRD plural"`
 	Name        string `json:"name" jsonschema:"object name"`
 	Namespace   string `json:"namespace,omitempty" jsonschema:"namespace; empty means the connection's default namespace"`
@@ -331,7 +331,7 @@ type describeInput struct {
 }
 
 func (s *Server) describe(ctx context.Context, _ *mcp.CallToolRequest, in describeInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_describe", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_describe", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}
@@ -368,13 +368,13 @@ func (s *Server) describe(ctx context.Context, _ *mcp.CallToolRequest, in descri
 			evSection += renderEvents(evs.Items, false, 50)
 		}
 	}
-	return text(sanitize.Truncate(body+"---\n"+evSection, "use kbx_get with output=yaml for the object, or kbx_events for events"))
+	return text(sanitize.Truncate(body+"---\n"+evSection, "use theseus_get with output=yaml for the object, or theseus_events for events"))
 }
 
-// ---- kbx_events
+// ---- theseus_events
 
 type eventsInput struct {
-	Connection    string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection    string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Namespace     string `json:"namespace,omitempty" jsonschema:"namespace; empty means the connection's default namespace"`
 	AllNamespaces bool   `json:"all_namespaces,omitempty" jsonschema:"list across all namespaces"`
 	Kind          string `json:"kind,omitempty" jsonschema:"involved object kind, e.g. Pod"`
@@ -386,7 +386,7 @@ type eventsInput struct {
 }
 
 func (s *Server) events(ctx context.Context, _ *mcp.CallToolRequest, in eventsInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_events", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_events", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}
@@ -481,10 +481,10 @@ func eventTime(e corev1.Event) time.Time {
 	}
 }
 
-// ---- kbx_logs
+// ---- theseus_logs
 
 type logsInput struct {
-	Connection  string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection  string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Pod         string `json:"pod" jsonschema:"pod name"`
 	Namespace   string `json:"namespace,omitempty" jsonschema:"namespace; empty means the connection's default namespace"`
 	Container   string `json:"container,omitempty" jsonschema:"container name; required for multi-container pods"`
@@ -500,7 +500,7 @@ const (
 )
 
 func (s *Server) logs(ctx context.Context, _ *mcp.CallToolRequest, in logsInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_logs", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_logs", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}
@@ -567,10 +567,10 @@ func (t *tailKeeper) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// ---- kbx_top
+// ---- theseus_top
 
 type topInput struct {
-	Connection    string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection    string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Kind          string `json:"kind" jsonschema:"nodes or pods"`
 	Namespace     string `json:"namespace,omitempty" jsonschema:"for pods: namespace; empty means the connection's default namespace"`
 	AllNamespaces bool   `json:"all_namespaces,omitempty" jsonschema:"for pods: all namespaces"`
@@ -579,7 +579,7 @@ type topInput struct {
 }
 
 func (s *Server) top(ctx context.Context, _ *mcp.CallToolRequest, in topInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_top", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_top", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}

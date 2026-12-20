@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Package kbx for Windows, cross-compiled (runs on macOS or Linux): for each
+# Package Theseus for Windows, cross-compiled (runs on macOS or Linux): for each
 # architecture a per-user installer, a zip of the app folder, the update
-# archive in-app updates install, and kbx-mcp on its own.
+# archive in-app updates install, and theseus-mcp on its own.
 #
 # Usage: scripts/package-windows.sh [version, default dev] [arch ..., default amd64 arm64]
-# Output: dist/package/kbx-<version>-windows-<arch>-setup.exe, kbx-<version>-windows-<arch>.zip,
-#         kbx-<version>-windows-<arch>-update.zip, kbx-mcp-<version>-windows-<arch>.exe
+# Output: dist/package/theseus-<version>-windows-<arch>-setup.exe, theseus-<version>-windows-<arch>.zip,
+#         theseus-<version>-windows-<arch>-update.zip, theseus-mcp-<version>-windows-<arch>.exe
 # Environment:
-#   KBX_MCP_DIR  use prebuilt kbx-mcp archives (kbx-mcp_<version>_windows_<arch>.zip) instead of building it
+#   THESEUS_MCP_DIR  use prebuilt theseus-mcp archives (theseus-mcp_<version>_windows_<arch>.zip) instead of building it
 # Requires: Go, Node.js, wails3, zip, unzip; on Linux makensis (NSIS 3), elsewhere podman,
 # which runs Ubuntu's NSIS in a container (Homebrew's makensis 3.13 crashes on recent macOS).
 set -euo pipefail
@@ -25,7 +25,7 @@ T0=$(date +%s)
 step() { N=$((N + 1)); STEP_START=$(date +%s); echo "[$N/$TOTAL] ⏳ $1 ..."; }
 ok()   { echo "[$N/$TOTAL] ✅ $1  $(( $(date +%s) - STEP_START ))s"; }
 
-NSIS_IMAGE=localhost/kbx-nsis:ubuntu-24.04
+NSIS_IMAGE=localhost/theseus-nsis:ubuntu-24.04
 [ "$(uname -s)" = Linux ] && NSIS_TOOL=makensis || NSIS_TOOL=podman
 for tool in "$NSIS_TOOL" zip unzip wails3; do
   command -v "$tool" >/dev/null || { echo "❌ $tool not found"; exit 1; }
@@ -52,34 +52,34 @@ LDFLAGS="-s -w -X main.version=$VERSION"
 mkdir -p "$OUT"
 
 step "frontend and bindings"
-wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/kbx
+wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/theseus
 [ -d frontend/node_modules ] || (cd frontend && npm ci --no-audit --no-fund)
 find frontend/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
 (cd frontend && npm run build --silent)
 ok "frontend and bindings"
 
 for arch in $ARCHS; do
-  name="kbx-$VERSION-windows-$arch"
+  name="theseus-$VERSION-windows-$arch"
   pkg="$WORK/$name"
   mkdir -p "$pkg"
 
-  step "kbx.exe and kbx-mcp.exe ($arch)"
+  step "theseus.exe and theseus-mcp.exe ($arch)"
   # Wails needs no cgo on Windows; rsrc_windows_<arch>.syso, when present, adds the icon and manifest
   CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -tags production -trimpath \
-    -ldflags "$LDFLAGS -H windowsgui" -o "$pkg/kbx.exe" ./cmd/kbx
-  if [ -n "${KBX_MCP_DIR:-}" ]; then
-    unzip -q -o -j "$KBX_MCP_DIR/kbx-mcp_${VERSION}_windows_${arch}.zip" kbx-mcp.exe -d "$pkg"
+    -ldflags "$LDFLAGS -H windowsgui" -o "$pkg/theseus.exe" ./cmd/theseus
+  if [ -n "${THESEUS_MCP_DIR:-}" ]; then
+    unzip -q -o -j "$THESEUS_MCP_DIR/theseus-mcp_${VERSION}_windows_${arch}.zip" theseus-mcp.exe -d "$pkg"
   else
-    CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$pkg/kbx-mcp.exe" ./cmd/kbx-mcp
+    CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$pkg/theseus-mcp.exe" ./cmd/theseus-mcp
   fi
-  ok "kbx.exe and kbx-mcp.exe ($arch)"
+  ok "theseus.exe and theseus-mcp.exe ($arch)"
 
   step "zip archives ($arch)"
   rm -f "$OUT/$name.zip" "$OUT/$name-update.zip"
   (cd "$WORK" && zip -qr "$OLDPWD/$OUT/$name.zip" "$name")
-  # in-app updates: the executable alone, and kbx-mcp to put next to it
-  (cd "$pkg" && zip -q "$OLDPWD/$OUT/$name-update.zip" kbx.exe)
-  cp "$pkg/kbx-mcp.exe" "$OUT/kbx-mcp-$VERSION-windows-$arch.exe"
+  # in-app updates: the executable alone, and theseus-mcp to put next to it
+  (cd "$pkg" && zip -q "$OLDPWD/$OUT/$name-update.zip" theseus.exe)
+  cp "$pkg/theseus-mcp.exe" "$OUT/theseus-mcp-$VERSION-windows-$arch.exe"
   ok "zip archives ($arch)"
 
   step "installer ($arch)"
@@ -91,4 +91,4 @@ for arch in $ARCHS; do
 done
 
 echo "total $(( $(date +%s) - T0 ))s"
-ls -lh "$OUT"/kbx*-"$VERSION"-windows-*
+ls -lh "$OUT"/theseus*-"$VERSION"-windows-*

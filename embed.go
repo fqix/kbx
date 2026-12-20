@@ -1,5 +1,5 @@
-// Package kbx embeds the built frontend of the kbx GUI (frontend/dist).
-package kbx
+// Package Theseus embeds the built frontend of the Theseus GUI (frontend/dist).
+package theseus
 
 import (
 	"embed"

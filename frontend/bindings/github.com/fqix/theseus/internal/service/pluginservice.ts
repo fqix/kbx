@@ -18,21 +18,21 @@ import * as $models from "./models.js";
  * Actions lists the plugin actions for objects of a group and kind.
  */
 export function Actions(group: string, kind: string): $CancellablePromise<$models.PluginAction[] | null> {
-    return $Call.ByID(523034211, group, kind);
+    return $Call.ByID(3257357519, group, kind);
 }
 
 /**
  * Approve approves a plugin's current permissions and enables it.
  */
 export function Approve(name: string): $CancellablePromise<void> {
-    return $Call.ByID(3925253817, name);
+    return $Call.ByID(3795092757, name);
 }
 
 /**
  * Commands lists the plugins' commands.
  */
 export function Commands(): $CancellablePromise<$models.PluginCommand[] | null> {
-    return $Call.ByID(1650232102);
+    return $Call.ByID(1911871738);
 }
 
 /**
@@ -40,42 +40,42 @@ export function Commands(): $CancellablePromise<$models.PluginCommand[] | null> 
  * permissions are approved. It returns "" when the user cancelled.
  */
 export function Install(): $CancellablePromise<string> {
-    return $Call.ByID(58888139);
+    return $Call.ByID(1162465023);
 }
 
 /**
  * InstallFolder installs the plugin in a folder, disabled until approved, and returns its name.
  */
 export function InstallFolder(dir: string): $CancellablePromise<string> {
-    return $Call.ByID(2801568687, dir);
+    return $Call.ByID(77097995, dir);
 }
 
 /**
  * List returns the installed plugins.
  */
 export function List(): $CancellablePromise<$models.PluginView[] | null> {
-    return $Call.ByID(4128155104);
+    return $Call.ByID(1834024780);
 }
 
 /**
  * Logs returns the last lines a plugin wrote to stderr.
  */
 export function Logs(name: string): $CancellablePromise<string[] | null> {
-    return $Call.ByID(734831131, name);
+    return $Call.ByID(36708063, name);
 }
 
 /**
  * Panels renders the plugin panels for an object.
  */
 export function Panels(ref: $models.ObjectRef): $CancellablePromise<$models.PluginPanel[] | null> {
-    return $Call.ByID(1897656127, ref);
+    return $Call.ByID(2064458099, ref);
 }
 
 /**
  * Remove uninstalls a plugin.
  */
 export function Remove(name: string): $CancellablePromise<void> {
-    return $Call.ByID(4013142528, name);
+    return $Call.ByID(1873954260, name);
 }
 
 /**
@@ -84,19 +84,19 @@ export function Remove(name: string): $CancellablePromise<void> {
  * connection within its permissions, never on read-only connections.
  */
 export function RunAction(name: string, id: string, ref: $models.ObjectRef): $CancellablePromise<$models.ActionResult> {
-    return $Call.ByID(3634797911, name, id, ref);
+    return $Call.ByID(2917718611, name, id, ref);
 }
 
 /**
  * RunCommand runs a plugin command, for the connection in view if any.
  */
 export function RunCommand(name: string, id: string, connID: string): $CancellablePromise<$models.CommandResult> {
-    return $Call.ByID(2787985034, name, id, connID);
+    return $Call.ByID(3796620942, name, id, connID);
 }
 
 /**
  * SetEnabled turns an approved plugin on or off.
  */
 export function SetEnabled(name: string, on: boolean): $CancellablePromise<void> {
-    return $Call.ByID(641998185, name, on);
+    return $Call.ByID(108928573, name, on);
 }

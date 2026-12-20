@@ -11,7 +11,7 @@ export interface ActionContribution {
     "kind": string;
 
     /**
-     * it changes the cluster: kbx asks before running it
+     * it changes the cluster: Theseus asks before running it
      */
     "write": boolean;
 }
@@ -25,7 +25,7 @@ export interface CommandContribution {
 }
 
 /**
- * Contributes is what a plugin adds to kbx.
+ * Contributes is what a plugin adds to Theseus.
  */
 export interface Contributes {
     "details": DetailsContribution[] | null;
@@ -46,7 +46,7 @@ export interface DetailsContribution {
 }
 
 /**
- * Permissions are what a plugin may do through kbx: resources as
+ * Permissions are what a plugin may do through Theseus: resources as
  * "group/resource" ("pods" for the core group, "*" for any).
  */
 export interface Permissions {

@@ -1,26 +1,26 @@
 <div align="center">
 
-<img src="build/icon/appicon.svg" width="96" alt="kbx icon">
+<img src="build/icon/appicon.svg" width="96" alt="Theseus icon">
 
-# kbx
+# Theseus
 
 **A Kubernetes desktop app for clusters behind SSH bastions, with an MCP server that gives AI agents only the access you allow.**
 
-[![CI](https://github.com/fqix/kbx/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/kbx/actions/workflows/ci.yml)
+[![CI](https://github.com/fqix/theseus/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/theseus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Go version](https://img.shields.io/github/go-mod/go-version/fqix/kbx)](go.mod)
+[![Go version](https://img.shields.io/github/go-mod/go-version/fqix/theseus)](go.mod)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 
-English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx/)
+English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/theseus/)
 
-<img src="site/img/overview.png" width="900" alt="kbx cluster overview: nodes, CPU and memory against capacity, GPUs, and workloads by status">
+<img src="site/img/overview.png" width="900" alt="Theseus cluster overview: nodes, CPU and memory against capacity, GPUs, and workloads by status">
 
 </div>
 
-## Why kbx
+## Why Theseus
 
-- **Reaches clusters only a bastion can reach.** kbx goes through the SSH host you already use. Nothing is installed there, and nothing new listens on the network.
-- **Safe to point at production.** Mark a connection as production and it is read-only everywhere: in the app, in kbx's terminals and for AI agents.
+- **Reaches clusters only a bastion can reach.** Theseus goes through the SSH host you already use. Nothing is installed there, and nothing new listens on the network.
+- **Safe to point at production.** Mark a connection as production and it is read-only everywhere: in the app, in Theseus's terminals and for AI agents.
 - **AI agents on your terms.** Claude Code, Codex, Copilot and other MCP clients see only the connections you expose, read-only unless you turn on write tools.
 - **Ask about your clusters in the app.** The AI chat uses the Claude Code, Codex, Antigravity CLI or opencode already on your computer, an Anthropic API key, or your own OpenAI-compatible model. It sees only the connections you expose to it, starts in a read-only plan mode, and in execute mode shows you a preview of every change to confirm. Several chats can run at once, and you can attach files and screenshots.
 
@@ -50,58 +50,58 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx
 | **Helm releases** | **What AI agents may access** |
 | ![Helm release details: status, chart, sources and the resources it installed](site/img/helm.png) | ![MCP access settings: read-only mode, and a switch for each connection](site/img/mcp.png) |
 
-How it compares with Lens and Freelens: see the [website](https://fqix.github.io/kbx/#compare).
+How it compares with Lens and Freelens: see the [website](https://fqix.github.io/theseus/#compare).
 
 ## Install
 
 Install the latest release with one command:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/fqix/theseus/main/scripts/install.sh | sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/fqix/theseus/main/scripts/install.ps1 | iex
 ```
 
-The script checks the download against the release's `SHA256SUMS`, then installs it: on macOS `KBX.app` into `/Applications`; on Linux the `.deb` or `.rpm` with apt, dnf, yum or zypper (asking for sudo), or else the `.tar.gz` into `~/.local/share/kbx`, linked as `~/.local/bin/kbx`; on Windows the installer, for your user. To install a given release, set `KBX_INSTALL_VERSION`, for example `curl -fsSL … | KBX_INSTALL_VERSION=v1.0.0 sh`; the other options are at the top of [`scripts/install.sh`](scripts/install.sh) and [`scripts/install.ps1`](scripts/install.ps1).
+The script checks the download against the release's `SHA256SUMS`, then installs it: on macOS `Theseus.app` into `/Applications`; on Linux the `.deb` or `.rpm` with apt, dnf, yum or zypper (asking for sudo), or else the `.tar.gz` into `~/.local/share/theseus`, linked as `~/.local/bin/theseus-desktop`; on Windows the installer, for your user. To install a given release, set `THESEUS_INSTALL_VERSION`, for example `curl -fsSL … | THESEUS_INSTALL_VERSION=v1.0.0 sh`; the other options are at the top of [`scripts/install.sh`](scripts/install.sh) and [`scripts/install.ps1`](scripts/install.ps1).
 
-Or download a package from the [releases page](https://github.com/fqix/kbx/releases):
+Or download a package from the [releases page](https://github.com/fqix/theseus/releases):
 
 | Platform | File | How |
 |---|---|---|
-| macOS (Apple silicon, Intel) | `kbx-<version>-macos-<arch>.dmg` | Pick `arm64` for Apple silicon (M1 and later), `amd64` for Intel. Open it and drag kbx to Applications |
-| Windows (amd64, arm64) | `kbx-<version>-windows-<arch>-setup.exe` | Run it; installs for your user, without administrator rights. Or unpack the `.zip` |
-| Debian, Ubuntu (amd64, arm64) | `kbx-<version>-linux-<arch>.deb` | `sudo apt install ./kbx-….deb` |
-| Fedora and others (amd64, arm64) | `kbx-<version>-linux-<arch>.rpm` | `sudo dnf install ./kbx-….rpm` |
-| Other Linux (amd64, arm64) | `kbx-<version>-linux-<arch>.tar.gz` | Unpack and run `kbx`; needs GTK 4 and WebKitGTK 6.0 |
+| macOS (Apple silicon, Intel) | `theseus-<version>-macos-<arch>.dmg` | Pick `arm64` for Apple silicon (M1 and later), `amd64` for Intel. Open it and drag Theseus to Applications |
+| Windows (amd64, arm64) | `theseus-<version>-windows-<arch>-setup.exe` | Run it; installs for your user, without administrator rights. Or unpack the `.zip` |
+| Debian, Ubuntu (amd64, arm64) | `theseus-<version>-linux-<arch>.deb` | `sudo apt install ./theseus-….deb` |
+| Fedora and others (amd64, arm64) | `theseus-<version>-linux-<arch>.rpm` | `sudo dnf install ./theseus-….rpm` |
+| Other Linux (amd64, arm64) | `theseus-<version>-linux-<arch>.tar.gz` | Unpack and run `theseus`; needs GTK 4 and WebKitGTK 6.0 |
 
 - **macOS** blocks the first launch of a downloaded build without a Developer ID signature: allow it under System Settings → Privacy & Security → Open Anyway. The install script needs no such step.
 - **Windows** may show “Windows protected your PC” (SmartScreen) for the downloaded installer, because it is not code-signed yet: choose More info → Run anyway. Windows 11 with Smart App Control turned on can block it outright.
-- **Updates**: kbx checks daily and updates itself after you confirm. The deb and rpm packages are updated with your package manager instead.
+- **Updates**: Theseus checks daily and updates itself after you confirm. The deb and rpm packages are updated with your package manager instead.
 
 ## Quick start
 
 1. Click **Import kubeconfig** and pick the contexts you want, or **New Connection** to paste a kubeconfig and, if needed, go through an SSH host, or use the `kubectl` on one.
 2. Expand the connection in the sidebar to browse the cluster. Press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> to jump anywhere.
-3. Mark production clusters as **Production** in the connection's settings, so that nothing can change them from kbx.
+3. Mark production clusters as **Production** in the connection's settings, so that nothing can change them from Theseus.
 
 ## Connect an AI agent
 
-1. In kbx, open **Settings → About → Install kbx-mcp**. It copies `kbx-mcp` to `~/.kbx/bin`.
+1. In Theseus, open **Settings → About → Install theseus-mcp**. It copies `theseus-mcp` to `~/.theseus/bin`.
 2. Register it with your agent:
 
-   | Agent | Register kbx-mcp |
+   | Agent | Register theseus-mcp |
    |---|---|
-   | Claude Code | `claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp` |
-   | Codex | `codex mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-   | GitHub Copilot CLI | `copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-   | Gemini CLI | `gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
-   | opencode | `opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-   | Qwen Code | `qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
-   | VS Code, Cursor, others | Copy the command or JSON config from kbx; it holds the full path |
+   | Claude Code | `claude mcp add --scope user theseus -- ~/.theseus/bin/theseus-mcp` |
+   | Codex | `codex mcp add theseus -- ~/.theseus/bin/theseus-mcp` |
+   | GitHub Copilot CLI | `copilot mcp add theseus -- ~/.theseus/bin/theseus-mcp` |
+   | Gemini CLI | `gemini mcp add --scope user theseus ~/.theseus/bin/theseus-mcp` |
+   | opencode | `opencode mcp add theseus -- ~/.theseus/bin/theseus-mcp` |
+   | Qwen Code | `qwen mcp add --scope user theseus ~/.theseus/bin/theseus-mcp` |
+   | VS Code, Cursor, others | Copy the command or JSON config from Theseus; it holds the full path |
 
 3. Under **Settings → MCP access**, turn on the connections it may use. None are exposed by default.
 
@@ -112,8 +112,8 @@ Then ask, for example: *“Why does the checkout pod in the shop namespace keep 
 ```mermaid
 flowchart LR
   subgraph local["Your computer"]
-    gui["kbx"]
-    ai["AI agent"] --> mcp["kbx-mcp"]
+    gui["theseus"]
+    ai["AI agent"] --> mcp["theseus-mcp"]
   end
   subgraph remote["SSH host"]
     fwd["port forwarding"]
@@ -128,7 +128,7 @@ flowchart LR
 
 | Mode | Path | Credentials |
 |---|---|---|
-| `direct` | kbx talks to the API server, through a SOCKS5 or HTTP proxy if you set one | Imported from a kubeconfig |
+| `direct` | Theseus talks to the API server, through a SOCKS5 or HTTP proxy if you set one | Imported from a kubeconfig |
 | `ssh-tunnel` | Through the port forwarding of an SSH host, like a jump host | Imported from a kubeconfig |
 | `ssh-kubectl` | Runs `kubectl get` on an SSH host. Read-only, for bastions that do not forward ports | In the host's kubeconfig, where they stay, or in one you paste |
 
@@ -136,18 +136,18 @@ flowchart LR
 
 `ssh-kubectl` needs only `kubectl` on the host. A kubeconfig you paste is passed to it over `ssh` each time, never written to a file there, but the host's administrators could read it; exec plugins are not supported. Every request is an `ssh` session of its own, so it is slower, and large lists are read whole; a running `ControlMaster` saves logging in each time.
 
-A connection can also have a **connect command**, run on your computer before kbx or `kbx-mcp` connects and again when the login has expired, e.g. `tsh status || tsh login`, and a **disconnect command**, run when you disconnect in the app. A connect command that failed is not run again for a minute, so that it does not lock your account.
+A connection can also have a **connect command**, run on your computer before Theseus or `theseus-mcp` connects and again when the login has expired, e.g. `tsh status || tsh login`, and a **disconnect command**, run when you disconnect in the app. A connect command that failed is not run again for a minute, so that it does not lock your account.
 
 ## Security model
 
-- **Credentials** are encrypted with a key kept in the system keyring. `kubectl` and `helm` in kbx's terminals only get a random token for a proxy on `127.0.0.1`.
+- **Credentials** are encrypted with a key kept in the system keyring. `kubectl` and `helm` in Theseus's terminals only get a random token for a proxy on `127.0.0.1`.
 - **Production connections** refuse every change, shell, port forward and file transfer, whichever way it comes in.
 - **Connect and disconnect commands** run as you, and only the app can set them; MCP clients see neither. They are stored as plain text, so keep passwords out of them.
 - **MCP** starts with nothing exposed and read-only. Secret values stay masked.
 - **AI chat** has limits of its own, also starting with nothing exposed, and changes a cluster only in execute mode, on connections you allow, after you confirm the preview of each change. Saved chats are encrypted. What it reads goes to the model service you choose; agent CLIs run with their own tools switched off.
 - **Updates** are signed (ed25519) and verified before anything is replaced.
 
-Kubernetes RBAC remains the final guard: these limits only cover what goes through kbx. For connections you share with an AI agent, use a kubeconfig with read-only credentials.
+Kubernetes RBAC remains the final guard: these limits only cover what goes through Theseus. For connections you share with an AI agent, use a kubeconfig with read-only credentials.
 
 ## Plugins
 
@@ -158,15 +158,15 @@ Plugins add details panels, actions and commands for your own resources. A plugi
 
 ## Project status
 
-kbx is at an early stage; settings and the plugin protocol can still change. All connection modes are covered by integration tests against a real cluster. The app on Windows and Linux has been used less, so reports are especially welcome.
+Theseus is at an early stage; settings and the plugin protocol can still change. All connection modes are covered by integration tests against a real cluster. The app on Windows and Linux has been used less, so reports are especially welcome.
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome in the [issue tracker](https://github.com/fqix/kbx/issues). Please leave out kubeconfigs, tokens and cluster addresses. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing and releasing; the [design document](docs/design.md) (Chinese) explains how kbx works and why.
+Bug reports, ideas and pull requests are welcome in the [issue tracker](https://github.com/fqix/theseus/issues). Please leave out kubeconfigs, tokens and cluster addresses. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing and releasing; the [design document](docs/design.md) (Chinese) explains how Theseus works and why.
 
 ## Acknowledgements
 
-kbx takes its layout and spirit from [DBX](https://github.com/t8y2/dbx), which does the same for databases. It is built on [Wails](https://wails.io), [client-go](https://github.com/kubernetes/client-go), [React](https://react.dev), [xterm.js](https://xtermjs.org), [Monaco Editor](https://microsoft.github.io/monaco-editor/), [Recharts](https://recharts.org) and the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk).
+Theseus takes its layout and spirit from [DBX](https://github.com/t8y2/dbx), which does the same for databases. It is built on [Wails](https://wails.io), [client-go](https://github.com/kubernetes/client-go), [React](https://react.dev), [xterm.js](https://xtermjs.org), [Monaco Editor](https://microsoft.github.io/monaco-editor/), [Recharts](https://recharts.org) and the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk).
 
 ## License
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Package kbx for macOS: for each architecture (arm64 for Apple silicon, amd64
-# for Intel) a KBX.app with kbx-mcp inside, a .dmg, and the zipped .app that
+# Package Theseus for macOS: for each architecture (arm64 for Apple silicon, amd64
+# for Intel) a Theseus.app with theseus-mcp inside, a .dmg, and the zipped .app that
 # in-app updates install.
 #
 # Usage: scripts/package-macos.sh [version, default dev] [arch ..., default: arm64 amd64]
-# Output: dist/package/kbx-<version>-macos-<arch>.dmg, kbx-<version>-macos-<arch>.app.zip,
-#         kbx-<version>-macos-<arch>/KBX.app
+# Output: dist/package/theseus-<version>-macos-<arch>.dmg, theseus-<version>-macos-<arch>.app.zip,
+#         theseus-<version>-macos-<arch>/Theseus.app
 # Environment:
-#   KBX_MCP_DIR  use prebuilt kbx-mcp archives (kbx-mcp_<version>_darwin_<arch>.tar.gz) instead of building it
+#   THESEUS_MCP_DIR  use prebuilt theseus-mcp archives (theseus-mcp_<version>_darwin_<arch>.tar.gz) instead of building it
 # Requires: macOS, Go, Node.js, wails3. Either architecture builds on both.
 set -euo pipefail
 VERSION=${1:-dev}
@@ -31,7 +31,7 @@ for arch in $ARCHS; do
 done
 
 step "frontend and bindings"
-wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/kbx
+wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/theseus
 [ -d frontend/node_modules ] || (cd frontend && npm ci --no-audit --no-fund)
 find frontend/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
 (cd frontend && npm run build --silent)
@@ -42,30 +42,30 @@ LDFLAGS="-s -w -X main.version=$VERSION"
 PLIST_VERSION=$(printf '%s' "$VERSION" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo 0.0.0)
 
 for arch in $ARCHS; do
-  name="kbx-$VERSION-macos-$arch"
-  APP=$OUT/$name/KBX.app # the Dock and Finder show the file name
+  name="theseus-$VERSION-macos-$arch"
+  APP=$OUT/$name/Theseus.app # the Dock and Finder show the file name
 
-  step "kbx and kbx-mcp ($arch)"
+  step "Theseus and theseus-mcp ($arch)"
   rm -rf "${OUT:?}/$name" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-  CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -tags production -trimpath -ldflags "$LDFLAGS" -o "$APP/Contents/MacOS/kbx" ./cmd/kbx
-  if [ -n "${KBX_MCP_DIR:-}" ]; then
-    tar -xzf "$KBX_MCP_DIR/kbx-mcp_${VERSION}_darwin_${arch}.tar.gz" -C "$APP/Contents/Resources" kbx-mcp
+  CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -tags production -trimpath -ldflags "$LDFLAGS" -o "$APP/Contents/MacOS/theseus" ./cmd/theseus
+  if [ -n "${THESEUS_MCP_DIR:-}" ]; then
+    tar -xzf "$THESEUS_MCP_DIR/theseus-mcp_${VERSION}_darwin_${arch}.tar.gz" -C "$APP/Contents/Resources" theseus-mcp
   else
-    CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$APP/Contents/Resources/kbx-mcp" ./cmd/kbx-mcp
+    CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$APP/Contents/Resources/theseus-mcp" ./cmd/theseus-mcp
   fi
-  ok "kbx and kbx-mcp ($arch)"
+  ok "Theseus and theseus-mcp ($arch)"
 
-  step "assemble and sign KBX.app ($arch)"
+  step "assemble and sign Theseus.app ($arch)"
   cp build/icon/icon.icns "$APP/Contents/Resources/icon.icns"
   cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>KBX</string>
-  <key>CFBundleDisplayName</key><string>KBX</string>
-  <key>CFBundleIdentifier</key><string>io.github.fqix.kbx</string>
-  <key>CFBundleExecutable</key><string>kbx</string>
+  <key>CFBundleName</key><string>Theseus</string>
+  <key>CFBundleDisplayName</key><string>Theseus</string>
+  <key>CFBundleIdentifier</key><string>io.github.fqix.theseus</string>
+  <key>CFBundleExecutable</key><string>theseus</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundleShortVersionString</key><string>$PLIST_VERSION</string>
@@ -77,16 +77,16 @@ for arch in $ARCHS; do
 EOF
   # Ad hoc: Apple silicon only runs signed code; without a Developer ID, Gatekeeper still blocks
   # the first launch of a downloaded copy.
-  codesign --force -s - "$APP/Contents/Resources/kbx-mcp"
+  codesign --force -s - "$APP/Contents/Resources/theseus-mcp"
   codesign --force -s - "$APP"
   codesign --verify --strict "$APP"
-  ok "assemble and sign KBX.app ($arch)"
+  ok "assemble and sign Theseus.app ($arch)"
 
   step "dmg ($arch)"
   DMG=$OUT/$name.dmg
   rm -f "$DMG"
   mkdir -p "$WORK/$name" && cp -R "$APP" "$WORK/$name/" && ln -s /Applications "$WORK/$name/Applications"
-  hdiutil create -volname "KBX $VERSION" -srcfolder "$WORK/$name" -ov -format UDZO "$DMG" >/dev/null
+  hdiutil create -volname "Theseus $VERSION" -srcfolder "$WORK/$name" -ov -format UDZO "$DMG" >/dev/null
   ok "dmg ($arch): $DMG ($(( $(wc -c < "$DMG") / 1024 / 1024 ))MB)"
 
   step "update archive ($arch)"
@@ -101,8 +101,8 @@ EOF
 done
 echo "total $(( $(date +%s) - T0 ))s"
 for arch in $ARCHS; do
-  name="kbx-$VERSION-macos-$arch"
-  echo "📄 $OUT/$name/KBX.app"
+  name="theseus-$VERSION-macos-$arch"
+  echo "📄 $OUT/$name/Theseus.app"
   echo "📄 $OUT/$name.dmg"
   echo "📄 $OUT/$name.app.zip"
 done

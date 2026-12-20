@@ -16,12 +16,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/fqix/kbx/internal/chat"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/chat"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
-// writeProbe is a kbx_scale stand-in that records how it is called.
+// writeProbe is a theseus_scale stand-in that records how it is called.
 type writeProbe struct {
 	mu   sync.Mutex
 	runs []string
@@ -42,7 +42,7 @@ func (p *writeProbe) calls() string {
 func (p *writeProbe) tools(t *testing.T, onConfirm func(tools *chatTools, e ChatEvent)) (*chatTools, func() []string) {
 	t.Helper()
 	srv := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
-	mcp.AddTool(srv, &mcp.Tool{Name: "kbx_scale"}, func(_ context.Context, _ *mcp.CallToolRequest, in probeInput) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(srv, &mcp.Tool{Name: "theseus_scale"}, func(_ context.Context, _ *mcp.CallToolRequest, in probeInput) (*mcp.CallToolResult, any, error) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		what := "run"
@@ -55,14 +55,14 @@ func (p *writeProbe) tools(t *testing.T, onConfirm func(tools *chatTools, e Chat
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: what + " " + in.Name}}}, nil, nil
 	})
-	mcp.AddTool(srv, &mcp.Tool{Name: "kbx_get"}, func(context.Context, *mcp.CallToolRequest, probeInput) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(srv, &mcp.Tool{Name: "theseus_get"}, func(context.Context, *mcp.CallToolRequest, probeInput) (*mcp.CallToolResult, any, error) {
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "from execute"}}}, nil, nil
 	})
 	var mu sync.Mutex
 	var events []string
 	var tools *chatTools
 	plan := mcp.NewServer(&mcp.Implementation{Name: "p", Version: "1"}, nil)
-	mcp.AddTool(plan, &mcp.Tool{Name: "kbx_get"}, func(context.Context, *mcp.CallToolRequest, probeInput) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(plan, &mcp.Tool{Name: "theseus_get"}, func(context.Context, *mcp.CallToolRequest, probeInput) (*mcp.CallToolResult, any, error) {
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "from plan"}}}, nil, nil
 	})
 	tools, err := newChatTools(plan, "t", func(e ChatEvent) {
@@ -84,7 +84,7 @@ func (p *writeProbe) tools(t *testing.T, onConfirm func(tools *chatTools, e Chat
 }
 
 func scaleCall(args string) chat.Call {
-	return chat.Call{ID: "x", Name: "kbx_scale", Args: json.RawMessage(args)}
+	return chat.Call{ID: "x", Name: "theseus_scale", Args: json.RawMessage(args)}
 }
 
 func TestWriteNeedsConfirmation(t *testing.T) {
@@ -139,7 +139,7 @@ func TestReadsFollowTheMode(t *testing.T) {
 	tools, _ := (&writeProbe{}).tools(t, nil)
 	for _, execute := range []bool{false, true} {
 		tools.begin(t.Context(), execute)
-		text, failed := tools.call(t.Context(), chat.Call{Name: "kbx_get", Args: json.RawMessage(`{"name":"x"}`)})
+		text, failed := tools.call(t.Context(), chat.Call{Name: "theseus_get", Args: json.RawMessage(`{"name":"x"}`)})
 		if want := map[bool]string{false: "from plan", true: "from execute"}[execute]; failed || text != want {
 			t.Errorf("execute=%v: %q", execute, text)
 		}
@@ -304,7 +304,7 @@ func TestChatHistory(t *testing.T) {
 
 func TestChatMarkdown(t *testing.T) {
 	md := chatMarkdown(&ChatRecord{Title: "x", Items: []ChatItem{{Role: ChatAssistant, Stopped: true, Parts: []ChatPart{
-		{Tool: "kbx_apply", Args: "{}", Preview: "+a: ```", Decision: ChatDeclined, Done: true, Result: "no"},
+		{Tool: "theseus_apply", Args: "{}", Preview: "+a: ```", Decision: ChatDeclined, Done: true, Result: "no"},
 	}}}})
 	for _, want := range []string{"````diff\n+a: ```\n````", "Change (declined)", "> Stopped."} {
 		if !strings.Contains(md, want) {

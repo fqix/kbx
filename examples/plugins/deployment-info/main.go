@@ -1,11 +1,11 @@
-// Command deployment-info is an example kbx plugin. It shows how a plugin
-// answers kbx's calls (details.render, action.run, command.run) and calls kbx
+// Command deployment-info is an example Theseus plugin. It shows how a plugin
+// answers Theseus's calls (details.render, action.run, command.run) and calls Theseus
 // back (kube.list, kube.patch, ui.progress) over JSON-RPC 2.0 on stdin and
 // stdout, one message per line. Build it next to its manifest:
 //
 //	go build -o deployment-info .
 //
-// then install the folder in kbx under Settings > Plugins.
+// then install the folder in Theseus under Settings > Plugins.
 package main
 
 import (
@@ -50,7 +50,7 @@ func (r *rpc) send(m message) {
 	_ = r.out.Encode(m)
 }
 
-// call calls kbx and decodes its answer into out.
+// call calls Theseus and decodes its answer into out.
 func (r *rpc) call(method string, params, out any) error {
 	b, _ := json.Marshal(params)
 	r.mu.Lock()
@@ -83,7 +83,7 @@ func (o object) s(key string) string {
 }
 
 func main() {
-	log.SetOutput(os.Stderr) // stdout is the protocol; logs go to stderr, which kbx shows
+	log.SetOutput(os.Stderr) // stdout is the protocol; logs go to stderr, which Theseus shows
 	r := &rpc{out: json.NewEncoder(os.Stdout), pending: map[int64]chan message{}}
 	sc := bufio.NewScanner(os.Stdin)
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
@@ -102,7 +102,7 @@ func main() {
 			}
 			continue
 		}
-		go func() { // answer kbx while still reading kbx's answers to our calls
+		go func() { // answer Theseus while still reading Theseus's answers to our calls
 			res, err := handle(r, m.Method, m.Params)
 			reply := message{ID: m.ID}
 			if err != nil {
@@ -135,7 +135,7 @@ func handle(r *rpc, method string, raw json.RawMessage) (any, error) {
 		md := in.Object.m("metadata")
 		_ = r.call("ui.progress", map[string]any{"text": "annotating " + md.s("name")}, nil)
 		now := time.Now().UTC().Format(time.RFC3339)
-		patch := map[string]any{"metadata": map[string]any{"annotations": map[string]any{"example.kbx/reviewed": now}}}
+		patch := map[string]any{"metadata": map[string]any{"annotations": map[string]any{"example.theseus/reviewed": now}}}
 		if err := r.call("kube.patch", map[string]any{
 			"connection": in.Connection, "resource": "deployments.apps", "namespace": md.s("namespace"), "name": md.s("name"), "patch": patch,
 		}, nil); err != nil {
@@ -185,7 +185,7 @@ func render(r *rpc, conn string, d object) (any, error) {
 		rows = append(rows, []string{pm.s("name"), p.m("status").s("phase"), p.m("spec").s("nodeName")})
 		links = append(links, map[string]any{"resource": "pods", "kind": "Pod", "namespace": pm.s("namespace"), "name": pm.s("name")})
 	}
-	reviewed := md.m("annotations").s("example.kbx/reviewed")
+	reviewed := md.m("annotations").s("example.theseus/reviewed")
 	if reviewed == "" {
 		reviewed = "never"
 	}

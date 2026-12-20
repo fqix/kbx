@@ -16,20 +16,20 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
-	"github.com/fqix/kbx/internal/store"
-	"github.com/fqix/kbx/internal/update"
+	"github.com/fqix/theseus/internal/store"
+	"github.com/fqix/theseus/internal/update"
 )
 
 // EventUpdate carries UpdateStatus whenever it changes (a check finished, a
 // download progressed).
-const EventUpdate = "kbx:update"
+const EventUpdate = "theseus:update"
 
 // UpdateEvent is emitted with EventUpdate.
 type UpdateEvent struct {
 	Status UpdateStatus `json:"status"`
 }
 
-// Updater is the part of Wails' updater kbx drives; tests replace it.
+// Updater is the part of Wails' updater Theseus drives; tests replace it.
 type Updater interface {
 	Check(ctx context.Context) (*updater.Release, error)
 	DownloadAndInstall(ctx context.Context) error
@@ -68,9 +68,9 @@ type UpdateBytes struct {
 	Total   int64 `json:"total"`
 }
 
-// UpdateService checks for new versions of kbx and installs them in place:
+// UpdateService checks for new versions of Theseus and installs them in place:
 // the Wails updater swaps the app (or executable) and restarts it; on Linux
-// and Windows kbx first installs the kbx-mcp that sits next to the
+// and Windows Theseus first installs the theseus-mcp that sits next to the
 // executable.
 type UpdateService struct {
 	core  *Core
@@ -118,7 +118,7 @@ func AttachUpdater(s *UpdateService, upd Updater, pub ed25519.PublicKey, disable
 }
 
 // HoldUpdates makes s refuse to install an update while running reports file
-// transfers: kbx asks before it quits then, and the updater's helper does not
+// transfers: Theseus asks before it quits then, and the updater's helper does not
 // wait long for the answer. A function, like AttachUpdater.
 func HoldUpdates(s *UpdateService, running func() int) {
 	s.mu.Lock()
@@ -171,7 +171,7 @@ func (s *UpdateService) emit() {
 	s.core.opts.Emit(EventUpdate, UpdateEvent{Status: s.Status()})
 }
 
-// Check asks the release feed whether a newer kbx exists.
+// Check asks the release feed whether a newer Theseus exists.
 func (s *UpdateService) Check() (UpdateStatus, error) {
 	s.mu.Lock()
 	upd := s.upd
@@ -195,7 +195,7 @@ func (s *UpdateService) Check() (UpdateStatus, error) {
 	rel, err := upd.Check(ctx)
 	if err != nil && strings.Contains(err.Error(), "has no artifact for") {
 		// releases ship no update for this platform (e.g. a self-built
-		// arm64 Linux kbx): nothing to install, not an error to show daily
+		// arm64 Linux Theseus): nothing to install, not an error to show daily
 		rel, err = nil, nil
 	}
 
@@ -224,8 +224,8 @@ func (s *UpdateService) Check() (UpdateStatus, error) {
 }
 
 // Install downloads the update found by Check, verifies it, installs the
-// files kbx keeps next to its executable (Linux, Windows) and restarts into
-// the new version. kbx quits on success.
+// files Theseus keeps next to its executable (Linux, Windows) and restarts into
+// the new version. Theseus quits on success.
 func (s *UpdateService) Install() error {
 	s.mu.Lock()
 	upd, rel, pub := s.upd, s.release, s.pub
@@ -271,10 +271,10 @@ func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.P
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
 	}
-	// The swap renames the app over itself: find out now, while kbx is still
+	// The swap renames the app over itself: find out now, while Theseus is still
 	// running, whether that can work here (not on a read-only disk image).
 	if err := checkWritable(filepath.Dir(installTarget(exe))); err != nil {
-		return fmt.Errorf("kbx cannot update itself where it is (%w); move it to a folder you can write to, such as Applications, or download the new version", err)
+		return fmt.Errorf("Theseus cannot update itself where it is (%w); move it to a folder you can write to, such as Applications, or download the new version", err)
 	}
 	files, err := update.FilesFrom(rel.Metadata, s.platform, s.arch)
 	if err != nil {
@@ -290,7 +290,7 @@ func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.P
 	if s.platform != "darwin" && len(files) > 0 {
 		s.setStage("files")
 		if err := update.InstallFiles(ctx, s.client, files, s.core.opts.BundleDir, pub); err != nil {
-			return fmt.Errorf("update kbx-mcp: %w", err)
+			return fmt.Errorf("update theseus-mcp: %w", err)
 		}
 	}
 	if err := s.checkTransfers(); err != nil { // one may have started during the download
@@ -305,8 +305,8 @@ func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.P
 	return nil
 }
 
-// pendingUpdate is written before kbx restarts into an update. The updater
-// swaps the app after kbx has quit and, if the new version fails its checks,
+// pendingUpdate is written before Theseus restarts into an update. The updater
+// swaps the app after Theseus has quit and, if the new version fails its checks,
 // puts the old one back and starts it: the next start reads this to tell the
 // user the update did not happen.
 type pendingUpdate struct {
@@ -329,7 +329,7 @@ func (s *UpdateService) clearPending() {
 	}
 }
 
-// CheckPendingUpdate records where the pending-update note lives (in kbx's
+// CheckPendingUpdate records where the pending-update note lives (in Theseus's
 // data directory) and, if the last update did not install, says so in the
 // status. A function, not a method, so it is not bound to the frontend.
 func CheckPendingUpdate(s *UpdateService, dataDir string) {
@@ -345,7 +345,7 @@ func CheckPendingUpdate(s *UpdateService, dataDir string) {
 	if json.Unmarshal(b, &p) != nil || p.To == "" || p.To == s.core.opts.Version {
 		return
 	}
-	s.status.Failed = fmt.Sprintf("The update to kbx %s was not installed and kbx %s was started again. The updater's log is %s.", p.To, s.core.opts.Version, p.Log)
+	s.status.Failed = fmt.Sprintf("The update to Theseus %s was not installed and Theseus %s was started again. The updater's log is %s.", p.To, s.core.opts.Version, p.Log)
 }
 
 func (s *UpdateService) setStage(stage string) {
@@ -379,7 +379,7 @@ func installTarget(exe string) string {
 }
 
 func checkWritable(dir string) error {
-	f, err := os.CreateTemp(dir, ".kbx-update-check-*")
+	f, err := os.CreateTemp(dir, ".theseus-update-check-*")
 	if err != nil {
 		return err
 	}
@@ -405,9 +405,9 @@ func RunUpdateChecks(ctx context.Context, s *UpdateService) {
 	}
 }
 
-// RefreshInstalledMCP brings ~/.kbx/bin/kbx-mcp up to this version after an
-// update, if kbx-mcp was installed and differs. A failure
-// (kbx-mcp running on Windows) is left for the About page to show.
+// RefreshInstalledMCP brings ~/.theseus/bin/theseus-mcp up to this version after an
+// update, if theseus-mcp was installed and differs. A failure
+// (theseus-mcp running on Windows) is left for the About page to show.
 func RefreshInstalledMCP(m *MCPService) error {
 	m.install.Lock()
 	defer m.install.Unlock()

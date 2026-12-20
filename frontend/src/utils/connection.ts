@@ -8,7 +8,7 @@ export function connLabel(c: { name: string; alias?: string }): string {
   return c.alias || c.name;
 }
 
-/** Whether kbx may only read through a connection, like model.Connection.ReadOnly. */
+/** Whether Theseus may only read through a connection, like model.Connection.ReadOnly. */
 export function isReadOnly(c: Connection): boolean {
   return !!c.production || c.mode === "ssh-kubectl";
 }

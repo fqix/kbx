@@ -1,4 +1,4 @@
-// How to register kbx-mcp with an AI agent: pick the agent, copy its command
+// How to register theseus-mcp with an AI agent: pick the agent, copy its command
 // or config. Used on the welcome page and in Settings → About.
 import { useState, type ReactNode } from "react";
 import { CopyIcon } from "lucide-react";

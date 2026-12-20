@@ -1,14 +1,14 @@
-# Installs kbx on Windows from the GitHub releases of fqix/kbx.
+# Installs Theseus on Windows from the GitHub releases of fqix/theseus.
 #
-#   irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/fqix/theseus/main/scripts/install.ps1 | iex
 #
 # The script downloads the installer for this architecture (amd64 or arm64), checks it against
 # the SHA256SUMS file of the release and runs it silently. The installer installs for the current
-# user into %LOCALAPPDATA%\Programs\kbx and needs no administrator rights.
+# user into %LOCALAPPDATA%\Programs\theseus and needs no administrator rights.
 #
 # Environment variables:
-#   KBX_INSTALL_VERSION   release to install, e.g. v1.0.0 (default: the latest release)
-#   KBX_INSTALL_BASE_URL  what to download from in place of https://github.com, e.g. a mirror
+#   THESEUS_INSTALL_VERSION   release to install, e.g. v1.0.0 (default: the latest release)
+#   THESEUS_INSTALL_BASE_URL  what to download from in place of https://github.com, e.g. a mirror
 
 # Everything runs inside a script block, so that nothing leaks into the session that the script
 # was piped into, and a failure does not close that session.
@@ -20,8 +20,8 @@
     # Windows PowerShell 5.1 does not enable TLS 1.2 by default, and GitHub requires it.
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $repo = 'fqix/kbx'
-    $github = if ($env:KBX_INSTALL_BASE_URL) { $env:KBX_INSTALL_BASE_URL.TrimEnd('/') } else { 'https://github.com' }
+    $repo = 'fqix/theseus'
+    $github = if ($env:THESEUS_INSTALL_BASE_URL) { $env:THESEUS_INSTALL_BASE_URL.TrimEnd('/') } else { 'https://github.com' }
 
     # The architecture of Windows, not of this process: an x64 PowerShell runs emulated on ARM64.
     $osArch = $null
@@ -35,12 +35,12 @@
         default { throw "Unsupported architecture: $osArch" }
     }
 
-    # The installer cannot replace kbx.exe while it runs, and in silent mode it gives up.
-    if (Get-Process -Name kbx -ErrorAction SilentlyContinue) {
-        throw 'kbx is running. Quit it (from its tray icon too) and run this script again.'
+    # The installer cannot replace theseus.exe while it runs, and in silent mode it gives up.
+    if (Get-Process -Name theseus -ErrorAction SilentlyContinue) {
+        throw 'Theseus is running. Quit it (from its tray icon too) and run this script again.'
     }
 
-    $tag = $env:KBX_INSTALL_VERSION
+    $tag = $env:THESEUS_INSTALL_VERSION
     if ($tag) {
         if (-not $tag.StartsWith('v')) { $tag = "v$tag" }
     }
@@ -53,18 +53,18 @@
         $location = $response.Headers['Location']
         $response.Close()
         if ($location -notmatch '/releases/tag/(v[0-9][^/]*)$') {
-            throw "Could not determine the latest release (got '$location'); set KBX_INSTALL_VERSION."
+            throw "Could not determine the latest release (got '$location'); set THESEUS_INSTALL_VERSION."
         }
         $tag = $Matches[1]
     }
     $version = $tag.Substring(1)
     $baseUrl = "$github/$repo/releases/download/$tag"
-    $package = "kbx-$version-windows-$arch-setup.exe"
+    $package = "theseus-$version-windows-$arch-setup.exe"
 
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("kbx-install-" + [Guid]::NewGuid().ToString('N'))
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("theseus-install-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
-        Write-Host "Installing kbx $version (Windows, $arch)"
+        Write-Host "Installing Theseus $version (Windows, $arch)"
         $sums = Join-Path $tmp 'SHA256SUMS'
         $installer = Join-Path $tmp $package
 
@@ -93,7 +93,7 @@
         }
 
         Write-Host ''
-        Write-Host "kbx $version is installed in $env:LOCALAPPDATA\Programs\kbx. Start it from the Start menu."
+        Write-Host "Theseus $version is installed in $env:LOCALAPPDATA\Programs\theseus. Start it from the Start menu."
     }
     finally {
         Remove-Item -Recurse -Force -Path $tmp -ErrorAction SilentlyContinue

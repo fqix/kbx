@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // An environment groups connections in the sidebar. It exists while a

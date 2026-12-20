@@ -15,12 +15,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fqix/kbx/internal/kubeimport"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/kubeimport"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
-// AppService reads and saves kbx's own settings.
+// AppService reads and saves Theseus's own settings.
 type AppService struct {
 	core *Core
 }
@@ -34,7 +34,7 @@ type AppSettingsView struct {
 	DefaultNodeShellImage string `json:"default_node_shell_image"`
 }
 
-// Settings returns kbx's settings.
+// Settings returns Theseus's settings.
 func (s *AppService) Settings() (AppSettingsView, error) {
 	cfg, err := s.core.load()
 	if err != nil {
@@ -43,7 +43,7 @@ func (s *AppService) Settings() (AppSettingsView, error) {
 	return AppSettingsView{AppSettings: cfg.App, DefaultNodeShellImage: model.DefaultNodeShellImage}, nil
 }
 
-// SaveSettings saves kbx's settings.
+// SaveSettings saves Theseus's settings.
 func (s *AppService) SaveSettings(a model.AppSettings) error {
 	a.NodeShellImage = strings.TrimSpace(a.NodeShellImage)
 	if strings.ContainsAny(a.NodeShellImage, " \t\n") {
@@ -65,7 +65,7 @@ type SyncResult struct {
 }
 
 // EventConnections says the connection list changed outside the GUI's own calls (a kubeconfig sync).
-const EventConnections = "kbx:connections"
+const EventConnections = "theseus:connections"
 
 // ConnectionsEvent is emitted with EventConnections.
 type ConnectionsEvent struct{}

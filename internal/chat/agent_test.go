@@ -47,7 +47,7 @@ func TestAgents(t *testing.T) {
 		id, output, text string
 		reasoning        string
 		images           string   // how images are passed on; empty: refused
-		args             []string // what keeps the agent to kbx's tools and leaves no session
+		args             []string // what keeps the agent to Theseus's tools and leaves no session
 	}{
 		{
 			id: "claude",
@@ -90,7 +90,7 @@ func TestAgents(t *testing.T) {
 {"type":"step_finish","part":{"tokens":{"input":2,"output":1,"reasoning":1,"cache":{"read":1,"write":0}}}}
 {"type":"text","part":{"text":"Done."}}
 {"type":"step_finish","part":{"tokens":{"input":4,"output":1,"reasoning":0,"cache":{"read":0,"write":0}}}}`,
-			text: "Looking.\n\nDone.", reasoning: "hm\n", images: "--file=", args: []string{"--pure\n", "--agent\nkbx\n", "--variant\nhigh\n"},
+			text: "Looking.\n\nDone.", reasoning: "hm\n", images: "--file=", args: []string{"--pure\n", "--agent\ntheseus\n", "--variant\nhigh\n"},
 		},
 	}
 	for _, tt := range tests {
@@ -99,7 +99,7 @@ func TestAgents(t *testing.T) {
 			var got, reasoning strings.Builder
 			var usage Usage
 			h := Handler{OnText: func(s string) { got.WriteString(s) }, OnReasoning: func(s string) { reasoning.WriteString(s) }, OnUsage: func(u Usage) { usage = u }}
-			ep := Endpoint{Model: "m-1", Effort: "high", Env: []string{"MY_PROXY=p", "OPENCODE_CONFIG_CONTENT={}", "KBX_CHAT_TOKEN=mine"}}
+			ep := Endpoint{Model: "m-1", Effort: "high", Env: []string{"MY_PROXY=p", "OPENCODE_CONFIG_CONTENT={}", "THESEUS_CHAT_TOKEN=mine"}}
 			if err := c.Send(context.Background(), ep, Message{Text: "/why?"}, h); err != nil {
 				t.Fatal(err)
 			}
@@ -125,7 +125,7 @@ func TestAgents(t *testing.T) {
 			if !strings.Contains(env, "MY_PROXY=p") {
 				t.Error("the user's variables should be set")
 			}
-			if tt.id == "opencode" && strings.Contains(env, "OPENCODE_CONFIG_CONTENT={}\n") || tt.id == "codex" && strings.Contains(env, "KBX_CHAT_TOKEN=mine") {
+			if tt.id == "opencode" && strings.Contains(env, "OPENCODE_CONFIG_CONTENT={}\n") || tt.id == "codex" && strings.Contains(env, "THESEUS_CHAT_TOKEN=mine") {
 				t.Error("the user's variables must not replace the limits")
 			}
 			if cwd := strings.TrimSpace(read(t, dir, "cwd")); cwd != c.dir {
@@ -162,7 +162,7 @@ func TestAgentLockdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	if settings.ToolPermission != "request-review" || settings.AgentMode != "accept-edits" ||
-		strings.Join(settings.Permissions.Allow, " ") != "mcp(kbx/*)" || !strings.Contains(strings.Join(settings.Permissions.Deny, " "), "command(*)") {
+		strings.Join(settings.Permissions.Allow, " ") != "mcp(theseus/*)" || !strings.Contains(strings.Join(settings.Permissions.Deny, " "), "command(*)") {
 		t.Errorf("agy settings: %+v", settings)
 	}
 	for _, f := range []string{agySettingsFile, ".agents/mcp_config.json"} {
@@ -172,7 +172,7 @@ func TestAgentLockdown(t *testing.T) {
 	}
 
 	inv, err := opencodeCLI{}.command(AgentOptions{Token: "tok"}, "", Endpoint{}, Message{Text: "hi"}, nil)
-	if err != nil || !strings.Contains(strings.Join(inv.env, "\n"), `"permission":{"*":"deny","kbx_*":"allow"}`) || inv.env[0] != "OPENCODE_DB=:memory:" {
+	if err != nil || !strings.Contains(strings.Join(inv.env, "\n"), `"permission":{"*":"deny","theseus_*":"allow"}`) || inv.env[0] != "OPENCODE_DB=:memory:" {
 		t.Errorf("opencode: %v %v", inv.env, err)
 	}
 }

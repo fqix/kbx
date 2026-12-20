@@ -64,7 +64,7 @@ func NewTunnel(l *SSHLauncher, target string, progress Progress) (*Tunnel, error
 		return nil, fmt.Errorf("open the ssh tunnel: %w", err)
 	}
 	t := &Tunnel{ssh: l, target: target, progress: progress, addr: ln.Addr().String(), password: base64.RawURLEncoding.EncodeToString(b)}
-	t.auth = "Basic " + base64.StdEncoding.EncodeToString([]byte("kbx:"+t.password))
+	t.auth = "Basic " + base64.StdEncoding.EncodeToString([]byte("theseus:"+t.password))
 	t.ctx, t.cancel = context.WithCancel(context.Background())
 	t.used.Store(time.Now().UnixNano())
 	t.srv = &http.Server{Handler: http.HandlerFunc(t.serve), ReadHeaderTimeout: 30 * time.Second}
@@ -74,7 +74,7 @@ func NewTunnel(l *SSHLauncher, target string, progress Progress) (*Tunnel, error
 
 // ProxyURL is the proxy that leads through the tunnel, whatever address it is asked for.
 func (t *Tunnel) ProxyURL() *url.URL {
-	return &url.URL{Scheme: "http", Host: t.addr, User: url.UserPassword("kbx", t.password)}
+	return &url.URL{Scheme: "http", Host: t.addr, User: url.UserPassword("theseus", t.password)}
 }
 
 // serve answers CONNECT requests of this process's clients.
@@ -237,7 +237,7 @@ type forwarder struct {
 	network, addr string // where ssh listens
 	spec          string // the -L argument
 	cmd           *exec.Cmd
-	stdin         *os.File // the process ends when it closes, also if kbx dies
+	stdin         *os.File // the process ends when it closes, also if Theseus dies
 	stderr        *tailBuffer
 	done          chan struct{} // closed when the process has exited
 	exit          error         // set before done is closed
@@ -328,7 +328,7 @@ func (f *forwarder) listenAddr() error {
 		f.network, f.addr = "tcp", ln.Addr().String()
 		return nil
 	}
-	dir, err := os.MkdirTemp("", "kbx-ssh-")
+	dir, err := os.MkdirTemp("", "theseus-ssh-")
 	if err != nil {
 		return err
 	}
@@ -384,7 +384,7 @@ func (f *forwarder) removeDir() {
 }
 
 // tiedScript runs a command that ends when stdin closes, which also happens
-// when kbx is killed: ssh -N does not read stdin and would stay behind.
+// when Theseus is killed: ssh -N does not read stdin and would stay behind.
 const tiedScript = `exec 3<&0
 "$@" </dev/null 3<&- &
 cmd=$!
@@ -400,5 +400,5 @@ func tiedCmd(bin string, args, env []string) *exec.Cmd {
 	if runtime.GOOS == "windows" {
 		return newCmd(bin, args, env)
 	}
-	return newCmd("/bin/sh", append([]string{"-c", tiedScript, "kbx-ssh", bin}, args...), env)
+	return newCmd("/bin/sh", append([]string{"-c", tiedScript, "theseus-ssh", bin}, args...), env)
 }

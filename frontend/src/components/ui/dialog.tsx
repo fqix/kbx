@@ -26,12 +26,12 @@ function DialogContent({
         )}
         onInteractOutside={(e) => {
           // a YAML editor's hover or suggestion list lives outside the dialog (YamlEditor)
-          if (e.target instanceof Element && e.target.closest(".kbx-monaco-overflow")) e.preventDefault();
+          if (e.target instanceof Element && e.target.closest(".theseus-monaco-overflow")) e.preventDefault();
           onInteractOutside?.(e);
         }}
         onEscapeKeyDown={(e) => {
           // Escape closes an open suggestion list or hover first, not the dialog
-          if (document.querySelector(".kbx-monaco-overflow .suggest-widget.visible, .kbx-monaco-overflow .monaco-hover:not(.hidden)")) e.preventDefault();
+          if (document.querySelector(".theseus-monaco-overflow .suggest-widget.visible, .theseus-monaco-overflow .monaco-hover:not(.hidden)")) e.preventDefault();
           onEscapeKeyDown?.(e);
         }}
         {...props}

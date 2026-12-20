@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
 func TestEnvironments(t *testing.T) {

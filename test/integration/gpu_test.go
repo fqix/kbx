@@ -13,13 +13,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
 const (
-	gpuNS    = "kbx-it-gpu"
+	gpuNS    = "theseus-it-gpu"
 	testGPU  = "nvidia.com/gpu"
 	testMIG  = "nvidia.com/mig-1g.5gb"
 	fakeGPUs = `{"metadata":{"labels":{"nvidia.com/gpu.product":"Fake-GPU-SHARED","nvidia.com/gpu.count":"2"}}}`
@@ -93,7 +93,7 @@ func TestGPUs(t *testing.T) {
 	c, _ := secret.NewCipher(bytes.Repeat([]byte{9}, secret.KeySize))
 	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: t.TempDir(), Emit: func(string, any) {}})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {

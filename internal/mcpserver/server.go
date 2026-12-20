@@ -1,4 +1,4 @@
-// Package mcpserver implements the kbx-mcp tools (design doc §8).
+// Package mcpserver implements the theseus-mcp tools (design doc §8).
 //
 // Every call reloads config.json, so permission changes made in the GUI apply
 // immediately; only the tool list is fixed when the client connects.
@@ -17,21 +17,21 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/conncmd"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/remote"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/conncmd"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/remote"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // Error codes beyond those in package policy (design doc §8.4).
 const (
-	CodeSSHFailed       = "KBX_SSH_FAILED"
-	CodeConnectCommand  = "KBX_CONNECT_COMMAND_FAILED"
-	CodeKeyringAccess   = "KBX_KEYRING_ACCESS_FAILED"
-	CodeClusterError    = "KBX_CLUSTER_ERROR"
+	CodeSSHFailed       = "THESEUS_SSH_FAILED"
+	CodeConnectCommand  = "THESEUS_CONNECT_COMMAND_FAILED"
+	CodeKeyringAccess   = "THESEUS_KEYRING_ACCESS_FAILED"
+	CodeClusterError    = "THESEUS_CLUSTER_ERROR"
 	defaultTimeout      = 15 * time.Second
 	maxTimeout          = 60 * time.Second
 	sessionSetupTimeout = 120 * time.Second
@@ -99,18 +99,18 @@ func (s *Server) MCPServer(version string) (*mcp.Server, error) {
 	for _, t := range policy.NewFor(cfg.MCP, s.opts.Client).Tools() {
 		enabled[t] = true
 	}
-	instructions := "Read-only access to the Kubernetes clusters configured in kbx. "
+	instructions := "Read-only access to the Kubernetes clusters configured in Theseus. "
 	for _, t := range policy.WriteTools {
 		if enabled[t] {
-			instructions = "Access to the Kubernetes clusters configured in kbx. Write tools are enabled, but only connections " +
-				"marked READ-ONLY = no in kbx_list_connections accept writes; preview a change with dry_run when the effect is not obvious. "
+			instructions = "Access to the Kubernetes clusters configured in Theseus. Write tools are enabled, but only connections " +
+				"marked READ-ONLY = no in theseus_list_connections accept writes; preview a change with dry_run when the effect is not obvious. "
 			break
 		}
 	}
-	srv := mcp.NewServer(&mcp.Implementation{Name: "kbx", Version: version}, &mcp.ServerOptions{
+	srv := mcp.NewServer(&mcp.Implementation{Name: "theseus", Version: version}, &mcp.ServerOptions{
 		Instructions: instructions +
-			"Start with kbx_list_connections; pass its connection name to the other tools. " +
-			"Use kbx_api_resources to find resource names and kbx_explain for field meanings instead of guessing. " +
+			"Start with theseus_list_connections; pass its connection name to the other tools. " +
+			"Use theseus_api_resources to find resource names and theseus_explain for field meanings instead of guessing. " +
 			"Results are capped; when a result says it is incomplete, narrow the query.",
 	})
 	registerTools(srv, s, enabled)
@@ -171,7 +171,7 @@ func (s *Server) begin(ctx context.Context, tool, connName string, timeoutSecs i
 func (s *Server) loadPolicy(tool string) (*store.Config, *policy.Policy, error) {
 	cfg, err := s.opts.Config.LoadConfig()
 	if err != nil {
-		return nil, nil, fmt.Errorf("load kbx config: %w", err)
+		return nil, nil, fmt.Errorf("load Theseus config: %w", err)
 	}
 	pol := policy.NewFor(cfg.MCP, s.opts.Client)
 	if err := pol.CheckTool(tool); err != nil {
@@ -183,7 +183,7 @@ func (s *Server) loadPolicy(tool string) (*store.Config, *policy.Policy, error) 
 // findConnection looks a connection up by name, then by ID.
 func findConnection(cfg *store.Config, name string) (*model.Connection, error) {
 	if name == "" {
-		return nil, &policy.Error{Code: policy.CodeDenied, Msg: "connection is required; call kbx_list_connections first"}
+		return nil, &policy.Error{Code: policy.CodeDenied, Msg: "connection is required; call theseus_list_connections first"}
 	}
 	var match *model.Connection
 	var ids []string
@@ -202,7 +202,7 @@ func findConnection(cfg *store.Config, name string) (*model.Connection, error) {
 	if c, ok := cfg.Connection(name); ok {
 		return c, nil
 	}
-	return nil, &policy.Error{Code: policy.CodeDenied, Msg: fmt.Sprintf("unknown connection %q; call kbx_list_connections", name)}
+	return nil, &policy.Error{Code: policy.CodeDenied, Msg: fmt.Sprintf("unknown connection %q; call theseus_list_connections", name)}
 }
 
 // mapError turns internal errors into coded errors for the MCP client.
@@ -217,10 +217,10 @@ func mapError(err error) error {
 		return coded(CodeSSHFailed, se.Error())
 	}
 	if ce, ok := errors.AsType[*conncmd.Error](err); ok {
-		return coded(CodeConnectCommand, ce.Error()+"\n(do not retry: the user has to look into it, e.g. by testing the connection in kbx)")
+		return coded(CodeConnectCommand, ce.Error()+"\n(do not retry: the user has to look into it, e.g. by testing the connection in Theseus)")
 	}
 	if errors.Is(err, secret.ErrKeyringAccess) {
-		return coded(CodeKeyringAccess, err.Error()+" (unlock the keyring, or open kbx once so it can create the master key)")
+		return coded(CodeKeyringAccess, err.Error()+" (unlock the keyring, or open Theseus once so it can create the master key)")
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return coded(CodeClusterError, "timed out; raise timeout_secs (max 60) or narrow the query")

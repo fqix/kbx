@@ -1,9 +1,9 @@
-// Package askpass lets ssh ask the kbx GUI for passwords, OTP codes and host
+// Package askpass lets ssh ask the Theseus GUI for passwords, OTP codes and host
 // key confirmations.
 //
 // The GUI runs a Server on a private unix socket and passes its address and a
 // one-time token to ssh through the environment, with SSH_ASKPASS pointing at
-// the kbx binary itself. When ssh runs that binary to ask something, kbx sees
+// the Theseus binary itself. When ssh runs that binary to ask something, Theseus sees
 // the environment, switches to client mode (RunClient), forwards the prompt
 // over the socket and prints the answer for ssh.
 package askpass
@@ -27,8 +27,8 @@ import (
 )
 
 const (
-	envSocket = "KBX_ASKPASS_SOCKET"
-	envToken  = "KBX_ASKPASS_TOKEN"
+	envSocket = "THESEUS_ASKPASS_SOCKET"
+	envToken  = "THESEUS_ASKPASS_TOKEN"
 	// answerTimeout bounds how long ssh waits for the user.
 	answerTimeout = 5 * time.Minute
 )
@@ -70,9 +70,9 @@ type Server struct {
 }
 
 // NewServer starts a Server. exe is the program ssh should run as SSH_ASKPASS
-// (normally the kbx binary itself).
+// (normally the Theseus binary itself).
 func NewServer(exe string, h Handler) (*Server, error) {
-	dir, err := os.MkdirTemp("", "kbx-askpass-")
+	dir, err := os.MkdirTemp("", "theseus-askpass-")
 	if err != nil {
 		return nil, fmt.Errorf("create askpass dir: %w", err)
 	}
@@ -164,24 +164,24 @@ func RunClient(args []string, stdout, stderr io.Writer) int {
 	prompt := strings.Join(args, " ")
 	conn, err := net.DialTimeout("unix", os.Getenv(envSocket), 5*time.Second)
 	if err != nil {
-		fmt.Fprintln(stderr, "kbx askpass: cannot reach kbx:", err)
+		fmt.Fprintln(stderr, "Theseus askpass: cannot reach Theseus:", err)
 		return 1
 	}
 	defer conn.Close()
 	data, _ := json.Marshal(wireRequest{Token: os.Getenv(envToken), Prompt: prompt})
 	if _, err := conn.Write(append(data, '\n')); err != nil {
-		fmt.Fprintln(stderr, "kbx askpass:", err)
+		fmt.Fprintln(stderr, "Theseus askpass:", err)
 		return 1
 	}
 	_ = conn.SetReadDeadline(time.Now().Add(answerTimeout + 10*time.Second))
 	line, err := bufio.NewReader(conn).ReadBytes('\n')
 	if err != nil {
-		fmt.Fprintln(stderr, "kbx askpass: no answer:", err)
+		fmt.Fprintln(stderr, "Theseus askpass: no answer:", err)
 		return 1
 	}
 	var resp wireResponse
 	if err := json.Unmarshal(line, &resp); err != nil {
-		fmt.Fprintln(stderr, "kbx askpass: bad answer:", err)
+		fmt.Fprintln(stderr, "Theseus askpass: bad answer:", err)
 		return 1
 	}
 	if !resp.OK {

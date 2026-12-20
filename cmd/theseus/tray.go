@@ -11,7 +11,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-// mainWindow is the app window, which closes to the tray: kbx keeps running,
+// mainWindow is the app window, which closes to the tray: Theseus keeps running,
 // with its port forwards, terminals and kubeconfig sync.
 type mainWindow struct {
 	win    *application.WebviewWindow
@@ -19,17 +19,17 @@ type mainWindow struct {
 }
 
 // setupTray adds the tray icon and makes closing win hide it. Where the
-// desktop shows no tray icons, closing the window still quits kbx; while
+// desktop shows no tray icons, closing the window still quits Theseus; while
 // transfers run, it stays open until the user has agreed (see confirmQuit).
 func setupTray(app *application.App, win *application.WebviewWindow, transfers func() int) *mainWindow {
 	m := &mainWindow{win: win}
 	menu := app.NewMenu()
-	menu.Add("Open KBX").OnClick(func(*application.Context) { m.show() })
+	menu.Add("Open Theseus").OnClick(func(*application.Context) { m.show() })
 	menu.AddSeparator()
-	menu.Add("Quit KBX").OnClick(func(*application.Context) { app.Quit() })
+	menu.Add("Quit Theseus").OnClick(func(*application.Context) { app.Quit() })
 
 	tray := app.SystemTray.New()
-	tray.SetTooltip("KBX")
+	tray.SetTooltip("Theseus")
 	tray.SetMenu(menu)
 	setTrayIcon(tray)
 	if runtime.GOOS != "darwin" {
@@ -84,10 +84,10 @@ func (m *mainWindow) hide() {
 	m.win.Hide()
 }
 
-// singleInstance makes starting kbx again show the running one, which may be
+// singleInstance makes starting Theseus again show the running one, which may be
 // hidden in the tray, instead of running a second copy on the same data
 // directory. macOS does this itself for an .app. Development builds may run
-// next to an installed kbx. onStart gets the version that was started: after a
+// next to an installed Theseus. onStart gets the version that was started: after a
 // package upgrade, the one still running is older.
 func singleInstance(dir string, onStart func(started string)) *application.SingleInstanceOptions {
 	if runtime.GOOS == "darwin" || version == "dev" || !singleInstanceAvailable() {
@@ -103,12 +103,12 @@ func singleInstance(dir string, onStart func(started string)) *application.Singl
 }
 
 func otherVersionMessage(started string) string {
-	return fmt.Sprintf("KBX %s is still running. To use KBX %s, quit KBX from its tray icon and start it again.", version, started)
+	return fmt.Sprintf("Theseus %s is still running. To use Theseus %s, quit Theseus from its tray icon and start it again.", version, started)
 }
 
 // instanceID names the instance that uses a data directory. It is also a D-Bus
 // name, whose elements must not start with a digit.
 func instanceID(dir string) string {
 	sum := sha256.Sum256([]byte(dir))
-	return "io.github.fqix.kbx.d" + hex.EncodeToString(sum[:8])
+	return "io.github.fqix.theseus.d" + hex.EncodeToString(sum[:8])
 }

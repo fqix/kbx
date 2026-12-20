@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/sanitize"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/sanitize"
 )
 
-// fieldManager names kbx in managedFields.
-const fieldManager = "kbx"
+// fieldManager names Theseus in managedFields.
+const fieldManager = "theseus"
 
 // Change is the effect of a write on one object; see kube.Change.
 type Change = kube.Change
@@ -36,9 +36,9 @@ func (s *BrowseService) writeOptions(connID string, dryRun, showSecrets bool) (k
 // readOnlyError says why a connection is read-only, and what to do about it.
 func readOnlyError(c *model.Connection) error {
 	if c.Mode == model.ModeSSHKubectl {
-		return fmt.Errorf("%s runs kubectl get on an SSH host, which is read-only; use another connection mode to change it from kbx", c.Name)
+		return fmt.Errorf("%s runs kubectl get on an SSH host, which is read-only; use another connection mode to change it from Theseus", c.Name)
 	}
-	return fmt.Errorf("%s is marked production, which is read-only; clear the mark in its settings to change it from kbx", c.Name)
+	return fmt.Errorf("%s is marked production, which is read-only; clear the mark in its settings to change it from Theseus", c.Name)
 }
 
 // Apply creates or updates the objects in a manifest (server-side apply).

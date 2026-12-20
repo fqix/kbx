@@ -14,12 +14,12 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/fqix/kbx/internal/chat"
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/chat"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // Skills are folders with a SKILL.md the user has installed. The model gets
-// their names and descriptions and loads one when it fits; kbx only reads them
+// their names and descriptions and loads one when it fits; Theseus only reads them
 // and runs nothing in them.
 
 // ChatSkill is an installed skill.

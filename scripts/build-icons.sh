@@ -43,19 +43,19 @@ iconutil -c icns "$SET" -o build/icon/icon.icns
 wails3 generate icons -input "$TMP/appicon-full.png" -macfilename "$TMP/unused.icns" -windowsfilename build/icon/icon.ico >/dev/null
 ok 2 "icon.icns and icon.ico"
 
-step 3 "Windows resources (exe icon and manifest) for cmd/kbx"
+step 3 "Windows resources (exe icon and manifest) for cmd/theseus"
 for arch in amd64 arm64; do
-  wails3 generate syso -arch $arch -icon build/icon/icon.ico -manifest build/windows/kbx.exe.manifest \
-    -out cmd/kbx/rsrc_windows_$arch.syso >/dev/null
+  wails3 generate syso -arch $arch -icon build/icon/icon.ico -manifest build/windows/theseus.exe.manifest \
+    -out cmd/theseus/rsrc_windows_$arch.syso >/dev/null
 done
-ok 3 "cmd/kbx/rsrc_windows_{amd64,arm64}.syso"
+ok 3 "cmd/theseus/rsrc_windows_{amd64,arm64}.syso"
 
 step 4 "window and tray icon PNGs, website icon"
-sips -z 512 512 "$TMP/appicon-full.png" --out cmd/kbx/appicon.png >/dev/null
-sips -z 512 512 "$TMP/appicon.png" --out cmd/kbx/appicon-macos.png >/dev/null
-sips -z 64 64 "$TMP/appicon-full.png" --out cmd/kbx/trayicon.png >/dev/null
-sips -z 44 44 "$TMP/trayicon.png" --out cmd/kbx/trayicon-macos.png >/dev/null # 22 pt @2x
+sips -z 512 512 "$TMP/appicon-full.png" --out cmd/theseus/appicon.png >/dev/null
+sips -z 512 512 "$TMP/appicon.png" --out cmd/theseus/appicon-macos.png >/dev/null
+sips -z 64 64 "$TMP/appicon-full.png" --out cmd/theseus/trayicon.png >/dev/null
+sips -z 44 44 "$TMP/trayicon.png" --out cmd/theseus/trayicon-macos.png >/dev/null # 22 pt @2x
 cp build/icon/appicon-full.svg site/icon.svg
-ok 4 "cmd/kbx/{appicon,trayicon}.png, {appicon,trayicon}-macos.png and site/icon.svg"
+ok 4 "cmd/theseus/{appicon,trayicon}.png, {appicon,trayicon}-macos.png and site/icon.svg"
 
 echo "total $(( $(date +%s) - T0 ))s"

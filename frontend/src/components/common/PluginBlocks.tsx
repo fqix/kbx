@@ -1,6 +1,6 @@
 // Renders the blocks a plugin returns for a details panel (see
 // docs/plugins.md): rows, table (rows may link to objects), markdown, badge
-// and chart. Plugins never send HTML: everything is drawn by kbx.
+// and chart. Plugins never send HTML: everything is drawn by Theseus.
 import { Fragment, type ReactNode } from "react";
 import { Line, LineChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import { Markdown } from "@/components/common/Markdown";

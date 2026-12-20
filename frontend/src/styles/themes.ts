@@ -501,7 +501,7 @@ export function applyTheme(t: Theme) {
 }
 
 /** Fired on window with the Theme when it changes, for terminals to recolor. */
-export const THEME_EVENT = "kbx-theme";
+export const THEME_EVENT = "theseus-theme";
 
 let current: Theme = THEMES[0];
 

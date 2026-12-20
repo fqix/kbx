@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fqix/kbx/internal/kube"
+	"github.com/fqix/theseus/internal/kube"
 )
 
 // ProtocolVersion is the version of the plugin protocol.
@@ -28,7 +28,7 @@ const (
 	logLines       = 200
 )
 
-// API is what kbx offers plugins, for one connection. Resources are
+// API is what Theseus offers plugins, for one connection. Resources are
 // anything kube.Resolve takes; Get and List mask Secret values.
 type API interface {
 	Resolve(ctx context.Context, connID, resource string) (group, name string, err error)
@@ -42,7 +42,7 @@ type API interface {
 
 // Host keeps the installed plugins and runs them on demand.
 type Host struct {
-	dir      string // ~/.kbx/plugins
+	dir      string // ~/.theseus/plugins
 	api      API
 	version  string
 	progress func(plugin, text string)
@@ -259,7 +259,7 @@ func (h *Host) start(m Manifest) (*proc, error) {
 	var init struct{}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
 	defer cancel()
-	if err := p.conn.call(ctx, "initialize", map[string]any{"kbx_version": h.version, "protocol": ProtocolVersion}, &init); err != nil {
+	if err := p.conn.call(ctx, "initialize", map[string]any{"theseus_version": h.version, "protocol": ProtocolVersion}, &init); err != nil {
 		_ = cmd.Process.Kill()
 		return nil, fmt.Errorf("plugin %s did not start: %w", m.Name, err)
 	}
@@ -269,17 +269,17 @@ func (h *Host) start(m Manifest) (*proc, error) {
 	return p, nil
 }
 
-// pluginEnv is kbx's environment without what points at cluster credentials.
+// pluginEnv is Theseus's environment without what points at cluster credentials.
 func pluginEnv(name string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if k == "KUBECONFIG" || strings.HasPrefix(k, "KBX_") {
+		if k == "KUBECONFIG" || strings.HasPrefix(k, "THESEUS_") {
 			continue
 		}
 		env = append(env, kv)
 	}
-	return append(env, "KBX_PLUGIN="+name)
+	return append(env, "THESEUS_PLUGIN="+name)
 }
 
 func (h *Host) collectLogs(name string, r io.Reader) {
@@ -370,7 +370,7 @@ func (h *Host) handler(m Manifest, p *proc) Handler {
 			}
 			return h.writeAllowed(p, in.Connection, write)
 		}
-		fm := "kbx-plugin-" + m.Name
+		fm := "theseus-plugin-" + m.Name
 		switch method {
 		case "kube.get":
 			if err := check(false); err != nil {
@@ -433,7 +433,7 @@ func (h *Host) inCall(p *proc, connID string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.calling[connID] == 0 {
-		return &RPCError{Code: codeDenied, Message: "a plugin may use only the connection of the call kbx is making to it"}
+		return &RPCError{Code: codeDenied, Message: "a plugin may use only the connection of the call Theseus is making to it"}
 	}
 	return nil
 }

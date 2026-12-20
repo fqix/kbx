@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // TestMain lets the test binary stand in for ssh (see fakeSSH).
 func TestMain(m *testing.M) {
-	if mode := os.Getenv("KBX_TEST_SSH"); mode != "" {
+	if mode := os.Getenv("THESEUS_TEST_SSH"); mode != "" {
 		fakeSSHMain(mode)
 		return
 	}
@@ -39,11 +39,11 @@ func fakeSSH(t *testing.T, mode string) (*SSHLauncher, string) {
 		t.Fatal(err)
 	}
 	pids := t.TempDir()
-	return &SSHLauncher{Target: model.SSHTarget{Host: "bastion"}, Binary: exe, Env: []string{"KBX_TEST_SSH=" + mode, "KBX_TEST_PIDS=" + pids}}, pids
+	return &SSHLauncher{Target: model.SSHTarget{Host: "bastion"}, Binary: exe, Env: []string{"THESEUS_TEST_SSH=" + mode, "THESEUS_TEST_PIDS=" + pids}}, pids
 }
 
 func fakeSSHMain(mode string) {
-	_ = os.WriteFile(filepath.Join(os.Getenv("KBX_TEST_PIDS"), strconv.Itoa(os.Getpid())), nil, 0o600)
+	_ = os.WriteFile(filepath.Join(os.Getenv("THESEUS_TEST_PIDS"), strconv.Itoa(os.Getpid())), nil, 0o600)
 	if mode == "fail" {
 		fmt.Fprintln(os.Stderr, "bastion: Permission denied (publickey).")
 		os.Exit(255)
@@ -191,8 +191,8 @@ func TestTunnel(t *testing.T) {
 	}
 }
 
-// ssh must not outlive kbx, however kbx ends: then only the pipe closes.
-func TestTunnelEndsWithKbx(t *testing.T) {
+// ssh must not outlive Theseus, however Theseus ends: then only the pipe closes.
+func TestTunnelEndsWithTheseus(t *testing.T) {
 	api := testAPI(t)
 	l, pids := fakeSSH(t, "forward")
 	f, err := startForwarder(context.Background(), l, api.Listener.Addr().String())

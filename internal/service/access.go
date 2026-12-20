@@ -7,7 +7,7 @@ import (
 	authv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/cluster"
+	"github.com/fqix/theseus/internal/cluster"
 )
 
 // checkListAccess sets Allowed on each type: whether the connection may list

@@ -19,8 +19,8 @@ import (
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/sanitize"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/sanitize"
 )
 
 // Change describes the effect of a write on one object.
@@ -36,7 +36,7 @@ type Change struct {
 // WriteOptions applies to all writes.
 type WriteOptions struct {
 	DryRun       bool
-	FieldManager string // e.g. "kbx" or "kbx-mcp"
+	FieldManager string // e.g. "theseus" or "theseus-mcp"
 	// ShowSecrets keeps Secret values in diffs; they are masked otherwise.
 	ShowSecrets bool
 	// Force takes over fields another manager owns (server-side apply conflicts).

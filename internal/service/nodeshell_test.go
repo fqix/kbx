@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // pendingNodeShell starts a node shell on a fake API server whose pod never
-// runs, and returns once kbx waits for it. deleted is set when the pod's
+// runs, and returns once Theseus waits for it. deleted is set when the pod's
 // deletion, which takes a moment, is done.
 func pendingNodeShell(t *testing.T) (b *BrowseService, started <-chan error, deleted *atomic.Bool) {
 	t.Helper()

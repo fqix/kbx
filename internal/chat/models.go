@@ -15,8 +15,8 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/remote"
 )
 
 // Model is a model the user can pick.

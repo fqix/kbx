@@ -17,11 +17,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fqix/kbx/internal/remote"
+	"github.com/fqix/theseus/internal/remote"
 )
 
 // Agent is an AI agent's command line tool that can answer the chat with the
-// user's own sign-in. kbx starts the unmodified tool and never reads its
+// user's own sign-in. Theseus starts the unmodified tool and never reads its
 // credentials.
 type Agent struct {
 	ID   string // also the name of its executable
@@ -68,21 +68,21 @@ type AgentOptions struct {
 	Bin      string // its executable
 	Home     string
 	System   string
-	ToolsURL string // the MCP endpoint with the chat's tools, named "kbx"
+	ToolsURL string // the MCP endpoint with the chat's tools, named "theseus"
 	Token    string // the bearer token it wants
 }
 
 // tokenEnv passes the tools' token to agents that read it from the environment.
-const tokenEnv = "KBX_CHAT_TOKEN"
+const tokenEnv = "THESEUS_CHAT_TOKEN"
 
 // toolTimeout is how long agents wait for a tool: a change waits until the
-// user has confirmed it in kbx.
+// user has confirmed it in Theseus.
 const toolTimeout = time.Hour
 
 // AgentConversation is a chat answered by an agent's command line tool. Each
 // message runs it once without its interface and leaves no session behind: the
 // caller puts what was said before into the message. Its built-in tools are
-// switched off, so it reaches clusters only through ToolsURL, where kbx
+// switched off, so it reaches clusters only through ToolsURL, where Theseus
 // enforces the limits and asks the user before a change, and cannot run
 // commands or touch files.
 type AgentConversation struct {
@@ -146,7 +146,7 @@ func NewAgent(o AgentOptions) (*AgentConversation, error) {
 	default:
 		return nil, fmt.Errorf("unknown agent %q", o.ID)
 	}
-	dir, err := os.MkdirTemp("", "kbx-chat-")
+	dir, err := os.MkdirTemp("", "theseus-chat-")
 	if err != nil {
 		return nil, fmt.Errorf("create the agent's working directory: %w", err)
 	}
@@ -245,7 +245,7 @@ func (c *AgentConversation) writeImages(images []Image) ([]string, error) {
 	return files, nil
 }
 
-// agentEnv is kbx's environment with a PATH that works for npm-installed
+// agentEnv is Theseus's environment with a PATH that works for npm-installed
 // agents: scripts that need node from the same place.
 func agentEnv(home, bin string) []string {
 	path := strings.Join(append([]string{filepath.Dir(bin), os.Getenv("PATH")}, agentDirs(home)...), string(os.PathListSeparator))
@@ -294,7 +294,7 @@ func (claudeCLI) setup(o AgentOptions, dir string) error {
 		return err
 	}
 	return writePrivate(filepath.Join(dir, claudeMCPFile), object{"mcpServers": object{
-		"kbx": object{"type": "http", "url": o.ToolsURL, "headers": bearer(o.Token)},
+		"theseus": object{"type": "http", "url": o.ToolsURL, "headers": bearer(o.Token)},
 	}})
 }
 
@@ -305,7 +305,7 @@ func (claudeCLI) command(_ AgentOptions, dir string, ep Endpoint, m Message, _ [
 			"--restricted", // ignores the user's settings, hooks and CLAUDE.md, which --safe-mode does too, but that drops --mcp-config
 			"--tools=",     // no built-in tools
 			"--mcp-config", filepath.Join(dir, claudeMCPFile), "--strict-mcp-config",
-			"--allowedTools=mcp__kbx", "--permission-mode", "dontAsk",
+			"--allowedTools=mcp__theseus", "--permission-mode", "dontAsk",
 			"--disable-slash-commands",
 			"--system-prompt-file", filepath.Join(dir, claudePromptFile),
 		},
@@ -406,11 +406,11 @@ func (codexCLI) command(o AgentOptions, _ string, ep Endpoint, m Message, images
 		{"approval_policy", "never"},
 		{"web_search", "disabled"},
 		{"developer_instructions", o.System},
-		{"mcp_servers.kbx.url", o.ToolsURL},
-		{"mcp_servers.kbx.bearer_token_env_var", tokenEnv},
-		{"mcp_servers.kbx.default_tools_approval_mode", "approve"},
-		{"mcp_servers.kbx.required", true},
-		{"mcp_servers.kbx.tool_timeout_sec", int(toolTimeout.Seconds())},
+		{"mcp_servers.theseus.url", o.ToolsURL},
+		{"mcp_servers.theseus.bearer_token_env_var", tokenEnv},
+		{"mcp_servers.theseus.default_tools_approval_mode", "approve"},
+		{"mcp_servers.theseus.required", true},
+		{"mcp_servers.theseus.tool_timeout_sec", int(toolTimeout.Seconds())},
 	} {
 		if err := set(s.key, s.v); err != nil {
 			return invocation{}, err
@@ -478,7 +478,7 @@ const agySettingsFile = "settings.json"
 
 func (agyCLI) setup(o AgentOptions, dir string) error {
 	if err := writePrivate(filepath.Join(dir, ".agents", "mcp_config.json"), object{"mcpServers": object{
-		"kbx": object{"serverUrl": o.ToolsURL, "headers": bearer(o.Token), "timeoutSeconds": int(toolTimeout.Seconds())},
+		"theseus": object{"serverUrl": o.ToolsURL, "headers": bearer(o.Token), "timeoutSeconds": int(toolTimeout.Seconds())},
 	}}); err != nil {
 		return err
 	}
@@ -491,7 +491,7 @@ func (agyCLI) setup(o AgentOptions, dir string) error {
 		"agentMode":             "accept-edits",
 		"enableTerminalSandbox": false,
 		"permissions": object{
-			"allow": []string{"mcp(kbx/*)"},
+			"allow": []string{"mcp(theseus/*)"},
 			"deny":  []string{"command(*)", "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)"},
 		},
 	})
@@ -557,18 +557,18 @@ func (opencodeCLI) command(o AgentOptions, _ string, ep Endpoint, m Message, ima
 	// an agent of our own: its permissions come after the user's and the last match wins
 	config, err := json.Marshal(object{
 		"share": "disabled",
-		"mcp":   object{"kbx": object{"type": "remote", "url": o.ToolsURL, "oauth": false, "headers": bearer(o.Token), "timeout": toolTimeout.Milliseconds()}},
-		"agent": object{"kbx": object{
+		"mcp":   object{"theseus": object{"type": "remote", "url": o.ToolsURL, "oauth": false, "headers": bearer(o.Token), "timeout": toolTimeout.Milliseconds()}},
+		"agent": object{"theseus": object{
 			"mode":       "primary",
 			"prompt":     o.System,
-			"permission": json.RawMessage(`{"*":"deny","kbx_*":"allow"}`),
+			"permission": json.RawMessage(`{"*":"deny","theseus_*":"allow"}`),
 		}},
 	})
 	if err != nil {
 		return invocation{}, err
 	}
 	// --pure: no external plugins, which could add tools; a title saves a model call
-	args := []string{"run", "--format", "json", "--pure", "--agent", "kbx", "--title", "kbx chat", "--thinking"}
+	args := []string{"run", "--format", "json", "--pure", "--agent", "theseus", "--title", "Theseus chat", "--thinking"}
 	if ep.Model != "" {
 		args = append(args, "--model", ep.Model)
 	}

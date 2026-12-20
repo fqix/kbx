@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=KBX
+Name=Theseus
 Comment=Kubernetes connections and MCP access
-Exec=kbx
-Icon=kbx
+Exec=theseus-desktop
+Icon=theseus-desktop
 Terminal=false
 Categories=Development;Network;

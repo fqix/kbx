@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fqix/kbx/internal/askpass"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
+	"github.com/fqix/theseus/internal/askpass"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/remote"
 )
 
-// TestAskpassSSH runs the real ssh with the real kbx binary as SSH_ASKPASS:
-// the unknown host key and the password must both be asked through kbx.
+// TestAskpassSSH runs the real ssh with the real Theseus binary as SSH_ASKPASS:
+// the unknown host key and the password must both be asked through Theseus.
 func TestAskpassSSH(t *testing.T) {
-	bin := env(t, "KBX_IT_KBX_BIN")
-	port, _ := strconv.Atoi(env(t, "KBX_IT_SSH_PORT"))
-	password := env(t, "KBX_IT_SSH_PASSWORD")
+	bin := env(t, "THESEUS_IT_THESEUS_BIN")
+	port, _ := strconv.Atoi(env(t, "THESEUS_IT_SSH_PORT"))
+	password := env(t, "THESEUS_IT_SSH_PASSWORD")
 
 	var mu sync.Mutex
 	var asked []askpass.Request
@@ -50,7 +50,7 @@ func TestAskpassSSH(t *testing.T) {
 		Interactive: true,
 		Env:         srv.Env(),
 	}
-	tunnel, err := remote.NewTunnel(l, strings.TrimPrefix(env(t, "KBX_IT_SERVER_INTERNAL"), "https://"), nil)
+	tunnel, err := remote.NewTunnel(l, strings.TrimPrefix(env(t, "THESEUS_IT_SERVER_INTERNAL"), "https://"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,5 +71,5 @@ func TestAskpassSSH(t *testing.T) {
 	if !confirm || !secret {
 		t.Fatalf("want a host key confirmation and a password prompt, got %+v", asked)
 	}
-	t.Logf("OK: ssh asked through kbx and logged in")
+	t.Logf("OK: ssh asked through Theseus and logged in")
 }

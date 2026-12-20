@@ -17,17 +17,17 @@ import (
 	"sigs.k8s.io/yaml"
 	goyaml "sigs.k8s.io/yaml/goyaml.v2"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // storedSecret stands in a kubeconfig shown to the user for a token or key that
-// kbx keeps: left as it is, the stored one stays.
+// Theseus keeps: left as it is, the stored one stays.
 const storedSecret = "<stored>"
 
 // keys in a kubeconfig are base64, so there storedSecret is written as this
 // marker, which is valid as both a token and a key
-const storedKey = "kept by kbx"
+const storedKey = "kept by Theseus"
 
 var storedMarker = base64.StdEncoding.EncodeToString([]byte(storedKey))
 

@@ -14,5 +14,5 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
  * Answer answers a pending prompt; ok=false cancels it.
  */
 export function Answer(id: string, answer: string, ok: boolean): $CancellablePromise<void> {
-    return $Call.ByID(191831805, id, answer, ok);
+    return $Call.ByID(1637435785, id, answer, ok);
 }

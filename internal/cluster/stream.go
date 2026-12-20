@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/fqix/kbx/internal/kstream"
+	"github.com/fqix/theseus/internal/kstream"
 )
 
 // Exec runs a command in a container (see kstream.Exec).

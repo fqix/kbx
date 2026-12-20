@@ -16,7 +16,7 @@ export type YamlEditorProps = {
 };
 
 /** The class of the element that holds an editor's hovers and suggestions, outside any dialog. */
-export const OVERFLOW_CLASS = "kbx-monaco-overflow";
+export const OVERFLOW_CLASS = "theseus-monaco-overflow";
 
 const MonacoYaml = lazy(() => import("./MonacoYaml"));
 

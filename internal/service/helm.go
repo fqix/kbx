@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	"github.com/fqix/kbx/internal/helm"
+	"github.com/fqix/theseus/internal/helm"
 )
 
 // Helm releases as the GUI shows them; see package helm.

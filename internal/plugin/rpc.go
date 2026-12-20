@@ -10,8 +10,8 @@ import (
 	"sync"
 )
 
-// JSON-RPC 2.0, one message per line, in both directions: kbx calls the
-// plugin (details.render, action.run, command.run) and the plugin calls kbx
+// JSON-RPC 2.0, one message per line, in both directions: Theseus calls the
+// plugin (details.render, action.run, command.run) and the plugin calls Theseus
 // back (kube.get, kube.list, kube.patch, kube.apply, kube.delete, ui.progress)
 // while it answers.
 
@@ -32,7 +32,7 @@ type RPCError struct {
 
 func (e *RPCError) Error() string { return e.Message }
 
-// Error codes kbx answers plugin calls with.
+// Error codes Theseus answers plugin calls with.
 const (
 	codeMethodNotFound = -32601
 	codeInvalidParams  = -32602
@@ -40,7 +40,7 @@ const (
 	codeFailed         = -32000
 )
 
-// Handler answers the plugin's calls to kbx.
+// Handler answers the plugin's calls to Theseus.
 type Handler func(ctx context.Context, method string, params json.RawMessage) (any, error)
 
 // conn is one JSON-RPC connection over a plugin's stdio.
@@ -77,7 +77,7 @@ func (c *conn) read(r io.Reader) {
 			continue // a stray line; the plugin should log to stderr
 		}
 		switch {
-		case m.Method != "" && m.ID != nil: // a call to kbx
+		case m.Method != "" && m.ID != nil: // a call to Theseus
 			go c.serve(m)
 		case m.ID != nil: // an answer
 			c.mu.Lock()

@@ -49,7 +49,7 @@ export const common = {
   hoursAgo: "{n} h ago",
   /** a timestamp with its age, e.g. "1/2/2026, 10:00:00 (3d ago)" */
   timeWithAge: "{time} ({age} ago)",
-  // registering kbx-mcp with an AI agent
+  // registering theseus-mcp with an AI agent
   mcpClient: {
     label: "AI agent",
     other: "Other (JSON config)",

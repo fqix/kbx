@@ -36,9 +36,9 @@ import { connLabel, isReadOnly } from "@/utils/connection";
 
 const isMac = System.IsMac();
 
-const PANEL_MAX_KEY = "kbx.terminal.maximized";
-const CHAT_OPEN_KEY = "kbx.chat.open";
-const CHAT_MAX_KEY = "kbx.chat.maximized";
+const PANEL_MAX_KEY = "theseus.terminal.maximized";
+const CHAT_OPEN_KEY = "theseus.chat.open";
+const CHAT_MAX_KEY = "theseus.chat.maximized";
 
 type DialogState =
   | { kind: "connection"; conn?: ConnectionView; env?: string }

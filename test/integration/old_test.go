@@ -21,21 +21,21 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
-const oldNS = "kbx-it-old"
+const oldNS = "theseus-it-old"
 
 // TestOldCluster runs against a separate multi-node cluster on Kubernetes
-// 1.29 (KBX_IT_OLD_KUBECONFIG, KBX_IT_OLD_CONTEXT): exec and port-forward
+// 1.29 (THESEUS_IT_OLD_KUBECONFIG, THESEUS_IT_OLD_CONTEXT): exec and port-forward
 // fall back from WebSocket to SPDY there, and drain moves pods to another
 // node while a disruption budget holds. It is skipped without that cluster.
 func TestOldCluster(t *testing.T) {
-	kubeconfig, ctxName := os.Getenv("KBX_IT_OLD_KUBECONFIG"), os.Getenv("KBX_IT_OLD_CONTEXT")
+	kubeconfig, ctxName := os.Getenv("THESEUS_IT_OLD_KUBECONFIG"), os.Getenv("THESEUS_IT_OLD_CONTEXT")
 	if kubeconfig == "" || ctxName == "" {
-		t.Skip("KBX_IT_OLD_KUBECONFIG and KBX_IT_OLD_CONTEXT name a 1.29 multi-node cluster")
+		t.Skip("THESEUS_IT_OLD_KUBECONFIG and THESEUS_IT_OLD_CONTEXT name a 1.29 multi-node cluster")
 	}
 	rc, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		&clientcmd.ClientConfigLoadingRules{ExplicitPath: kubeconfig},

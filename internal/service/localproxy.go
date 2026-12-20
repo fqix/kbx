@@ -29,14 +29,14 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
-	"github.com/fqix/kbx/internal/cluster"
+	"github.com/fqix/theseus/internal/cluster"
 )
 
 // Local tools (helm, the kubectl terminal) reach a connection through a proxy
-// kbx runs on 127.0.0.1: one per connection, on a random port, over TLS with
-// a certificate made for this kbx process (client-go sends credentials only
+// Theseus runs on 127.0.0.1: one per connection, on a random port, over TLS with
+// a certificate made for this Theseus process (client-go sends credentials only
 // over TLS), answering only requests with its random token. The kubeconfig handed to the tools holds
-// that token, never the real credentials, and lives only while kbx runs.
+// that token, never the real credentials, and lives only while Theseus runs.
 // Requests go through the connection's own clients, so every connection mode
 // works; read-only connections are read-only here as everywhere.
 
@@ -107,12 +107,12 @@ func (s *BrowseService) toolKubeconfig(ctx context.Context, connID string) (stri
 	return p.kubeconfig, nil
 }
 
-// toolDir is a private folder for the tool kubeconfigs of this kbx process.
+// toolDir is a private folder for the tool kubeconfigs of this Theseus process.
 func (s *BrowseService) toolDir() (string, error) {
 	if s.tmpDir != "" {
 		return s.tmpDir, nil
 	}
-	dir, err := os.MkdirTemp("", "kbx-tools-")
+	dir, err := os.MkdirTemp("", "theseus-tools-")
 	if err != nil {
 		return "", err
 	}
@@ -129,7 +129,7 @@ func safeFileName(s string) string { return unsafeChars.ReplaceAllString(s, "_")
 func writeToolKubeconfig(p *localProxy, name, namespace string) error {
 	ctxName := safeFileName(name)
 	if ctxName == "" {
-		ctxName = "kbx"
+		ctxName = "theseus"
 	}
 	kc := clientcmdapi.NewConfig()
 	kc.Clusters[ctxName] = &clientcmdapi.Cluster{Server: "https://" + p.addr, CertificateAuthorityData: p.caPEM}
@@ -160,7 +160,7 @@ func (s *BrowseService) proxyCert() (certPEM, keyPEM []byte, err error) {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "kbx local proxy"},
+		Subject:               pkix.Name{CommonName: "Theseus local proxy"},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(365 * 24 * time.Hour), // one process, however long it runs
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
@@ -187,35 +187,35 @@ func (s *BrowseService) proxyHandler(p *localProxy) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if subtle.ConstantTimeCompare([]byte(got), []byte(p.token)) != 1 {
-			writeProxyStatus(w, http.StatusUnauthorized, "Unauthorized", "kbx local proxy: wrong or missing token")
+			writeProxyStatus(w, http.StatusUnauthorized, "Unauthorized", "Theseus local proxy: wrong or missing token")
 			return
 		}
 		r.Header.Del("Authorization")
 		cfg, err := s.core.load()
 		if err != nil {
-			writeProxyStatus(w, http.StatusBadGateway, "KbxError", err.Error())
+			writeProxyStatus(w, http.StatusBadGateway, "TheseusError", err.Error())
 			return
 		}
 		c, ok := cfg.Connection(p.connID)
 		if !ok {
-			writeProxyStatus(w, http.StatusNotFound, "KbxUnknownContext", "the connection was deleted")
+			writeProxyStatus(w, http.StatusNotFound, "TheseusUnknownContext", "the connection was deleted")
 			return
 		}
 		if c.ReadOnly() {
 			if reason := readOnlyViolation(r, r.URL.Path); reason != "" {
-				writeProxyStatus(w, http.StatusForbidden, "KbxReadOnly", readOnlyError(c).Error()+" ("+reason+")")
+				writeProxyStatus(w, http.StatusForbidden, "TheseusReadOnly", readOnlyError(c).Error()+" ("+reason+")")
 				return
 			}
 		}
 		cl, err := s.clients(r.Context(), p.connID)
 		if err != nil {
-			writeProxyStatus(w, http.StatusBadGateway, "KbxError", err.Error())
+			writeProxyStatus(w, http.StatusBadGateway, "TheseusError", err.Error())
 			return
 		}
 		upgrade := r.Header.Get("Upgrade") != ""
 		target, rt, err := upstreamFor(cl, upgrade)
 		if err != nil {
-			writeProxyStatus(w, http.StatusBadGateway, "KbxError", err.Error())
+			writeProxyStatus(w, http.StatusBadGateway, "TheseusError", err.Error())
 			return
 		}
 		rp := &httputil.ReverseProxy{
@@ -226,7 +226,7 @@ func (s *BrowseService) proxyHandler(p *localProxy) http.Handler {
 			Transport:     rt,
 			FlushInterval: -1, // watches and log follows
 			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
-				writeProxyStatus(w, http.StatusBadGateway, "KbxUpstreamError", err.Error())
+				writeProxyStatus(w, http.StatusBadGateway, "TheseusUpstreamError", err.Error())
 			},
 		}
 		rp.ServeHTTP(w, r)

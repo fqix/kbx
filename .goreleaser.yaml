@@ -1,13 +1,13 @@
-# Release of kbx-mcp for every desktop platform. The desktop app is built per
+# Release of theseus-mcp for every desktop platform. The desktop app is built per
 # platform by .github/workflows/release.yml and attached to the same release.
 version: 2
-project_name: kbx
+project_name: theseus
 dist: dist/goreleaser
 
 builds:
-  - id: kbx-mcp
-    main: ./cmd/kbx-mcp
-    binary: kbx-mcp
+  - id: theseus-mcp
+    main: ./cmd/theseus-mcp
+    binary: theseus-mcp
     env: [CGO_ENABLED=0]
     goos: [darwin, linux, windows]
     goarch: [amd64, arm64]
@@ -15,9 +15,9 @@ builds:
     ldflags: ["-s -w -X main.version={{ .Version }}"]
 
 archives:
-  - id: kbx-mcp
-    ids: [kbx-mcp]
-    name_template: "kbx-mcp_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+  - id: theseus-mcp
+    ids: [theseus-mcp]
+    name_template: "theseus-mcp_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
     format_overrides:
       - goos: windows
@@ -32,5 +32,5 @@ changelog:
 release:
   github:
     owner: fqix
-    name: kbx
+    name: theseus
   draft: true

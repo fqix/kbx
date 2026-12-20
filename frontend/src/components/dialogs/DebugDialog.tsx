@@ -14,7 +14,7 @@ import { useT } from "@/i18n";
 export type DebugProfile = "general" | "restricted" | "privileged";
 const PROFILES: DebugProfile[] = ["general", "restricted", "privileged"];
 
-const IMAGE_KEY = "kbx.debug.image"; // the last image used
+const IMAGE_KEY = "theseus.debug.image"; // the last image used
 const NO_TARGET = "__none__";
 
 type Obj = Record<string, any>;

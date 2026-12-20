@@ -39,7 +39,7 @@ export function useTerminals(): TerminalOpener {
 
 export const TOGGLE_SHORTCUT = "Ctrl+`";
 
-const HEIGHT_KEY = "kbx.terminal.height";
+const HEIGHT_KEY = "theseus.terminal.height";
 const MIN_HEIGHT = 120;
 
 function entryTitle(e: TerminalEntry, conn: string): string {

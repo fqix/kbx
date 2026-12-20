@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // sshProcs counts the tunnels of this test process: each ssh is watched by a shell it started.
 func sshProcs() int {
-	out, _ := exec.Command("pgrep", "-P", strconv.Itoa(os.Getpid()), "-f", "kbx-ssh ssh -N").Output() // exits 1 when there are none
+	out, _ := exec.Command("pgrep", "-P", strconv.Itoa(os.Getpid()), "-f", "theseus-ssh ssh -N").Output() // exits 1 when there are none
 	return len(strings.Fields(string(out)))
 }
 

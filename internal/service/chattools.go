@@ -16,8 +16,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/fqix/kbx/internal/chat"
-	"github.com/fqix/kbx/internal/policy"
+	"github.com/fqix/theseus/internal/chat"
+	"github.com/fqix/theseus/internal/policy"
 )
 
 // chatTools are the tools of one chat. The API model services call them in this
@@ -40,7 +40,7 @@ type chatTools struct {
 }
 
 const (
-	planRefusal    = "Not done: kbx is in plan mode, so nothing was changed. Give the change as a plan; the user can switch to execute mode."
+	planRefusal    = "Not done: Theseus is in plan mode, so nothing was changed. Give the change as a plan; the user can switch to execute mode."
 	declineRefusal = "Not done: the user declined this change. Do not try it again or another way; ask what they want instead."
 	endedRefusal   = "Not done: the answer was stopped before the user confirmed this change."
 )
@@ -79,7 +79,7 @@ func (t *chatTools) attach(srv *mcp.Server) (*mcp.ClientSession, error) {
 	if _, err := srv.Connect(ctx, st, nil); err != nil {
 		return nil, err
 	}
-	return mcp.NewClient(&mcp.Implementation{Name: "kbx-chat", Version: t.version}, nil).Connect(ctx, ct, nil)
+	return mcp.NewClient(&mcp.Implementation{Name: "theseus-chat", Version: t.version}, nil).Connect(ctx, ct, nil)
 }
 
 // begin starts an answer, which ends with ctx or end.

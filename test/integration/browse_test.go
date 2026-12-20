@@ -16,10 +16,10 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
 type eventSink struct {
@@ -53,8 +53,8 @@ func (e *eventSink) waitFor(t *testing.T, what string, match func(any) bool) {
 
 func hostClient(t *testing.T) kubernetes.Interface {
 	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		&clientcmd.ClientConfigLoadingRules{ExplicitPath: env(t, "KBX_IT_HOST_KUBECONFIG")},
-		&clientcmd.ConfigOverrides{CurrentContext: env(t, "KBX_IT_HOST_CONTEXT")}).ClientConfig()
+		&clientcmd.ClientConfigLoadingRules{ExplicitPath: env(t, "THESEUS_IT_HOST_KUBECONFIG")},
+		&clientcmd.ConfigOverrides{CurrentContext: env(t, "THESEUS_IT_HOST_CONTEXT")}).ClientConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestBrowse(t *testing.T) {
 	sink := &eventSink{}
 	core := service.NewCore(service.Options{Store: st, Home: t.TempDir(), Emit: sink.emit})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {
@@ -149,7 +149,7 @@ func TestBrowse(t *testing.T) {
 			if err := b.Watch(ctx, watch, conn.ID, "configmaps", "default", ""); err != nil {
 				t.Fatal(err)
 			}
-			name := fmt.Sprintf("kbx-it-%d", time.Now().UnixNano())
+			name := fmt.Sprintf("theseus-it-%d", time.Now().UnixNano())
 			if _, err := kc.CoreV1().ConfigMaps("default").Create(ctx, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name}}, metav1.CreateOptions{}); err != nil {
 				t.Fatal(err)
 			}
@@ -163,7 +163,7 @@ func TestBrowse(t *testing.T) {
 			testDetails(ctx, t, b, conn.ID, pod)
 			if conn.Mode == model.ModeSSHKubectl {
 				text, err := conns.HostKubeconfig(ctx, conn.ID)
-				if err != nil || !strings.Contains(text, env(t, "KBX_IT_SERVER_INTERNAL")) || !strings.Contains(text, "client-key-data: DATA+OMITTED") {
+				if err != nil || !strings.Contains(text, env(t, "THESEUS_IT_SERVER_INTERNAL")) || !strings.Contains(text, "client-key-data: DATA+OMITTED") {
 					t.Errorf("the host's kubeconfig: %v\n%s", err, text)
 				}
 			}

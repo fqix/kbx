@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fqix/kbx/internal/kstream"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/kstream"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // localContainer runs commands on this computer in place of a container.
@@ -195,8 +195,8 @@ func (t *transferTest) ended(id, state string) TransferView {
 func (t *transferTest) noLeftovers() {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		a, _ := filepath.Glob(filepath.Join(t.remote, ".kbx-*"))
-		b, _ := filepath.Glob(filepath.Join(t.local, ".kbx-*"))
+		a, _ := filepath.Glob(filepath.Join(t.remote, ".theseus-*"))
+		b, _ := filepath.Glob(filepath.Join(t.local, ".theseus-*"))
 		left := append(a, b...)
 		if len(left) == 0 {
 			return
@@ -349,7 +349,7 @@ func TestTransferTrees(t *testing.T) {
 	if tt.read(tt.remote+"/app/a") != "alpha2" || tt.read(tt.remote+"/app/keep") != "keep" {
 		t.Error("not merged")
 	}
-	if list, _ := filepath.Glob(tt.remote + "/app/.kbx-*"); len(list) != 0 {
+	if list, _ := filepath.Glob(tt.remote + "/app/.theseus-*"); len(list) != 0 {
 		t.Errorf("left behind: %v", list)
 	}
 
@@ -374,7 +374,7 @@ func TestTransferTrees(t *testing.T) {
 	if _, err := os.Lstat(down + "/app/link"); err == nil {
 		t.Error("the link was created")
 	}
-	if list, _ := filepath.Glob(down + "/.kbx-*"); len(list) != 0 {
+	if list, _ := filepath.Glob(down + "/.theseus-*"); len(list) != 0 {
 		t.Errorf("left behind: %v", list)
 	}
 	tt.noLeftovers()
@@ -625,7 +625,7 @@ func TestTransferDisconnectAndQuit(t *testing.T) {
 	if err := tt.b.ServiceShutdown(); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := filepath.Glob(tt.remote + "/.kbx-*"); len(list) != 0 {
+	if list, _ := filepath.Glob(tt.remote + "/.theseus-*"); len(list) != 0 {
 		t.Errorf("quitting left %v behind", list)
 	}
 }

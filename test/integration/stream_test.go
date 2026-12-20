@@ -20,13 +20,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
-const streamNS = "kbx-it-stream"
+const streamNS = "theseus-it-stream"
 
 // Images already on the kind node: a shell with builtins only (no sleep, so
 // the container waits on its open stdin) and an HTTP echo server.
@@ -89,7 +89,7 @@ func TestStreams(t *testing.T) {
 	sink := &termSink{out: map[string]*strings.Builder{}, end: map[string]service.TermEvent{}}
 	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: t.TempDir(), Emit: sink.emit})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {
@@ -168,7 +168,7 @@ func TestStreams(t *testing.T) {
 					t.Fatalf("%s port forward: %v", pf.Kind, err)
 				}
 				for i := 0; i < 2; i++ { // a second connection reuses the forward
-					resp, err := http.Get(fmt.Sprintf("http://%s/kbx-%d", v.Address, i))
+					resp, err := http.Get(fmt.Sprintf("http://%s/theseus-%d", v.Address, i))
 					if err != nil {
 						t.Fatalf("%s forward: %v", pf.Kind, err)
 					}
@@ -176,7 +176,7 @@ func TestStreams(t *testing.T) {
 					resp.Body.Close()
 					var echo struct{ Path string }
 					_ = json.Unmarshal(body, &echo)
-					if resp.StatusCode != 200 || echo.Path != fmt.Sprintf("/kbx-%d", i) {
+					if resp.StatusCode != 200 || echo.Path != fmt.Sprintf("/theseus-%d", i) {
 						t.Fatalf("%s forward: %d %s", pf.Kind, resp.StatusCode, body)
 					}
 				}

@@ -7,14 +7,14 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // Event names emitted to the frontend.
 const (
-	EventProgress = "kbx:progress" // ProgressEvent
-	EventAskpass  = "kbx:askpass"  // AskpassEvent
+	EventProgress = "theseus:progress" // ProgressEvent
+	EventAskpass  = "theseus:askpass"  // AskpassEvent
 )
 
 // ProgressEvent reports a step of a long operation, such as a connection test.
@@ -29,15 +29,15 @@ type Options struct {
 	SecretsErr  error        // why secrets are unavailable (e.g. keyring locked)
 	LauncherEnv []string     // askpass environment for ssh
 	Version     string
-	Home        string // user home, for ~/.ssh/config and ~/.kbx
-	BundleDir   string // where a packaged app ships kbx-mcp; development builds usually have none there
+	Home        string // user home, for ~/.ssh/config and ~/.theseus
+	BundleDir   string // where a packaged app ships theseus-mcp; development builds usually have none there
 	Emit        func(name string, data any)
 	PickFile    func(title, dir string) (string, error)
 	SaveFile    func(title, name string) (string, error) // asks where to save; "" when cancelled
 	PickFolder  func(title string) (string, error)       // "" when cancelled
 	Reveal      func(path string) error                  // shows a file in the system's file manager
 	// RunCommand runs an external command and returns its stdout
-	// (kbx-mcp version); replaced in tests.
+	// (theseus-mcp version); replaced in tests.
 	RunCommand func(name string, args ...string) ([]byte, error)
 }
 

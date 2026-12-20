@@ -14,10 +14,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/fqix/kbx/internal/chat"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/chat"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // sendWait sends a message and waits for the answer, which must not fail.
@@ -178,7 +178,7 @@ func TestChatSettings(t *testing.T) {
 	}
 }
 
-// The chat has its own permissions: kbx-mcp's do not apply, writes are never
+// The chat has its own permissions: theseus-mcp's do not apply, writes are never
 // offered, and the model only hears of connections exposed to the chat.
 func TestChatPermissions(t *testing.T) {
 	var mu sync.Mutex
@@ -194,9 +194,9 @@ func TestChatPermissions(t *testing.T) {
 		mu.Unlock()
 		if n == 1 {
 			io.WriteString(w, `data: {"choices":[{"delta":{"tool_calls":[`+
-				`{"index":0,"id":"a","function":{"name":"kbx_list_connections","arguments":"{}"}},`+
-				`{"index":1,"id":"b","function":{"name":"kbx_get","arguments":"{\"connection\":\"mcponly\",\"resource\":\"pods\"}"}},`+
-				`{"index":2,"id":"c","function":{"name":"kbx_delete","arguments":"{\"connection\":\"chatonly\",\"resource\":\"pods\",\"name\":\"x\"}"}}`+
+				`{"index":0,"id":"a","function":{"name":"theseus_list_connections","arguments":"{}"}},`+
+				`{"index":1,"id":"b","function":{"name":"theseus_get","arguments":"{\"connection\":\"mcponly\",\"resource\":\"pods\"}"}},`+
+				`{"index":2,"id":"c","function":{"name":"theseus_delete","arguments":"{\"connection\":\"chatonly\",\"resource\":\"pods\",\"name\":\"x\"}"}}`+
 				`]},"finish_reason":"tool_calls"}]}`+"\n\ndata: [DONE]\n\n")
 			return
 		}
@@ -248,13 +248,13 @@ func TestChatPermissions(t *testing.T) {
 	if text != "done" {
 		t.Errorf("answer %q", text)
 	}
-	if r := results["kbx_list_connections"]; r.Error || !strings.Contains(r.Text, "chatonly") || strings.Contains(r.Text, "mcponly") {
+	if r := results["theseus_list_connections"]; r.Error || !strings.Contains(r.Text, "chatonly") || strings.Contains(r.Text, "mcponly") {
 		t.Errorf("connections: %+v", r)
 	}
-	if r := results["kbx_get"]; !r.Error || !strings.Contains(r.Text, "not exposed to the AI chat") {
+	if r := results["theseus_get"]; !r.Error || !strings.Contains(r.Text, "not exposed to the AI chat") {
 		t.Errorf("a connection exposed only to MCP must be refused: %+v", r)
 	}
-	if r := results["kbx_delete"]; !r.Error {
+	if r := results["theseus_delete"]; !r.Error {
 		t.Errorf("there must be no write tool: %+v", r)
 	}
 	var first struct {
@@ -530,7 +530,7 @@ func TestLateToolResult(t *testing.T) {
 	defer svc.ServiceShutdown()
 	cur := &chatSession{id: "a", log: &transcript{rec: ChatRecord{ID: "a"}}}
 	cur.log.start(model.ChatConfig{}, &store.Config{}, ChatMessage{Text: "x"})
-	svc.report(cur, ChatEvent{Type: ChatToolCall, Call: "1", Tool: "kbx_get"})
+	svc.report(cur, ChatEvent{Type: ChatToolCall, Call: "1", Tool: "theseus_get"})
 	end := ChatEvent{Type: ChatStopped}
 	if err := svc.finish(cur, &end); err != nil {
 		t.Fatal(err)

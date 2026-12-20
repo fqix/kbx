@@ -7,22 +7,22 @@ import type { Events } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import type * as service$0 from "../../../../fqix/kbx/internal/service/models.js";
+import type * as service$0 from "../../../../fqix/theseus/internal/service/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
-            "kbx:askpass": service$0.AskpassEvent;
-            "kbx:changed": service$0.ChangedEvent;
-            "kbx:chat": service$0.ChatEvent;
-            "kbx:connections": service$0.ConnectionsEvent;
-            "kbx:forwards": service$0.ForwardsEvent;
-            "kbx:log": service$0.LogEvent;
-            "kbx:plugin-progress": service$0.PluginProgressEvent;
-            "kbx:progress": service$0.ProgressEvent;
-            "kbx:term": service$0.TermEvent;
-            "kbx:transfers": service$0.TransfersEvent;
-            "kbx:update": service$0.UpdateEvent;
+            "theseus:askpass": service$0.AskpassEvent;
+            "theseus:changed": service$0.ChangedEvent;
+            "theseus:chat": service$0.ChatEvent;
+            "theseus:connections": service$0.ConnectionsEvent;
+            "theseus:forwards": service$0.ForwardsEvent;
+            "theseus:log": service$0.LogEvent;
+            "theseus:plugin-progress": service$0.PluginProgressEvent;
+            "theseus:progress": service$0.ProgressEvent;
+            "theseus:term": service$0.TermEvent;
+            "theseus:transfers": service$0.TransfersEvent;
+            "theseus:update": service$0.UpdateEvent;
         }
     }
 }

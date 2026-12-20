@@ -12,31 +12,31 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/fqix/kbx/internal/kubeimport"
-	"github.com/fqix/kbx/internal/mcpserver"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/kubeimport"
+	"github.com/fqix/theseus/internal/mcpserver"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/store"
 )
 
 type staticConfig struct{ cfg *store.Config }
 
 func (s staticConfig) LoadConfig() (*store.Config, error) { return s.cfg, nil }
 
-// mcpSession starts kbx-mcp's server in memory against the kind cluster with
+// mcpSession starts theseus-mcp's server in memory against the kind cluster with
 // a direct connection, one through an SSH host, one with the kubectl of that
 // host, a namespace-limited one and
 // one that is not exposed. mods may change the config before the server starts.
 func mcpSession(t *testing.T, mods ...func(*store.Config)) *mcp.ClientSession {
 	t.Helper()
-	cands, err := kubeimport.ParseFile(env(t, "KBX_IT_HOST_KUBECONFIG"))
+	cands, err := kubeimport.ParseFile(env(t, "THESEUS_IT_HOST_KUBECONFIG"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var direct model.Connection
 	secrets := memSecrets{}
 	for _, c := range cands {
-		if c.ContextName == env(t, "KBX_IT_HOST_CONTEXT") {
+		if c.ContextName == env(t, "THESEUS_IT_HOST_CONTEXT") {
 			direct = c.Connection
 			secrets["key"], secrets["tok"] = c.Key, c.Token
 		}
@@ -53,7 +53,7 @@ func mcpSession(t *testing.T, mods ...func(*store.Config)) *mcp.ClientSession {
 	}
 	kubectl := kubectlConnection(t)
 	kubectl.ID, kubectl.Name, kubectl.DefaultNamespace = "k", "kind-kubectl", "kube-system"
-	own := tunnel("o", "kind-kubectl-own", "kube-system") // the host's kubectl with kbx's kubeconfig
+	own := tunnel("o", "kind-kubectl-own", "kube-system") // the host's kubectl with Theseus's kubeconfig
 	own.Mode = model.ModeSSHKubectl
 	cfg := &store.Config{
 		Connections: []model.Connection{
@@ -138,8 +138,8 @@ func firstLine(s string) string { return strings.SplitN(s, "\n", 2)[0] }
 // dnsPod finds a CoreDNS pod name with plain client-go, for the logs test.
 func dnsPod(t *testing.T) string {
 	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		&clientcmd.ClientConfigLoadingRules{ExplicitPath: env(t, "KBX_IT_HOST_KUBECONFIG")},
-		&clientcmd.ConfigOverrides{CurrentContext: env(t, "KBX_IT_HOST_CONTEXT")}).ClientConfig()
+		&clientcmd.ClientConfigLoadingRules{ExplicitPath: env(t, "THESEUS_IT_HOST_KUBECONFIG")},
+		&clientcmd.ConfigOverrides{CurrentContext: env(t, "THESEUS_IT_HOST_CONTEXT")}).ClientConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,56 +154,56 @@ func dnsPod(t *testing.T) string {
 func TestMCPTools(t *testing.T) {
 	cs := mcpSession(t)
 
-	out := mustOK(t, cs, "kbx_list_connections", nil, "kind-direct", "kind-ssh", "kind-limited", "ssh root@127.0.0.1")
+	out := mustOK(t, cs, "theseus_list_connections", nil, "kind-direct", "kind-ssh", "kind-limited", "ssh root@127.0.0.1")
 	if strings.Contains(out, "kind-hidden") {
 		t.Fatalf("an unexposed connection was listed:\n%s", out)
 	}
 
 	for _, conn := range []string{"kind-direct", "kind-ssh", "kind-kubectl", "kind-kubectl-own"} {
 		t.Run(conn, func(t *testing.T) {
-			mustOK(t, cs, "kbx_api_resources", map[string]any{"connection": conn, "keyword": "deploy"}, "deployments", "apps/v1")
-			mustOK(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "po", "namespace": "kube-system"}, "NAME", "READY", "kube-apiserver")
-			mustOK(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "nodes"}, "control-plane")
-			yml := mustOK(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "deployments.apps", "namespace": "kube-system", "name": "coredns", "output": "yaml"}, "kind: Deployment", "replicas:")
+			mustOK(t, cs, "theseus_api_resources", map[string]any{"connection": conn, "keyword": "deploy"}, "deployments", "apps/v1")
+			mustOK(t, cs, "theseus_get", map[string]any{"connection": conn, "resource": "po", "namespace": "kube-system"}, "NAME", "READY", "kube-apiserver")
+			mustOK(t, cs, "theseus_get", map[string]any{"connection": conn, "resource": "nodes"}, "control-plane")
+			yml := mustOK(t, cs, "theseus_get", map[string]any{"connection": conn, "resource": "deployments.apps", "namespace": "kube-system", "name": "coredns", "output": "yaml"}, "kind: Deployment", "replicas:")
 			if strings.Contains(yml, "managedFields") || strings.Contains(yml, "last-applied-configuration") {
 				t.Fatalf("yaml was not sanitized:\n%s", yml)
 			}
-			mustOK(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "pods", "all_namespaces": true, "limit": 2}, "NAMESPACE", "the result is incomplete")
-			mustOK(t, cs, "kbx_describe", map[string]any{"connection": conn, "resource": "deploy", "namespace": "kube-system", "name": "coredns"}, "kind: Deployment", "Events:")
-			mustOK(t, cs, "kbx_events", map[string]any{"connection": conn, "all_namespaces": true, "limit": 5})
-			mustOK(t, cs, "kbx_logs", map[string]any{"connection": conn, "namespace": "kube-system", "pod": dnsPod(t), "tail": 5})
-			mustOK(t, cs, "kbx_explain", map[string]any{"connection": conn, "resource": "deployments", "field_path": "spec.replicas"}, "FIELD:    spec.replicas <integer>")
-			// without metrics-server kbx_top fails with a clear error; with it (run.sh installs one), it answers
-			if out, isErr := call(t, cs, "kbx_top", map[string]any{"connection": conn, "kind": "nodes"}); isErr && !strings.Contains(out, "metrics") {
-				t.Fatalf("kbx_top error should mention metrics: %s", out)
+			mustOK(t, cs, "theseus_get", map[string]any{"connection": conn, "resource": "pods", "all_namespaces": true, "limit": 2}, "NAMESPACE", "the result is incomplete")
+			mustOK(t, cs, "theseus_describe", map[string]any{"connection": conn, "resource": "deploy", "namespace": "kube-system", "name": "coredns"}, "kind: Deployment", "Events:")
+			mustOK(t, cs, "theseus_events", map[string]any{"connection": conn, "all_namespaces": true, "limit": 5})
+			mustOK(t, cs, "theseus_logs", map[string]any{"connection": conn, "namespace": "kube-system", "pod": dnsPod(t), "tail": 5})
+			mustOK(t, cs, "theseus_explain", map[string]any{"connection": conn, "resource": "deployments", "field_path": "spec.replicas"}, "FIELD:    spec.replicas <integer>")
+			// without metrics-server theseus_top fails with a clear error; with it (run.sh installs one), it answers
+			if out, isErr := call(t, cs, "theseus_top", map[string]any{"connection": conn, "kind": "nodes"}); isErr && !strings.Contains(out, "metrics") {
+				t.Fatalf("theseus_top error should mention metrics: %s", out)
 			}
 			// Helm releases (run.sh installs metrics-server and Prometheus with helm); values stay hidden
-			mustOK(t, cs, "kbx_helm_releases", map[string]any{"connection": conn, "all_namespaces": true}, "prometheus", "metrics-server")
-			mustOK(t, cs, "kbx_helm_releases", map[string]any{"connection": conn, "namespace": "monitoring", "name": "prometheus"}, "History:", "Objects:", "Values and notes are not shown")
+			mustOK(t, cs, "theseus_helm_releases", map[string]any{"connection": conn, "all_namespaces": true}, "prometheus", "metrics-server")
+			mustOK(t, cs, "theseus_helm_releases", map[string]any{"connection": conn, "namespace": "monitoring", "name": "prometheus"}, "History:", "Objects:", "Values and notes are not shown")
 			// metrics history from that Prometheus
-			mustOK(t, cs, "kbx_metrics", map[string]any{"connection": conn, "kind": "node", "name": "k8s-control-plane", "minutes": 30}, "prometheus-server", "cpu", "memory")
-			mustOK(t, cs, "kbx_metrics", map[string]any{"connection": conn, "kind": "cluster"}, "the cluster")
-			mustErr(t, cs, "kbx_metrics", map[string]any{"connection": conn, "kind": "pod", "namespace": "kube-system", "name": "x\"}) or vector(1"}, "invalid name")
-			mustErr(t, cs, "kbx_get", map[string]any{"connection": conn, "resource": "nosuchthings"}, "unknown resource")
+			mustOK(t, cs, "theseus_metrics", map[string]any{"connection": conn, "kind": "node", "name": "k8s-control-plane", "minutes": 30}, "prometheus-server", "cpu", "memory")
+			mustOK(t, cs, "theseus_metrics", map[string]any{"connection": conn, "kind": "cluster"}, "the cluster")
+			mustErr(t, cs, "theseus_metrics", map[string]any{"connection": conn, "kind": "pod", "namespace": "kube-system", "name": "x\"}) or vector(1"}, "invalid name")
+			mustErr(t, cs, "theseus_get", map[string]any{"connection": conn, "resource": "nosuchthings"}, "unknown resource")
 		})
 	}
 
 	// kubectl over SSH stays read-only when writes are allowed
 	t.Run("kubectl refuses writes", func(t *testing.T) {
 		rw := mcpSession(t, func(c *store.Config) { c.MCP.Mode, c.MCP.AllowedTools = model.MCPReadWrite, policy.AllTools })
-		mustErr(t, rw, "kbx_delete", map[string]any{"connection": "kind-kubectl", "resource": "pods", "name": "nosuchpod"}, "KBX_READ_ONLY")
+		mustErr(t, rw, "theseus_delete", map[string]any{"connection": "kind-kubectl", "resource": "pods", "name": "nosuchpod"}, "THESEUS_READ_ONLY")
 	})
 
 	t.Run("limited", func(t *testing.T) {
-		mustOK(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods", "namespace": "kube-system"}, "kube-apiserver")
-		mustOK(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "nodes"}, "control-plane")
-		mustErr(t, cs, "kbx_helm_releases", map[string]any{"connection": "kind-limited", "namespace": "monitoring"}, "may not access namespace monitoring")
-		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods"}, "KBX_POLICY_DENIED")
-		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "pods", "all_namespaces": true}, "specify one of: kube-system")
-		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "configmaps", "namespace": "kube-system"}, "may not access resource configmaps")
-		mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-limited", "resource": "clusterroles"}, "cluster-scoped resource clusterroles is not allowed")
-		mustErr(t, cs, "kbx_logs", map[string]any{"connection": "kind-limited", "namespace": "default", "pod": "x"}, "KBX_POLICY_DENIED")
+		mustOK(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "pods", "namespace": "kube-system"}, "kube-apiserver")
+		mustOK(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "nodes"}, "control-plane")
+		mustErr(t, cs, "theseus_helm_releases", map[string]any{"connection": "kind-limited", "namespace": "monitoring"}, "may not access namespace monitoring")
+		mustErr(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "pods"}, "THESEUS_POLICY_DENIED")
+		mustErr(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "pods", "all_namespaces": true}, "specify one of: kube-system")
+		mustErr(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "configmaps", "namespace": "kube-system"}, "may not access resource configmaps")
+		mustErr(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "clusterroles"}, "cluster-scoped resource clusterroles is not allowed")
+		mustErr(t, cs, "theseus_logs", map[string]any{"connection": "kind-limited", "namespace": "default", "pod": "x"}, "THESEUS_POLICY_DENIED")
 	})
 
-	mustErr(t, cs, "kbx_get", map[string]any{"connection": "kind-hidden", "resource": "pods"}, "not exposed to MCP")
+	mustErr(t, cs, "theseus_get", map[string]any{"connection": "kind-hidden", "resource": "pods"}, "not exposed to MCP")
 }

@@ -18,7 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/fqix/kbx/internal/cluster"
+	"github.com/fqix/theseus/internal/cluster"
 )
 
 // Cordon marks a node unschedulable (or schedulable again with on=false).

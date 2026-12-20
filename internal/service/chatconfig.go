@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fqix/kbx/internal/chat"
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/chat"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // The settings of the AI chat: model services, permissions, rules.
@@ -293,7 +293,7 @@ func (in *ChatConfigInput) apply(old chatSecrets) (chatSecrets, error) {
 var (
 	headerNameRE = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 	envNameRE    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	// headers kbx sets itself
+	// headers Theseus sets itself
 	reservedHeaders = []string{"authorization", "content-type", "content-length", "host", "connection", "transfer-encoding"}
 )
 
@@ -302,7 +302,7 @@ func checkHeaderName(name string) error {
 		return fmt.Errorf("invalid header name %q", name)
 	}
 	if slices.Contains(reservedHeaders, strings.ToLower(name)) {
-		return fmt.Errorf("the header %s is set by kbx", name)
+		return fmt.Errorf("the header %s is set by Theseus", name)
 	}
 	return nil
 }
@@ -313,8 +313,8 @@ func checkEnvName(name string) error {
 		return fmt.Errorf("invalid variable name %q", name)
 	}
 	upper := strings.ToUpper(name)
-	if upper == "PATH" || upper == "PWD" || strings.HasPrefix(upper, "KBX_") || strings.HasPrefix(upper, "OPENCODE_") || upper == "MCP_TOOL_TIMEOUT" {
-		return fmt.Errorf("the variable %s is set by kbx", name)
+	if upper == "PATH" || upper == "PWD" || strings.HasPrefix(upper, "THESEUS_") || strings.HasPrefix(upper, "OPENCODE_") || upper == "MCP_TOOL_TIMEOUT" {
+		return fmt.Errorf("the variable %s is set by Theseus", name)
 	}
 	return nil
 }

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
 func TestZeroValueIsStrictest(t *testing.T) {
@@ -18,10 +18,10 @@ func TestZeroValueIsStrictest(t *testing.T) {
 	if err := p.CheckConnection(c); !errors.As(err, &pe) || pe.Code != CodeDenied {
 		t.Fatalf("the zero value should expose no connections: %v", err)
 	}
-	if err := p.CheckTool("kbx_get"); err != nil {
+	if err := p.CheckTool("theseus_get"); err != nil {
 		t.Fatalf("default tools should be enabled: %v", err)
 	}
-	if err := p.CheckTool("kbx_apply"); err == nil {
+	if err := p.CheckTool("theseus_apply"); err == nil {
 		t.Fatal("non-default tools should not be enabled")
 	}
 }
@@ -42,8 +42,8 @@ func TestConnectionReadOnly(t *testing.T) {
 }
 
 func TestAllowedTools(t *testing.T) {
-	p := New(model.MCPPolicy{AllowedTools: []string{"kbx_get"}})
-	if p.CheckTool("kbx_get") != nil || p.CheckTool("kbx_logs") == nil {
+	p := New(model.MCPPolicy{AllowedTools: []string{"theseus_get"}})
+	if p.CheckTool("theseus_get") != nil || p.CheckTool("theseus_logs") == nil {
 		t.Fatal("only allowlisted tools should be enabled")
 	}
 }

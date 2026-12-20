@@ -14,15 +14,15 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/plugin"
-	"github.com/fqix/kbx/internal/sanitize"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/plugin"
+	"github.com/fqix/theseus/internal/sanitize"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // EventPluginProgress carries a plugin's progress line: PluginProgressEvent.
-const EventPluginProgress = "kbx:plugin-progress"
+const EventPluginProgress = "theseus:plugin-progress"
 
 // PluginProgressEvent is a line a plugin reports while it works.
 type PluginProgressEvent struct {
@@ -40,10 +40,10 @@ type PluginService struct {
 	changes map[string][]Change // writes of the running write action, by plugin; one at a time per plugin
 }
 
-// NewPluginService creates a PluginService for plugins under ~/.kbx/plugins.
+// NewPluginService creates a PluginService for plugins under ~/.theseus/plugins.
 func NewPluginService(c *Core, b *BrowseService) *PluginService {
 	s := &PluginService{core: c, browse: b, changes: map[string][]Change{}}
-	s.host = plugin.NewHost(filepath.Join(c.opts.Home, ".kbx", "plugins"), &pluginAPI{s: s}, c.opts.Version, func(p, text string) {
+	s.host = plugin.NewHost(filepath.Join(c.opts.Home, ".theseus", "plugins"), &pluginAPI{s: s}, c.opts.Version, func(p, text string) {
 		c.opts.Emit(EventPluginProgress, PluginProgressEvent{Plugin: p, Text: text})
 	})
 	return s
@@ -302,7 +302,7 @@ func (s *PluginService) Actions(group, kind string) ([]PluginAction, error) {
 // ActionResult is what an action did.
 type ActionResult struct {
 	Message string   `json:"message"`
-	Changes []Change `json:"changes"` // the writes kbx made for the plugin
+	Changes []Change `json:"changes"` // the writes Theseus made for the plugin
 }
 
 // RunAction runs a plugin action on an object. Write actions are confirmed
@@ -431,7 +431,7 @@ func (s *PluginService) RunCommand(ctx context.Context, name, id, connID string)
 type pluginAPI struct{ s *PluginService }
 
 func (a *pluginAPI) record(fieldManager string, ch ...Change) {
-	name := strings.TrimPrefix(fieldManager, "kbx-plugin-")
+	name := strings.TrimPrefix(fieldManager, "theseus-plugin-")
 	a.s.mu.Lock()
 	if list, running := a.s.changes[name]; running {
 		a.s.changes[name] = append(list, ch...)

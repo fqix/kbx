@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fqix/kbx/internal/chat"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/chat"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // Saved chats: encrypted files in the data directory, one per chat, written
@@ -282,7 +282,7 @@ func (s *ChatService) read(id string) (ChatRecord, error) {
 		return rec, fmt.Errorf("read the chat: %w", err)
 	}
 	rec.ID = id
-	if n := len(rec.Items); n > 0 && rec.Items[n-1].Running { // kbx ended during the answer
+	if n := len(rec.Items); n > 0 && rec.Items[n-1].Running { // Theseus ended during the answer
 		rec.Items[n-1].Running, rec.Items[n-1].Stopped = false, true
 	}
 	return rec, nil
@@ -410,7 +410,7 @@ func (s *ChatService) Export(id string, item *int, dialogTitle string) (string, 
 	if s.core.opts.SaveFile == nil {
 		return "", errors.New("no file dialog")
 	}
-	path, err := s.core.opts.SaveFile(dialogTitle, "kbx-chat-"+rec.Updated.Format("20060102-1504")+".md")
+	path, err := s.core.opts.SaveFile(dialogTitle, "theseus-chat-"+rec.Updated.Format("20060102-1504")+".md")
 	if err != nil || path == "" {
 		return "", err
 	}

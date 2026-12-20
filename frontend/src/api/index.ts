@@ -11,7 +11,7 @@ export {
   MCPService,
   PluginService,
   UpdateService,
-} from "../../bindings/github.com/fqix/kbx/internal/service";
+} from "../../bindings/github.com/fqix/theseus/internal/service";
 export type {
   AppSettingsView,
   AskpassEvent,
@@ -84,7 +84,7 @@ export type {
   WarningEvent,
   WorkloadLogStatus,
   WorkloadStats,
-} from "../../bindings/github.com/fqix/kbx/internal/service";
+} from "../../bindings/github.com/fqix/theseus/internal/service";
 export type {
   AppSettings,
   AuthConfig,
@@ -97,75 +97,75 @@ export type {
   ExecConfig,
   MCPPolicy,
   SSHTarget,
-} from "../../bindings/github.com/fqix/kbx/internal/model";
-export type { Model as ChatModel } from "../../bindings/github.com/fqix/kbx/internal/chat";
-export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/kbx/internal/helm";
-export type { Series as MetricSeries } from "../../bindings/github.com/fqix/kbx/internal/prom";
+} from "../../bindings/github.com/fqix/theseus/internal/model";
+export type { Model as ChatModel } from "../../bindings/github.com/fqix/theseus/internal/chat";
+export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/theseus/internal/helm";
+export type { Series as MetricSeries } from "../../bindings/github.com/fqix/theseus/internal/prom";
 
-import { KbxAskpass, KbxChanged, KbxChat, KbxConnections, KbxForwards, KbxLog, KbxPluginProgress, KbxProgress, KbxTerm, KbxTransfers, KbxUpdate } from "../../bindings/events";
-import type { AskpassEvent, ChatEvent, LogEvent, TermEvent, UpdateStatus } from "../../bindings/github.com/fqix/kbx/internal/service";
+import { TheseusAskpass, TheseusChanged, TheseusChat, TheseusConnections, TheseusForwards, TheseusLog, TheseusPluginProgress, TheseusProgress, TheseusTerm, TheseusTransfers, TheseusUpdate } from "../../bindings/events";
+import type { AskpassEvent, ChatEvent, LogEvent, TermEvent, UpdateStatus } from "../../bindings/github.com/fqix/theseus/internal/service";
 
 /** Subscribes to progress steps of one operation; returns the unsubscribe function. */
 export function onProgress(op: string, cb: (step: string) => void): () => void {
-  return Events.On(KbxProgress, (ev) => {
+  return Events.On(TheseusProgress, (ev) => {
     if (ev.data.op === op) cb(ev.data.step);
   });
 }
 
 /** Subscribes to ssh prompts; returns the unsubscribe function. */
 export function onAskpass(cb: (req: AskpassEvent) => void): () => void {
-  return Events.On(KbxAskpass, (ev) => cb(ev.data));
+  return Events.On(TheseusAskpass, (ev) => cb(ev.data));
 }
 
 /** Subscribes to change notifications of one watch; ended is true when the server closed it. */
 export function onChanged(watch: string, cb: (ended: boolean) => void): () => void {
-  return Events.On(KbxChanged, (ev) => {
+  return Events.On(TheseusChanged, (ev) => {
     if (ev.data.watch === watch) cb(!!ev.data.ended);
   });
 }
 
 /** Subscribes to the chunks of one followed log. */
 export function onLog(stream: string, cb: (e: LogEvent) => void): () => void {
-  return Events.On(KbxLog, (ev) => {
+  return Events.On(TheseusLog, (ev) => {
     if (ev.data.stream === stream) cb(ev.data);
   });
 }
 
 /** Subscribes to the answers of all AI chats. */
 export function onChat(cb: (e: ChatEvent) => void): () => void {
-  return Events.On(KbxChat, (ev) => cb(ev.data));
+  return Events.On(TheseusChat, (ev) => cb(ev.data));
 }
 
 /** Subscribes to the output and end of one terminal. */
 export function onTerm(stream: string, cb: (e: TermEvent) => void): () => void {
-  return Events.On(KbxTerm, (ev) => {
+  return Events.On(TheseusTerm, (ev) => {
     if (ev.data.stream === stream) cb(ev.data);
   });
 }
 
 /** Subscribes to connection list changes made outside the GUI's calls (a kubeconfig sync). */
 export function onConnections(cb: () => void): () => void {
-  return Events.On(KbxConnections, () => cb());
+  return Events.On(TheseusConnections, () => cb());
 }
 
 /** Subscribes to the progress lines plugins report. */
 export function onPluginProgress(cb: (plugin: string, text: string) => void): () => void {
-  return Events.On(KbxPluginProgress, (ev) => cb(ev.data.plugin, ev.data.text));
+  return Events.On(TheseusPluginProgress, (ev) => cb(ev.data.plugin, ev.data.text));
 }
 
 /** Subscribes to changes of the update status. */
 export function onUpdate(cb: (s: UpdateStatus) => void): () => void {
-  return Events.On(KbxUpdate, (ev) => cb(ev.data.status));
+  return Events.On(TheseusUpdate, (ev) => cb(ev.data.status));
 }
 
 /** Subscribes to changes of the port forward list. */
 export function onForwards(cb: () => void): () => void {
-  return Events.On(KbxForwards, () => cb());
+  return Events.On(TheseusForwards, () => cb());
 }
 
 /** Subscribes to changes of the file transfer list, including progress. */
 export function onTransfers(cb: () => void): () => void {
-  return Events.On(KbxTransfers, () => cb());
+  return Events.On(TheseusTransfers, () => cb());
 }
 
 let opCounter = 0;

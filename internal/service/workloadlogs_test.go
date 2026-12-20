@@ -20,8 +20,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // logAPI is an API server with the StatefulSet d/web and the pods of the test.
@@ -383,7 +383,7 @@ func TestSaveWorkloadLogs(t *testing.T) {
 		t.Fatalf("save: %q %v", got, err)
 	}
 	data, _ := os.ReadFile(path)
-	if text := string(data); !strings.Contains(text, "[web-1] line of web-1") || !strings.Contains(text, "[web-0] kbx: cannot read the log") {
+	if text := string(data); !strings.Contains(text, "[web-1] line of web-1") || !strings.Contains(text, "[web-0] Theseus: cannot read the log") {
 		t.Errorf("saved log: %q", text)
 	}
 	api.broken["web-1"] = true

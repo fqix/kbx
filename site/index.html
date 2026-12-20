@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-i18n="meta.title">kbx: Kubernetes behind your bastions, with an MCP server for AI agents</title>
-<meta name="description" data-i18n-content="meta.desc" content="kbx is a desktop app for Kubernetes clusters, direct or through SSH hosts, with an MCP server that gives Claude Code, Codex, Cursor and other AI agents only the access you choose.">
+<title data-i18n="meta.title">Theseus: Kubernetes behind your bastions, with an MCP server for AI agents</title>
+<meta name="description" data-i18n-content="meta.desc" content="Theseus is a desktop app for Kubernetes clusters, direct or through SSH hosts, with an MCP server that gives Claude Code, Codex, Cursor and other AI agents only the access you choose.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root {
@@ -139,14 +139,14 @@ footer a { color: var(--muted); }
 
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#"><img class="logo" src="icon.svg" width="28" height="28" alt="">kbx</a>
+    <a class="brand" href="#"><img class="logo" src="icon.svg" width="28" height="28" alt="">Theseus</a>
     <nav>
       <a class="opt" href="#remote" data-i18n="nav.remote">Remote clusters</a>
       <a class="opt" href="#mcp" data-i18n="nav.mcp">AI agents</a>
       <a class="opt" href="#features" data-i18n="nav.features">Features</a>
       <a class="opt" href="#compare" data-i18n="nav.compare">Compare</a>
       <a href="#install" data-i18n="nav.install">Install</a>
-      <a href="https://github.com/fqix/kbx">GitHub</a>
+      <a href="https://github.com/fqix/theseus">GitHub</a>
       <button class="lang" id="lang" type="button" aria-label="Language">中文</button>
     </nav>
   </div>
@@ -157,14 +157,14 @@ footer a { color: var(--muted); }
   <div class="wrap">
     <span class="eyebrow" data-i18n="hero.eyebrow">Kubernetes desktop app + MCP server</span>
     <h1 data-i18n="hero.title">Your clusters behind bastions, in one window. AI agents too, on your terms.</h1>
-    <p class="lead" data-i18n="hero.lead">kbx reaches clusters directly or through the SSH hosts you already use, without copying credentials around. Its MCP server lets Claude Code, Codex, Cursor and other AI agents look at the same clusters, read-only unless you say otherwise.</p>
+    <p class="lead" data-i18n="hero.lead">Theseus reaches clusters directly or through the SSH hosts you already use, without copying credentials around. Its MCP server lets Claude Code, Codex, Cursor and other AI agents look at the same clusters, read-only unless you say otherwise.</p>
     <div class="cta">
-      <a class="btn primary" href="https://github.com/fqix/kbx/releases/latest" data-i18n="hero.download">Download</a>
-      <a class="btn" href="https://github.com/fqix/kbx" data-i18n="hero.github">View on GitHub</a>
+      <a class="btn primary" href="https://github.com/fqix/theseus/releases/latest" data-i18n="hero.download">Download</a>
+      <a class="btn" href="https://github.com/fqix/theseus" data-i18n="hero.github">View on GitHub</a>
     </div>
     <div class="platforms" data-i18n="hero.platforms">macOS (Apple silicon and Intel) · Windows · Linux</div>
     <figure class="shot">
-      <img src="img/overview.png" width="1800" height="1130" data-i18n-alt="shot.overview.alt" alt="kbx cluster overview: nodes, CPU and memory against capacity, GPUs, and workloads by status">
+      <img src="img/overview.png" width="1800" height="1130" data-i18n-alt="shot.overview.alt" alt="Theseus cluster overview: nodes, CPU and memory against capacity, GPUs, and workloads by status">
       <figcaption data-i18n="shot.overview.cap">Cluster overview: live usage, GPUs and workloads by status, then charts from the cluster's own Prometheus.</figcaption>
     </figure>
   </div>
@@ -175,12 +175,12 @@ footer a { color: var(--muted); }
     <div class="sec-head">
       <div class="kicker" data-i18n="remote.kicker">Remote clusters</div>
       <h2 data-i18n="remote.title">Clusters only a bastion can reach work like any other.</h2>
-      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host. kbx goes through that host for you, with SSH port forwarding, or with the host's own <code>kubectl</code> where forwarding is not allowed. Nothing is installed on it, and nothing new listens on the network.</p>
+      <p data-i18n="remote.lead">Many clusters are reachable only from a jump host. Theseus goes through that host for you, with SSH port forwarding, or with the host's own <code>kubectl</code> where forwarding is not allowed. Nothing is installed on it, and nothing new listens on the network.</p>
     </div>
     <div class="modes">
-      <div class="mode"><b>ssh-tunnel</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.host">host from ~/.ssh/config</span><span class="arrow" data-i18n="remote.flow.forward">── port forwarding ──▶</span><span class="node">API server</span></div></div>
-      <div class="mode"><b>ssh-kubectl</b><div class="flow"><span class="node">kbx</span><span class="arrow" data-i18n="remote.flow.ssh2">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.kubectl">kubectl get on the host</span><span class="arrow">──▶</span><span class="node">API server</span><span class="pill" data-i18n="remote.flow.ro">read-only</span></div></div>
-      <div class="mode"><b>direct</b><div class="flow"><span class="node">kbx</span><span class="arrow">── HTTPS ──▶</span><span class="node">API server</span></div></div>
+      <div class="mode"><b>ssh-tunnel</b><div class="flow"><span class="node">Theseus</span><span class="arrow" data-i18n="remote.flow.ssh">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.host">host from ~/.ssh/config</span><span class="arrow" data-i18n="remote.flow.forward">── port forwarding ──▶</span><span class="node">API server</span></div></div>
+      <div class="mode"><b>ssh-kubectl</b><div class="flow"><span class="node">Theseus</span><span class="arrow" data-i18n="remote.flow.ssh2">── your ssh ──▶</span><span class="node" data-i18n="remote.flow.kubectl">kubectl get on the host</span><span class="arrow">──▶</span><span class="node">API server</span><span class="pill" data-i18n="remote.flow.ro">read-only</span></div></div>
+      <div class="mode"><b>direct</b><div class="flow"><span class="node">Theseus</span><span class="arrow">── HTTPS ──▶</span><span class="node">API server</span></div></div>
     </div>
     <div class="grid">
       <div class="card">
@@ -201,7 +201,7 @@ footer a { color: var(--muted); }
         <h3 data-i18n="remote.c3.t">Everything works through a tunnel</h3>
         <ul>
           <li data-i18n="remote.c3.1">Browsing, logs, shells, file transfers, port forwards, Helm and metrics.</li>
-          <li data-i18n="remote.c3.2">Even your own <code>kubectl</code> and <code>helm</code>, in a terminal kbx opens.</li>
+          <li data-i18n="remote.c3.2">Even your own <code>kubectl</code> and <code>helm</code>, in a terminal Theseus opens.</li>
         </ul>
       </div>
     </div>
@@ -211,17 +211,17 @@ footer a { color: var(--muted); }
 <section id="mcp">
   <div class="wrap">
     <div class="sec-head">
-      <div class="kicker">kbx-mcp</div>
+      <div class="kicker">theseus-mcp</div>
       <h2 data-i18n="mcp.title">Let your AI agent debug your clusters, only as far as you allow.</h2>
-      <p data-i18n="mcp.lead">kbx ships an MCP server for Claude Code, Codex, Cursor, VS Code, GitHub Copilot CLI, Gemini CLI, opencode, Qwen Code and other MCP clients. They use the connections you saved in kbx, including the ones behind SSH hosts.</p>
+      <p data-i18n="mcp.lead">Theseus ships an MCP server for Claude Code, Codex, Cursor, VS Code, GitHub Copilot CLI, Gemini CLI, opencode, Qwen Code and other MCP clients. They use the connections you saved in Theseus, including the ones behind SSH hosts.</p>
     </div>
     <div class="two">
       <div class="stack">
         <div class="chat">
           <div class="u" data-i18n="mcp.chat.q">Why is checkout failing in the shop namespace?</div>
-          <div class="call">kbx_get pods -n shop</div>
-          <div class="call">kbx_logs checkout-5d99f97ff6-5cb9q</div>
-          <div class="call">kbx_describe deployment/checkout</div>
+          <div class="call">theseus_get pods -n shop</div>
+          <div class="call">theseus_logs checkout-5d99f97ff6-5cb9q</div>
+          <div class="call">theseus_describe deployment/checkout</div>
           <div class="a" data-i18n="mcp.chat.a">The container exits at startup with “PAYMENTS_URL is not set”, and the Deployment doesn't set that variable. Add it to the container's env and the Pods will start.</div>
         </div>
         <div class="card">
@@ -242,13 +242,13 @@ footer a { color: var(--muted); }
         <div class="scroll-x">
           <table class="tools">
             <tr><th data-i18n="mcp.th.tool">Tool</th><th data-i18n="mcp.th.what">What it does</th></tr>
-            <tr><td>kbx_get / kbx_describe</td><td data-i18n="mcp.t.get">List objects, or read one with its events</td></tr>
-            <tr><td>kbx_events / kbx_logs</td><td data-i18n="mcp.t.logs">Recent events and container logs</td></tr>
-            <tr><td>kbx_top / kbx_metrics</td><td data-i18n="mcp.t.metrics">Current usage, and history from Prometheus</td></tr>
-            <tr><td>kbx_helm_releases</td><td data-i18n="mcp.t.helm">Helm releases and their history</td></tr>
-            <tr><td>kbx_api_resources / kbx_explain</td><td data-i18n="mcp.t.explain">Find resource types and field docs</td></tr>
-            <tr><td>kbx_apply / kbx_scale<span class="pill" data-i18n="mcp.write">write</span></td><td data-i18n="mcp.t.apply">Apply manifests with a diff, change replicas</td></tr>
-            <tr><td>kbx_rollout_restart / kbx_delete<span class="pill" data-i18n="mcp.write2">write</span></td><td data-i18n="mcp.t.restart">Restart a workload, delete one object</td></tr>
+            <tr><td>theseus_get / theseus_describe</td><td data-i18n="mcp.t.get">List objects, or read one with its events</td></tr>
+            <tr><td>theseus_events / theseus_logs</td><td data-i18n="mcp.t.logs">Recent events and container logs</td></tr>
+            <tr><td>theseus_top / theseus_metrics</td><td data-i18n="mcp.t.metrics">Current usage, and history from Prometheus</td></tr>
+            <tr><td>theseus_helm_releases</td><td data-i18n="mcp.t.helm">Helm releases and their history</td></tr>
+            <tr><td>theseus_api_resources / theseus_explain</td><td data-i18n="mcp.t.explain">Find resource types and field docs</td></tr>
+            <tr><td>theseus_apply / theseus_scale<span class="pill" data-i18n="mcp.write">write</span></td><td data-i18n="mcp.t.apply">Apply manifests with a diff, change replicas</td></tr>
+            <tr><td>theseus_rollout_restart / theseus_delete<span class="pill" data-i18n="mcp.write2">write</span></td><td data-i18n="mcp.t.restart">Restart a workload, delete one object</td></tr>
           </table>
         </div>
       </div>
@@ -265,7 +265,7 @@ footer a { color: var(--muted); }
     </div>
     <div class="layers">
       <div class="layer"><div class="n">01</div><h3 data-i18n="safety.1.t">The app</h3><p data-i18n="safety.1.p">Edits, deletes, drains, shells, debug containers, file transfers and port forwards are off.</p></div>
-      <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">Your terminal</h3><p data-i18n="safety.2.p"><code>kubectl</code> and <code>helm</code> in kbx terminals can only read, too.</p></div>
+      <div class="layer"><div class="n">02</div><h3 data-i18n="safety.2.t">Your terminal</h3><p data-i18n="safety.2.p"><code>kubectl</code> and <code>helm</code> in Theseus terminals can only read, too.</p></div>
       <div class="layer"><div class="n">03</div><h3 data-i18n="safety.3.t">AI agents</h3><p data-i18n="safety.3.p">Write tools refuse before contacting the cluster.</p></div>
     </div>
     <p class="note" data-i18n="safety.note">Kubernetes RBAC is still the final guard: for connections you share with AI agents, use a kubeconfig with read-only credentials.</p>
@@ -362,7 +362,7 @@ footer a { color: var(--muted); }
         <ul>
           <li data-i18n="feat.more.1">Command palette (<code>⌘K</code> / <code>Ctrl+K</code>), and kubeconfig files kept in sync.</li>
           <li data-i18n="feat.more.2">Eight color themes, including Nord, Dracula, Solarized and Tokyo Night.</li>
-          <li data-i18n="feat.more.3">Plugins add panels, actions and commands for your own resources, with only the permissions you approve. <a href="https://github.com/fqix/kbx/blob/main/docs/plugins.md">Plugin guide</a></li>
+          <li data-i18n="feat.more.3">Plugins add panels, actions and commands for your own resources, with only the permissions you approve. <a href="https://github.com/fqix/theseus/blob/main/docs/plugins.md">Plugin guide</a></li>
         </ul>
       </div>
     </div>
@@ -377,19 +377,19 @@ footer a { color: var(--muted); }
   <div class="wrap">
     <div class="sec-head">
       <div class="kicker" data-i18n="cmp.kicker">Compare</div>
-      <h2 data-i18n="cmp.title">How kbx compares with Lens and Freelens</h2>
+      <h2 data-i18n="cmp.title">How Theseus compares with Lens and Freelens</h2>
       <p data-i18n="cmp.lead">All three browse clusters, show metrics, manage Helm and open shells. They differ in how they reach clusters, how they protect production, and how AI tools get access.</p>
     </div>
     <div class="scroll-x">
       <table class="cmp">
-        <thead><tr><th></th><th>kbx</th><th>Lens</th><th>Freelens</th></tr></thead>
+        <thead><tr><th></th><th>Theseus</th><th>Lens</th><th>Freelens</th></tr></thead>
         <tbody>
-          <tr><td data-i18n="cmp.r.ssh">Clusters behind an SSH bastion</td><td class="y" data-i18n="cmp.kbx.ssh">Built in, through your ssh config</td><td class="n" data-i18n="cmp.lens.ssh">Not documented (direct or HTTP proxy)</td><td class="n" data-i18n="cmp.fl.ssh">Not built in (HTTP / SOCKS proxy setting)</td></tr>
-          <tr><td data-i18n="cmp.r.ro">Read-only production connections</td><td class="y" data-i18n="cmp.kbx.ro">Yes, enforced in the app, terminal and MCP</td><td class="n" data-i18n="cmp.lens.ro">Not documented; use read-only RBAC</td><td class="n" data-i18n="cmp.fl.ro">Not found</td></tr>
-          <tr><td data-i18n="cmp.r.mcp">MCP server for AI agents</td><td class="y" data-i18n="cmp.kbx.mcp">Included; read-only by default, only connections you turn on</td><td class="p" data-i18n="cmp.lens.mcp">Paid plans</td><td class="p" data-i18n="cmp.fl.mcp">Community extensions</td></tr>
+          <tr><td data-i18n="cmp.r.ssh">Clusters behind an SSH bastion</td><td class="y" data-i18n="cmp.theseus.ssh">Built in, through your ssh config</td><td class="n" data-i18n="cmp.lens.ssh">Not documented (direct or HTTP proxy)</td><td class="n" data-i18n="cmp.fl.ssh">Not built in (HTTP / SOCKS proxy setting)</td></tr>
+          <tr><td data-i18n="cmp.r.ro">Read-only production connections</td><td class="y" data-i18n="cmp.theseus.ro">Yes, enforced in the app, terminal and MCP</td><td class="n" data-i18n="cmp.lens.ro">Not documented; use read-only RBAC</td><td class="n" data-i18n="cmp.fl.ro">Not found</td></tr>
+          <tr><td data-i18n="cmp.r.mcp">MCP server for AI agents</td><td class="y" data-i18n="cmp.theseus.mcp">Included; read-only by default, only connections you turn on</td><td class="p" data-i18n="cmp.lens.mcp">Paid plans</td><td class="p" data-i18n="cmp.fl.mcp">Community extensions</td></tr>
           <tr><td data-i18n="cmp.r.acct">Account required</td><td class="y" data-i18n="cmp.no1">No</td><td class="p" data-i18n="cmp.lens.acct">Yes, a Lens ID</td><td class="y" data-i18n="cmp.no2">No</td></tr>
-          <tr><td data-i18n="cmp.r.ext">Extensions</td><td class="y" data-i18n="cmp.kbx.ext">Plugins, with permissions you approve</td><td class="p" data-i18n="cmp.lens.ext">Paid plans</td><td class="y" data-i18n="cmp.yes0">Yes</td></tr>
-          <tr><td data-i18n="cmp.r.prom">Prometheus charts</td><td class="y" data-i18n="cmp.kbx.prom">Finds the cluster's Prometheus</td><td class="y" data-i18n="cmp.lens.prom">Auto-detected, or install Lens Metrics</td><td class="y" data-i18n="cmp.fl.prom">Auto-detected</td></tr>
+          <tr><td data-i18n="cmp.r.ext">Extensions</td><td class="y" data-i18n="cmp.theseus.ext">Plugins, with permissions you approve</td><td class="p" data-i18n="cmp.lens.ext">Paid plans</td><td class="y" data-i18n="cmp.yes0">Yes</td></tr>
+          <tr><td data-i18n="cmp.r.prom">Prometheus charts</td><td class="y" data-i18n="cmp.theseus.prom">Finds the cluster's Prometheus</td><td class="y" data-i18n="cmp.lens.prom">Auto-detected, or install Lens Metrics</td><td class="y" data-i18n="cmp.fl.prom">Auto-detected</td></tr>
           <tr><td data-i18n="cmp.r.helm">Helm releases and changes</td><td class="y" data-i18n="cmp.yes1">Yes</td><td class="y" data-i18n="cmp.yes2">Yes</td><td class="y" data-i18n="cmp.yes3">Yes</td></tr>
           <tr><td data-i18n="cmp.r.shell">Shells, port forwards, local terminal</td><td class="y" data-i18n="cmp.yes4">Yes</td><td class="y" data-i18n="cmp.yes5">Yes</td><td class="y" data-i18n="cmp.yes6">Yes</td></tr>
           <tr><td data-i18n="cmp.r.os">macOS, Windows, Linux</td><td class="y" data-i18n="cmp.yes7">Yes</td><td class="y" data-i18n="cmp.yes8">Yes</td><td class="y" data-i18n="cmp.yes9">Yes</td></tr>
@@ -408,14 +408,14 @@ footer a { color: var(--muted); }
     </div>
     <div class="steps">
       <div class="step"><div>
-        <h3 data-i18n="inst.1.t">Install kbx</h3>
+        <h3 data-i18n="inst.1.t">Install Theseus</h3>
         <p data-i18n="inst.1.p">Install the latest release with one command. It checks the download against the release's checksums.</p>
-        <pre><code>curl -fsSL https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.sh | sh</code></pre>
+        <pre><code>curl -fsSL https://raw.githubusercontent.com/fqix/theseus/main/scripts/install.sh | sh</code></pre>
         <p data-i18n="inst.1.ps">On Windows, in PowerShell:</p>
-        <pre><code>irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex</code></pre>
-        <p data-i18n="inst.1.manual">Or download a package from the <a href="https://github.com/fqix/kbx/releases">releases page</a>:</p>
+        <pre><code>irm https://raw.githubusercontent.com/fqix/theseus/main/scripts/install.ps1 | iex</code></pre>
+        <p data-i18n="inst.1.manual">Or download a package from the <a href="https://github.com/fqix/theseus/releases">releases page</a>:</p>
         <ul>
-          <li data-i18n="inst.1.mac"><b>macOS:</b> open the <code>.dmg</code> (<code>arm64</code> for Apple silicon, <code>amd64</code> for Intel) and drag kbx to Applications. If macOS blocks the first launch, allow it under System Settings → Privacy &amp; Security → Open Anyway.</li>
+          <li data-i18n="inst.1.mac"><b>macOS:</b> open the <code>.dmg</code> (<code>arm64</code> for Apple silicon, <code>amd64</code> for Intel) and drag Theseus to Applications. If macOS blocks the first launch, allow it under System Settings → Privacy &amp; Security → Open Anyway.</li>
           <li data-i18n="inst.1.win"><b>Windows:</b> run the <code>-setup.exe</code> installer for your architecture (amd64 or arm64). It installs for your user and needs no administrator rights.</li>
           <li data-i18n="inst.1.linux"><b>Linux:</b> install the <code>.deb</code> or <code>.rpm</code> (amd64 or arm64), or unpack the <code>.tar.gz</code>. Upgrade the packages with apt or dnf.</li>
         </ul>
@@ -426,16 +426,16 @@ footer a { color: var(--muted); }
       </div></div>
       <div class="step"><div>
         <h3 data-i18n="inst.3.t">Connect your AI agent (optional)</h3>
-        <p data-i18n="inst.3.p">In kbx, open Settings → About → Install kbx-mcp, then register it with the agent you use. On Windows, copy the command from kbx instead, as it needs the full path:</p>
+        <p data-i18n="inst.3.p">In Theseus, open Settings → About → Install theseus-mcp, then register it with the agent you use. On Windows, copy the command from Theseus instead, as it needs the full path:</p>
         <div class="scroll-x">
           <table class="tools agents">
-            <tr><td>Claude Code</td><td><code>claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp</code></td></tr>
-            <tr><td>Codex</td><td><code>codex mcp add kbx -- ~/.kbx/bin/kbx-mcp</code></td></tr>
-            <tr><td>GitHub Copilot CLI</td><td><code>copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp</code></td></tr>
-            <tr><td>Gemini CLI</td><td><code>gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp</code></td></tr>
-            <tr><td>opencode</td><td><code>opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp</code></td></tr>
-            <tr><td>Qwen Code</td><td><code>qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp</code></td></tr>
-            <tr><td data-i18n="inst.3.others">VS Code, Cursor, others</td><td data-i18n="inst.3.copy">Copy the command or JSON config from kbx</td></tr>
+            <tr><td>Claude Code</td><td><code>claude mcp add --scope user theseus -- ~/.theseus/bin/theseus-mcp</code></td></tr>
+            <tr><td>Codex</td><td><code>codex mcp add theseus -- ~/.theseus/bin/theseus-mcp</code></td></tr>
+            <tr><td>GitHub Copilot CLI</td><td><code>copilot mcp add theseus -- ~/.theseus/bin/theseus-mcp</code></td></tr>
+            <tr><td>Gemini CLI</td><td><code>gemini mcp add --scope user theseus ~/.theseus/bin/theseus-mcp</code></td></tr>
+            <tr><td>opencode</td><td><code>opencode mcp add theseus -- ~/.theseus/bin/theseus-mcp</code></td></tr>
+            <tr><td>Qwen Code</td><td><code>qwen mcp add --scope user theseus ~/.theseus/bin/theseus-mcp</code></td></tr>
+            <tr><td data-i18n="inst.3.others">VS Code, Cursor, others</td><td data-i18n="inst.3.copy">Copy the command or JSON config from Theseus</td></tr>
           </table>
         </div>
         <p style="margin-top:10px" data-i18n="inst.3.p2">Then turn on the connections it may use under Settings → MCP access. None are shared by default.</p>
@@ -447,8 +447,8 @@ footer a { color: var(--muted); }
 
 <footer>
   <div class="wrap">
-    <span data-i18n="foot.built">kbx. Built with Go, client-go, Wails and React.</span>
-    <span><a href="https://github.com/fqix/kbx">GitHub</a> · <a href="https://github.com/fqix/kbx/releases" data-i18n="foot.releases">Releases</a> · <a href="https://github.com/fqix/kbx/blob/main/docs/design.md" data-i18n="foot.design">Design notes (Chinese)</a></span>
+    <span data-i18n="foot.built">Theseus. Built with Go, client-go, Wails and React.</span>
+    <span><a href="https://github.com/fqix/theseus">GitHub</a> · <a href="https://github.com/fqix/theseus/releases" data-i18n="foot.releases">Releases</a> · <a href="https://github.com/fqix/theseus/blob/main/docs/design.md" data-i18n="foot.design">Design notes (Chinese)</a></span>
   </div>
 </footer>
 

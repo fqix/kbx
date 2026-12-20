@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fqix/kbx/internal/kstream"
-	"github.com/fqix/kbx/internal/podfile"
+	"github.com/fqix/theseus/internal/kstream"
+	"github.com/fqix/theseus/internal/podfile"
 )
 
 // The commands of a transfer. Two things shape them, both seen with containerd:
@@ -217,7 +217,7 @@ func (t *transfer) run(ctx context.Context, box containerFiles) error {
 func partName() string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	return ".kbx-" + hex.EncodeToString(b)
+	return ".theseus-" + hex.EncodeToString(b)
 }
 
 // uploadFile appends the rest of the file to a partial one next to the target,

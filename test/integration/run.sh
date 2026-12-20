@@ -7,12 +7,12 @@ CLUSTER=${1:-k8s}
 CTX="kind-$CLUSTER"
 NODE="$CLUSTER-control-plane"
 SSH_PORT=${SSH_PORT:-22022}
-IMAGE=localhost/kbx-it-sshd:latest
-NAME=kbx-it-sshd
+IMAGE=localhost/theseus-it-sshd:latest
+NAME=theseus-it-sshd
 cd "$(dirname "$0")/../.."
 WORK=$(mktemp -d)
 TOTAL=6
-SSH_PASSWORD=kbx-it-pass # throwaway password for the test container only
+SSH_PASSWORD=theseus-it-pass # throwaway password for the test container only
 T0=$(date +%s)
 
 step() { STEP_START=$(date +%s); echo "[$1/$TOTAL] ⏳ $2 ..."; }
@@ -61,12 +61,12 @@ if ! podman image exists "$IMAGE"; then
 fi
 ok 3 "sshd image ready"
 
-step 4 "build kbx (askpass client)"
-scripts/build-gui.sh it "$WORK/kbx" | sed 's/^/    /'
-ok 4 "build kbx"
+step 4 "build Theseus (askpass client)"
+scripts/build-gui.sh it "$WORK/theseus" | sed 's/^/    /'
+ok 4 "build Theseus"
 
 step 5 "start sshd container (kind network, 127.0.0.1:$SSH_PORT)"
-ssh-keygen -q -t ed25519 -N "" -f "$WORK/id" -C kbx-it
+ssh-keygen -q -t ed25519 -N "" -f "$WORK/id" -C theseus-it
 SERVER_INTERNAL=$(kind get kubeconfig --internal --name "$CLUSTER" | sed -n 's/^ *server: //p')
 kind get kubeconfig --name "$CLUSTER" > "$WORK/kubeconfig-host"
 kind get kubeconfig --internal --name "$CLUSTER" > "$WORK/kubeconfig-internal"
@@ -80,7 +80,7 @@ podman cp "$WORK/kubectl" "$NAME:/usr/bin/kubectl"
 podman exec "$NAME" mkdir -p /root/.kube
 podman cp "$WORK/kubeconfig-internal" "$NAME:/root/.kube/config"
 # password login too, for the askpass test
-podman exec "$NAME" sh -c "echo root:$SSH_PASSWORD | chpasswd && printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/kbx-it.conf && kill -HUP 1"
+podman exec "$NAME" sh -c "echo root:$SSH_PASSWORD | chpasswd && printf 'PermitRootLogin yes\nPasswordAuthentication yes\n' > /etc/ssh/sshd_config.d/theseus-it.conf && kill -HUP 1"
 for i in $(seq 1 30); do
   ssh -F /dev/null -i "$WORK/id" -o IdentitiesOnly=yes -o UserKnownHostsFile="$WORK/known_hosts" \
     -o StrictHostKeyChecking=accept-new -o BatchMode=yes -p "$SSH_PORT" root@127.0.0.1 true 2>/dev/null && break
@@ -90,14 +90,14 @@ done
 ok 5 "sshd container ready"
 
 step 6 "go test -tags integration"
-KBX_IT_SSH_PORT=$SSH_PORT \
-KBX_IT_SSH_PASSWORD="$SSH_PASSWORD" \
-KBX_IT_KBX_BIN="$WORK/kbx" \
-KBX_IT_SSH_KEY="$WORK/id" \
-KBX_IT_KNOWN_HOSTS="$WORK/known_hosts" \
-KBX_IT_SERVER_INTERNAL="$SERVER_INTERNAL" \
-KBX_IT_HOST_KUBECONFIG="$WORK/kubeconfig-host" \
-KBX_IT_HOST_CONTEXT="$CTX" \
+THESEUS_IT_SSH_PORT=$SSH_PORT \
+THESEUS_IT_SSH_PASSWORD="$SSH_PASSWORD" \
+THESEUS_IT_THESEUS_BIN="$WORK/theseus" \
+THESEUS_IT_SSH_KEY="$WORK/id" \
+THESEUS_IT_KNOWN_HOSTS="$WORK/known_hosts" \
+THESEUS_IT_SERVER_INTERNAL="$SERVER_INTERNAL" \
+THESEUS_IT_HOST_KUBECONFIG="$WORK/kubeconfig-host" \
+THESEUS_IT_HOST_CONTEXT="$CTX" \
   go test -tags integration -count=1 -v ./test/integration/ 2>&1 | sed 's/^/    /' && rc=0 || rc=$?
 # with pipefail the pipeline fails when go test does; || keeps set -e from exiting before the summary
 if [ "$rc" = 0 ]; then ok 6 "integration tests passed"; else echo "[6/$TOTAL] ❌ integration tests failed"; fi

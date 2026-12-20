@@ -1,12 +1,12 @@
-// Package update holds what kbx adds to Wails' in-app updater: the update
+// Package update holds what Theseus adds to Wails' in-app updater: the update
 // manifest each release publishes, its ed25519 signatures, and the files that
-// ship next to the executable on Linux and Windows (kbx-mcp), which the updater
+// ship next to the executable on Linux and Windows (theseus-mcp), which the updater
 // itself does not replace.
 //
 // The manifest is the Wails update manifest (schema 1) as read by
 // github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint, with the extra
 // files under metadata.files. Every artifact and file carries the SHA-256 of
-// its bytes and an ed25519 signature of that digest; kbx only installs what
+// its bytes and an ed25519 signature of that digest; Theseus only installs what
 // verifies against the public key compiled into it.
 package update
 
@@ -28,11 +28,11 @@ import (
 )
 
 // ManifestName is the release asset that describes an update.
-const ManifestName = "kbx-update.json"
+const ManifestName = "theseus-update.json"
 
-// DefaultURL is where kbx looks for updates: the manifest of the latest
+// DefaultURL is where Theseus looks for updates: the manifest of the latest
 // published (non-draft, non-prerelease) GitHub release.
-const DefaultURL = "https://github.com/fqix/kbx/releases/latest/download/" + ManifestName
+const DefaultURL = "https://github.com/fqix/theseus/releases/latest/download/" + ManifestName
 
 // SignatureAlgo and DigestAlgo name the algorithms in the manifest, as the
 // Wails updater expects them: an ed25519 signature over the SHA-256 digest.
@@ -128,7 +128,7 @@ type Metadata struct {
 	Files []File `json:"files,omitempty"`
 }
 
-// File is a file kbx installs next to its executable before restarting into
+// File is a file Theseus installs next to its executable before restarting into
 // the new version (Linux and Windows only; the macOS app carries them inside
 // the bundle). Empty Platform or Arch match every platform or architecture.
 type File struct {
@@ -143,7 +143,7 @@ type File struct {
 
 // filePathRE lists what a manifest may place next to the executable; anything
 // else is refused, so a manifest cannot write elsewhere.
-var filePathRE = regexp.MustCompile(`^kbx-mcp(\.exe)?$`)
+var filePathRE = regexp.MustCompile(`^theseus-mcp(\.exe)?$`)
 
 // FilesFrom reads the files of a release from the metadata the Wails updater
 // hands back (the manifest's metadata object) and keeps those for the given
@@ -167,7 +167,7 @@ func FilesFrom(metadata map[string]any, platform, arch string) ([]File, error) {
 			continue
 		}
 		if !filePathRE.MatchString(f.Path) || path.Clean(f.Path) != f.Path {
-			return nil, fmt.Errorf("update manifest: file %q is not one kbx installs", f.Path)
+			return nil, fmt.Errorf("update manifest: file %q is not one Theseus installs", f.Path)
 		}
 		out = append(out, f)
 	}
@@ -186,16 +186,16 @@ type asset struct {
 // releaseAssets lists every file of a release that goes into the manifest.
 func releaseAssets(v string) []asset {
 	return []asset{
-		{name: "kbx-" + v + "-macos-amd64.app.zip", artifact: true, platform: "darwin", arch: "amd64"},
-		{name: "kbx-" + v + "-macos-arm64.app.zip", artifact: true, platform: "darwin", arch: "arm64"},
-		{name: "kbx-" + v + "-linux-amd64-update.tar.gz", artifact: true, platform: "linux", arch: "amd64"},
-		{name: "kbx-" + v + "-linux-arm64-update.tar.gz", artifact: true, platform: "linux", arch: "arm64"},
-		{name: "kbx-" + v + "-windows-amd64-update.zip", artifact: true, platform: "windows", arch: "amd64"},
-		{name: "kbx-" + v + "-windows-arm64-update.zip", artifact: true, platform: "windows", arch: "arm64"},
-		{name: "kbx-mcp-" + v + "-linux-amd64", path: "kbx-mcp", platform: "linux", arch: "amd64"},
-		{name: "kbx-mcp-" + v + "-linux-arm64", path: "kbx-mcp", platform: "linux", arch: "arm64"},
-		{name: "kbx-mcp-" + v + "-windows-amd64.exe", path: "kbx-mcp.exe", platform: "windows", arch: "amd64"},
-		{name: "kbx-mcp-" + v + "-windows-arm64.exe", path: "kbx-mcp.exe", platform: "windows", arch: "arm64"},
+		{name: "theseus-" + v + "-macos-amd64.app.zip", artifact: true, platform: "darwin", arch: "amd64"},
+		{name: "theseus-" + v + "-macos-arm64.app.zip", artifact: true, platform: "darwin", arch: "arm64"},
+		{name: "theseus-" + v + "-linux-amd64-update.tar.gz", artifact: true, platform: "linux", arch: "amd64"},
+		{name: "theseus-" + v + "-linux-arm64-update.tar.gz", artifact: true, platform: "linux", arch: "arm64"},
+		{name: "theseus-" + v + "-windows-amd64-update.zip", artifact: true, platform: "windows", arch: "amd64"},
+		{name: "theseus-" + v + "-windows-arm64-update.zip", artifact: true, platform: "windows", arch: "arm64"},
+		{name: "theseus-mcp-" + v + "-linux-amd64", path: "theseus-mcp", platform: "linux", arch: "amd64"},
+		{name: "theseus-mcp-" + v + "-linux-arm64", path: "theseus-mcp", platform: "linux", arch: "arm64"},
+		{name: "theseus-mcp-" + v + "-windows-amd64.exe", path: "theseus-mcp.exe", platform: "windows", arch: "amd64"},
+		{name: "theseus-mcp-" + v + "-windows-arm64.exe", path: "theseus-mcp.exe", platform: "windows", arch: "arm64"},
 	}
 }
 
@@ -205,7 +205,7 @@ func BuildManifest(key ed25519.PrivateKey, version, dir, baseURL, notes string, 
 	m := &Manifest{
 		SchemaVersion: 1,
 		Version:       version,
-		Name:          "kbx " + version,
+		Name:          "Theseus " + version,
 		Notes:         notes,
 		PublishedAt:   now.UTC().Format(time.RFC3339),
 	}

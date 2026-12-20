@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 
-	"github.com/fqix/kbx/internal/remote"
+	"github.com/fqix/theseus/internal/remote"
 )
 
 // killTree makes cancelling cmd also end the processes it started: agents are

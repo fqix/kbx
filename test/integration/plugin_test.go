@@ -15,9 +15,9 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // TestPlugins installs the example plugin, approves it, renders its panel for
@@ -30,18 +30,18 @@ func TestPlugins(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the example plugin: %v\n%s", err, out)
 	}
-	manifest, err := os.ReadFile("../../examples/plugins/deployment-info/kbx-plugin.json")
+	manifest, err := os.ReadFile("../../examples/plugins/deployment-info/theseus-plugin.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "kbx-plugin.json"), manifest, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "theseus-plugin.json"), manifest, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	c, _ := secret.NewCipher(bytes.Repeat([]byte{9}, secret.KeySize))
 	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: t.TempDir(), Version: "it"})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := conns.List()
@@ -81,12 +81,12 @@ func TestPlugins(t *testing.T) {
 	}
 	kc := hostClient(t)
 	d, err := kc.AppsV1().Deployments("kube-system").Get(ctx, "coredns", metav1.GetOptions{})
-	if err != nil || d.Annotations["example.kbx/reviewed"] == "" {
+	if err != nil || d.Annotations["example.theseus/reviewed"] == "" {
 		t.Fatalf("the action did not annotate: %v", err)
 	}
 	defer func() {
 		d, _ := kc.AppsV1().Deployments("kube-system").Get(context.Background(), "coredns", metav1.GetOptions{})
-		delete(d.Annotations, "example.kbx/reviewed")
+		delete(d.Annotations, "example.theseus/reviewed")
 		_, _ = kc.AppsV1().Deployments("kube-system").Update(context.Background(), d, metav1.UpdateOptions{})
 	}()
 	if cmd, err := ps.RunCommand(ctx, name, "docs", id); err != nil || !strings.HasPrefix(cmd.OpenURL, "https://") {

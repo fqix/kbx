@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 func TestDisconnect(t *testing.T) {

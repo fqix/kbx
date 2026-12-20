@@ -59,14 +59,14 @@ export function useProgressOp() {
  */
 export function useTheme() {
   const [themeId, setThemeId] = useState<string>(() => {
-    const saved = localStorage.getItem("kbx.theme");
+    const saved = localStorage.getItem("theseus.theme");
     if (themeById(saved)) return saved!;
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   });
   const theme = themeById(themeId) ?? THEMES[0];
   useEffect(() => setCurrentTheme(theme), [theme]);
   const setTheme = useCallback((id: string) => {
-    localStorage.setItem("kbx.theme", id);
+    localStorage.setItem("theseus.theme", id);
     setThemeId(id);
   }, []);
   const toggle = useCallback(() => setTheme(theme.dark ? "light" : "dark"), [theme, setTheme]);

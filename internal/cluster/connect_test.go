@@ -13,10 +13,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/fqix/kbx/internal/conncmd"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/conncmd"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/remote"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // An ssh-kubectl connection whose ssh only works after the connect command logged in.

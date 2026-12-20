@@ -19,8 +19,8 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/fqix/kbx/internal/cluster"
-	"github.com/fqix/kbx/internal/kstream"
+	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/kstream"
 )
 
 // What a debug container may do, like the profiles of kubectl debug.
@@ -34,7 +34,7 @@ const (
 // It waits for a line on its standard input, which endDebug sends. Ending it
 // ends the container and with it the shells: those outlive their connection.
 // A signal would not do: in the target's process namespace, process 1 is the
-// target. After 6 hours it ends by itself, in case kbx is gone. Without a
+// target. After 6 hours it ends by itself, in case Theseus is gone. Without a
 // target it is process 1 itself, which gets SIGTERM only if it handles it: the
 // pod could not be deleted before its grace period is over.
 const debugMain = `trap 'exit 0' TERM; (sleep 21600 && kill $$) 2>/dev/null & read x`
@@ -95,7 +95,7 @@ func (s *BrowseService) StartDebug(ctx context.Context, streamID string, r Debug
 	}
 	suffix := make([]byte, 3)
 	_, _ = rand.Read(suffix)
-	name := "kbx-debug-" + hex.EncodeToString(suffix)
+	name := "theseus-debug-" + hex.EncodeToString(suffix)
 	ec, err := debugContainer(pod, name, image, r.Target, r.Profile)
 	if err != nil {
 		return "", err

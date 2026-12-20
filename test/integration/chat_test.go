@@ -17,13 +17,13 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/service"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/service"
+	"github.com/fqix/theseus/internal/store"
 )
 
-const chatNS = "kbx-it-chat"
+const chatNS = "theseus-it-chat"
 
 // scriptedModel is a model service that calls the tool a message spells out as
 // "call <tool> <JSON arguments>", then answers.
@@ -83,7 +83,7 @@ func TestChat(t *testing.T) {
 		}
 	}})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "KBX_IT_HOST_KUBECONFIG"), []string{env(t, "KBX_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := conns.List()
@@ -156,23 +156,23 @@ func TestChat(t *testing.T) {
 		t.Run(conn, func(t *testing.T) {
 			name := "from-" + strings.ToLower(strings.ReplaceAll(conn, "_", "-"))
 			apply := map[string]any{"connection": conn, "manifest": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + name + ", namespace: " + chatNS + "}\ndata: {k: v1}\n"}
-			if _, got := ask(false, true, "kbx_get", map[string]any{"connection": conn, "resource": "namespaces"}); !strings.Contains(got, chatNS) {
+			if _, got := ask(false, true, "theseus_get", map[string]any{"connection": conn, "resource": "namespaces"}); !strings.Contains(got, chatNS) {
 				t.Fatalf("read: %s", got)
 			}
-			if p, got := ask(false, true, "kbx_apply", apply); p != "" || !strings.Contains(got, "plan mode") || exists(name) {
+			if p, got := ask(false, true, "theseus_apply", apply); p != "" || !strings.Contains(got, "plan mode") || exists(name) {
 				t.Fatalf("plan mode must refuse: preview %q, result %q", p, got)
 			}
-			if p, got := ask(true, false, "kbx_apply", apply); !strings.Contains(p, name) || !strings.Contains(p, "dry run") || !strings.Contains(got, "declined") || exists(name) {
+			if p, got := ask(true, false, "theseus_apply", apply); !strings.Contains(p, name) || !strings.Contains(p, "dry run") || !strings.Contains(got, "declined") || exists(name) {
 				t.Fatalf("declined: preview %q, result %q", p, got)
 			}
-			if p, got := ask(true, true, "kbx_apply", apply); !strings.Contains(p, "k: v1") || !strings.Contains(got, "created") || !exists(name) {
+			if p, got := ask(true, true, "theseus_apply", apply); !strings.Contains(p, "k: v1") || !strings.Contains(got, "created") || !exists(name) {
 				t.Fatalf("confirmed: preview %q, result %q", p, got)
 			}
-			if p, got := ask(true, true, "kbx_delete", map[string]any{"connection": conn, "resource": "configmaps", "namespace": chatNS, "name": name}); p == "" || exists(name) {
+			if p, got := ask(true, true, "theseus_delete", map[string]any{"connection": conn, "resource": "configmaps", "namespace": chatNS, "name": name}); p == "" || exists(name) {
 				t.Fatalf("delete: preview %q, result %q", p, got)
 			}
 			// what cannot work is not put to the user
-			if p, got := ask(true, true, "kbx_apply", map[string]any{"connection": conn, "manifest": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: no-such-namespace}\n"}); p != "" || !strings.Contains(got, "not found") {
+			if p, got := ask(true, true, "theseus_apply", map[string]any{"connection": conn, "manifest": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x, namespace: no-such-namespace}\n"}); p != "" || !strings.Contains(got, "not found") {
 				t.Fatalf("failing dry run: preview %q, result %q", p, got)
 			}
 		})
@@ -180,7 +180,7 @@ func TestChat(t *testing.T) {
 
 	cm := map[string]any{"connection": direct.Name, "manifest": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: never, namespace: " + chatNS + "}\n"}
 	save(sshID)
-	if p, got := ask(true, true, "kbx_apply", cm); p != "" || !strings.Contains(got, "KBX_READ_ONLY") || exists("never") {
+	if p, got := ask(true, true, "theseus_apply", cm); p != "" || !strings.Contains(got, "THESEUS_READ_ONLY") || exists("never") {
 		t.Errorf("a connection that is not writable: preview %q, result %q", p, got)
 	}
 	save(direct.ID)
@@ -189,7 +189,7 @@ func TestChat(t *testing.T) {
 	if _, err := conns.Save(service.SaveInput{Connection: prod}); err != nil {
 		t.Fatal(err)
 	}
-	if p, got := ask(true, true, "kbx_apply", cm); p != "" || !strings.Contains(got, "KBX_READ_ONLY") || exists("never") {
+	if p, got := ask(true, true, "theseus_apply", cm); p != "" || !strings.Contains(got, "THESEUS_READ_ONLY") || exists("never") {
 		t.Errorf("production: preview %q, result %q", p, got)
 	}
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/fqix/kbx/internal/kube"
+	"github.com/fqix/theseus/internal/kube"
 )
 
 // ManifestSchema returns, as JSON, a JSON Schema for manifests of the given

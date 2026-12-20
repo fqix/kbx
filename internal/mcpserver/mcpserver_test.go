@@ -14,12 +14,12 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/fqix/kbx/internal/conncmd"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/remote"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/conncmd"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/remote"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/store"
 )
 
 type staticConfig struct{ cfg *store.Config }
@@ -94,9 +94,9 @@ func TestToolList(t *testing.T) {
 	}
 
 	cfg := testConfig()
-	cfg.MCP.AllowedTools = []string{"kbx_list_connections"}
+	cfg.MCP.AllowedTools = []string{"theseus_list_connections"}
 	res, _ = connect(t, cfg).ListTools(context.Background(), nil)
-	if len(res.Tools) != 1 || res.Tools[0].Name != "kbx_list_connections" {
+	if len(res.Tools) != 1 || res.Tools[0].Name != "theseus_list_connections" {
 		t.Fatalf("only allowlisted tools should be registered: %+v", res.Tools)
 	}
 
@@ -142,9 +142,9 @@ func TestEmptyPage(t *testing.T) {
 		tool string
 		args map[string]any
 	}{
-		{"kbx_get", map[string]any{"resource": "pods"}},
-		{"kbx_get", map[string]any{"resource": "pods", "output": "yaml"}},
-		{"kbx_events", map[string]any{}},
+		{"theseus_get", map[string]any{"resource": "pods"}},
+		{"theseus_get", map[string]any{"resource": "pods", "output": "yaml"}},
+		{"theseus_events", map[string]any{}},
 	} {
 		c.args["connection"], c.args["all_namespaces"], c.args["limit"] = "dev", true, 3
 		if out, isErr := callText(t, cs, c.tool, c.args); isErr || !strings.Contains(out, "276 more exist") || !strings.Contains(out, "incomplete") {
@@ -158,23 +158,23 @@ func TestWriteDenied(t *testing.T) {
 	cfg.MCP.AllowedTools = policy.AllTools
 	cm := map[string]any{"connection": "dev", "manifest": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n"}
 	// global read-only (the default mode): refused before any cluster call
-	if out, isErr := callText(t, connect(t, cfg), "kbx_apply", cm); !isErr || !strings.Contains(out, policy.CodeReadOnly) || !strings.Contains(out, "read-only") {
+	if out, isErr := callText(t, connect(t, cfg), "theseus_apply", cm); !isErr || !strings.Contains(out, policy.CodeReadOnly) || !strings.Contains(out, "read-only") {
 		t.Fatalf("read-only mode should refuse writes: %s", out)
 	}
 	cfg.MCP.Mode = model.MCPReadWrite
 	cs := connect(t, cfg)
 	// production stays read-only, and is refused without contacting the (unreachable) host
-	out, isErr := callText(t, cs, "kbx_delete", map[string]any{"connection": "prod", "resource": "pods", "name": "x"})
+	out, isErr := callText(t, cs, "theseus_delete", map[string]any{"connection": "prod", "resource": "pods", "name": "x"})
 	if !isErr || !strings.Contains(out, policy.CodeReadOnly) || !strings.Contains(out, "production") {
 		t.Fatalf("production should refuse writes: %s", out)
 	}
-	if out, isErr := callText(t, cs, "kbx_scale", map[string]any{"connection": "dev", "name": "x"}); !isErr || !strings.Contains(out, "replicas") {
+	if out, isErr := callText(t, cs, "theseus_scale", map[string]any{"connection": "dev", "name": "x"}); !isErr || !strings.Contains(out, "replicas") {
 		t.Fatalf("scale without replicas should fail: %s", out)
 	}
 }
 
 func TestListConnections(t *testing.T) {
-	out, isErr := callText(t, connect(t, testConfig()), "kbx_list_connections", nil)
+	out, isErr := callText(t, connect(t, testConfig()), "theseus_list_connections", nil)
 	if isErr {
 		t.Fatal(out)
 	}
@@ -184,7 +184,7 @@ func TestListConnections(t *testing.T) {
 
 	empty := testConfig()
 	empty.MCP = model.MCPPolicy{}
-	out, _ = callText(t, connect(t, empty), "kbx_list_connections", nil)
+	out, _ = callText(t, connect(t, empty), "theseus_list_connections", nil)
 	if !strings.Contains(out, "No connections are exposed") {
 		t.Fatalf("the zero policy should expose nothing: %s", out)
 	}
@@ -197,9 +197,9 @@ func TestDeniedCalls(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{"kbx_get", map[string]any{"connection": "hidden", "resource": "pods"}, policy.CodeDenied},
-		{"kbx_get", map[string]any{"connection": "nope", "resource": "pods"}, "unknown connection"},
-		{"kbx_logs", map[string]any{"connection": "", "pod": "x"}, policy.CodeDenied},
+		{"theseus_get", map[string]any{"connection": "hidden", "resource": "pods"}, policy.CodeDenied},
+		{"theseus_get", map[string]any{"connection": "nope", "resource": "pods"}, "unknown connection"},
+		{"theseus_logs", map[string]any{"connection": "", "pod": "x"}, policy.CodeDenied},
 	}
 	for _, c := range cases {
 		out, isErr := callText(t, cs, c.tool, c.args)
@@ -208,7 +208,7 @@ func TestDeniedCalls(t *testing.T) {
 		}
 	}
 	// a required argument is validated by the SDK before the handler runs
-	if out, isErr := callText(t, cs, "kbx_get", map[string]any{"connection": "dev"}); !isErr {
+	if out, isErr := callText(t, cs, "theseus_get", map[string]any{"connection": "dev"}); !isErr {
 		t.Fatalf("missing resource should be rejected: %s", out)
 	}
 }

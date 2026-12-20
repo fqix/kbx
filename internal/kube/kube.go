@@ -1,4 +1,4 @@
-// Package kube holds Kubernetes helpers shared by kbx-mcp and the GUI:
+// Package kube holds Kubernetes helpers shared by theseus-mcp and the GUI:
 // resolving resource names and fetching server-side tables.
 package kube
 
@@ -14,7 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/restmapper"
 
-	"github.com/fqix/kbx/internal/cluster"
+	"github.com/fqix/theseus/internal/cluster"
 )
 
 // Resource is a resource type resolved against the cluster's discovery data.

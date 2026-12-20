@@ -2,7 +2,7 @@
 // terminal panel, command palette) and shared components.
 export const shell = {
   app: {
-    secretsUnavailable: "Credentials kept by kbx are unavailable: {error}. Remote kubeconfigs and exec plugins still work.",
+    secretsUnavailable: "Credentials kept by Theseus are unavailable: {error}. Remote kubeconfigs and exec plugins still work.",
   },
   toolbar: {
     newConnection: "New Connection",
@@ -147,7 +147,7 @@ export const shell = {
     collapseAria: "Collapse terminal panel",
     expandAria: "Expand terminal panel",
     empty: "No terminals. Use + for a terminal session, or Shell on a pod or node.",
-    localHint: "your shell, with KUBECONFIG pointing at this connection through kbx",
+    localHint: "your shell, with KUBECONFIG pointing at this connection through Theseus",
   },
   // shared components
   change: {

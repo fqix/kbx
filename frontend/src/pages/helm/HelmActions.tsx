@@ -1,4 +1,4 @@
-// Helm changes, run with the helm command through kbx's local proxy:
+// Helm changes, run with the helm command through Theseus's local proxy:
 // upgrade or install (with a values editor and a dry run), rollback,
 // uninstall; plus the chart search and the repositories.
 import { useEffect, useState } from "react";

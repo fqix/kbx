@@ -100,7 +100,7 @@ export function AppToolbar(props: {
         >
           <SearchIcon className="size-3.5 shrink-0" />
           <span className="hidden max-w-[140px] truncate lg:inline">{t("shell.toolbar.commandPalette")}</span>
-          <kbd className="kbx-kbd">{PALETTE_SHORTCUT}</kbd>
+          <kbd className="theseus-kbd">{PALETTE_SHORTCUT}</kbd>
         </button>
 
         <UpdateButton mcp={props.mcp} onClick={props.onUpdates} />

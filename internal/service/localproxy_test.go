@@ -19,8 +19,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // TestLocalProxy runs a client built from the tool kubeconfig against a fake
@@ -156,7 +156,7 @@ func TestLocalTerminal(t *testing.T) {
 		mu.Lock()
 		got := out.String()
 		mu.Unlock()
-		if e.Code != 3 || !strings.Contains(got, ".kubeconfig") || !strings.Contains(got, "kbx: KUBECONFIG points at fake") {
+		if e.Code != 3 || !strings.Contains(got, ".kubeconfig") || !strings.Contains(got, "theseus: KUBECONFIG points at fake") {
 			t.Fatalf("end %+v, output:\n%s", e, got)
 		}
 	case <-time.After(20 * time.Second):

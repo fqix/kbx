@@ -1,4 +1,4 @@
-// Package policy decides whether kbx-mcp requests are allowed (design doc §9).
+// Package policy decides whether theseus-mcp requests are allowed (design doc §9).
 package policy
 
 import (
@@ -6,20 +6,20 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // DefaultTools are the tools exposed when no allowlist is set (all read-only).
 var DefaultTools = []string{
-	"kbx_list_connections", "kbx_api_resources", "kbx_get", "kbx_describe",
-	"kbx_events", "kbx_logs", "kbx_top", "kbx_explain", "kbx_helm_releases", "kbx_metrics",
+	"theseus_list_connections", "theseus_api_resources", "theseus_get", "theseus_describe",
+	"theseus_events", "theseus_logs", "theseus_top", "theseus_explain", "theseus_helm_releases", "theseus_metrics",
 }
 
 // WriteTools change the cluster. They are never enabled by default, and work
 // only on connections that are not read-only (see ConnectionReadOnly).
-var WriteTools = []string{"kbx_apply", "kbx_scale", "kbx_rollout_restart", "kbx_delete"}
+var WriteTools = []string{"theseus_apply", "theseus_scale", "theseus_rollout_restart", "theseus_delete"}
 
-// AllTools are all tools kbx-mcp knows.
+// AllTools are all tools theseus-mcp knows.
 var AllTools = append(slices.Clone(DefaultTools), WriteTools...)
 
 // DefaultClusterScoped are the cluster-scoped resources readable by default when namespaces are limited.
@@ -27,8 +27,8 @@ var DefaultClusterScoped = []string{"namespaces", "nodes", "storageclasses", "in
 
 // Error codes
 const (
-	CodeDenied   = "KBX_POLICY_DENIED"
-	CodeReadOnly = "KBX_READ_ONLY"
+	CodeDenied   = "THESEUS_POLICY_DENIED"
+	CodeReadOnly = "THESEUS_READ_ONLY"
 )
 
 // Error is returned when the policy denies a request.
@@ -61,10 +61,10 @@ func (r Resource) matches(names []string) bool {
 // Client names who a policy applies to, for the messages it produces.
 type Client struct {
 	Name     string // e.g. MCP
-	Settings string // the kbx settings page that changes the policy
+	Settings string // the Theseus settings page that changes the policy
 }
 
-// MCPClient is kbx-mcp's Client.
+// MCPClient is theseus-mcp's Client.
 var MCPClient = Client{Name: "MCP", Settings: "Settings > MCP access"}
 
 // Policy wraps an MCP permission config.
@@ -73,7 +73,7 @@ type Policy struct {
 	client Client
 }
 
-// New creates a Policy for kbx-mcp.
+// New creates a Policy for theseus-mcp.
 func New(p model.MCPPolicy) *Policy { return NewFor(p, MCPClient) }
 
 // NewFor creates a Policy for another client of the same tools.
@@ -114,7 +114,7 @@ func (p *Policy) ConnectionAllowed(id string) bool {
 // CheckConnection checks that the connection is exposed to MCP.
 func (p *Policy) CheckConnection(c *model.Connection) error {
 	if !p.ConnectionAllowed(c.ID) {
-		return denied("connection %s is not exposed to %s; enable it in kbx under %s", c.Name, p.client.Name, p.client.Settings)
+		return denied("connection %s is not exposed to %s; enable it in Theseus under %s", c.Name, p.client.Name, p.client.Settings)
 	}
 	return nil
 }

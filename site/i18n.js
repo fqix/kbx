@@ -1,9 +1,9 @@
-// Language switch for the kbx site. English is written in index.html; this file
+// Language switch for the Theseus site. English is written in index.html; this file
 // holds the other languages, keyed by the elements' data-i18n attributes.
 (function () {
   var zh = {
-    "meta.title": "kbx：跨堡垒机管理 Kubernetes，并为 AI agent 提供 MCP",
-    "meta.desc": "kbx 是一款 Kubernetes 桌面应用，可直连集群，也可经 SSH 主机访问；自带 MCP server，Claude Code、Codex、Cursor 等 AI agent 只能拿到你允许的权限。",
+    "meta.title": "Theseus：跨堡垒机管理 Kubernetes，并为 AI agent 提供 MCP",
+    "meta.desc": "Theseus 是一款 Kubernetes 桌面应用，可直连集群，也可经 SSH 主机访问；自带 MCP server，Claude Code、Codex、Cursor 等 AI agent 只能拿到你允许的权限。",
     "nav.remote": "远端集群",
     "nav.mcp": "AI agent",
     "nav.features": "功能",
@@ -11,15 +11,15 @@
     "nav.install": "安装",
     "hero.eyebrow": "Kubernetes 桌面应用 + MCP server",
     "hero.title": "堡垒机后面的集群，在一个窗口里管理。AI agent 也能用，权限由你定。",
-    "hero.lead": "kbx 可以直连集群，也可以经你已经在用的 SSH 主机访问，不用到处拷贝凭据。自带的 MCP server 让 Claude Code、Codex、Cursor 等 AI agent 查看同样的集群，默认只读。",
+    "hero.lead": "Theseus 可以直连集群，也可以经你已经在用的 SSH 主机访问，不用到处拷贝凭据。自带的 MCP server 让 Claude Code、Codex、Cursor 等 AI agent 查看同样的集群，默认只读。",
     "hero.download": "下载",
     "hero.github": "在 GitHub 上查看",
     "hero.platforms": "macOS（Apple 芯片和 Intel）· Windows · Linux",
-    "shot.overview.alt": "kbx 集群概览：节点、CPU 和内存与容量的对比、GPU，以及按状态统计的工作负载",
+    "shot.overview.alt": "Theseus 集群概览：节点、CPU 和内存与容量的对比、GPU，以及按状态统计的工作负载",
     "shot.overview.cap": "集群概览：实时用量、GPU、各状态的工作负载，往下是来自集群里 Prometheus 的曲线。",
     "remote.kicker": "远端集群",
     "remote.title": "只有堡垒机能访问的集群，用起来和本地一样。",
-    "remote.lead": "很多集群只能从跳板机访问。kbx 替你经过这台主机：用 SSH 端口转发；不允许转发时，用主机上的 <code>kubectl</code>。不在主机上安装任何东西，也不新开监听端口。",
+    "remote.lead": "很多集群只能从跳板机访问。Theseus 替你经过这台主机：用 SSH 端口转发；不允许转发时，用主机上的 <code>kubectl</code>。不在主机上安装任何东西，也不新开监听端口。",
     "remote.flow.ssh": "── 你的 ssh ──▶",
     "remote.flow.host": "~/.ssh/config 里的主机",
     "remote.flow.forward": "── 端口转发 ──▶",
@@ -34,9 +34,9 @@
     "remote.c2.2": "保存的凭据都经过加密，密钥放在系统钥匙串里。",
     "remote.c3.t": "走隧道，所有功能都能用",
     "remote.c3.1": "浏览、日志、Shell、文件传输、端口转发、Helm、监控指标。",
-    "remote.c3.2": "连你自己的 <code>kubectl</code>、<code>helm</code> 也行，在 kbx 打开的终端里直接用。",
+    "remote.c3.2": "连你自己的 <code>kubectl</code>、<code>helm</code> 也行，在 Theseus 打开的终端里直接用。",
     "mcp.title": "让 AI agent 帮你排查集群，能做多少由你决定。",
-    "mcp.lead": "kbx 自带 MCP server，支持 Claude Code、Codex、Cursor、VS Code、GitHub Copilot CLI、Gemini CLI、opencode、Qwen Code 和其他 MCP 客户端。它们使用你在 kbx 里保存的连接，包括经 SSH 主机访问的集群。",
+    "mcp.lead": "Theseus 自带 MCP server，支持 Claude Code、Codex、Cursor、VS Code、GitHub Copilot CLI、Gemini CLI、opencode、Qwen Code 和其他 MCP 客户端。它们使用你在 Theseus 里保存的连接，包括经 SSH 主机访问的集群。",
     "mcp.chat.q": "shop namespace 里的 checkout 为什么起不来？",
     "mcp.chat.a": "容器启动时报 “PAYMENTS_URL is not set” 后退出，而 Deployment 没有设置这个变量。把它加到容器的 env 里，Pod 就能正常启动。",
     "mcp.ctl.t": "能做什么由你决定",
@@ -63,7 +63,7 @@
     "safety.1.t": "应用本身",
     "safety.1.p": "编辑、删除、驱逐、Shell、调试容器、文件传输和端口转发全部禁用。",
     "safety.2.t": "你的终端",
-    "safety.2.p": "kbx 终端里的 <code>kubectl</code> 和 <code>helm</code> 同样只能读。",
+    "safety.2.p": "Theseus 终端里的 <code>kubectl</code> 和 <code>helm</code> 同样只能读。",
     "safety.3.t": "AI agent",
     "safety.3.p": "写工具在连接集群之前就拒绝。",
     "safety.note": "Kubernetes RBAC 仍是最后一道防线：对共享给 AI agent 的连接，请使用只读凭据的 kubeconfig。",
@@ -108,22 +108,22 @@
     "feat.more.t": "按你的习惯来",
     "feat.more.1": "命令面板（<code>⌘K</code> / <code>Ctrl+K</code>），kubeconfig 文件自动同步。",
     "feat.more.2": "八套配色主题，包括 Nord、Dracula、Solarized 和 Tokyo Night。",
-    "feat.more.3": "插件可以为你自己的资源添加面板、动作和命令，只拿到你批准的权限。<a href=\"https://github.com/fqix/kbx/blob/main/docs/plugins.md\">插件文档</a>",
+    "feat.more.3": "插件可以为你自己的资源添加面板、动作和命令，只拿到你批准的权限。<a href=\"https://github.com/fqix/theseus/blob/main/docs/plugins.md\">插件文档</a>",
     "shot.helm.alt": "Helm release 详情：状态、chart、来源和它安装的资源",
     "shot.helm.cap": "Helm release 从集群读取；修改通过本机的 helm 执行。",
     "cmp.kicker": "对比",
-    "cmp.title": "kbx 与 Lens、Freelens 的对比",
+    "cmp.title": "Theseus 与 Lens、Freelens 的对比",
     "cmp.lead": "三者都能浏览集群、看监控、管理 Helm、打开 Shell。区别在于怎么访问集群、怎么保护生产环境，以及 AI 工具怎么接入。",
     "cmp.r.ssh": "SSH 堡垒机后面的集群",
-    "cmp.kbx.ssh": "内置，沿用你的 ssh 配置",
+    "cmp.theseus.ssh": "内置，沿用你的 ssh 配置",
     "cmp.lens.ssh": "文档未提及（直连或 HTTP 代理）",
     "cmp.fl.ssh": "未内置（可设 HTTP / SOCKS 代理）",
     "cmp.r.ro": "生产连接只读",
-    "cmp.kbx.ro": "支持，应用、终端、MCP 三处都拦",
+    "cmp.theseus.ro": "支持，应用、终端、MCP 三处都拦",
     "cmp.lens.ro": "文档未提及；可用只读 RBAC 代替",
     "cmp.fl.ro": "未找到",
     "cmp.r.mcp": "面向 AI agent 的 MCP server",
-    "cmp.kbx.mcp": "自带；默认只读，只开放你打开的连接",
+    "cmp.theseus.mcp": "自带；默认只读，只开放你打开的连接",
     "cmp.lens.mcp": "付费版提供",
     "cmp.fl.mcp": "社区扩展",
     "cmp.r.acct": "需要注册账号",
@@ -131,11 +131,11 @@
     "cmp.no2": "不需要",
     "cmp.lens.acct": "需要 Lens ID",
     "cmp.r.ext": "扩展",
-    "cmp.kbx.ext": "插件，权限需你批准",
+    "cmp.theseus.ext": "插件，权限需你批准",
     "cmp.lens.ext": "付费版提供",
     "cmp.yes0": "支持",
     "cmp.r.prom": "Prometheus 曲线",
-    "cmp.kbx.prom": "自动发现集群里的 Prometheus",
+    "cmp.theseus.prom": "自动发现集群里的 Prometheus",
     "cmp.lens.prom": "自动发现，或安装 Lens Metrics",
     "cmp.fl.prom": "自动发现",
     "cmp.r.helm": "Helm release 查看与修改",
@@ -147,21 +147,21 @@
     "cmp.note": "依据各项目截至 2026 年 12 月的公开文档：<a href=\"https://lenshq.io/pricing\">Lens 价格</a>、<a href=\"https://docs.lenshq.io/faq/technical-faq/\">Lens 技术 FAQ</a>、<a href=\"https://docs.lenshq.io/k8slens/premium-features/\">Lens 付费功能</a>、<a href=\"https://github.com/freelensapp/freelens\">Freelens</a>。“文档未提及”表示我们没有找到相关说明，不代表做不到。Lens 是 Mirantis 的商标；Freelens 归其作者所有。",
     "inst.kicker": "安装",
     "inst.title": "开始使用",
-    "inst.1.t": "安装 kbx",
+    "inst.1.t": "安装 Theseus",
     "inst.1.p": "一条命令安装最新版本，下载后会按发布的校验和核对。",
     "inst.1.ps": "Windows 上在 PowerShell 里运行：",
-    "inst.1.manual": "也可以到<a href=\"https://github.com/fqix/kbx/releases\">发布页</a>下载安装包：",
-    "inst.1.mac": "<b>macOS：</b>打开 <code>.dmg</code>（Apple 芯片选 <code>arm64</code>，Intel 选 <code>amd64</code>），把 kbx 拖进「应用程序」。如果首次打开被拦截，到「系统设置 → 隐私与安全性 → 仍要打开」放行。",
+    "inst.1.manual": "也可以到<a href=\"https://github.com/fqix/theseus/releases\">发布页</a>下载安装包：",
+    "inst.1.mac": "<b>macOS：</b>打开 <code>.dmg</code>（Apple 芯片选 <code>arm64</code>，Intel 选 <code>amd64</code>），把 Theseus 拖进「应用程序」。如果首次打开被拦截，到「系统设置 → 隐私与安全性 → 仍要打开」放行。",
     "inst.1.win": "<b>Windows：</b>运行对应架构（amd64 或 arm64）的 <code>-setup.exe</code> 安装包，按当前用户安装，不需要管理员权限。",
     "inst.1.linux": "<b>Linux：</b>安装 <code>.deb</code> 或 <code>.rpm</code>（amd64 或 arm64），也可以解压 <code>.tar.gz</code>。装好的包用 apt 或 dnf 升级。",
     "inst.2.t": "添加集群",
     "inst.2.p": "导入 kubeconfig、自动同步 kubeconfig 文件，或者添加一个经 SSH 主机访问的连接。",
     "inst.3.t": "接入 AI agent（可选）",
-    "inst.3.p": "在 kbx 里打开「Settings → About → Install kbx-mcp」，然后注册到你用的 agent。Windows 上请在 kbx 里复制命令，因为需要完整路径：",
+    "inst.3.p": "在 Theseus 里打开「Settings → About → Install theseus-mcp」，然后注册到你用的 agent。Windows 上请在 Theseus 里复制命令，因为需要完整路径：",
     "inst.3.others": "VS Code、Cursor、其他",
-    "inst.3.copy": "在 kbx 里复制命令或 JSON 配置",
+    "inst.3.copy": "在 Theseus 里复制命令或 JSON 配置",
     "inst.3.p2": "再到「Settings → MCP access」打开允许它使用的连接。默认一个都不共享。",
-    "foot.built": "kbx。基于 Go、client-go、Wails 和 React 构建。",
+    "foot.built": "Theseus。基于 Go、client-go、Wails 和 React 构建。",
     "foot.releases": "版本发布",
     "foot.design": "设计文档"
   };
@@ -188,7 +188,7 @@
   function initial() {
     var q = new URLSearchParams(location.search).get("lang");
     if (q && dicts[q]) return q;
-    try { var s = localStorage.getItem("kbx-lang"); if (s && dicts[s]) return s; } catch (e) {}
+    try { var s = localStorage.getItem("theseus-lang"); if (s && dicts[s]) return s; } catch (e) {}
     var langs = navigator.languages || [navigator.language || ""];
     return /^zh\b/i.test(langs[0] || "") ? "zh" : "en";
   }
@@ -198,7 +198,7 @@
   btn.addEventListener("click", function () {
     var next = current === "zh" ? "en" : "zh";
     apply(next);
-    try { localStorage.setItem("kbx-lang", next); } catch (e) {}
+    try { localStorage.setItem("theseus-lang", next); } catch (e) {}
   });
   var first = initial();
   if (first !== "en") apply(first);

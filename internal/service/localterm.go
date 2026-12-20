@@ -16,7 +16,7 @@ import (
 )
 
 // StartLocalTerminal opens a shell on this computer whose KUBECONFIG points
-// at the connection through kbx's local proxy, so kubectl, helm and other
+// at the connection through Theseus's local proxy, so kubectl, helm and other
 // tools work on it without credentials on disk. Its output arrives as
 // EventTerm events, like StartExec; ExecInput, ExecResize and StopStream
 // drive it.
@@ -44,7 +44,7 @@ func (s *BrowseService) StartLocalTerminal(ctx context.Context, streamID, connID
 	shell, args := localShell()
 	cmd := pty.CommandContext(st.ctx, shell, args...)
 	cmd.Dir = s.core.opts.Home
-	cmd.Env = append(os.Environ(), "KUBECONFIG="+kc, "KBX_CONNECTION="+c.Name, "TERM=xterm-256color", "TERM_PROGRAM=kbx")
+	cmd.Env = append(os.Environ(), "KUBECONFIG="+kc, "THESEUS_CONNECTION="+c.Name, "TERM=xterm-256color", "TERM_PROGRAM=theseus")
 	if cols > 0 && rows > 0 {
 		_ = pty.Resize(cols, rows)
 	}
@@ -62,7 +62,7 @@ func (s *BrowseService) StartLocalTerminal(ctx context.Context, streamID, connID
 	out := &termOutput{emit: func(data []byte) {
 		s.core.opts.Emit(EventTerm, TermEvent{Stream: streamID, Data: base64.StdEncoding.EncodeToString(data)})
 	}}
-	note := fmt.Sprintf("\x1b[90mkbx: KUBECONFIG points at %s through kbx's local proxy", c.Name)
+	note := fmt.Sprintf("\x1b[90mtheseus: KUBECONFIG points at %s through Theseus's local proxy", c.Name)
 	if c.Production {
 		note += " (production: read-only)"
 	} else if c.ReadOnly() {

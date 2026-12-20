@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // Progress receives messages while ssh connects.
@@ -19,7 +19,7 @@ type Progress func(step string)
 // SSHLauncher runs the system ssh, reusing ProxyJump, ProxyCommand, ControlMaster and the rest of ~/.ssh/config.
 type SSHLauncher struct {
 	Target      model.SSHTarget
-	Interactive bool     // false: ssh fails instead of asking (kbx-mcp)
+	Interactive bool     // false: ssh fails instead of asking (theseus-mcp)
 	Binary      string   // default "ssh"
 	Env         []string // extra environment, e.g. SSH_ASKPASS from the GUI
 }

@@ -1,9 +1,9 @@
-; kbx installer for Windows, built by scripts/package-windows.sh.
-; Installs for the current user under %LOCALAPPDATA%\Programs\kbx: no
+; Theseus installer for Windows, built by scripts/package-windows.sh.
+; Installs for the current user under %LOCALAPPDATA%\Programs\theseus: no
 ; administrator rights, and the folder stays writable for in-app updates.
 ;
 ; Defines (makensis -D...): VERSION, VIVERSION (a.b.c.d), ARCH (amd64|arm64),
-; SRC (folder with kbx.exe and kbx-mcp.exe), OUTFILE, and optionally ICON.
+; SRC (folder with theseus.exe and theseus-mcp.exe), OUTFILE, and optionally ICON.
 
 Unicode true
 !include "MUI2.nsh"
@@ -11,12 +11,12 @@ Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
 
-!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\kbx"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\theseus"
 
-Name "KBX"
+Name "Theseus"
 OutFile "${OUTFILE}"
 RequestExecutionLevel user
-InstallDir "$LOCALAPPDATA\Programs\kbx"
+InstallDir "$LOCALAPPDATA\Programs\theseus"
 InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 SetCompressor /SOLID lzma
 !ifdef ICON
@@ -25,13 +25,13 @@ SetCompressor /SOLID lzma
 !endif
 
 VIProductVersion "${VIVERSION}"
-VIAddVersionKey "ProductName" "KBX"
+VIAddVersionKey "ProductName" "Theseus"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "FileDescription" "KBX installer"
-VIAddVersionKey "LegalCopyright" "kbx authors"
+VIAddVersionKey "FileDescription" "Theseus installer"
+VIAddVersionKey "LegalCopyright" "Theseus authors"
 
-!define MUI_FINISHPAGE_RUN "$INSTDIR\kbx.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\theseus.exe"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -43,16 +43,16 @@ VIAddVersionKey "LegalCopyright" "kbx authors"
 LangString WrongArch ${LANG_ENGLISH} "This installer is for Windows on ARM. Download the amd64 installer for this computer."
 LangString WrongArch ${LANG_SIMPCHINESE} "这个安装包只适用于 ARM 版 Windows，请下载 amd64 版安装包。"
 
-LangString Running ${LANG_ENGLISH} "KBX is running. Quit it from its icon in the notification area, then click Retry."
-LangString Running ${LANG_SIMPCHINESE} "KBX 正在运行。请从通知区域的 KBX 图标退出，然后点击“重试”。"
+LangString Running ${LANG_ENGLISH} "Theseus is running. Quit it from its icon in the notification area, then click Retry."
+LangString Running ${LANG_SIMPCHINESE} "Theseus 正在运行。请从通知区域的 Theseus 图标退出，然后点击“重试”。"
 
-; Closing the kbx window only hides it, so kbx may well be running. Windows
+; Closing the Theseus window only hides it, so Theseus may well be running. Windows
 ; refuses to open the file of a running program for writing.
 !macro WaitForExit
-  ${If} ${FileExists} "$INSTDIR\kbx.exe"
+  ${If} ${FileExists} "$INSTDIR\theseus.exe"
     ${Do}
       ClearErrors
-      FileOpen $0 "$INSTDIR\kbx.exe" a
+      FileOpen $0 "$INSTDIR\theseus.exe" a
       ${IfNot} ${Errors}
         FileClose $0
         ${ExitDo}
@@ -72,21 +72,21 @@ Function .onInit
   !endif
 FunctionEnd
 
-Section "KBX"
+Section "Theseus"
   !insertmacro WaitForExit
   SetOutPath "$INSTDIR"
-  File "${SRC}\kbx.exe"
-  File "${SRC}\kbx-mcp.exe"
+  File "${SRC}\theseus.exe"
+  File "${SRC}\theseus-mcp.exe"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  ; Windows ignores case: overwriting an older kbx.lnk would keep its name
-  Delete "$SMPROGRAMS\KBX.lnk"
-  CreateShortcut "$SMPROGRAMS\KBX.lnk" "$INSTDIR\kbx.exe"
+  ; Windows ignores case: overwriting an older theseus.lnk would keep its name
+  Delete "$SMPROGRAMS\Theseus.lnk"
+  CreateShortcut "$SMPROGRAMS\Theseus.lnk" "$INSTDIR\theseus.exe"
 
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "KBX"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "Theseus"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "kbx"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\kbx.exe"
+  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "theseus"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\theseus.exe"
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
@@ -96,14 +96,14 @@ Section "KBX"
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
 SectionEnd
 
-; Settings and connections live in kbx's data folder, not here: uninstalling
-; keeps them, like the kbx-mcp copy installed under ~/.kbx.
+; Settings and connections live in Theseus's data folder, not here: uninstalling
+; keeps them, like the theseus-mcp copy installed under ~/.theseus.
 Section "Uninstall"
   !insertmacro WaitForExit
-  Delete "$INSTDIR\kbx.exe"
-  Delete "$INSTDIR\kbx-mcp.exe"
+  Delete "$INSTDIR\theseus.exe"
+  Delete "$INSTDIR\theseus-mcp.exe"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
-  Delete "$SMPROGRAMS\KBX.lnk"
+  Delete "$SMPROGRAMS\Theseus.lnk"
   DeleteRegKey HKCU "${UNINST_KEY}"
 SectionEnd

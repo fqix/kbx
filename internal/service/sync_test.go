@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/store"
 )
 
 const syncKubeconfig = `apiVersion: v1

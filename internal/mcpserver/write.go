@@ -7,11 +7,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/sanitize"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/sanitize"
 )
 
-const fieldManager = "kbx-mcp"
+const fieldManager = "theseus-mcp"
 
 func registerWriteTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 	tool := func(name, title, desc string, destructive, idempotent bool) *mcp.Tool {
@@ -19,26 +19,26 @@ func registerWriteTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 			DestructiveHint: &destructive, IdempotentHint: idempotent,
 		}}
 	}
-	const rules = " Works only on connections that are not read-only (READ-ONLY = no in kbx_list_connections) and within their namespace limits. " +
+	const rules = " Works only on connections that are not read-only (READ-ONLY = no in theseus_list_connections) and within their namespace limits. " +
 		"Set dry_run to preview: the server validates the change and nothing is stored."
-	if enabled["kbx_apply"] {
-		mcp.AddTool(srv, tool("kbx_apply", "Apply manifests",
+	if enabled["theseus_apply"] {
+		mcp.AddTool(srv, tool("theseus_apply", "Apply manifests",
 			"Create or update objects from a YAML or JSON manifest (several documents allowed) with server-side apply, like `kubectl apply --server-side`. "+
 				"Returns what changed per object with a diff (Secret values masked). Objects without a namespace go to `namespace` or the connection's default."+rules,
 			true, true), s.apply)
 	}
-	if enabled["kbx_scale"] {
-		mcp.AddTool(srv, tool("kbx_scale", "Scale",
+	if enabled["theseus_scale"] {
+		mcp.AddTool(srv, tool("theseus_scale", "Scale",
 			"Set the replicas of a Deployment, StatefulSet, ReplicaSet or any resource with a scale subresource."+rules,
 			false, true), s.scale)
 	}
-	if enabled["kbx_rollout_restart"] {
-		mcp.AddTool(srv, tool("kbx_rollout_restart", "Rollout restart",
+	if enabled["theseus_rollout_restart"] {
+		mcp.AddTool(srv, tool("theseus_rollout_restart", "Rollout restart",
 			"Restart the pods of a Deployment, StatefulSet or DaemonSet with a rolling update, like `kubectl rollout restart`."+rules,
 			false, false), s.restart)
 	}
-	if enabled["kbx_delete"] {
-		mcp.AddTool(srv, tool("kbx_delete", "Delete",
+	if enabled["theseus_delete"] {
+		mcp.AddTool(srv, tool("theseus_delete", "Delete",
 			"Delete one object by name; dependents (e.g. a Deployment's pods) are removed in the background."+rules,
 			true, true), s.delete)
 	}
@@ -80,10 +80,10 @@ func renderChanges(changes []kube.Change) string {
 	return sanitize.Truncate(b.String(), "apply fewer objects at a time")
 }
 
-// ---- kbx_apply
+// ---- theseus_apply
 
 type applyInput struct {
-	Connection     string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection     string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Manifest       string `json:"manifest" jsonschema:"YAML or JSON; several YAML documents separated by ---"`
 	Namespace      string `json:"namespace,omitempty" jsonschema:"namespace for objects that do not set one; default the connection's default namespace"`
 	DryRun         bool   `json:"dry_run,omitempty" jsonschema:"validate and show the diff without storing anything"`
@@ -92,7 +92,7 @@ type applyInput struct {
 }
 
 func (s *Server) apply(ctx context.Context, _ *mcp.CallToolRequest, in applyInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_apply", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_apply", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}
@@ -115,10 +115,10 @@ func (s *Server) apply(ctx context.Context, _ *mcp.CallToolRequest, in applyInpu
 	return text(renderChanges(changes))
 }
 
-// ---- kbx_scale
+// ---- theseus_scale
 
 type scaleInput struct {
-	Connection  string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection  string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Resource    string `json:"resource,omitempty" jsonschema:"resource type, default deployments"`
 	Name        string `json:"name" jsonschema:"object name"`
 	Namespace   string `json:"namespace,omitempty" jsonschema:"namespace; empty means the connection's default namespace"`
@@ -134,7 +134,7 @@ func (s *Server) scale(ctx context.Context, _ *mcp.CallToolRequest, in scaleInpu
 	if in.Resource == "" {
 		in.Resource = "deployments"
 	}
-	c, r, ns, cancel, err := s.beginObject(ctx, "kbx_scale", in.Connection, in.Resource, in.Name, in.Namespace, in.TimeoutSecs)
+	c, r, ns, cancel, err := s.beginObject(ctx, "theseus_scale", in.Connection, in.Resource, in.Name, in.Namespace, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}
@@ -146,10 +146,10 @@ func (s *Server) scale(ctx context.Context, _ *mcp.CallToolRequest, in scaleInpu
 	return text(renderChanges([]kube.Change{ch}))
 }
 
-// ---- kbx_rollout_restart
+// ---- theseus_rollout_restart
 
 type objectInput struct {
-	Connection  string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection  string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Resource    string `json:"resource" jsonschema:"resource type, e.g. deployments"`
 	Name        string `json:"name" jsonschema:"object name"`
 	Namespace   string `json:"namespace,omitempty" jsonschema:"namespace; empty means the connection's default namespace"`
@@ -158,7 +158,7 @@ type objectInput struct {
 }
 
 func (s *Server) restart(ctx context.Context, _ *mcp.CallToolRequest, in objectInput) (*mcp.CallToolResult, any, error) {
-	c, r, ns, cancel, err := s.beginObject(ctx, "kbx_rollout_restart", in.Connection, in.Resource, in.Name, in.Namespace, in.TimeoutSecs)
+	c, r, ns, cancel, err := s.beginObject(ctx, "theseus_rollout_restart", in.Connection, in.Resource, in.Name, in.Namespace, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}
@@ -170,10 +170,10 @@ func (s *Server) restart(ctx context.Context, _ *mcp.CallToolRequest, in objectI
 	return text(renderChanges([]kube.Change{ch}))
 }
 
-// ---- kbx_delete
+// ---- theseus_delete
 
 func (s *Server) delete(ctx context.Context, _ *mcp.CallToolRequest, in objectInput) (*mcp.CallToolResult, any, error) {
-	c, r, ns, cancel, err := s.beginObject(ctx, "kbx_delete", in.Connection, in.Resource, in.Name, in.Namespace, in.TimeoutSecs)
+	c, r, ns, cancel, err := s.beginObject(ctx, "theseus_delete", in.Connection, in.Resource, in.Name, in.Namespace, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}

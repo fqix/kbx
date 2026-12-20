@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-// maxFileSize bounds one downloaded file; kbx-mcp is tens of megabytes.
+// maxFileSize bounds one downloaded file; theseus-mcp is tens of megabytes.
 const maxFileSize = 512 << 20
 
 // InstallFiles downloads files into dir (the executable's directory), checks

@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // DefaultAnthropicModel is used when no model is set for the Anthropic API.

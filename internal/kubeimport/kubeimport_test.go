@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/secret"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/secret"
+	"github.com/fqix/theseus/internal/store"
 )
 
 const kubeconfig = `apiVersion: v1

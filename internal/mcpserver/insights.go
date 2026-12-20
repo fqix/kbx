@@ -10,30 +10,30 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/fqix/kbx/internal/helm"
-	"github.com/fqix/kbx/internal/kube"
-	"github.com/fqix/kbx/internal/policy"
-	"github.com/fqix/kbx/internal/prom"
+	"github.com/fqix/theseus/internal/helm"
+	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/prom"
 )
 
 func registerInsightTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 	ro := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
-	if enabled["kbx_helm_releases"] {
-		mcp.AddTool(srv, &mcp.Tool{Name: "kbx_helm_releases", Title: "Helm releases", Annotations: ro, Description: "List Helm releases (latest revision of each: chart, version, status, last update), or with `name` show one release: " +
+	if enabled["theseus_helm_releases"] {
+		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_helm_releases", Title: "Helm releases", Annotations: ro, Description: "List Helm releases (latest revision of each: chart, version, status, last update), or with `name` show one release: " +
 			"its history and the objects it installed; its values and notes only on connections that show Secret values. Read from Helm's release records, which are Secrets, so the connection must be allowed to read secrets."},
 			s.helmReleases)
 	}
-	if enabled["kbx_metrics"] {
-		mcp.AddTool(srv, &mcp.Tool{Name: "kbx_metrics", Title: "Metrics history", Annotations: ro, Description: "CPU, memory and network history from the cluster's Prometheus (found automatically, or as set on the connection) " +
-			"for a pod, a namespace, a node or the whole cluster: for each, the latest value and the minimum, average and maximum over the range (default 60 minutes). For current usage only, kbx_top is enough."},
+	if enabled["theseus_metrics"] {
+		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_metrics", Title: "Metrics history", Annotations: ro, Description: "CPU, memory and network history from the cluster's Prometheus (found automatically, or as set on the connection) " +
+			"for a pod, a namespace, a node or the whole cluster: for each, the latest value and the minimum, average and maximum over the range (default 60 minutes). For current usage only, theseus_top is enough."},
 			s.metrics)
 	}
 }
 
-// ---- kbx_helm_releases
+// ---- theseus_helm_releases
 
 type helmInput struct {
-	Connection    string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection    string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Namespace     string `json:"namespace,omitempty" jsonschema:"namespace; default the connection's default namespace"`
 	AllNamespaces bool   `json:"all_namespaces,omitempty" jsonschema:"list releases in all namespaces"`
 	Name          string `json:"name,omitempty" jsonschema:"a release to show in detail"`
@@ -42,7 +42,7 @@ type helmInput struct {
 }
 
 func (s *Server) helmReleases(ctx context.Context, _ *mcp.CallToolRequest, in helmInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_helm_releases", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_helm_releases", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}
@@ -96,15 +96,15 @@ func (s *Server) helmReleases(ctx context.Context, _ *mcp.CallToolRequest, in he
 			b.WriteString("\nNotes:\n" + d.Notes + "\n")
 		}
 	} else {
-		fmt.Fprintf(&b, "\nValues and notes are not shown: they may hold secrets, and this connection does not show Secret values (kbx %s).\n", c.pol.Client().Settings)
+		fmt.Fprintf(&b, "\nValues and notes are not shown: they may hold secrets, and this connection does not show Secret values (Theseus %s).\n", c.pol.Client().Settings)
 	}
 	return text(b.String())
 }
 
-// ---- kbx_metrics
+// ---- theseus_metrics
 
 type metricsInput struct {
-	Connection  string `json:"connection" jsonschema:"connection name from kbx_list_connections"`
+	Connection  string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	Kind        string `json:"kind" jsonschema:"pod, namespace, node or cluster"`
 	Namespace   string `json:"namespace,omitempty" jsonschema:"for pod and namespace; default the connection's default namespace"`
 	Name        string `json:"name,omitempty" jsonschema:"the pod or node"`
@@ -120,7 +120,7 @@ var seriesUnits = map[string]func(float64) string{
 }
 
 func (s *Server) metrics(ctx context.Context, _ *mcp.CallToolRequest, in metricsInput) (*mcp.CallToolResult, any, error) {
-	c, cancel, err := s.begin(ctx, "kbx_metrics", in.Connection, in.TimeoutSecs)
+	c, cancel, err := s.begin(ctx, "theseus_metrics", in.Connection, in.TimeoutSecs)
 	if err != nil {
 		return fail(err)
 	}

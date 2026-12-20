@@ -1,26 +1,26 @@
 <div align="center">
 
-<img src="build/icon/appicon.svg" width="96" alt="kbx 图标">
+<img src="build/icon/appicon.svg" width="96" alt="Theseus 图标">
 
-# kbx
+# Theseus
 
 **管理 Kubernetes 集群的桌面应用，可访问 SSH 堡垒机后面的集群；自带 MCP server，AI agent 只能拿到你允许的权限。**
 
-[![CI](https://github.com/fqix/kbx/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/kbx/actions/workflows/ci.yml)
+[![CI](https://github.com/fqix/theseus/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/theseus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Go version](https://img.shields.io/github/go-mod/go-version/fqix/kbx)](go.mod)
+[![Go version](https://img.shields.io/github/go-mod/go-version/fqix/theseus)](go.mod)
 ![平台](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 
-[English](README.md) | 简体中文 | [网站](https://fqix.github.io/kbx/?lang=zh)
+[English](README.md) | 简体中文 | [网站](https://fqix.github.io/theseus/?lang=zh)
 
-<img src="site/img/overview.png" width="900" alt="kbx 集群概览：节点、CPU 和内存与容量的对比、GPU，以及按状态统计的工作负载">
+<img src="site/img/overview.png" width="900" alt="Theseus 集群概览：节点、CPU 和内存与容量的对比、GPU，以及按状态统计的工作负载">
 
 </div>
 
-## 为什么用 kbx
+## 为什么用 Theseus
 
-- **能访问只有堡垒机才能到达的集群。** kbx 经过你已经在用的 SSH 主机，不用在上面安装任何东西，也不新开监听端口。
-- **连生产环境也放心。** 连接标为生产后，在所有地方都是只读的：应用界面、kbx 的终端，以及 AI agent。
+- **能访问只有堡垒机才能到达的集群。** Theseus 经过你已经在用的 SSH 主机，不用在上面安装任何东西，也不新开监听端口。
+- **连生产环境也放心。** 连接标为生产后，在所有地方都是只读的：应用界面、Theseus 的终端，以及 AI agent。
 - **AI agent 能做什么由你定。** Claude Code、Codex、Copilot 等 MCP 客户端只能看到你开放的连接；除非你打开写工具，否则只读。
 - **在应用里直接问集群的问题。** AI 对话可以用你本机已有的 Claude Code、Codex、Antigravity CLI 或 opencode，也可以用 Anthropic API key 或自建的 OpenAI 兼容模型。它只能看到你开放给它的连接，默认是只读的计划模式；切到执行模式后，每次修改都会先给你看预览，确认了才执行。可以同时进行多个对话，也可以添加文件和截图。
 
@@ -50,58 +50,58 @@
 | **Helm release** | **AI agent 的访问权限** |
 | ![Helm release 详情：状态、chart、来源和它安装的资源](site/img/helm.png) | ![MCP 访问设置：只读模式，以及每个连接的开关](site/img/mcp.png) |
 
-与 Lens、Freelens 的对比见[网站](https://fqix.github.io/kbx/?lang=zh#compare)。
+与 Lens、Freelens 的对比见[网站](https://fqix.github.io/theseus/?lang=zh#compare)。
 
 ## 安装
 
 一条命令安装最新版本：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/fqix/theseus/main/scripts/install.sh | sh
 ```
 
 Windows 上在 PowerShell 里运行：
 
 ```powershell
-irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/fqix/theseus/main/scripts/install.ps1 | iex
 ```
 
-脚本先按发布的 `SHA256SUMS` 核对下载的文件，再安装：macOS 把 `KBX.app` 装进 `/Applications`；Linux 用 apt、dnf、yum 或 zypper 安装 `.deb` 或 `.rpm`（会要求 sudo），都没有时把 `.tar.gz` 解压到 `~/.local/share/kbx` 并链接为 `~/.local/bin/kbx`；Windows 运行安装包，按当前用户安装。要装指定版本，设置 `KBX_INSTALL_VERSION`，例如 `curl -fsSL … | KBX_INSTALL_VERSION=v1.0.0 sh`；其他选项见 [`scripts/install.sh`](scripts/install.sh) 和 [`scripts/install.ps1`](scripts/install.ps1) 开头的说明。
+脚本先按发布的 `SHA256SUMS` 核对下载的文件，再安装：macOS 把 `Theseus.app` 装进 `/Applications`；Linux 用 apt、dnf、yum 或 zypper 安装 `.deb` 或 `.rpm`（会要求 sudo），都没有时把 `.tar.gz` 解压到 `~/.local/share/theseus` 并链接为 `~/.local/bin/theseus-desktop`；Windows 运行安装包，按当前用户安装。要装指定版本，设置 `THESEUS_INSTALL_VERSION`，例如 `curl -fsSL … | THESEUS_INSTALL_VERSION=v1.0.0 sh`；其他选项见 [`scripts/install.sh`](scripts/install.sh) 和 [`scripts/install.ps1`](scripts/install.ps1) 开头的说明。
 
-也可以到[发布页](https://github.com/fqix/kbx/releases)下载安装包：
+也可以到[发布页](https://github.com/fqix/theseus/releases)下载安装包：
 
 | 平台 | 文件 | 方法 |
 |---|---|---|
-| macOS（Apple 芯片、Intel） | `kbx-<version>-macos-<arch>.dmg` | Apple 芯片（M1 及以后）选 `arm64`，Intel 选 `amd64`；打开后把 kbx 拖进「应用程序」 |
-| Windows（amd64、arm64） | `kbx-<version>-windows-<arch>-setup.exe` | 直接运行；按当前用户安装，不需要管理员权限。也可以解压 `.zip` |
-| Debian、Ubuntu（amd64、arm64） | `kbx-<version>-linux-<arch>.deb` | `sudo apt install ./kbx-….deb` |
-| Fedora 等（amd64、arm64） | `kbx-<version>-linux-<arch>.rpm` | `sudo dnf install ./kbx-….rpm` |
-| 其他 Linux（amd64、arm64） | `kbx-<version>-linux-<arch>.tar.gz` | 解压后运行 `kbx`；需要 GTK 4 和 WebKitGTK 6.0 |
+| macOS（Apple 芯片、Intel） | `theseus-<version>-macos-<arch>.dmg` | Apple 芯片（M1 及以后）选 `arm64`，Intel 选 `amd64`；打开后把 Theseus 拖进「应用程序」 |
+| Windows（amd64、arm64） | `theseus-<version>-windows-<arch>-setup.exe` | 直接运行；按当前用户安装，不需要管理员权限。也可以解压 `.zip` |
+| Debian、Ubuntu（amd64、arm64） | `theseus-<version>-linux-<arch>.deb` | `sudo apt install ./theseus-….deb` |
+| Fedora 等（amd64、arm64） | `theseus-<version>-linux-<arch>.rpm` | `sudo dnf install ./theseus-….rpm` |
+| 其他 Linux（amd64、arm64） | `theseus-<version>-linux-<arch>.tar.gz` | 解压后运行 `theseus`；需要 GTK 4 和 WebKitGTK 6.0 |
 
 - **macOS** 会拦截下载的、没有 Developer ID 签名的构建首次打开：到「系统设置 → 隐私与安全性 → 仍要打开」放行。用安装脚本安装不需要这一步。
 - **Windows** 的安装包还没有代码签名，运行下载的安装包时可能弹出「Windows 已保护你的电脑」（SmartScreen）：点「更多信息 → 仍要运行」。Windows 11 开启了「智能应用控制」时，可能会直接阻止运行。
-- **更新**：kbx 每天检查一次，经你确认后更新自身；deb 和 rpm 包则用包管理器更新。
+- **更新**：Theseus 每天检查一次，经你确认后更新自身；deb 和 rpm 包则用包管理器更新。
 
 ## 快速开始
 
 1. 点 **Import kubeconfig**（导入 kubeconfig）选择要用的 context；也可以点 **New Connection**（新建连接）粘贴 kubeconfig，需要时选择经 SSH 主机访问，或者使用 SSH 主机上的 `kubectl`。
 2. 在侧栏展开连接，开始浏览集群。按 <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> 可以跳到任何地方。
-3. 在连接设置里把生产集群标为 **Production**（生产），这样就无法从 kbx 修改它。
+3. 在连接设置里把生产集群标为 **Production**（生产），这样就无法从 Theseus 修改它。
 
 ## 接入 AI agent
 
-1. 在 kbx 里打开 **Settings → About → Install kbx-mcp**，它会把 `kbx-mcp` 复制到 `~/.kbx/bin`。
+1. 在 Theseus 里打开 **Settings → About → Install theseus-mcp**，它会把 `theseus-mcp` 复制到 `~/.theseus/bin`。
 2. 注册到你用的 agent：
 
-   | Agent | 注册 kbx-mcp |
+   | Agent | 注册 theseus-mcp |
    |---|---|
-   | Claude Code | `claude mcp add --scope user kbx -- ~/.kbx/bin/kbx-mcp` |
-   | Codex | `codex mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-   | GitHub Copilot CLI | `copilot mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-   | Gemini CLI | `gemini mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
-   | opencode | `opencode mcp add kbx -- ~/.kbx/bin/kbx-mcp` |
-   | Qwen Code | `qwen mcp add --scope user kbx ~/.kbx/bin/kbx-mcp` |
-   | VS Code、Cursor、其他 | 在 kbx 里复制命令或 JSON 配置，里面是完整路径 |
+   | Claude Code | `claude mcp add --scope user theseus -- ~/.theseus/bin/theseus-mcp` |
+   | Codex | `codex mcp add theseus -- ~/.theseus/bin/theseus-mcp` |
+   | GitHub Copilot CLI | `copilot mcp add theseus -- ~/.theseus/bin/theseus-mcp` |
+   | Gemini CLI | `gemini mcp add --scope user theseus ~/.theseus/bin/theseus-mcp` |
+   | opencode | `opencode mcp add theseus -- ~/.theseus/bin/theseus-mcp` |
+   | Qwen Code | `qwen mcp add --scope user theseus ~/.theseus/bin/theseus-mcp` |
+   | VS Code、Cursor、其他 | 在 Theseus 里复制命令或 JSON 配置，里面是完整路径 |
 
 3. 在 **Settings → MCP access** 里打开允许它使用的连接；默认一个都不开放。
 
@@ -112,8 +112,8 @@ irm https://raw.githubusercontent.com/fqix/kbx/main/scripts/install.ps1 | iex
 ```mermaid
 flowchart LR
   subgraph local["你的电脑"]
-    gui["kbx"]
-    ai["AI agent"] --> mcp["kbx-mcp"]
+    gui["theseus"]
+    ai["AI agent"] --> mcp["theseus-mcp"]
   end
   subgraph remote["SSH 主机"]
     fwd["端口转发"]
@@ -128,7 +128,7 @@ flowchart LR
 
 | 模式 | 路径 | 凭据 |
 |---|---|---|
-| `direct` | kbx 直接访问 API server，也可以经 SOCKS5 或 HTTP 代理 | 从 kubeconfig 导入 |
+| `direct` | Theseus 直接访问 API server，也可以经 SOCKS5 或 HTTP 代理 | 从 kubeconfig 导入 |
 | `ssh-tunnel` | 经 SSH 主机的端口转发，把它当跳板机 | 从 kubeconfig 导入 |
 | `ssh-kubectl` | 在 SSH 主机上执行 `kubectl get`；只读，适合不支持端口转发的堡垒机 | 留在主机的 kubeconfig 里，或者使用你粘贴的 kubeconfig |
 
@@ -136,18 +136,18 @@ flowchart LR
 
 `ssh-kubectl` 只要求主机上有 `kubectl`。你粘贴的 kubeconfig 每次经 `ssh` 交给它，不会在主机上写文件，但主机的管理员有能力读到；不支持 exec 插件。每个请求都是一次单独的 `ssh` 会话，所以更慢，大列表也会整个读取；已有 `ControlMaster` 时不用每次登录。
 
-每个连接还可以设置**连接命令**：kbx 或 `kbx-mcp` 连接前在本机执行，登录过期时会再次执行，例如 `tsh status || tsh login`；以及**断开命令**：在应用里断开连接时执行。连接命令失败后一分钟内不会再次执行，以免锁定你的账号。
+每个连接还可以设置**连接命令**：Theseus 或 `theseus-mcp` 连接前在本机执行，登录过期时会再次执行，例如 `tsh status || tsh login`；以及**断开命令**：在应用里断开连接时执行。连接命令失败后一分钟内不会再次执行，以免锁定你的账号。
 
 ## 安全模型
 
-- **凭据**加密保存，密钥放在系统钥匙串里。kbx 终端里的 `kubectl` 和 `helm` 只拿到一个随机 token，用来访问 `127.0.0.1` 上的代理。
+- **凭据**加密保存，密钥放在系统钥匙串里。Theseus 终端里的 `kubectl` 和 `helm` 只拿到一个随机 token，用来访问 `127.0.0.1` 上的代理。
 - **生产连接**拒绝一切修改、Shell、端口转发和文件传输，不论从哪条路径进来。
 - **连接命令和断开命令**以你的身份执行，只能在应用里设置，MCP 客户端看不到。它们以明文保存，所以不要在里面写密码。
 - **MCP** 默认不开放任何连接，且只读。Secret 的值始终打码。
 - **AI 对话**有自己的一套限制，同样默认什么都不开放；只有在执行模式下、在你允许的连接上、并由你确认预览之后才会修改集群。保存的对话是加密的。它读到的内容会发给你选择的模型服务；使用本机 AI CLI 时，会关掉 CLI 自带的工具。
 - **更新包**带 ed25519 签名，替换任何文件之前都会先校验。
 
-Kubernetes RBAC 仍是最后一道防线：以上限制只管得住经过 kbx 的请求。对共享给 AI agent 的连接，建议使用只有读权限的 kubeconfig。
+Kubernetes RBAC 仍是最后一道防线：以上限制只管得住经过 Theseus 的请求。对共享给 AI agent 的连接，建议使用只有读权限的 kubeconfig。
 
 ## 插件
 
@@ -158,15 +158,15 @@ Kubernetes RBAC 仍是最后一道防线：以上限制只管得住经过 kbx �
 
 ## 项目状态
 
-kbx 还处于早期阶段，设置项和插件协议都可能变化。所有连接方式都有针对真实集群的集成测试；Windows 和 Linux 上的应用用得还不多，特别欢迎反馈。
+Theseus 还处于早期阶段，设置项和插件协议都可能变化。所有连接方式都有针对真实集群的集成测试；Windows 和 Linux 上的应用用得还不多，特别欢迎反馈。
 
 ## 参与贡献
 
-欢迎在 [issue](https://github.com/fqix/kbx/issues) 里报告问题、提建议，也欢迎提交 PR。请不要贴出 kubeconfig、token 和集群地址。构建、测试和发布见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文），kbx 的工作原理和设计取舍见[设计文档](docs/design.md)。
+欢迎在 [issue](https://github.com/fqix/theseus/issues) 里报告问题、提建议，也欢迎提交 PR。请不要贴出 kubeconfig、token 和集群地址。构建、测试和发布见 [CONTRIBUTING.md](CONTRIBUTING.md)（英文），Theseus 的工作原理和设计取舍见[设计文档](docs/design.md)。
 
 ## 致谢
 
-kbx 的布局和思路来自数据库领域的 [DBX](https://github.com/t8y2/dbx)。它基于 [Wails](https://wails.io)、[client-go](https://github.com/kubernetes/client-go)、[React](https://react.dev)、[xterm.js](https://xtermjs.org)、[Monaco Editor](https://microsoft.github.io/monaco-editor/)、[Recharts](https://recharts.org) 和 [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) 构建。
+Theseus 的布局和思路来自数据库领域的 [DBX](https://github.com/t8y2/dbx)。它基于 [Wails](https://wails.io)、[client-go](https://github.com/kubernetes/client-go)、[React](https://react.dev)、[xterm.js](https://xtermjs.org)、[Monaco Editor](https://microsoft.github.io/monaco-editor/)、[Recharts](https://recharts.org) 和 [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) 构建。
 
 ## 许可证
 

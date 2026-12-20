@@ -1,15 +1,15 @@
-// Command update-manifest creates the key pair kbx releases are signed with,
-// and writes the signed update manifest (kbx-update.json) of a release.
+// Command update-manifest creates the key pair Theseus releases are signed with,
+// and writes the signed update manifest (theseus-update.json) of a release.
 //
 //	go run ./scripts/update-manifest genkey -private <file>
 //	    Creates a key pair: the private key (base64 seed) goes to <file>
 //	    (mode 0600, refused if it exists) and the public key to
 //	    internal/update/update_key.pub. Keep the private key out of Git;
-//	    the release workflow reads it from the KBX_UPDATE_SIGNING_KEY secret.
+//	    the release workflow reads it from the THESEUS_UPDATE_SIGNING_KEY secret.
 //
-//	KBX_UPDATE_SIGNING_KEY=<base64 seed> go run ./scripts/update-manifest manifest \
+//	THESEUS_UPDATE_SIGNING_KEY=<base64 seed> go run ./scripts/update-manifest manifest \
 //	    -version 1.2.0 -dir <release assets> -url <download URL base> [-notes <file>] [-out <file>]
-//	    Signs the update archives and the files kbx installs next to its
+//	    Signs the update archives and the files Theseus installs next to its
 //	    executable on Linux and Windows, and writes the manifest. Every
 //	    expected asset must be in -dir.
 package main
@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fqix/kbx/internal/update"
+	"github.com/fqix/theseus/internal/update"
 )
 
 func main() {
@@ -72,13 +72,13 @@ func genkey(args []string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	content := "# Public key kbx releases are signed with (base64 of the raw ed25519 key).\n" +
+	content := "# Public key Theseus releases are signed with (base64 of the raw ed25519 key).\n" +
 		"# Created by: go run ./scripts/update-manifest genkey\n" +
 		base64.StdEncoding.EncodeToString(pk) + "\n"
 	if err := os.WriteFile(*pub, []byte(content), 0o644); err != nil {
 		return err
 	}
-	fmt.Printf("private key: %s (store it as the KBX_UPDATE_SIGNING_KEY secret, then delete or lock it away)\npublic key:  %s\n", *priv, *pub)
+	fmt.Printf("private key: %s (store it as the THESEUS_UPDATE_SIGNING_KEY secret, then delete or lock it away)\npublic key:  %s\n", *priv, *pub)
 	return nil
 }
 
@@ -86,7 +86,7 @@ func manifest(args []string) error {
 	fs := flag.NewFlagSet("manifest", flag.ExitOnError)
 	version := fs.String("version", "", "release version, without the leading v")
 	dir := fs.String("dir", "", "directory holding the release assets")
-	base := fs.String("url", "", "URL the assets are downloaded from, e.g. https://github.com/fqix/kbx/releases/download/v1.2.0")
+	base := fs.String("url", "", "URL the assets are downloaded from, e.g. https://github.com/fqix/theseus/releases/download/v1.2.0")
 	notes := fs.String("notes", "", "optional file with release notes (Markdown)")
 	out := fs.String("out", update.ManifestName, "manifest file to write")
 	_ = fs.Parse(args)
@@ -94,9 +94,9 @@ func manifest(args []string) error {
 	if v == "" || *dir == "" || *base == "" {
 		return errors.New("-version, -dir and -url are required")
 	}
-	key, err := update.ParsePrivateKey(os.Getenv("KBX_UPDATE_SIGNING_KEY"))
+	key, err := update.ParsePrivateKey(os.Getenv("THESEUS_UPDATE_SIGNING_KEY"))
 	if err != nil {
-		return fmt.Errorf("KBX_UPDATE_SIGNING_KEY: %w", err)
+		return fmt.Errorf("THESEUS_UPDATE_SIGNING_KEY: %w", err)
 	}
 	var notesText string
 	if *notes != "" {

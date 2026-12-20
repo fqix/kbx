@@ -1,6 +1,6 @@
 # build output
 /dist/
-/kbx-mcp
+/theseus-mcp
 *.exe
 
 # OS / editor

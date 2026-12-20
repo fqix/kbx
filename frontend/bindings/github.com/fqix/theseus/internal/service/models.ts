@@ -24,7 +24,7 @@ export interface ActionResult {
     "message": string;
 
     /**
-     * the writes kbx made for the plugin
+     * the writes Theseus made for the plugin
      */
     "changes": Change[] | null;
 }
@@ -553,7 +553,7 @@ export interface ConnectionView {
     "kubectl"?: model$0.KubectlTarget | null;
 
     /**
-     * Shell commands of the user, run on this computer: before kbx first uses the
+     * Shell commands of the user, run on this computer: before Theseus first uses the
      * connection (e.g. to log in; again when a login seems to have expired), and
      * after the user disconnects it in the GUI.
      */
@@ -920,9 +920,9 @@ export interface LogOptions {
 }
 
 /**
- * MCPClient is an AI agent that can use kbx-mcp, with how to register it
+ * MCPClient is an AI agent that can use theseus-mcp, with how to register it
  * there for all the user's projects: a command to run, or a config file to
- * edit. kbx only shows these; the user applies them.
+ * edit. Theseus only shows these; the user applies them.
  */
 export interface MCPClient {
     "id": string;
@@ -963,7 +963,7 @@ export interface MCPSettings {
 }
 
 /**
- * MCPStatus describes the local kbx-mcp installation.
+ * MCPStatus describes the local theseus-mcp installation.
  */
 export interface MCPStatus {
     "path": string;
@@ -972,14 +972,14 @@ export interface MCPStatus {
     "version_matches": boolean;
 
     /**
-     * Clients are the AI agents kbx-mcp can be registered with.
+     * Clients are the AI agents theseus-mcp can be registered with.
      */
     "clients": MCPClient[] | null;
     "error"?: string;
     "app_version": string;
 
     /**
-     * CanInstall is true when this app ships kbx-mcp, so Install works.
+     * CanInstall is true when this app ships theseus-mcp, so Install works.
      */
     "can_install": boolean;
 }
@@ -1275,7 +1275,7 @@ export interface SaveInput {
 }
 
 /**
- * SecretsStatus tells the frontend whether kbx-held credentials can be used.
+ * SecretsStatus tells the frontend whether theseus-held credentials can be used.
  */
 export interface SecretsStatus {
     "available": boolean;

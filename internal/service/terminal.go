@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fqix/kbx/internal/kstream"
+	"github.com/fqix/theseus/internal/kstream"
 )
 
 // EventTerm carries terminal output and its end: TermEvent.
-const EventTerm = "kbx:term"
+const EventTerm = "theseus:term"
 
 // TermEvent is output of a terminal (base64, as it may split UTF-8
 // sequences), or its end with the exit code or the error that stopped it.

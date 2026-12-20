@@ -21,7 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 	streamStart      = 3 * time.Second // how long a watch or a followed log may take to fail at the start
 	watchSeconds     = 300             // a watch is quiet until something changes, so kubectl would not notice for long that ssh is gone
 	kubectlWaitDelay = 2 * time.Second // for the output pipes to close after ssh was killed
-	continuePrefix   = "kbx-from-"     // continue tokens of tables, see table
+	continuePrefix   = "theseus-from-" // continue tokens of tables, see table
 	discoveryTimeout = 30 * time.Second
 	stderrTail       = 4096
 )
@@ -37,7 +37,7 @@ const (
 // Kubectl is an http.RoundTripper that answers requests to the API server with
 // kubectl get on an SSH host: the host needs no more than kubectl, and nothing
 // is forwarded. The kubeconfig is the host's, whose credentials stay there, or
-// one of kbx, which kubectl reads from its standard input: it is neither in a
+// one of Theseus, which kubectl reads from its standard input: it is neither in a
 // file nor on a command line there.
 //
 // It only reads. Nothing but kubectl get is ever run for a request, so other
@@ -45,7 +45,7 @@ const (
 type Kubectl struct {
 	ssh    *SSHLauncher
 	base   []string // the kubectl command and its global flags, quoted for the host's shell
-	config []byte   // kbx's kubeconfig; nil uses the host's
+	config []byte   // Theseus's kubeconfig; nil uses the host's
 	sem    chan struct{}
 
 	mu        sync.Mutex
@@ -505,7 +505,7 @@ func tableArgs(path string, q url.Values) (args []string, from, limit int, ok bo
 
 // table runs kubectl get and turns what it prints back into a Table. kubectl
 // has no limit, so the rows are cut here, with continue tokens of our own.
-// A second run gets the owners of the objects, which kbx finds related ones by.
+// A second run gets the owners of the objects, which Theseus finds related ones by.
 // It returns nil, nil when the output does not name the objects (events).
 func (k *Kubectl) table(req *http.Request, args []string, from, limit int) (*http.Response, error) {
 	outs, failed, err := k.run(req, args, append([]string{ownerColumns, "--no-headers"}, args...))

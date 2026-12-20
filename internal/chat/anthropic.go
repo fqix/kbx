@@ -62,7 +62,7 @@ func (p *anthropicProvider) addResults(results []Result) {
 	p.messages = append(p.messages, anthropic.NewBetaUserMessage(blocks...))
 }
 
-// anthropicClient only uses what the user configured in kbx, not ANTHROPIC_* variables.
+// anthropicClient only uses what the user configured in Theseus, not ANTHROPIC_* variables.
 func anthropicClient(ep Endpoint) anthropic.Client {
 	opts := []option.RequestOption{
 		option.WithoutEnvironmentDefaults(), option.WithAPIKey(ep.Key), option.WithHTTPClient(ep.client()), option.WithMaxRetries(ep.Retries),

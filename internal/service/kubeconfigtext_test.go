@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fqix/kbx/internal/model"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // A connection shown as a kubeconfig and read back is the same, and its secrets
@@ -115,7 +115,7 @@ func TestConvertKubeconfigErrors(t *testing.T) {
 	}
 }
 
-// What kubectl config view shows cannot be used as a kubeconfig of kbx.
+// What kubectl config view shows cannot be used as a kubeconfig of Theseus.
 func TestHiddenSecrets(t *testing.T) {
 	core, _ := newCore(t, nil)
 	svc := NewConnectionService(core)

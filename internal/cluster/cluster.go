@@ -30,10 +30,10 @@ import (
 	"k8s.io/client-go/util/connrotation"
 	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
 
-	"github.com/fqix/kbx/internal/conncmd"
-	"github.com/fqix/kbx/internal/model"
-	"github.com/fqix/kbx/internal/remote"
-	"github.com/fqix/kbx/internal/store"
+	"github.com/fqix/theseus/internal/conncmd"
+	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/remote"
+	"github.com/fqix/theseus/internal/store"
 )
 
 // SecretGetter reads decrypted credentials; *store.Store implements it.
@@ -115,7 +115,7 @@ func execProvider(e *model.ExecConfig, interactive bool) *clientcmdapi.ExecConfi
 // Options configures a Factory.
 type Options struct {
 	Secrets     SecretGetter
-	Interactive bool     // true for the GUI, false for kbx-mcp
+	Interactive bool     // true for the GUI, false for theseus-mcp
 	LauncherEnv []string // extra environment for ssh, e.g. askpass (GUI)
 	Progress    func(key, step string)
 	LockDir     string // for the connect commands' lock files; empty uses the user's cache folder
@@ -354,7 +354,7 @@ func (f *Factory) connectCommand(c *model.Connection) (*conncmd.Connect, error) 
 		if err != nil {
 			return nil, fmt.Errorf("get user cache directory: %w", err)
 		}
-		dir = filepath.Join(cache, "kbx")
+		dir = filepath.Join(cache, "theseus")
 	}
 	name := c.Name
 	return conncmd.New(c.ConnectCommand, dir, func(step string) {
@@ -387,7 +387,7 @@ func (f *Factory) kubectlConfig(c *model.Connection) (*rest.Config, error) {
 }
 
 // ErrRemoteExec refuses exec plugins in ssh-kubectl mode: kubectl would run
-// their command on the SSH host, where kbx runs nothing but kubectl get.
+// their command on the SSH host, where Theseus runs nothing but kubectl get.
 var ErrRemoteExec = errors.New("a kubeconfig with an exec plugin cannot be used over ssh-kubectl, as the plugin would run on the SSH host; use a token or client certificate, or leave the kubeconfig empty to use the host's")
 
 // kubeconfigFor writes the cluster and credentials of c as a kubeconfig.
@@ -399,7 +399,7 @@ func kubeconfigFor(c *model.Connection, sg SecretGetter) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	const name = "kbx"
+	const name = "theseus"
 	cfg := clientcmdapi.NewConfig()
 	cfg.Clusters[name] = &clientcmdapi.Cluster{Server: rc.Host, CertificateAuthorityData: rc.CAData, TLSServerName: rc.ServerName, InsecureSkipTLSVerify: rc.Insecure, ProxyURL: c.Cluster.ProxyURL}
 	cfg.AuthInfos[name] = &clientcmdapi.AuthInfo{Token: rc.BearerToken, ClientCertificateData: rc.CertData, ClientKeyData: rc.KeyData}

@@ -65,13 +65,13 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-/** Defines the "kbx" Monaco theme from the app theme's colors. */
+/** Defines the "theseus" Monaco theme from the app theme's colors. */
 function defineTheme() {
   const dark = currentTheme().dark;
   const bg = hex(cssVar("--background"), dark ? "#10121a" : "#ffffff");
   const pop = hex(cssVar("--popover"), bg);
   const border = hex(cssVar("--border"), pop);
-  monaco.editor.defineTheme("kbx", {
+  monaco.editor.defineTheme("theseus", {
     base: dark ? "vs-dark" : "vs",
     inherit: true,
     rules: [],
@@ -90,7 +90,7 @@ function defineTheme() {
       focusBorder: "#00000000",
     },
   });
-  monaco.editor.setTheme("kbx");
+  monaco.editor.setTheme("theseus");
 }
 
 // applyTheme sets the variables before it fires the event

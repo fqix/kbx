@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-/** A clickable entry: a page of kbx or a resource type, keyed like the backend's categories (name, or name.group). */
+/** A clickable entry: a page of Theseus or a resource type, keyed like the backend's categories (name, or name.group). */
 export type MenuLeaf = { label: string } & ({ page: "overview" } | { page: "helm"; view: "releases" | "charts" } | { type: string });
 
 /** A top-level row: a leaf, or a group of leaves. */

@@ -24,7 +24,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # The desktop app bundles the kbx-mcp published by the cli job.
+  # The desktop app bundles the theseus-mcp published by the cli job.
   gui:
     needs: cli
     strategy:
@@ -78,27 +78,27 @@ jobs:
           VERSION=${GITHUB_REF_NAME#v}
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p rel
-          gh release download "$GITHUB_REF_NAME" -p "kbx-mcp_${VERSION}_*" -D rel
+          gh release download "$GITHUB_REF_NAME" -p "theseus-mcp_${VERSION}_*" -D rel
       - name: macOS app
         if: matrix.target == 'macos'
         run: |
-          KBX_MCP_DIR=rel scripts/package-macos.sh "$VERSION" "${{ matrix.arch }}"
-          name="dist/package/kbx-$VERSION-macos-${{ matrix.arch }}"
+          THESEUS_MCP_DIR=rel scripts/package-macos.sh "$VERSION" "${{ matrix.arch }}"
+          name="dist/package/theseus-$VERSION-macos-${{ matrix.arch }}"
           gh release upload "$GITHUB_REF_NAME" "$name.dmg" "$name.app.zip"
       - name: Linux packages
         if: matrix.target == 'linux'
         run: |
-          KBX_MCP_DIR=rel scripts/package-linux.sh "$VERSION" "${{ matrix.arch }}"
-          name="dist/package/kbx-$VERSION-linux-${{ matrix.arch }}"
+          THESEUS_MCP_DIR=rel scripts/package-linux.sh "$VERSION" "${{ matrix.arch }}"
+          name="dist/package/theseus-$VERSION-linux-${{ matrix.arch }}"
           gh release upload "$GITHUB_REF_NAME" "$name.deb" "$name.rpm" "$name.tar.gz" "$name-update.tar.gz" \
-            "dist/package/kbx-mcp-$VERSION-linux-${{ matrix.arch }}"
+            "dist/package/theseus-mcp-$VERSION-linux-${{ matrix.arch }}"
       - name: Windows packages
         if: matrix.target == 'windows'
         run: |
-          KBX_MCP_DIR=rel scripts/package-windows.sh "$VERSION" "${{ matrix.arch }}"
-          name="dist/package/kbx-$VERSION-windows-${{ matrix.arch }}"
+          THESEUS_MCP_DIR=rel scripts/package-windows.sh "$VERSION" "${{ matrix.arch }}"
+          name="dist/package/theseus-$VERSION-windows-${{ matrix.arch }}"
           gh release upload "$GITHUB_REF_NAME" "$name-setup.exe" "$name.zip" "$name-update.zip" \
-            "dist/package/kbx-mcp-$VERSION-windows-${{ matrix.arch }}.exe"
+            "dist/package/theseus-mcp-$VERSION-windows-${{ matrix.arch }}.exe"
 
   # SHA256SUMS of the app packages, which scripts/install.sh and install.ps1
   # check their downloads against.
@@ -112,37 +112,37 @@ jobs:
         run: |
           VERSION=${GITHUB_REF_NAME#v}
           mkdir rel && cd rel
-          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p "kbx-$VERSION-*"
-          sha256sum kbx-"$VERSION"-* > SHA256SUMS
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p "theseus-$VERSION-*"
+          sha256sum theseus-"$VERSION"-* > SHA256SUMS
           cat SHA256SUMS
           gh release upload --clobber "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" SHA256SUMS
 
-  # The manifest in-app updates read: every update archive and every file kbx
-  # installs next to its executable, signed with the release key. kbx finds it
-  # at releases/latest/download/kbx-update.json once the draft is published.
+  # The manifest in-app updates read: every update archive and every file Theseus
+  # installs next to its executable, signed with the release key. Theseus finds it
+  # at releases/latest/download/theseus-update.json once the draft is published.
   update-manifest:
     needs: gui
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      KBX_UPDATE_SIGNING_KEY: ${{ secrets.KBX_UPDATE_SIGNING_KEY }}
+      THESEUS_UPDATE_SIGNING_KEY: ${{ secrets.THESEUS_UPDATE_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: sign and upload kbx-update.json
+      - name: sign and upload theseus-update.json
         run: |
-          if [ -z "$KBX_UPDATE_SIGNING_KEY" ]; then
-            echo "::warning::KBX_UPDATE_SIGNING_KEY is not set: no update manifest, installed apps will not see this release"
+          if [ -z "$THESEUS_UPDATE_SIGNING_KEY" ]; then
+            echo "::warning::THESEUS_UPDATE_SIGNING_KEY is not set: no update manifest, installed apps will not see this release"
             exit 0
           fi
           VERSION=${GITHUB_REF_NAME#v}
           mkdir -p rel
           gh release download "$GITHUB_REF_NAME" -D rel \
-            -p "kbx-$VERSION-*-update.*" -p "kbx-$VERSION-macos-*.app.zip" \
-            -p "kbx-mcp-$VERSION-*"
+            -p "theseus-$VERSION-*-update.*" -p "theseus-$VERSION-macos-*.app.zip" \
+            -p "theseus-mcp-$VERSION-*"
           gh release view "$GITHUB_REF_NAME" --json body -q .body > notes.md
           go run ./scripts/update-manifest manifest -version "$VERSION" -dir rel -notes notes.md \
-            -url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" -out kbx-update.json
-          gh release upload "$GITHUB_REF_NAME" kbx-update.json
+            -url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" -out theseus-update.json
+          gh release upload "$GITHUB_REF_NAME" theseus-update.json
