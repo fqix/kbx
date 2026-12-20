@@ -1,5 +1,5 @@
 // The terminal panel docked below the main area, like Lens's dock: local
-// terminals, pod / node shells and Create resource editors as tabs. Its tab bar stays when the panel is
+// terminals, pod / node shells, debug containers and Create resource editors as tabs. Its tab bar stays when the panel is
 // collapsed; it can also take the whole main area. Sessions stay mounted while
 // the panel is collapsed or another tab is shown, so shells keep running.
 import { createContext, useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
 import { t, useT } from "@/i18n";
-import { NodeTerminal, TerminalSession, TerminalView } from "@/pages/object/TerminalView";
+import { DebugTerminal, NodeTerminal, TerminalSession, TerminalView, type DebugOptions } from "@/pages/object/TerminalView";
 import { CreateResourceView } from "@/pages/resource/CreateResourceView";
 import { cn } from "@/utils";
 import { connLabel, isReadOnly } from "@/utils/connection";
@@ -19,11 +19,13 @@ export type TerminalEntry =
   | { id: string; kind: "local"; connId: string; n: number }
   | { id: string; kind: "create"; connId: string; n: number; manifest?: string }
   | { id: string; kind: "pod"; connId: string; namespace: string; pod: string; reopen: number }
+  | { id: string; kind: "debug"; connId: string; namespace: string; pod: string; options: DebugOptions }
   | { id: string; kind: "node"; connId: string; node: string; reopen: number };
 
 /** Opens shells in the panel from anywhere below App (drawers, lists). */
 export interface TerminalOpener {
   openPodShell: (conn: ConnectionView, namespace: string, pod: string) => void;
+  openDebug: (conn: ConnectionView, namespace: string, pod: string, options: DebugOptions) => void;
   openNodeShell: (conn: ConnectionView, node: string) => void;
 }
 
@@ -48,6 +50,8 @@ function entryTitle(e: TerminalEntry, conn: string): string {
       return e.n > 1 ? t("shell.terminal.createN", { n: e.n, conn }) : t("shell.terminal.create", { conn });
     case "pod":
       return `${e.pod} · ${conn}`;
+    case "debug":
+      return t("shell.terminal.debug", { pod: e.pod, conn });
     case "node":
       return t("shell.terminal.node", { node: e.node, conn });
   }
@@ -200,6 +204,8 @@ export function TerminalPanel(props: {
                 <CreateResourceView conn={conn} initial={entry.manifest} />
               ) : entry.kind === "pod" ? (
                 <TerminalView conn={conn} namespace={entry.namespace} pod={entry.pod} reopen={entry.reopen} />
+              ) : entry.kind === "debug" ? (
+                <DebugTerminal conn={conn} namespace={entry.namespace} pod={entry.pod} options={entry.options} id={entry.id} />
               ) : (
                 <NodeTerminal conn={conn} node={entry.node} reopen={entry.reopen} />
               )}

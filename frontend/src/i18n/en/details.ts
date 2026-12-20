@@ -49,6 +49,7 @@ export const details = {
     restartPolicy: "Restart policy",
     initContainers: "Init containers",
     containers: "Containers",
+    debugContainers: "Debug containers",
     volumes: "Volumes",
     tolerations: "Tolerations",
     template: "Pod template",
@@ -60,6 +61,7 @@ export const details = {
   container: {
     restarts: { one: "{count} restart", other: "{count} restarts" },
     since: "since {time}",
+    debugTarget: "Shares processes of",
     imageID: "Image ID",
     lastState: "Last state",
     lastStateText: "{reason}, exit {code}",

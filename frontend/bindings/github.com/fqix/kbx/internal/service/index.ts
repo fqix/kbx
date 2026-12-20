@@ -49,6 +49,7 @@ export type {
     ContainerDir,
     ContainerEntry,
     ContainerInfo,
+    DebugRequest,
     DrainRequest,
     EventView,
     ExecRequest,

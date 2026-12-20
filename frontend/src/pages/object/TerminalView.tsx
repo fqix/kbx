@@ -1,5 +1,6 @@
 // Terminals in the terminal panel: a shell in (or attached to) a pod's
-// container, and a root shell on a node. TerminalSession wires xterm.js to a terminal stream
+// container, a shell in a debug container added to a pod, and a root shell on
+// a node. TerminalSession wires xterm.js to a terminal stream
 // of BrowseService; the session lives as long as the view.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FitAddon } from "@xterm/addon-fit";
@@ -201,7 +202,7 @@ export function TerminalView({ conn, namespace, pod, reopen }: { conn: Connectio
             <SelectContent>
               {containers.map((c) => (
                 <SelectItem key={c.name} value={c.name}>
-                  {c.init ? t("object.logs.initContainer", { name: c.name }) : c.name}
+                  {c.init ? t("object.logs.initContainer", { name: c.name }) : c.debug ? t("object.logs.debugContainer", { name: c.name }) : c.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -217,6 +218,54 @@ export function TerminalView({ conn, namespace, pod, reopen }: { conn: Connectio
           </Select>
         </>
       }
+    />
+  );
+}
+
+/** How to debug a pod, see DebugDialog. */
+export type DebugOptions = { image: string; target: string; profile: string };
+
+/**
+ * A shell in a debug container, which is added to the pod when the tab opens
+ * and ends when it closes. Reconnect opens another shell in the same container,
+ * as each one added stays listed in the pod, unless it has ended.
+ */
+export function DebugTerminal({ conn, namespace, pod, options, id }: { conn: ConnectionView; namespace: string; pod: string; options: DebugOptions; id: string }) {
+  const t = useT();
+  const debug = useRef({ stream: "", container: "" });
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      if (debug.current.stream) void BrowseService.StopStream(debug.current.stream);
+    };
+  }, []);
+  return (
+    <TerminalSession
+      sessionKey={id}
+      start={async (stream, cols, rows, log) => {
+        const d = debug.current;
+        // it ends after some hours, and with the pod, which may be back under the same name
+        if (d.container && !(await BrowseService.Containers(conn.id, namespace, pod))?.some((c) => c.name === d.container)) {
+          void BrowseService.StopStream(d.stream);
+          d.container = "";
+        }
+        if (!d.container) {
+          const op = newOpId("debug");
+          const off = onProgress(op, log);
+          d.stream = op;
+          try {
+            d.container = await BrowseService.StartDebug(op, { conn_id: conn.id, namespace, pod, ...options, op });
+          } finally {
+            off();
+          }
+          // closed while it was starting: the stop above may have come too early
+          if (closed.current) void BrowseService.StopStream(op);
+        }
+        await BrowseService.StartExec(stream, { conn_id: conn.id, namespace, pod, container: d.container, command: [], attach: false, cols, rows });
+      }}
+      hint={options.target ? t("object.terminal.debugTargetHint", { target: options.target }) : t("object.terminal.debugHint")}
     />
   );
 }

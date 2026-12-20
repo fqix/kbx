@@ -49,7 +49,8 @@ export function ContainerUsage(connID: string, $namespace: string, pod: string):
 }
 
 /**
- * Containers lists a pod's containers, init containers first.
+ * Containers lists a pod's containers, init containers first and ephemeral
+ * ones last; of these only those that run, as the others stay in the pod for good.
  */
 export function Containers(connID: string, $namespace: string, pod: string): $CancellablePromise<$models.ContainerInfo[] | null> {
     return $Call.ByID(3552648041, connID, $namespace, pod);
@@ -382,6 +383,16 @@ export function SaveWorkloadLogs(o: $models.WorkloadLogOptions): $CancellablePro
  */
 export function Scale(ref: $models.ObjectRef, replicas: number, dryRun: boolean): $CancellablePromise<$models.Change> {
     return $Call.ByID(3557808265, ref, replicas, dryRun);
+}
+
+/**
+ * StartDebug adds an ephemeral container to a running pod and waits until it
+ * runs; StartExec then opens shells in the container whose name it returns. The
+ * container ends on StopStream with the given ID, on Disconnect and on
+ * quitting, but stays listed in the pod: Kubernetes cannot remove it.
+ */
+export function StartDebug(streamID: string, r: $models.DebugRequest): $CancellablePromise<string> {
+    return $Call.ByID(201405622, streamID, r);
 }
 
 /**

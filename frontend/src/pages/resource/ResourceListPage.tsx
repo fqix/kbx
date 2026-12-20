@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  BugIcon,
   ChevronDownIcon,
   CopyIcon,
   FileCode2Icon,
@@ -28,6 +29,7 @@ import { Notice } from "@/components/common";
 import { ApplyDialog } from "@/components/dialogs/ApplyDialog";
 import { BatchDeleteDialog } from "@/components/dialogs/BatchDeleteDialog";
 import { ObjectActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
+import { DebugDialog } from "@/components/dialogs/DebugDialog";
 import { TransferDialog } from "@/components/dialogs/TransferDialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -87,6 +89,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
   const [action, setAction] = useState<{ action: ObjectAction; ref: ObjectRef } | null>(null);
   const [batchDelete, setBatchDelete] = useState(false);
   const [transfer, setTransfer] = useState<{ namespace: string; pod: string } | null>(null);
+  const [debug, setDebug] = useState<{ namespace: string; pod: string } | null>(null);
   const [usage, setUsage] = useState<UsageList | null>(null);
   const [gpus, setGPUs] = useState<Map<string, GPUNode>>(new Map()); // of the nodes that have any
   const request = useRef(0); // ignores responses of superseded requests
@@ -408,6 +411,11 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
                         </ContextMenuItem>
                       )}
                       {kind === "Pod" && (
+                        <ContextMenuItem disabled={readOnly} onSelect={() => setDebug({ namespace: r.namespace, pod: r.name })}>
+                          <BugIcon /> {t("resource.list.debug")}
+                        </ContextMenuItem>
+                      )}
+                      {kind === "Pod" && (
                         <ContextMenuItem disabled={readOnly} onSelect={() => setTransfer({ namespace: r.namespace, pod: r.name })}>
                           <FolderSyncIcon /> {t("resource.list.files")}
                         </ContextMenuItem>
@@ -465,6 +473,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
           }}
         />
       )}
+      {debug && <DebugDialog conn={conn} {...debug} onClose={() => setDebug(null)} />}
       {transfer && <TransferDialog conn={conn} namespace={transfer.namespace} pod={transfer.pod} onClose={() => setTransfer(null)} />}
       {batchDelete && (
         <BatchDeleteDialog

@@ -37,7 +37,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/kbx
 | **Observe** | Node health, requests and limits against capacity, workloads by status; GPUs by node, with the pods that hold or wait for them; live usage from metrics-server and charts from the cluster's own Prometheus, found automatically |
 | **Change** | Edit YAML with a diff preview, apply YAML or templates, scale, restart, delete in bulk, cordon and drain nodes, run or suspend CronJobs |
 | **Files** | Upload and download files and folders between this computer and a container, with progress, checksums, and resuming of single files |
-| **Terminals** | A shell in a container, a root shell on a node, port forwards, and a local terminal whose `kubectl` and `helm` already reach the cluster, with no credentials on disk |
+| **Terminals** | A shell in a container, or in a debug container added to a running pod whose image has none, a root shell on a node, port forwards, and a local terminal whose `kubectl` and `helm` already reach the cluster, with no credentials on disk |
 | **Helm** | Values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install with the `helm` on your computer |
 | **MCP** | Get, describe, events, logs, metrics and Helm releases for AI agents; apply, scale, restart and delete if you allow them |
 | **And** | Tray icon, command palette (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>), kubeconfig files kept in sync, eight color themes, English and Simplified Chinese, signed in-app updates |

@@ -3,12 +3,13 @@
 // scale, restart, port forward, file transfer, a shell in the terminal panel and delete where they apply. Links to other objects push them
 // on a stack, so Back returns to the previous one.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
+import { BugIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
 import { BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef, type WorkloadLogStatus } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
 import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PortForwardDialog } from "@/components/dialogs/PortForwardDialog";
+import { DebugDialog } from "@/components/dialogs/DebugDialog";
 import { TransferDialog } from "@/components/dialogs/TransferDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -206,6 +207,7 @@ function DrawerBody(props: {
   const [tab, setTab] = useState<string>(unavailable ? "overview" : (target.tab ?? "overview"));
   const [forwarding, setForwarding] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [debugging, setDebugging] = useState(false);
   const terminals = useTerminals();
   const forwardable = target.kind === "Pod" || target.kind === "Service";
   const [action, setAction] = useState<ObjectAction | null>(null);
@@ -282,6 +284,15 @@ function DrawerBody(props: {
             </Tip>
           )}
           {isPod && (
+            <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.debugTip")}>
+              <span>
+                <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setDebugging(true)}>
+                  <BugIcon /> {t("object.actions.debug")}
+                </Button>
+              </span>
+            </Tip>
+          )}
+          {isPod && (
             <Tip label={readOnly ? readOnlyReason(props.conn) : t("object.actions.filesTip")}>
               <span>
                 <Button variant="ghost" size="xs" disabled={readOnly} onClick={() => setTransferring(true)}>
@@ -335,6 +346,7 @@ function DrawerBody(props: {
           onClose={() => setForwarding(false)}
         />
       )}
+      {debugging && <DebugDialog conn={props.conn} namespace={target.namespace} pod={target.name} onClose={() => setDebugging(false)} />}
       {transferring && <TransferDialog conn={props.conn} namespace={target.namespace} pod={target.name} onClose={() => setTransferring(false)} />}
       {pluginRun && <PluginActionDialog action={pluginRun} objRef={ref} kind={target.kind} onClose={() => setPluginRun(null)} onDone={() => setVersion((v) => v + 1)} />}
       {draining && <DrainDialog objRef={ref} onClose={() => setDraining(false)} onDone={() => setVersion((v) => v + 1)} />}
@@ -685,10 +697,10 @@ function LogsView({ conn, target }: { conn: ConnectionView; target: ObjectTarget
           </SelectTrigger>
           <SelectContent>
             {/* a workload's pods may have injected sidecars that its template does not list */}
-            {(containers.length > 1 || !isPod) && <SelectItem value={ALL_CONTAINERS}>{t("object.logs.allContainers")}</SelectItem>}
+            {(containers.filter((c) => !c.debug).length > 1 || !isPod) && <SelectItem value={ALL_CONTAINERS}>{t("object.logs.allContainers")}</SelectItem>}
             {containers.map((c) => (
               <SelectItem key={c.name} value={c.name}>
-                {c.init ? t("object.logs.initContainer", { name: c.name }) : c.name}
+                {c.init ? t("object.logs.initContainer", { name: c.name }) : c.debug ? t("object.logs.debugContainer", { name: c.name }) : c.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -759,7 +771,7 @@ function LogsView({ conn, target }: { conn: ConnectionView; target: ObjectTarget
 async function templateContainers(ref: ObjectRef): Promise<ContainerInfo[]> {
   const obj = await BrowseService.Object(ref);
   const spec = obj?.spec?.template?.spec ?? {};
-  const names = (list: { name: string }[] | undefined, init: boolean) => (list ?? []).map((c) => ({ name: c.name, init }));
+  const names = (list: { name: string }[] | undefined, init: boolean) => (list ?? []).map((c) => ({ name: c.name, init, debug: false }));
   return [...names(spec.initContainers, true), ...names(spec.containers, false)];
 }
 

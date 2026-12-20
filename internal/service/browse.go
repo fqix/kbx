@@ -591,11 +591,13 @@ func eventTime(e corev1.Event) time.Time {
 
 // ContainerInfo is a container of a pod.
 type ContainerInfo struct {
-	Name string `json:"name"`
-	Init bool   `json:"init"`
+	Name  string `json:"name"`
+	Init  bool   `json:"init"`
+	Debug bool   `json:"debug"` // an ephemeral container
 }
 
-// Containers lists a pod's containers, init containers first.
+// Containers lists a pod's containers, init containers first and ephemeral
+// ones last; of these only those that run, as the others stay in the pod for good.
 func (s *BrowseService) Containers(ctx context.Context, connID, namespace, pod string) ([]ContainerInfo, error) {
 	cl, err := s.clients(ctx, connID)
 	if err != nil {
@@ -611,6 +613,11 @@ func (s *BrowseService) Containers(ctx context.Context, connID, namespace, pod s
 	}
 	for _, c := range p.Spec.Containers {
 		out = append(out, ContainerInfo{Name: c.Name})
+	}
+	for _, c := range p.Status.EphemeralContainerStatuses {
+		if c.State.Running != nil {
+			out = append(out, ContainerInfo{Name: c.Name, Debug: true})
+		}
 	}
 	return out, nil
 }

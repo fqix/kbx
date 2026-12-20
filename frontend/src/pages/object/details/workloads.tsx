@@ -60,6 +60,12 @@ export function PodDetails({ obj, onOpen, connId }: DetailProps) {
       <Section title={t("details.pod.containers")}>
         <Containers containers={spec.containers} statuses={st.containerStatuses} usage={live} namespace={ns} onOpen={onOpen} />
       </Section>
+      {spec.ephemeralContainers?.length > 0 && (
+        <Section title={t("details.pod.debugContainers")}>
+          {/* they are never ready, so that is not worth a word */}
+          <Containers containers={spec.ephemeralContainers} statuses={(st.ephemeralContainerStatuses ?? []).map((s: K8sObject) => ({ ...s, ready: undefined }))} namespace={ns} onOpen={onOpen} />
+        </Section>
+      )}
       {spec.volumes?.length > 0 && (
         <Section title={t("details.pod.volumes")} collapsed>
           <Volumes volumes={spec.volumes} namespace={ns} onOpen={onOpen} />
@@ -93,6 +99,7 @@ export function Containers(props: { containers: K8sObject[] | undefined; statuse
             <Rows
               rows={[
                 [t("details.shared.image"), <Mono className="break-all">{c.image}</Mono>],
+                [t("details.container.debugTarget"), c.targetContainerName],
                 [t("details.container.imageID"), s?.imageID && <Mono className="break-all text-muted-foreground">{s.imageID}</Mono>],
                 [t("details.container.lastState"), s?.lastState?.terminated && lastState(s.lastState.terminated)],
                 [t("details.container.command"), c.command && <Mono>{c.command.join(" ")}</Mono>],

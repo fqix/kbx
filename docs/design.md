@@ -392,6 +392,11 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 列表交互：点表头排序（数字感知，Age 按时长，CPU / 内存按数值），三态切换；namespace 可多选（每个 namespace 各请求一次、各开一个 watch 再合并）；行右键菜单（详情、日志、Shell、YAML、事件、复制名称、扩缩容、重启、删除）；勾选多行批量删除（逐个删除并显示每项结果）。
 - 实时用量（metrics-server，`BrowseService.Usage` / `ContainerUsage`）：Pod、Node 列表加 CPU / 内存列（Node 带占 allocatable 的比例），Pod 详情显示整体和每个容器的用量，Node 详情显示占 allocatable 的比例，概览页加「Usage」环。读不到 metrics API（没装 metrics-server、无权限）时 `available=false`，界面隐藏这些内容，不算错误。每 30 秒刷新，列表变化时最多 10 秒刷新一次。
 - exec 终端：Pod 抽屉的 Shell 标签（xterm.js），可选容器；默认命令先找 bash，没有就用 sh；输出每 20ms 合并成一个事件（base64）推给前端；切换标签不断开，Reconnect 重建。生产连接禁用。
+- 调试容器（`internal/service/debug.go`，`BrowseService.StartDebug`）：Pod 抽屉的 Debug 按钮和列表右键菜单，往运行中的 Pod 加一个临时容器（ephemeral container），在终端面板里打开它的 shell，用于没有 shell 的镜像，相当于 `kubectl debug -it --target`。
+  - 选项：镜像（留空用 Node Shell 的镜像，上次填的记在 localStorage）；共享哪个容器的进程（只能选正在运行的，否则运行时拒绝，容器会一直停在 ContainerCreating）；权限为通用（root 加 `SYS_PTRACE`）、受限（满足 restricted 级别，用目标容器的 `runAsUser`，没有就用 65534）、特权。
+  - 结束：主进程只等标准输入来一行，shell 由 exec 另开。exec 的连接断开后 shell 会留在容器里，所以关闭标签页、断开连接或退出 kbx 时经 attach 送一个换行，主进程退出，运行时把其余进程一并结束。不能发信号：共享进程空间时 1 号进程是目标容器的。kbx 崩溃时 6 小时后自己结束。不共享进程时主进程自己是 1 号进程，所以用 `trap` 处理 SIGTERM，否则删除 Pod 要等满宽限期。Reconnect 在同一个容器里再开一个 shell。
+  - 限制：Kubernetes 不能移除加进去的临时容器，结束后仍列在 Pod 里，对话框里先说明。静态 Pod、已结束的 Pod、生产连接和 ssh-kubectl 连接拒绝。需要 `pods/ephemeralcontainers` 的 patch 权限，默认的 admin、edit 角色没有，报错时说明；收尾要用 `pods/attach`，没有这个权限时容器会运行到 6 小时的上限；被 Pod Security 拒绝时提示改用受限权限。
+  - 详情页列出临时容器；日志和 Shell 的容器列表里只有还在运行的。没有做：复制 Pod 来调试（`--copy-to`）、自定义命令、MCP 工具。
 - Pod 文件传输：Pod 抽屉的 Files 按钮和列表右键菜单，在本机和容器之间上传、下载文件或目录（像 `scp` / `kubectl cp`，不是 scp 协议）。打包、解包在 `internal/podfile`，任务在 `internal/service/transfer.go`、`transferrun.go`。
   - 入口和任务：对话框里选方向和容器，选本机的文件或目录，容器一侧在对话框里浏览目录来选（`ListContainerDir`，从工作目录开始，最多列 2000 项），也可以直接填绝对路径。列目录只用 shell 内建命令，所以没有 `ls` 的镜像也能用，`stat` 只用来补文件大小；没有 shell 的容器列不出来，只能填路径。上传目标是已有目录时放到它里面，否则就是目标路径本身。`StartTransfer` 先检查两端，目标已存在时返回 `conflict`，用户同意后带 `overwrite` 再调一次。开始后在后台运行，可以同时有多个；状态栏显示任务列表，有进度、速度、暂停、继续、取消、打开所在文件夹、清除已结束的。任务只在内存里，重启后没有。
   - 命令：单个文件用 `cat` / `tail` 经 exec 直接传，目录用 `tar`。所以容器有 shell 没有 `tar` 时只能传单个文件；有 `tar` 没有 shell 时都能传，但上传前检查不了目标（先问用户），也不能续传；两者都没有（distroless）时报错。

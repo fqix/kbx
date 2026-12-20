@@ -17,6 +17,7 @@ export const resource = {
     details: "Details",
     logs: "Logs",
     events: "Events",
+    debug: "Debug",
     files: "Transfer files",
     copyName: "Copy name",
     scale: "Scale",

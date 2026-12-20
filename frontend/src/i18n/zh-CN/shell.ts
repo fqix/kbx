@@ -133,6 +133,7 @@ export const shell: Messages["shell"] = {
     local: "终端 {n} · {conn}",
     create: "新建资源 · {conn}",
     createN: "新建资源 {n} · {conn}",
+    debug: "调试 {pod} · {conn}",
     node: "节点 {node} · {conn}",
     closeTab: "关闭标签页",
     newIn: "在 {name} 中新建",

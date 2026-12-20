@@ -50,6 +50,7 @@ export const details: Messages["details"] = {
     restartPolicy: "重启策略",
     initContainers: "Init 容器",
     containers: "容器",
+    debugContainers: "调试容器",
     volumes: "卷",
     tolerations: "容忍",
     template: "Pod 模板",
@@ -61,6 +62,7 @@ export const details: Messages["details"] = {
   container: {
     restarts: { one: "重启 {count} 次", other: "重启 {count} 次" },
     since: "启动于 {time}",
+    debugTarget: "共享进程的容器",
     imageID: "镜像 ID",
     lastState: "上次状态",
     lastStateText: "{reason}，退出码 {code}",

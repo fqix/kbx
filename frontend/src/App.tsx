@@ -217,9 +217,11 @@ export default function App() {
       return next;
     });
   };
+  const debugs = useRef(0); // numbers debug tabs: each adds a container of its own
   const opener = useMemo<TerminalOpener>(
     () => ({
       openPodShell: (c, namespace, pod) => addTerm({ id: `pod:${c.id}/${namespace}/${pod}`, kind: "pod", connId: c.id, namespace, pod, reopen: 0 }),
+      openDebug: (c, namespace, pod, options) => addTerm({ id: `debug:${c.id}/${namespace}/${pod}:${++debugs.current}`, kind: "debug", connId: c.id, namespace, pod, options }),
       openNodeShell: (c, node) => addTerm({ id: `node:${c.id}/${node}`, kind: "node", connId: c.id, node, reopen: 0 }),
     }),
     [], // eslint-disable-line react-hooks/exhaustive-deps -- addTerm only uses state setters

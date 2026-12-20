@@ -19,6 +19,7 @@ export const resource: Messages["resource"] = {
     details: "详情",
     logs: "日志",
     events: "事件",
+    debug: "调试",
     files: "传输文件",
     copyName: "复制名称",
     scale: "扩缩容",

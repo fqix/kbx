@@ -611,6 +611,40 @@ export interface ContainerEntry {
 export interface ContainerInfo {
     "name": string;
     "init": boolean;
+
+    /**
+     * an ephemeral container
+     */
+    "debug": boolean;
+}
+
+/**
+ * DebugRequest adds a debug container to a pod.
+ */
+export interface DebugRequest {
+    "conn_id": string;
+    "namespace": string;
+    "pod": string;
+
+    /**
+     * needs sh; empty uses the image of node shells
+     */
+    "image": string;
+
+    /**
+     * the container whose processes it sees; empty for none
+     */
+    "target": string;
+
+    /**
+     * DebugGeneral, DebugRestricted or DebugPrivileged
+     */
+    "profile": string;
+
+    /**
+     * EventProgress steps while it starts
+     */
+    "op": string;
 }
 
 /**

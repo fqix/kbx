@@ -132,6 +132,7 @@ export const shell = {
     local: "Terminal {n} · {conn}",
     create: "Create resource · {conn}",
     createN: "Create resource {n} · {conn}",
+    debug: "Debug {pod} · {conn}",
     node: "Node {node} · {conn}",
     closeTab: "Close tab",
     newIn: "New in {name}",
