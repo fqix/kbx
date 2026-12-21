@@ -1,7 +1,7 @@
 // Creates or updates objects from pasted YAML, or from a template: preview
 // the changes, then apply. useApply and TemplatePicker are shared with the
 // terminal panel's Create resource tab.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrowseService, errorMessage, type Change, type ConnectionView } from "@/api";
 import { ChangeList, Field, Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -81,6 +81,11 @@ export const MANIFEST_PLACEHOLDER = "apiVersion: v1\nkind: ConfigMap\nmetadata:\
 export function ApplyDialog(props: { conn: ConnectionView; namespace: string; onClose: () => void }) {
   const t = useT();
   const { manifest, setManifest, namespace, setNamespace, preview, done, busy, error, run } = useApply(props.conn, props.namespace);
+  // the preview (or the error) is below the editor: bring it into view
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (preview || error) result.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [preview, error]);
 
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
@@ -113,8 +118,10 @@ export function ApplyDialog(props: { conn: ConnectionView; namespace: string; on
                 onChange={(e) => setNamespace(e.target.value)}
               />
             </Field>
-            {error && <Notice kind="error">{error}</Notice>}
-            {preview && <ChangeList changes={preview} />}
+            <div ref={result} className="flex flex-col gap-3 empty:hidden">
+              {error && <Notice kind="error">{error}</Notice>}
+              {preview && <ChangeList changes={preview} />}
+            </div>
           </div>
         )}
         <DialogFooter>

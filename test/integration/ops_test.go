@@ -71,6 +71,14 @@ func TestOps(t *testing.T) {
 			waitOutput(t, terms, stream, "got-hello")
 			b.StopStream(stream)
 
+			// and to one without a TTY: its output comes through, as with kubectl attach
+			stream = "attach-notty-" + conn.ID
+			if err := b.StartExec(ctx, stream, service.ExecRequest{ConnID: conn.ID, Namespace: opsNS, Pod: "probe", Container: "talker", Attach: true, Cols: 80, Rows: 24}); err != nil {
+				t.Fatal(err)
+			}
+			waitOutput(t, terms, stream, "line-")
+			b.StopStream(stream)
+
 			// logs of all containers, with timestamps, followed and saved
 			stream = "logs-" + conn.ID
 			o := service.LogOptions{ConnID: conn.ID, Namespace: opsNS, Pod: "probe", AllContainers: true, Timestamps: true, Tail: 5}

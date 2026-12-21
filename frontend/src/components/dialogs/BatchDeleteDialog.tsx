@@ -1,4 +1,6 @@
 // Deletes several objects picked in a list, one by one, and shows how each went.
+// The objects are taken when the dialog opens: the list drops the deleted
+// rows (and with them the picked ones) while the results are still shown.
 import { useState } from "react";
 import { CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { BrowseService, errorMessage, type ObjectRef } from "@/api";
@@ -10,7 +12,8 @@ type Result = { state: "pending" | "running" | "ok" | "error"; error?: string };
 
 export function BatchDeleteDialog(props: { kind: string; refs: ObjectRef[]; onClose: () => void; onDone: () => void }) {
   const t = useT();
-  const [results, setResults] = useState<Result[]>(() => props.refs.map(() => ({ state: "pending" })));
+  const [refs] = useState(props.refs);
+  const [results, setResults] = useState<Result[]>(() => refs.map(() => ({ state: "pending" })));
   const [running, setRunning] = useState(false);
   const started = results.some((r) => r.state !== "pending");
   const finished = started && !running;
@@ -18,10 +21,10 @@ export function BatchDeleteDialog(props: { kind: string; refs: ObjectRef[]; onCl
 
   const run = async () => {
     setRunning(true);
-    for (let i = 0; i < props.refs.length; i++) {
+    for (let i = 0; i < refs.length; i++) {
       setResults((rs) => rs.map((r, j) => (j === i ? { state: "running" } : r)));
       try {
-        await BrowseService.Delete(props.refs[i]);
+        await BrowseService.Delete(refs[i]);
         setResults((rs) => rs.map((r, j) => (j === i ? { state: "ok" } : r)));
       } catch (e) {
         setResults((rs) => rs.map((r, j) => (j === i ? { state: "error", error: errorMessage(e) } : r)));
@@ -35,11 +38,11 @@ export function BatchDeleteDialog(props: { kind: string; refs: ObjectRef[]; onCl
     <Dialog open onOpenChange={(o) => !o && !running && props.onClose()}>
       <DialogContent className="sm:max-w-xl" showClose={false}>
         <DialogHeader>
-          <DialogTitle>{t("resource.batchDelete.title", { count: props.refs.length, kind: props.kind })}</DialogTitle>
+          <DialogTitle>{t("resource.batchDelete.title", { count: refs.length, kind: props.kind })}</DialogTitle>
           <DialogDescription>{t("resource.batchDelete.description")}</DialogDescription>
         </DialogHeader>
         <ul className="max-h-72 overflow-y-auto rounded-lg border border-border/85 text-[13px]">
-          {props.refs.map((r, i) => {
+          {refs.map((r, i) => {
             const res = results[i];
             return (
               <li key={r.namespace + "/" + r.name} className="flex items-start gap-2 border-b px-3 py-1.5 last:border-b-0">
