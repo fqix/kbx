@@ -55,4 +55,15 @@ export const common: Messages["common"] = {
     addToFile: "把下面的内容加到 {path}；文件已存在时与原内容合并：",
     addToConfig: "把下面的内容加到该 agent 的 MCP 配置里；多数 agent 使用这种格式：",
   },
+  editorMenu: {
+    cut: "剪切",
+    copy: "复制",
+    paste: "粘贴",
+    selectAll: "全选",
+    find: "查找",
+    replace: "替换",
+    foldAll: "全部折叠",
+    unfoldAll: "全部展开",
+    toggleComment: "切换行注释",
+  },
 };
