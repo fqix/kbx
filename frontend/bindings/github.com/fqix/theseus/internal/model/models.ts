@@ -6,7 +6,12 @@
  */
 export interface AppSettings {
     /**
-     * empty uses DefaultNodeShellImage
+     * to choose from for node shells and debug containers, the default first; none uses DefaultNodeShellImages
+     */
+    "node_shell_images"?: string[] | null;
+
+    /**
+     * the one image of older versions: read, no longer written
      */
     "node_shell_image"?: string;
 

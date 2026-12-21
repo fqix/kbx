@@ -261,7 +261,8 @@ export default function App() {
     () => ({
       openPodShell: (c, namespace, pod) => addTerm({ id: `pod:${c.id}/${namespace}/${pod}`, kind: "pod", connId: c.id, namespace, pod, reopen: 0 }),
       openDebug: (c, namespace, pod, options) => addTerm({ id: `debug:${c.id}/${namespace}/${pod}:${++debugs.current}`, kind: "debug", connId: c.id, namespace, pod, options }),
-      openNodeShell: (c, node) => addTerm({ id: `node:${c.id}/${node}`, kind: "node", connId: c.id, node, reopen: 0 }),
+      // one tab per node and image: the same node can be open with another image's tools
+      openNodeShell: (c, node, image) => addTerm({ id: `node:${c.id}/${node}${image ? `#${image}` : ""}`, kind: "node", connId: c.id, node, image, reopen: 0 }),
     }),
     [], // eslint-disable-line react-hooks/exhaustive-deps -- addTerm only uses state setters
   );

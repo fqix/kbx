@@ -53,8 +53,12 @@ export const settings: Messages["settings"] = {
       "文件或文件夹（每行一个）。其中每个 context 都会成为一个连接，每 30 秒同步一次：新增的 context 会添加，变化的会更新，消失的会删除。你自己新建或导入的连接不受影响。",
     syncNow: "立即同步",
     syncResult: "新增 {added} 个，更新 {updated} 个，删除 {removed} 个",
-    nodeShellImage: "节点 Shell 镜像",
-    nodeShellImageHint: "节点 Shell 所用特权 Pod 的镜像，需要包含 sh 和 nsenter。留空使用 {image}。",
+    nodeShellImages: "节点 Shell 镜像",
+    nodeShellImagesHint:
+      "节点 Shell 所用特权 Pod 的镜像，打开节点 Shell 时可以从中选择；这里选中的是默认镜像，也用来启动调试容器。每个镜像都需要包含 sh 和 nsenter，并且集群节点能拉到，比如镜像源或自己的仓库。没改过时列表里是 Docker Hub 上的 alpine（{image}）、ubuntu、netshoot，以及它们在阿里云镜像仓库的副本，供国内网络使用；netshoot 的网络工具在调试容器里才用得上，节点 Shell 用的是节点自己的命令。",
+    defaultImage: "默认",
+    addImage: "添加镜像…",
+    add: "添加",
   },
   plugins: {
     title: "插件",

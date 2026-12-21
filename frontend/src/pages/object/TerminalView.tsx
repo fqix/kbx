@@ -271,17 +271,17 @@ export function DebugTerminal({ conn, namespace, pod, options, id }: { conn: Con
 }
 
 /** A root shell on a node, through a privileged pod that Theseus deletes afterwards. */
-export function NodeTerminal({ conn, node, reopen }: { conn: ConnectionView; node: string; reopen?: number }) {
+export function NodeTerminal({ conn, node, image, reopen }: { conn: ConnectionView; node: string; image?: string; reopen?: number }) {
   const t = useT();
   return (
     <TerminalSession
-      sessionKey={`${conn.id}/${node}`}
+      sessionKey={`${conn.id}/${node}#${image ?? ""}`}
       reopen={reopen}
       start={async (stream, cols, rows, log) => {
         const op = newOpId("node-shell");
         const off = onProgress(op, log);
         try {
-          await BrowseService.StartNodeShell(stream, { conn_id: conn.id, node, op, cols, rows });
+          await BrowseService.StartNodeShell(stream, { conn_id: conn.id, node, op, cols, rows, image: image ?? "" });
         } finally {
           off();
         }

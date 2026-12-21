@@ -34,7 +34,12 @@ export interface ActionResult {
  */
 export interface AppSettingsView {
     /**
-     * empty uses DefaultNodeShellImage
+     * to choose from for node shells and debug containers, the default first; none uses DefaultNodeShellImages
+     */
+    "node_shell_images"?: string[] | null;
+
+    /**
+     * the one image of older versions: read, no longer written
      */
     "node_shell_image"?: string;
 
@@ -49,6 +54,11 @@ export interface AppSettingsView {
      */
     "update_check_off"?: boolean;
     "default_node_shell_image": string;
+
+    /**
+     * the node shell images in use, the default first
+     */
+    "shell_images": string[] | null;
 }
 
 /**
@@ -1007,6 +1017,11 @@ export interface NodeShellRequest {
     "op": string;
     "cols": number;
     "rows": number;
+
+    /**
+     * empty: the default node shell image
+     */
+    "image"?: string;
 }
 
 /**

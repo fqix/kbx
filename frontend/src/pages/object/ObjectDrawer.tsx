@@ -3,8 +3,8 @@
 // scale, restart, port forward, file transfer, a shell in the terminal panel and delete where they apply. Links to other objects push them
 // on a stack, so Back returns to the previous one.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { BugIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
-import { BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef, type WorkloadLogStatus } from "@/api";
+import { BugIcon, ChevronDownIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
+import { AppService, BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef, type WorkloadLogStatus } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
 import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -238,6 +238,14 @@ function DrawerBody(props: {
       .catch(() => setPluginActions([]));
   }, [target.resource, target.kind]);
   const [version, setVersion] = useState(0); // bumped after a write, to reload
+  // a node shell can run any of the images in the settings
+  const [shellImages, setShellImages] = useState<string[]>([]);
+  useEffect(() => {
+    if (isNode)
+      AppService.Settings()
+        .then((s) => setShellImages(s.shell_images ?? []))
+        .catch(() => setShellImages([]));
+  }, [isNode]);
   // nodes and CronJobs offer actions by state: cordon or uncordon, suspend or resume
   const [toggled, setToggled] = useState<boolean | null>(null);
   useEffect(() => {
@@ -289,15 +297,33 @@ function DrawerBody(props: {
           {isCronJob && toggled !== null && (toggled ? actionButton("resume", t("object.actions.resume"), PlayIcon) : actionButton("suspend", t("object.actions.suspend"), PauseIcon))}
           {hasShell && (
             <Tip label={readOnly ? readOnlyReason(props.conn) : isNode ? t("object.actions.nodeShellTip") : t("object.actions.podShellTip")}>
-              <span>
+              <span className="flex">
                 <Button
                   variant="ghost"
                   size="xs"
                   disabled={readOnly}
+                  className={cn(isNode && shellImages.length > 1 && "rounded-r-none pr-1.5")}
                   onClick={() => (isNode ? terminals.openNodeShell(props.conn, target.name) : terminals.openPodShell(props.conn, target.namespace, target.name))}
                 >
                   <SquareTerminalIcon /> {t("object.actions.shell")}
                 </Button>
+                {isNode && shellImages.length > 1 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="xs" disabled={readOnly} className="rounded-l-none px-1" aria-label={t("object.actions.shellImage")}>
+                        <ChevronDownIcon />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {shellImages.map((img, i) => (
+                        <DropdownMenuItem key={img} onSelect={() => terminals.openNodeShell(props.conn, target.name, i === 0 ? undefined : img)}>
+                          <span className="font-mono text-xs">{img}</span>
+                          {i === 0 && <span className="ml-auto pl-3 text-[10px] text-muted-foreground">{t("settings.general.defaultImage")}</span>}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
               </span>
             </Tip>
           )}

@@ -2,9 +2,11 @@
 // processes to share, and what the debug container may do. The container is
 // then added by its tab in the terminal panel.
 import { useEffect, useState } from "react";
+import { ChevronDownIcon } from "lucide-react";
 import { AppService, BrowseService, errorMessage, type ConnectionView } from "@/api";
 import { Field, Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -23,7 +25,7 @@ export function DebugDialog({ conn, namespace, pod, onClose }: { conn: Connectio
   const t = useT();
   const terminals = useTerminals();
   const [image, setImage] = useState(() => localStorage.getItem(IMAGE_KEY) ?? "");
-  const [defaultImage, setDefaultImage] = useState("");
+  const [images, setImages] = useState<string[]>([]); // the node shell images, the default first
   const [running, setRunning] = useState<string[] | null>(null); // the containers that can be the target
   const [target, setTarget] = useState(NO_TARGET);
   const [profile, setProfile] = useState<DebugProfile>("general");
@@ -31,7 +33,7 @@ export function DebugDialog({ conn, namespace, pod, onClose }: { conn: Connectio
 
   useEffect(() => {
     AppService.Settings()
-      .then((s) => setDefaultImage(s.node_shell_image || s.default_node_shell_image))
+      .then((s) => setImages(s.shell_images ?? []))
       .catch((e) => setError(errorMessage(e)));
     BrowseService.Object({ conn_id: conn.id, resource: "pods", namespace, name: pod })
       .then((o) => {
@@ -62,7 +64,26 @@ export function DebugDialog({ conn, namespace, pod, onClose }: { conn: Connectio
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <Field label={t("object.debug.image")} hint={t("object.debug.imageHint")}>
-            <Input className="font-mono text-xs" value={image} placeholder={defaultImage} onChange={(e) => setImage(e.target.value)} />
+            <div className="flex gap-1.5">
+              <Input className="font-mono text-xs" value={image} placeholder={images[0]} onChange={(e) => setImage(e.target.value)} />
+              {images.length > 1 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon" aria-label={t("object.debug.chooseImage")}>
+                      <ChevronDownIcon />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {images.map((img, i) => (
+                      <DropdownMenuItem key={img} onSelect={() => setImage(i === 0 ? "" : img)}>
+                        <span className="font-mono text-xs">{img}</span>
+                        {i === 0 && <span className="ml-auto pl-3 text-[10px] text-muted-foreground">{t("settings.general.defaultImage")}</span>}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
           </Field>
           <Field label={t("object.debug.target")} hint={running?.length === 0 ? t("object.debug.noneRunning") : t("object.debug.targetHint")}>
             <Select value={target} onValueChange={setTarget}>

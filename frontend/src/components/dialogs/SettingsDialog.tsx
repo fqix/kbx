@@ -1,7 +1,7 @@
 // Settings dialog with a sidebar of sections: General (Theseus's own settings),
 // AI chat, MCP (the theseus-mcp permissions) and About (DBX settings layout).
-import { useEffect, useState } from "react";
-import { BotIcon, FolderOpenIcon, InfoIcon, BotMessageSquareIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { BotIcon, ChevronDownIcon, FolderOpenIcon, InfoIcon, BotMessageSquareIcon, PlusIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
 import { AppService, MCPService, PluginService, errorMessage, type PluginView, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
 import { Notice } from "@/components/common";
 import { MCPClientSetup } from "@/components/common/MCPClientSetup";
@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -268,7 +269,7 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
   const t = useT();
   const { setting: langSetting, setLang } = useI18n();
   const settings = useLoad(() => AppService.Settings());
-  const [image, setImage] = useState("");
+  const [images, setImages] = useState<string[]>([]); // node shell images, the default first
   const [paths, setPaths] = useState("");
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
@@ -278,14 +279,14 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
 
   useEffect(() => {
     if (!settings.data) return;
-    setImage(settings.data.node_shell_image ?? "");
+    setImages(settings.data.shell_images ?? []);
     setPaths((settings.data.kubeconfig_sync ?? []).join("\n"));
   }, [settings.data]);
 
   const save = async () => {
     setError("");
     try {
-      await AppService.SaveSettings({ node_shell_image: image.trim(), kubeconfig_sync: splitList(paths) });
+      await AppService.SaveSettings({ node_shell_images: images.map((s) => s.trim()).filter(Boolean), kubeconfig_sync: splitList(paths) });
       setDirty(false);
       setSaved(true);
       onSaved();
@@ -383,14 +384,13 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
         ))}
       </div>
       <div>
-        <h3 className="font-semibold">{t("settings.general.nodeShellImage")}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.nodeShellImageHint", { image: settings.data.default_node_shell_image })}</p>
-        <Input
-          className="mt-2 font-mono text-xs"
+        <h3 className="font-semibold">{t("settings.general.nodeShellImages")}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.nodeShellImagesHint", { image: settings.data.default_node_shell_image })}</p>
+        <ShellImageList
+          images={images}
           placeholder={settings.data.default_node_shell_image}
-          value={image}
-          onChange={(e) => {
-            setImage(e.target.value);
+          onChange={(next) => {
+            setImages(next);
             setDirty(true);
             setSaved(false);
           }}
@@ -539,6 +539,100 @@ function PermList({ title, items }: { title: string; items?: string[] | null }) 
           </Badge>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** The node shell images as a dropdown: the one chosen is the default (first); others can be removed, and new ones added. */
+function ShellImageList(props: { images: string[]; placeholder: string; onChange: (images: string[]) => void }) {
+  const t = useT();
+  const { images, onChange } = props;
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState("");
+  // the menu gives the focus back to its button as it closes: after Add image, the field takes it
+  const field = useRef<HTMLInputElement>(null);
+  const toField = useRef(false);
+  const add = () => {
+    const img = draft.trim();
+    if (img && !images.includes(img)) onChange([...images, img]);
+    setDraft("");
+    setAdding(false);
+  };
+  return (
+    <div className="mt-2 flex flex-col gap-1.5">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" className="w-full justify-between font-mono text-xs font-normal">
+            <span className="truncate">{images[0] ?? props.placeholder}</span>
+            <ChevronDownIcon className="text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          className="w-(--radix-dropdown-menu-trigger-width)"
+          onCloseAutoFocus={(e) => {
+            if (!toField.current) return;
+            toField.current = false;
+            e.preventDefault();
+            field.current?.focus();
+          }}
+        >
+          {images.map((img, i) => (
+            <DropdownMenuItem key={img} onSelect={() => onChange([img, ...images.filter((_, j) => j !== i)])}>
+              <span className="min-w-0 flex-1 truncate font-mono text-xs">{img}</span>
+              {i === 0 ? (
+                <span className="text-[10px] text-muted-foreground">{t("settings.general.defaultImage")}</span>
+              ) : (
+                <button
+                  className="rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  aria-label={t("common.delete")}
+                  // removing does not choose it, and leaves the menu open
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onChange(images.filter((_, j) => j !== i));
+                  }}
+                >
+                  <Trash2Icon className="size-3.5" />
+                </button>
+              )}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              toField.current = true;
+              setAdding(true);
+            }}
+          >
+            <PlusIcon /> {t("settings.general.addImage")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {adding && (
+        <div className="flex gap-1.5">
+          <Input
+            ref={field}
+            className="font-mono text-xs"
+            placeholder="registry.example.com/team/netshoot:latest"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") add();
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setAdding(false);
+              }
+            }}
+          />
+          <Button variant="outline" disabled={!draft.trim()} onClick={add}>
+            {t("settings.general.add")}
+          </Button>
+          <Button variant="ghost" onClick={() => setAdding(false)}>
+            {t("common.cancel")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

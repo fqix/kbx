@@ -150,6 +150,7 @@ export const shell = {
     createN: "Create resource {n} · {conn}",
     debug: "Debug {pod} · {conn}",
     node: "Node {node} · {conn}",
+    nodeImage: "Node {node} ({image}) · {conn}",
     closeTab: "Close tab",
     newIn: "New in {name}",
     selectFirst: "Select a connection first",

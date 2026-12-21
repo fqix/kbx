@@ -31,7 +31,8 @@ func NewAppService(c *Core) *AppService { return &AppService{core: c} }
 // AppSettingsView is the settings with their defaults filled in for display.
 type AppSettingsView struct {
 	model.AppSettings
-	DefaultNodeShellImage string `json:"default_node_shell_image"`
+	DefaultNodeShellImage string   `json:"default_node_shell_image"`
+	ShellImages           []string `json:"shell_images"` // the node shell images in use, the default first
 }
 
 // Settings returns Theseus's settings.
@@ -40,18 +41,26 @@ func (s *AppService) Settings() (AppSettingsView, error) {
 	if err != nil {
 		return AppSettingsView{}, err
 	}
-	return AppSettingsView{AppSettings: cfg.App, DefaultNodeShellImage: model.DefaultNodeShellImage}, nil
+	return AppSettingsView{AppSettings: cfg.App, DefaultNodeShellImage: model.DefaultNodeShellImage, ShellImages: cfg.App.ShellImages()}, nil
 }
 
-// SaveSettings saves Theseus's settings.
+// SaveSettings saves the settings of the General page: the node shell images
+// and the kubeconfig files to sync.
 func (s *AppService) SaveSettings(a model.AppSettings) error {
-	a.NodeShellImage = strings.TrimSpace(a.NodeShellImage)
-	if strings.ContainsAny(a.NodeShellImage, " \t\n") {
-		return fmt.Errorf("invalid image %q", a.NodeShellImage)
+	a.NodeShellImages = cleanList(a.NodeShellImages)
+	for _, img := range a.NodeShellImages {
+		if err := checkImage(img); err != nil {
+			return err
+		}
+	}
+	a.NodeShellImage = "" // replaced by the list
+	if slices.Equal(a.NodeShellImages, model.DefaultNodeShellImages) {
+		a.NodeShellImages = nil // the built-in list, which a later version may change
 	}
 	a.KubeconfigSync = cleanList(a.KubeconfigSync)
+	// only what the settings page edits: plugins and the update check are set elsewhere
 	return s.core.update(func(cfg *store.Config) error {
-		cfg.App = a
+		cfg.App.NodeShellImages, cfg.App.NodeShellImage, cfg.App.KubeconfigSync = a.NodeShellImages, a.NodeShellImage, a.KubeconfigSync
 		return nil
 	})
 }

@@ -19,7 +19,8 @@ import * as model$0 from "../model/models.js";
 import * as $models from "./models.js";
 
 /**
- * SaveSettings saves Theseus's settings.
+ * SaveSettings saves the settings of the General page: the node shell images
+ * and the kubeconfig files to sync.
  */
 export function SaveSettings(a: model$0.AppSettings): $CancellablePromise<void> {
     return $Call.ByID(390702652, a);

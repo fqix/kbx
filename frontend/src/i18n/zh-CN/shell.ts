@@ -151,6 +151,7 @@ export const shell: Messages["shell"] = {
     createN: "新建资源 {n} · {conn}",
     debug: "调试 {pod} · {conn}",
     node: "节点 {node} · {conn}",
+    nodeImage: "节点 {node}（{image}）· {conn}",
     closeTab: "关闭标签页",
     newIn: "在 {name} 中新建",
     selectFirst: "请先选择一个连接",

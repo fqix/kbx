@@ -51,8 +51,12 @@ export const settings = {
       "Files or folders (one per line). Every context in them becomes a connection, kept up to date every 30 seconds: new contexts are added, changed ones updated, removed ones removed. Connections you created or imported yourself are not touched.",
     syncNow: "Sync now",
     syncResult: "{added} added, {updated} updated, {removed} removed",
-    nodeShellImage: "Node shell image",
-    nodeShellImageHint: "The image of the privileged pod a node shell runs in; it needs sh and nsenter. Empty uses {image}.",
+    nodeShellImages: "Node shell images",
+    nodeShellImagesHint:
+      "Images for the privileged pod a node shell runs in, to choose from when you open one; the one chosen here is the default, which also starts debug containers. Each needs sh and nsenter, and must be reachable from the cluster's nodes, e.g. a mirror or your own registry. Until you change it, the list has alpine ({image}), ubuntu and netshoot from Docker Hub, and their copies in the Aliyun registry for networks in China; netshoot's network tools help in debug containers, as a node shell uses the node's own tools.",
+    defaultImage: "default",
+    addImage: "Add image…",
+    add: "Add",
   },
   plugins: {
     title: "Plugins",

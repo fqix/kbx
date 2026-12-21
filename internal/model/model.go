@@ -71,10 +71,11 @@ type SavedForward struct {
 
 // AppSettings are Theseus's own settings.
 type AppSettings struct {
-	NodeShellImage string                 `json:"node_shell_image,omitempty"` // empty uses DefaultNodeShellImage
-	KubeconfigSync []string               `json:"kubeconfig_sync,omitempty"`  // kubeconfig files or folders whose contexts become connections
-	Plugins        map[string]PluginState `json:"plugins,omitempty"`
-	UpdateCheckOff bool                   `json:"update_check_off,omitempty"` // no daily check for new versions
+	NodeShellImages []string               `json:"node_shell_images,omitempty"` // to choose from for node shells and debug containers, the default first; none uses DefaultNodeShellImages
+	NodeShellImage  string                 `json:"node_shell_image,omitempty"`  // the one image of older versions: read, no longer written
+	KubeconfigSync  []string               `json:"kubeconfig_sync,omitempty"`   // kubeconfig files or folders whose contexts become connections
+	Plugins         map[string]PluginState `json:"plugins,omitempty"`
+	UpdateCheckOff  bool                   `json:"update_check_off,omitempty"` // no daily check for new versions
 }
 
 // PluginState is what the user decided about an installed plugin.
@@ -84,7 +85,31 @@ type PluginState struct {
 }
 
 // DefaultNodeShellImage runs node shells: it needs sh and nsenter.
-const DefaultNodeShellImage = "docker.io/library/alpine:3.21"
+const DefaultNodeShellImage = "docker.io/library/alpine:latest"
+
+// DefaultNodeShellImages are offered until the settings list others: alpine,
+// ubuntu and netshoot (network tools, for debug containers) from Docker Hub,
+// and their copies in the Aliyun registry, which networks in China reach more
+// easily (.github/workflows/sync-images.yml copies them every week).
+var DefaultNodeShellImages = []string{
+	DefaultNodeShellImage,
+	"docker.io/library/ubuntu:latest",
+	"docker.io/nicolaka/netshoot:latest",
+	"registry.cn-beijing.aliyuncs.com/gh-mirror/alpine:latest",
+	"registry.cn-beijing.aliyuncs.com/gh-mirror/ubuntu:latest",
+	"registry.cn-beijing.aliyuncs.com/gh-mirror/netshoot:latest",
+}
+
+// ShellImages returns the images node shells can run, the default first.
+func (a AppSettings) ShellImages() []string {
+	switch {
+	case len(a.NodeShellImages) > 0:
+		return a.NodeShellImages
+	case a.NodeShellImage != "":
+		return []string{a.NodeShellImage}
+	}
+	return slices.Clone(DefaultNodeShellImages)
+}
 
 // ClusterAccess is cluster access information kept by Theseus.
 type ClusterAccess struct {

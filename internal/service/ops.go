@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -13,7 +14,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/fqix/theseus/internal/kube"
-	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/store"
 )
 
@@ -93,6 +93,7 @@ type NodeShellRequest struct {
 	Op     string `json:"op"` // EventProgress steps while the pod starts
 	Cols   int    `json:"cols"`
 	Rows   int    `json:"rows"`
+	Image  string `json:"image,omitempty"` // empty: the default node shell image
 }
 
 // StartNodeShell starts a privileged pod on a node that shares the host's
@@ -103,10 +104,15 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 	if err := s.checkWritable(r.ConnID); err != nil {
 		return err
 	}
+	image := strings.TrimSpace(r.Image)
+	if err := checkImage(image); err != nil {
+		return err
+	}
 	cfg, err := s.core.load()
 	if err != nil {
 		return err
 	}
+	image = cmp.Or(image, nodeShellImage(cfg))
 	// registered before connecting, so that StopStream and Disconnect reach it from here on
 	st := s.startStream(streamID, r.ConnID)
 	ctx, cancel := context.WithCancel(ctx)
@@ -132,7 +138,7 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 			ActiveDeadlineSeconds:         new(int64(6 * 3600)),
 			TerminationGracePeriodSeconds: new(int64(0)),
 			Containers: []corev1.Container{{
-				Name: "shell", Image: nodeShellImage(cfg), Command: []string{"sleep", "21600"},
+				Name: "shell", Image: image, Command: []string{"sleep", "21600"},
 				SecurityContext: &corev1.SecurityContext{Privileged: &privileged},
 				Stdin:           true, TTY: true,
 			}},
@@ -174,11 +180,15 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 	return nil
 }
 
-func nodeShellImage(cfg *store.Config) string {
-	if cfg.App.NodeShellImage != "" {
-		return cfg.App.NodeShellImage
+// nodeShellImage is the default node shell image.
+func nodeShellImage(cfg *store.Config) string { return cfg.App.ShellImages()[0] }
+
+// checkImage refuses what cannot be an image name; empty passes.
+func checkImage(image string) error {
+	if strings.ContainsAny(image, " \t\n") {
+		return fmt.Errorf("invalid image %q", image)
 	}
-	return model.DefaultNodeShellImage
+	return nil
 }
 
 // waitRunning waits up to two minutes for the node shell pod to run.
