@@ -168,6 +168,7 @@ func debugContainer(pod *corev1.Pod, name, image, target, profile string) (corev
 	return corev1.EphemeralContainer{
 		EphemeralContainerCommon: corev1.EphemeralContainerCommon{
 			Name: name, Image: image, Command: []string{"sh", "-c", strings.ReplaceAll(debugMain, "$", "$$")}, Stdin: true, SecurityContext: sec,
+			ImagePullPolicy: corev1.PullIfNotPresent, // as for node shells
 		},
 		TargetContainerName: target,
 	}, nil

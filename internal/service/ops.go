@@ -139,6 +139,8 @@ func (s *BrowseService) StartNodeShell(ctx context.Context, streamID string, r N
 			TerminationGracePeriodSeconds: new(int64(0)),
 			Containers: []corev1.Container{{
 				Name: "shell", Image: image, Command: []string{"sleep", "21600"},
+				// also for a latest tag: an image on the node runs without asking a registry that may limit pulls
+				ImagePullPolicy: corev1.PullIfNotPresent,
 				SecurityContext: &corev1.SecurityContext{Privileged: &privileged},
 				Stdin:           true, TTY: true,
 			}},

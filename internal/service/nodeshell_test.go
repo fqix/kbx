@@ -41,7 +41,7 @@ func pendingNodeShellWith(t *testing.T, req string) (b *BrowseService, started <
 			// protobuf or JSON, as the client sent it
 			if obj, _, err := scheme.Codecs.UniversalDeserializer().Decode(body, nil, nil); err == nil {
 				if pod, ok := obj.(*corev1.Pod); ok && len(pod.Spec.Containers) > 0 {
-					image.Store(pod.Spec.Containers[0].Image)
+					image.Store(pod.Spec.Containers[0].Image + " " + string(pod.Spec.Containers[0].ImagePullPolicy))
 				}
 			}
 			w.Header().Set("Content-Type", r.Header.Get("Content-Type"))
@@ -118,12 +118,13 @@ func TestNodeShellShutdown(t *testing.T) {
 // A node shell runs the image asked for, else the first of the settings.
 func TestNodeShellImage(t *testing.T) {
 	b, _, _, image := pendingNodeShellWith(t, "ghcr.io/nicolaka/netshoot:latest")
-	if got := image.Load(); got != "ghcr.io/nicolaka/netshoot:latest" {
+	// IfNotPresent, also for latest: an image on the node is run without asking a registry that may limit pulls
+	if got := image.Load(); got != "ghcr.io/nicolaka/netshoot:latest IfNotPresent" {
 		t.Errorf("asked for netshoot, ran %v", got)
 	}
 	b.StopStream("ns")
 	_, _, _, image = pendingNodeShellWith(t, "")
-	if got := image.Load(); got != model.DefaultNodeShellImage {
+	if got := image.Load(); got != model.DefaultNodeShellImage+" IfNotPresent" {
 		t.Errorf("default: ran %v", got)
 	}
 	b, _, _, _ = pendingNodeShellWith(t, "")

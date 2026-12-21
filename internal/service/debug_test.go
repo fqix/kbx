@@ -172,7 +172,7 @@ func TestStartDebug(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ec := api.pod.Spec.EphemeralContainers; len(ec) != 1 || ec[0].Name != name || ec[0].Image != model.DefaultNodeShellImage {
+	if ec := api.pod.Spec.EphemeralContainers; len(ec) != 1 || ec[0].Name != name || ec[0].Image != model.DefaultNodeShellImage || ec[0].ImagePullPolicy != corev1.PullIfNotPresent {
 		t.Fatalf("added %+v", ec)
 	}
 	if list, err := b.Containers(ctx, "c1", "d", "p"); err != nil || len(list) != 3 || list[2] != (ContainerInfo{Name: name, Debug: true}) {
