@@ -21,8 +21,11 @@ import {
 /** A clickable entry: a page of Theseus or a resource type, keyed like the backend's categories (name, or name.group). */
 export type MenuLeaf = { label: string } & ({ page: "overview" } | { page: "helm"; view: "releases" | "charts" } | { type: string });
 
-/** A top-level row: a leaf, or a group of leaves. */
-export type MenuTop = { icon: LucideIcon } & (MenuLeaf | { label: string; items: MenuLeaf[]; crds?: true });
+/** A group inside a top-level group, such as Network's Gateway API. */
+export type MenuSub = { label: string; items: MenuLeaf[] };
+
+/** A top-level row: a leaf, or a group of leaves and subgroups. */
+export type MenuTop = { icon: LucideIcon } & (MenuLeaf | { label: string; items: (MenuLeaf | MenuSub)[]; crds?: true });
 
 const t = (type: string, label: string): MenuLeaf => ({ type, label });
 
@@ -69,17 +72,22 @@ export const SIDEBAR_MENU: MenuTop[] = [
       t("ingresses.networking.k8s.io", "Ingresses"),
       t("ingressclasses.networking.k8s.io", "Ingress Classes"),
       t("networkpolicies.networking.k8s.io", "Network Policies"),
-      // Gateway API: custom resources, shown only where they are installed
-      t("gatewayclasses.gateway.networking.k8s.io", "Gateway Classes"),
-      t("gateways.gateway.networking.k8s.io", "Gateways"),
-      t("listenersets.gateway.networking.k8s.io", "Listener Sets"),
-      t("httproutes.gateway.networking.k8s.io", "HTTP Routes"),
-      t("grpcroutes.gateway.networking.k8s.io", "GRPC Routes"),
-      t("tlsroutes.gateway.networking.k8s.io", "TLS Routes"),
-      t("tcproutes.gateway.networking.k8s.io", "TCP Routes"),
-      t("udproutes.gateway.networking.k8s.io", "UDP Routes"),
-      t("referencegrants.gateway.networking.k8s.io", "Reference Grants"),
-      t("backendtlspolicies.gateway.networking.k8s.io", "Backend TLS Policies"),
+      {
+        // custom resources, shown only where they are installed
+        label: "Gateway API",
+        items: [
+          t("gatewayclasses.gateway.networking.k8s.io", "Gateway Classes"),
+          t("gateways.gateway.networking.k8s.io", "Gateways"),
+          t("listenersets.gateway.networking.k8s.io", "Listener Sets"),
+          t("httproutes.gateway.networking.k8s.io", "HTTP Routes"),
+          t("grpcroutes.gateway.networking.k8s.io", "GRPC Routes"),
+          t("tlsroutes.gateway.networking.k8s.io", "TLS Routes"),
+          t("tcproutes.gateway.networking.k8s.io", "TCP Routes"),
+          t("udproutes.gateway.networking.k8s.io", "UDP Routes"),
+          t("referencegrants.gateway.networking.k8s.io", "Reference Grants"),
+          t("backendtlspolicies.gateway.networking.k8s.io", "Backend TLS Policies"),
+        ],
+      },
     ],
   },
   {
@@ -141,7 +149,11 @@ export const SIDEBAR_MENU: MenuTop[] = [
 export const typeKey = (rt: { name: string; group: string }) => (rt.group ? `${rt.name}.${rt.group}` : rt.name);
 
 /** Resource types the fixed entries of the menu use. */
-export const MENU_TYPES = new Set(SIDEBAR_MENU.flatMap((m) => ("items" in m ? m.items : [m])).flatMap((l) => ("type" in l ? [l.type] : [])));
+export const MENU_TYPES = new Set(
+  SIDEBAR_MENU.flatMap((m) => ("items" in m ? m.items : [m]))
+    .flatMap((l) => ("items" in l ? l.items : [l]))
+    .flatMap((l) => ("type" in l ? [l.type] : [])),
+);
 
 /** Whether the menu shows a resource type: a fixed entry, or a custom resource. */
 export const inMenu = (rt: { name: string; group: string; category: string }) => MENU_TYPES.has(typeKey(rt)) || rt.category === "Custom Resources";

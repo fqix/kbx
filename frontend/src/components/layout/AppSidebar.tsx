@@ -621,6 +621,14 @@ function ConnectionMenu(props: {
           </>
         );
         const leaves = m.items.flatMap((l) => {
+          if ("items" in l) {
+            // a subgroup, hidden when the connection has none of its types
+            const sub = l.items.flatMap((s) => {
+              const run = action(s);
+              return run ? [leaf(s.label, label(s.label), run, "pl-9", isLeafActive(s), titleOf(s))] : [];
+            });
+            return sub.length > 0 ? [group(`${m.label}/${l.label}`, <span className="truncate">{label(l.label)}</span>, sub, 1)] : [];
+          }
           const run = action(l);
           return run ? [leaf(l.label, label(l.label), run, "pl-7", isLeafActive(l), titleOf(l))] : [];
         });
