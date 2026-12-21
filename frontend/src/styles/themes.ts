@@ -55,7 +55,58 @@ export interface Theme {
   dark: boolean;
   palette?: Palette; // none: the stylesheet's light or dark palette
   terminal: TerminalColors;
+  displayFont?: string; // for large titles; none: the UI font
+  pair?: string; // the theme the light/dark switch goes to
 }
+
+// Warm paper and terracotta, with serif titles
+const SERIF = '"Iowan Old Style", Charter, Georgia, "Songti SC", "Noto Serif CJK SC", serif';
+
+const CLAY_LIGHT_TERMINAL: TerminalColors = {
+  background: "#fbfaf6",
+  foreground: "#2b2a27",
+  cursor: "#c96442",
+  selectionBackground: "#c9644230",
+  black: "#2b2a27",
+  red: "#b3401e",
+  green: "#4d7a35",
+  yellow: "#93650c",
+  blue: "#3a6a9e",
+  magenta: "#8f4f86",
+  cyan: "#2f7a78",
+  white: "#6b6a63",
+  brightBlack: "#57554f",
+  brightRed: "#c96442",
+  brightGreen: "#5e8f44",
+  brightYellow: "#ad7a14",
+  brightBlue: "#4a7fb6",
+  brightMagenta: "#a5649b",
+  brightCyan: "#3b8f8c",
+  brightWhite: "#9c998f",
+};
+
+const CLAY_DARK_TERMINAL: TerminalColors = {
+  background: "#1f1e1d",
+  foreground: "#e8e5dc",
+  cursor: "#d97757",
+  selectionBackground: "#d9775740",
+  black: "#30302e",
+  red: "#e8846a",
+  green: "#9cc283",
+  yellow: "#e3b866",
+  blue: "#88b2e0",
+  magenta: "#d49ac9",
+  cyan: "#7cc4bf",
+  white: "#c9c6bc",
+  brightBlack: "#7d7a72",
+  brightRed: "#f0a088",
+  brightGreen: "#b4d69e",
+  brightYellow: "#efcb86",
+  brightBlue: "#a5c6ea",
+  brightMagenta: "#e2b3d9",
+  brightCyan: "#9ad6d1",
+  brightWhite: "#f4f2ec",
+};
 
 // Modern Linear-midnight ANSI colors for the default Dark theme
 const DEFAULT_TERMINAL: TerminalColors = {
@@ -125,8 +176,68 @@ const SOLARIZED_ANSI = {
 };
 
 export const THEMES: Theme[] = [
-  { id: "light", name: "Linear Light", dark: false, terminal: LIGHT_TERMINAL },
-  { id: "dark", name: "Linear Dark", dark: true, terminal: DEFAULT_TERMINAL },
+  {
+    id: "clay-light",
+    name: "Clay Light",
+    dark: false,
+    pair: "clay-dark",
+    displayFont: SERIF,
+    terminal: CLAY_LIGHT_TERMINAL,
+    palette: {
+      background: "#faf9f5",
+      foreground: "#1f1e1d",
+      card: "#faf9f5", // the page's own color: cards stand out by their border, not by white
+      popover: "#fdfcf9",
+      primary: "#c15f3c",
+      primaryForeground: "#ffffff",
+      secondary: "#f0eee6",
+      muted: "#f0eee6",
+      mutedForeground: "#6b6a63",
+      accent: "#ebe8de",
+      destructive: "#b3261e",
+      border: "#e5e2d8",
+      input: "#dcd8cd",
+      ring: "#c15f3c",
+      sidebar: "#f3f1ea",
+      sidebarAccent: "#e8e5db",
+      sidebarBorder: "#e3e0d6",
+      success: "#3f7a37",
+      warning: "#875800",
+      info: "#2f689f",
+    },
+  },
+  {
+    id: "clay-dark",
+    name: "Clay Dark",
+    dark: true,
+    pair: "clay-light",
+    displayFont: SERIF,
+    terminal: CLAY_DARK_TERMINAL,
+    palette: {
+      background: "#262624",
+      foreground: "#ece9e1",
+      card: "#292927",
+      popover: "#30302e",
+      primary: "#d97757",
+      primaryForeground: "#ffffff",
+      secondary: "#383735",
+      muted: "#30302e",
+      mutedForeground: "#a8a59c",
+      accent: "#3a3936",
+      destructive: "#f2776b",
+      border: "#3b3a37",
+      input: "#4a4945",
+      ring: "#d97757",
+      sidebar: "#1f1e1d",
+      sidebarAccent: "#2f2e2c",
+      sidebarBorder: "#2e2d2b",
+      success: "#86c07c",
+      warning: "#e2b35e",
+      info: "#82b2e4",
+    },
+  },
+  { id: "light", name: "Linear Light", dark: false, pair: "dark", terminal: LIGHT_TERMINAL },
+  { id: "dark", name: "Linear Dark", dark: true, pair: "light", terminal: DEFAULT_TERMINAL },
   {
     id: "k8s-blue",
     name: "Kubernetes Blue",
@@ -495,6 +606,8 @@ export function applyTheme(t: Theme) {
       else root.style.removeProperty(v);
     }
   }
+  if (t.displayFont) root.style.setProperty("--display-font", t.displayFont);
+  else root.style.removeProperty("--display-font");
   root.style.setProperty("--terminal-background", t.terminal.background);
   root.style.setProperty("--terminal-foreground", t.terminal.foreground);
   window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: t }));

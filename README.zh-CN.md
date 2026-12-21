@@ -42,13 +42,13 @@
 | **终端** | 容器 Shell（镜像里没有 shell 时，可以往运行中的 Pod 加一个调试容器）、节点上的 root Shell、端口转发（可以保存为常用，随连接自动启动），以及一个本地终端：其中的 `kubectl` 和 `helm` 已经能访问集群，磁盘上不落凭据 |
 | **Helm** | 从集群读取 values、清单、历史版本和 diff；调用本机的 `helm` 升级、回滚、卸载和安装 |
 | **MCP** | AI agent 可以查看对象、事件、日志、指标、Helm release 和工作负载的历史版本；经你允许还可以 apply、扩缩容、重启、回滚和删除 |
-| **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、重启后恢复打开的标签页、kubeconfig 文件自动同步、十套配色主题、中英文界面、带签名的应用内更新 |
+| **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、重启后恢复打开的标签页、kubeconfig 文件自动同步、十二套配色主题、中英文界面、带签名的应用内更新 |
 
 | Pod 列表与详情 | 整个工作负载的日志 |
 |---|---|
 | ![Pod 列表和详情抽屉，显示状态、用量、节点和 conditions](site/img/pods-drawer.png) | ![Deployment 的日志：三个 Pod 的日志在同一个视图里，每行标出来自哪个 Pod](site/img/logs.png) |
 | **GPU 以及谁在占用** | **调试运行中的 Pod** |
-| ![GPU 页面：已申请和空闲的 GPU、等待中的 Pod 及调度器给出的原因、各节点的 GPU，以及占用它们的 Pod](site/img/gpu.png) | ![Pod 列表下方的调试容器终端，显示 Pod 原有容器的进程](site/img/debug.png) |
+| ![GPU 页面：已申请和空闲的 GPU、等待中的 Pod 及调度器给出的原因、各节点的 GPU，以及占用它们的 Pod](site/img/gpu.png) | ![Pod 列表旁边右侧面板里的调试容器终端，显示 Pod 原有容器的进程](site/img/debug.png) |
 | **Helm release** | **AI agent 的访问权限** |
 | ![Helm release 详情：状态、chart、来源和它安装的资源](site/img/helm.png) | ![MCP 访问设置：只读模式，以及每个连接的开关](site/img/mcp.png) |
 

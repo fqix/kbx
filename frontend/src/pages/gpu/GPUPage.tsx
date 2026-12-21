@@ -72,8 +72,8 @@ export function GPUPage({ conn }: { conn: ConnectionView }) {
           </Button>
         </Tip>
       </div>
-      <div className="relative min-h-0 flex-1">
-        <div className="h-full overflow-y-auto p-4">
+      <div className="relative flex min-h-0 flex-1">
+        <div className="h-full min-w-0 flex-1 overflow-y-auto p-4">
           {error && <Notice kind="error" className="mb-3">{error}</Notice>}
           {!view && !error && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">

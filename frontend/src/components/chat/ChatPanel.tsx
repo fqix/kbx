@@ -1,9 +1,8 @@
-// The AI chat, docked to the right of the main area or in its place. It stays
-// mounted while hidden, so answers keep arriving and the chat is there when
-// shown again. The backend runs and saves chats; assistant-ui renders them.
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+// The AI chat, in the side panel. It stays mounted while hidden, so answers
+// keep arriving and the chat is there when shown again. The backend runs and saves chats; assistant-ui renders them.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AssistantRuntimeProvider, ThreadPrimitive, useExternalStoreRuntime, type ThreadMessageLike } from "@assistant-ui/react";
-import { FileDownIcon, Maximize2Icon, MessageSquarePlusIcon, Minimize2Icon, Trash2Icon, XIcon } from "lucide-react";
+import { FileDownIcon, MessageSquarePlusIcon, Trash2Icon } from "lucide-react";
 import { ChatService, errorMessage, type ChatAttachment, type ChatItem, type ConnectionView } from "@/api";
 import { ChatComposer, type ExecuteState } from "@/components/chat/ChatComposer";
 import { ChatHistory } from "@/components/chat/ChatHistory";
@@ -19,10 +18,6 @@ import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { connLabel, isReadOnly } from "@/utils/connection";
 
-const WIDTH_KEY = "theseus.chat.width";
-const MIN_WIDTH = 340;
-const MAIN_MIN_WIDTH = 360; // left for the main area while resizing
-
 type Row = { id: string; index: number; item: ChatItem };
 
 /** The messages read their ChatItem from metadata, which has more than assistant-ui's parts. */
@@ -32,13 +27,10 @@ function convert({ id, index, item }: Row): ThreadMessageLike {
 }
 
 export function ChatPanel(props: {
-  open: boolean;
-  maximized: boolean;
+  open: boolean; // shown in the side panel; it stays mounted while hidden
   connections: ConnectionView[];
   selected?: ConnectionView; // the connection the user is looking at
   settingsRev: number; // changes when settings were saved
-  onToggleMaximized: () => void;
-  onClose: () => void;
   onSettings: () => void;
   onCreateResource: (conn: ConnectionView, manifest: string) => void;
 }) {
@@ -178,49 +170,13 @@ export function ChatPanel(props: {
   };
   const createIn = target.conn ?? props.selected;
 
-  const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 420);
-  const panel = useRef<HTMLElement>(null);
-  const startResize = (e: ReactPointerEvent) => {
-    e.preventDefault();
-    const right = panel.current?.getBoundingClientRect().right ?? window.innerWidth;
-    const main = panel.current?.previousElementSibling;
-    const max = Math.max(right - (main?.getBoundingClientRect().left ?? 0) - MAIN_MIN_WIDTH, MIN_WIDTH);
-    let last = width;
-    const move = (ev: PointerEvent) => {
-      last = Math.round(Math.min(Math.max(right - ev.clientX, MIN_WIDTH), max));
-      setWidth(last);
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      localStorage.setItem(WIDTH_KEY, String(last));
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
-
   const empty = chat.items.length === 0;
   const hidden = !pinned && props.selected && !selected ? props.selected : undefined;
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatActions.Provider value={actions}>
         <ThreadPrimitive.Root asChild>
-          <aside
-            ref={panel}
-            hidden={!props.open}
-            className={cn(
-              "relative min-w-0 flex-col border-l border-border/80 bg-card/40",
-              props.open && "flex",
-              props.maximized ? "flex-1" : "max-w-[60%] shrink-0",
-            )}
-            style={props.maximized ? undefined : { width }}
-          >
-            {!props.maximized && (
-              <div
-                className="absolute inset-y-0 -left-0.5 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-primary/35"
-                onPointerDown={startResize}
-              />
-            )}
+          <div hidden={!props.open} className={cn("min-h-0 min-w-0 flex-1 flex-col", props.open && "flex")}>
             <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-border/75 bg-muted/25 pr-1.5 pl-3">
               <span className="mr-1.5 size-2 shrink-0 rounded-full bg-primary/80" />
               <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight" title={chat.title}>
@@ -235,12 +191,6 @@ export function ChatPanel(props: {
               <ChatHistory current={chat.id} live={chats.live} onOpen={(id) => void openChat(id)} onRename={chats.rename} onDelete={setDeleting} />
               <HeaderButton label={t("chat.delete.button")} disabled={empty} onClick={() => setDeleting(chat)}>
                 <Trash2Icon />
-              </HeaderButton>
-              <HeaderButton label={t(props.maximized ? "chat.restore" : "chat.maximize")} onClick={props.onToggleMaximized}>
-                {props.maximized ? <Minimize2Icon /> : <Maximize2Icon />}
-              </HeaderButton>
-              <HeaderButton label={t("common.close")} onClick={props.onClose}>
-                <XIcon />
               </HeaderButton>
             </div>
 
@@ -288,7 +238,7 @@ export function ChatPanel(props: {
                 />
               )}
             </div>
-          </aside>
+          </div>
         </ThreadPrimitive.Root>
       </ChatActions.Provider>
       {allowing && (

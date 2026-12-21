@@ -62,7 +62,7 @@ export function WelcomePage(props: {
               <Logo className="size-5" />
             </span>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight">{t("welcome.heroTitle")}</h1>
+              <h1 className="font-display text-xl font-semibold tracking-tight">{t("welcome.heroTitle")}</h1>
               <p className="text-xs text-muted-foreground">{t("welcome.heroSubtitle")}</p>
             </div>
           </div>

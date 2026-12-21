@@ -198,15 +198,25 @@ export function AppSidebar(props: {
           </div>
         )}
         <div className="flex-1" />
+        <Tip label={t("shell.sidebar.hide")}>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t("shell.sidebar.hide")} onClick={props.onCollapse}>
+            <PanelLeftCloseIcon />
+          </Button>
+        </Tip>
+      </div>
+
+      {/* New connection, at the top like a new chat */}
+      <div className="px-2.5 pb-1.5">
         <DropdownMenu>
-          <Tip label={t("shell.toolbar.newConnection")}>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t("shell.toolbar.newConnection")}>
-                <PlusIcon />
-              </Button>
-            </DropdownMenuTrigger>
-          </Tip>
-          <DropdownMenuContent align="end">
+          <DropdownMenuTrigger asChild>
+            <button className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[13px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent">
+              <span className="flex size-5 items-center justify-center rounded-full bg-primary/14 text-primary">
+                <PlusIcon className="size-3.5" />
+              </span>
+              {t("shell.toolbar.newConnection")}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
             <DropdownMenuItem onSelect={() => props.onNewConnection()}>
               <PlusIcon /> {t("shell.toolbar.newConnection")}
             </DropdownMenuItem>
@@ -219,11 +229,6 @@ export function AppSidebar(props: {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Tip label={t("shell.sidebar.hide")}>
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label={t("shell.sidebar.hide")} onClick={props.onCollapse}>
-            <PanelLeftCloseIcon />
-          </Button>
-        </Tip>
       </div>
 
       {/* Filter & collapse-all bar */}

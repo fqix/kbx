@@ -132,8 +132,8 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
         />
       )}
       {error && <Notice kind="error" className="m-3">{error}</Notice>}
-      <div className={cn("relative min-h-0 flex-1", view !== "releases" && "hidden")}>
-        <div className="h-full overflow-auto">
+      <div className={cn("relative flex min-h-0 flex-1", view !== "releases" && "hidden")}>
+        <div className="h-full min-w-0 flex-1 overflow-auto">
           {releases && (
             <table className="w-full text-[13px]">
               <thead className="sticky top-0 z-10 bg-muted/45 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-md shadow-[0_1px_0_var(--border)]">
@@ -197,7 +197,8 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
             />
           </DrawerShell>
         )}
-        <ObjectDrawer conn={conn} stack={objects} version={0} onNavigate={setObjects} />
+        {/* over the release's drawer */}
+        <ObjectDrawer conn={conn} stack={objects} version={0} overlay onNavigate={setObjects} />
       </div>
       {view === "releases" && <div className="flex h-7 shrink-0 items-center border-t border-border/75 bg-muted/15 px-3.5 text-xs text-muted-foreground">{releases ? t("helm.releaseCount", { count: rows.length }) : ""}</div>}
     </div>

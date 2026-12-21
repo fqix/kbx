@@ -1,9 +1,8 @@
-// The terminal panel docked below the main area, like Lens's dock: local
-// terminals, pod / node shells, debug containers and Create resource editors as tabs. Its tab bar stays when the panel is
-// collapsed; it can also take the whole main area. Sessions stay mounted while
-// the panel is collapsed or another tab is shown, so shells keep running.
-import { createContext, useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronDownIcon, ChevronUpIcon, FilePlusIcon, Maximize2Icon, Minimize2Icon, PlusIcon, ServerIcon, SquareTerminalIcon, XIcon } from "lucide-react";
+// The terminals in the side panel: local terminals, pod / node shells, debug
+// containers and Create resource editors as tabs. Sessions stay mounted while
+// the panel is hidden or another tab is shown, so shells keep running.
+import { createContext, useContext } from "react";
+import { FilePlusIcon, PlusIcon, ServerIcon, SquareTerminalIcon, XIcon } from "lucide-react";
 import { BrowseService, type ConnectionView } from "@/api";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -39,9 +38,6 @@ export function useTerminals(): TerminalOpener {
 
 export const TOGGLE_SHORTCUT = "Ctrl+`";
 
-const HEIGHT_KEY = "theseus.terminal.height";
-const MIN_HEIGHT = 120;
-
 function entryTitle(e: TerminalEntry, conn: string): string {
   switch (e.kind) {
     case "local":
@@ -58,8 +54,7 @@ function entryTitle(e: TerminalEntry, conn: string): string {
 }
 
 export function TerminalPanel(props: {
-  open: boolean; // false: only the tab bar shows
-  maximized: boolean; // takes the whole main area while open
+  open: boolean; // shown in the side panel
   entries: TerminalEntry[];
   activeId: string | null;
   connections: ConnectionView[];
@@ -68,53 +63,13 @@ export function TerminalPanel(props: {
   onClose: (id: string) => void;
   onNewTerminal: () => void;
   onCreateResource: () => void;
-  onToggle: () => void;
-  onToggleMaximized: () => void;
 }) {
   useT();
-  const [height, setHeight] = useState(() => Number(localStorage.getItem(HEIGHT_KEY)) || 280);
-  const panel = useRef<HTMLDivElement>(null);
   const connById = (id: string) => props.connections.find((c) => c.id === id);
-
-  const startResize = (e: ReactPointerEvent) => {
-    e.preventDefault();
-    const bottom = panel.current?.getBoundingClientRect().bottom ?? window.innerHeight;
-    // leave room for the tab bar and some of the page above
-    const max = Math.max((panel.current?.parentElement?.clientHeight ?? window.innerHeight) - 120, MIN_HEIGHT);
-    let last = height;
-    const move = (ev: PointerEvent) => {
-      last = Math.round(Math.min(Math.max(bottom - ev.clientY, MIN_HEIGHT), max));
-      setHeight(last);
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      localStorage.setItem(HEIGHT_KEY, String(last));
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
-
-  const full = props.open && props.maximized;
   const readOnly = !!props.newFor && isReadOnly(props.newFor);
-  // Hide the empty dock strip when closed with zero sessions; toolbar & status bar toggle it open.
-  if (!props.open && props.entries.length === 0) return null;
   return (
-    <div
-      ref={panel}
-      className={cn(
-        "relative flex flex-col overflow-hidden border-t border-border/80 bg-background",
-        full ? "min-h-0 flex-1" : "max-h-[calc(100%-6rem)] shrink-0",
-      )}
-      style={props.open && !full ? { height } : undefined}
-    >
-      {props.open && !full && (
-        <div
-          className="absolute inset-x-0 top-0 z-10 h-1 cursor-row-resize transition-colors hover:bg-primary/40"
-          onPointerDown={startResize}
-        />
-      )}
-      <div className={cn("flex h-8.5 shrink-0 items-center gap-1 bg-muted/35 px-1.5", props.open && "border-b border-border/75")}>
+    <div hidden={!props.open} className={cn("min-h-0 min-w-0 flex-1 flex-col", props.open && "flex")}>
+      <div className="flex h-8.5 shrink-0 items-center gap-1 border-b border-border/75 bg-muted/25 px-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {props.entries.map((entry) => {
             const conn = connById(entry.connId);
@@ -159,7 +114,7 @@ export function TerminalPanel(props: {
                 </Button>
               </DropdownMenuTrigger>
             </Tip>
-            <DropdownMenuContent align="start" side="top">
+            <DropdownMenuContent align="start">
               <DropdownMenuItem onSelect={props.onNewTerminal}>
                 <SquareTerminalIcon /> {t("shell.terminal.session")}
               </DropdownMenuItem>
@@ -170,20 +125,8 @@ export function TerminalPanel(props: {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        {props.open && (
-          <Tip label={props.maximized ? t("shell.terminal.restore") : t("shell.terminal.maximize")}>
-            <Button variant="ghost" size="icon-sm" onClick={props.onToggleMaximized} aria-label={props.maximized ? t("shell.terminal.restore") : t("shell.terminal.maximize")}>
-              {props.maximized ? <Minimize2Icon /> : <Maximize2Icon />}
-            </Button>
-          </Tip>
-        )}
-        <Tip label={t(props.open ? "shell.terminal.collapse" : "shell.terminal.expand", { shortcut: TOGGLE_SHORTCUT })}>
-          <Button variant="ghost" size="icon-sm" onClick={props.onToggle} aria-label={props.open ? t("shell.terminal.collapseAria") : t("shell.terminal.expandAria")}>
-            {props.open ? <ChevronDownIcon /> : <ChevronUpIcon />}
-          </Button>
-        </Tip>
       </div>
-      <div hidden={!props.open} className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1">
         {props.entries.length === 0 && (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
             {t("shell.terminal.empty")}

@@ -346,139 +346,141 @@ export function ResourceListPage(props: {
         </div>
       </div>
       {error && <Notice kind="error" className="m-3">{error}</Notice>}
-      {/* the drawer covers the footer too, so it reaches the bottom like Lens's */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-auto">
-          {table && (
-            <table className="w-full text-[13px]">
-              <thead className="sticky top-0 z-10 bg-muted/45 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-md shadow-[0_1px_0_var(--border)]">
-                <tr>
-                  <th className="w-8 pl-3">
-                    <Checkbox checked={allPicked} onCheckedChange={(v) => setPicked(v === true ? new Set(rows.map(rowKey)) : new Set())} aria-label={t("resource.list.selectAll")} />
-                  </th>
-                  {showNS && header("Namespace", -1)}
-                  {columns.map((c, i) => header(c, i))}
-                  {showUsage && header("CPU", columns.length)}
-                  {showUsage && header("Memory", columns.length + 1)}
-                  {gpus.size > 0 && header("GPU", columns.length + 2)}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <ContextMenu key={rowKey(r)}>
-                    <ContextMenuTrigger asChild>
-                      <tr
-                        data-keeps-drawer
-                        className={cn(
-                          "cursor-default border-b border-border/50 transition-colors hover:bg-primary/[0.045] dark:hover:bg-white/[0.03]",
-                          selected === targetKey(target(r)) && "bg-primary/10 hover:bg-primary/12",
-                          picked.has(rowKey(r)) && "bg-primary/[0.06]",
-                        )}
-                        onClick={() => setDrawer([target(r)])}
-                      >
-                        <td className="w-8 pl-3" onClick={(e) => e.stopPropagation()}>
-                          <Checkbox checked={picked.has(rowKey(r))} onCheckedChange={() => togglePick(r)} aria-label={t("resource.list.selectRow", { name: r.name })} />
-                        </td>
-                        {showNS && <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{r.namespace}</td>}
-                        {r.cells.map((c, i) => {
-                          const colName = columns[i] ?? "";
-                          const tone = cellTone(colName, c);
-                          const isStatusPill = (colName === "Status" || colName === "Phase") && tone && tone !== "muted";
-                          return (
-                            <td key={i} className={cn("max-w-[420px] truncate px-3 py-2 whitespace-nowrap", i === 0 && "font-medium text-foreground", !isStatusPill && tone && TONE_TEXT[tone])} title={c}>
-                              {isStatusPill ? (
-                                <span
-                                  className={cn(
-                                    "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[11.5px] font-medium",
-                                    tone === "success" && "border-success/20 bg-success/10 text-success",
-                                    tone === "warning" && "border-warning/25 bg-warning/10 text-warning",
-                                    tone === "error" && "border-destructive/20 bg-destructive/10 text-destructive",
-                                    tone === "info" && "border-info/20 bg-info/10 text-info",
-                                  )}
-                                >
+      {/* the drawer is beside the list and its footer, down to the bottom */}
+      <div className="relative flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-auto">
+            {table && (
+              <table className="w-full text-[13px]">
+                <thead className="sticky top-0 z-10 bg-muted/45 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase backdrop-blur-md shadow-[0_1px_0_var(--border)]">
+                  <tr>
+                    <th className="w-8 pl-3">
+                      <Checkbox checked={allPicked} onCheckedChange={(v) => setPicked(v === true ? new Set(rows.map(rowKey)) : new Set())} aria-label={t("resource.list.selectAll")} />
+                    </th>
+                    {showNS && header("Namespace", -1)}
+                    {columns.map((c, i) => header(c, i))}
+                    {showUsage && header("CPU", columns.length)}
+                    {showUsage && header("Memory", columns.length + 1)}
+                    {gpus.size > 0 && header("GPU", columns.length + 2)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <ContextMenu key={rowKey(r)}>
+                      <ContextMenuTrigger asChild>
+                        <tr
+                          data-keeps-drawer
+                          className={cn(
+                            "cursor-default border-b border-border/50 transition-colors hover:bg-primary/[0.045] dark:hover:bg-white/[0.03]",
+                            selected === targetKey(target(r)) && "bg-primary/10 hover:bg-primary/12",
+                            picked.has(rowKey(r)) && "bg-primary/[0.06]",
+                          )}
+                          onClick={() => setDrawer([target(r)])}
+                        >
+                          <td className="w-8 pl-3" onClick={(e) => e.stopPropagation()}>
+                            <Checkbox checked={picked.has(rowKey(r))} onCheckedChange={() => togglePick(r)} aria-label={t("resource.list.selectRow", { name: r.name })} />
+                          </td>
+                          {showNS && <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{r.namespace}</td>}
+                          {r.cells.map((c, i) => {
+                            const colName = columns[i] ?? "";
+                            const tone = cellTone(colName, c);
+                            const isStatusPill = (colName === "Status" || colName === "Phase") && tone && tone !== "muted";
+                            return (
+                              <td key={i} className={cn("max-w-[420px] truncate px-3 py-2 whitespace-nowrap", i === 0 && "font-medium text-foreground", !isStatusPill && tone && TONE_TEXT[tone])} title={c}>
+                                {isStatusPill ? (
                                   <span
                                     className={cn(
-                                      "size-1.5 rounded-full",
-                                      tone === "success" && "bg-success",
-                                      tone === "warning" && "bg-warning",
-                                      tone === "error" && "bg-destructive",
-                                      tone === "info" && "bg-info",
+                                      "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[11.5px] font-medium",
+                                      tone === "success" && "border-success/20 bg-success/10 text-success",
+                                      tone === "warning" && "border-warning/25 bg-warning/10 text-warning",
+                                      tone === "error" && "border-destructive/20 bg-destructive/10 text-destructive",
+                                      tone === "info" && "border-info/20 bg-info/10 text-info",
                                     )}
-                                  />
-                                  {c}
-                                </span>
-                              ) : (
-                                c
-                              )}
-                            </td>
-                          );
-                        })}
-                        {showUsage && <UsageCells value={usageOf(r)} allocatable={usageKind === "nodes" ? usage?.allocatable?.[r.name] : undefined} />}
-                        {gpus.size > 0 && <GPUCell node={gpus.get(r.name)} />}
-                      </tr>
-                    </ContextMenuTrigger>
-                    <ContextMenuContent>
-                      <ContextMenuItem onSelect={() => setDrawer([target(r)])}>
-                        <InfoIcon /> {t("resource.list.details")}
-                      </ContextMenuItem>
-                      {hasLogs(kind, resource) && (
-                        <ContextMenuItem onSelect={() => setDrawer([target(r, "logs")])}>
-                          <ScrollTextIcon /> {t("resource.list.logs")}
+                                  >
+                                    <span
+                                      className={cn(
+                                        "size-1.5 rounded-full",
+                                        tone === "success" && "bg-success",
+                                        tone === "warning" && "bg-warning",
+                                        tone === "error" && "bg-destructive",
+                                        tone === "info" && "bg-info",
+                                      )}
+                                    />
+                                    {c}
+                                  </span>
+                                ) : (
+                                  c
+                                )}
+                              </td>
+                            );
+                          })}
+                          {showUsage && <UsageCells value={usageOf(r)} allocatable={usageKind === "nodes" ? usage?.allocatable?.[r.name] : undefined} />}
+                          {gpus.size > 0 && <GPUCell node={gpus.get(r.name)} />}
+                        </tr>
+                      </ContextMenuTrigger>
+                      <ContextMenuContent>
+                        <ContextMenuItem onSelect={() => setDrawer([target(r)])}>
+                          <InfoIcon /> {t("resource.list.details")}
                         </ContextMenuItem>
-                      )}
-                      {kind === "Pod" && (
-                        <ContextMenuItem disabled={readOnly} onSelect={() => terminals.openPodShell(conn, r.namespace, r.name)}>
-                          <SquareTerminalIcon /> Shell
+                        {hasLogs(kind, resource) && (
+                          <ContextMenuItem onSelect={() => setDrawer([target(r, "logs")])}>
+                            <ScrollTextIcon /> {t("resource.list.logs")}
+                          </ContextMenuItem>
+                        )}
+                        {kind === "Pod" && (
+                          <ContextMenuItem disabled={readOnly} onSelect={() => terminals.openPodShell(conn, r.namespace, r.name)}>
+                            <SquareTerminalIcon /> Shell
+                          </ContextMenuItem>
+                        )}
+                        {kind === "Pod" && (
+                          <ContextMenuItem disabled={readOnly} onSelect={() => setDebug({ namespace: r.namespace, pod: r.name })}>
+                            <BugIcon /> {t("resource.list.debug")}
+                          </ContextMenuItem>
+                        )}
+                        {kind === "Pod" && (
+                          <ContextMenuItem disabled={readOnly} onSelect={() => setTransfer({ namespace: r.namespace, pod: r.name })}>
+                            <FolderSyncIcon /> {t("resource.list.files")}
+                          </ContextMenuItem>
+                        )}
+                        <ContextMenuItem onSelect={() => setDrawer([target(r, "yaml")])}>
+                          <FileCode2Icon /> YAML
                         </ContextMenuItem>
-                      )}
-                      {kind === "Pod" && (
-                        <ContextMenuItem disabled={readOnly} onSelect={() => setDebug({ namespace: r.namespace, pod: r.name })}>
-                          <BugIcon /> {t("resource.list.debug")}
+                        <ContextMenuItem onSelect={() => setDrawer([target(r, "events")])}>
+                          <ListIcon /> {t("resource.list.events")}
                         </ContextMenuItem>
-                      )}
-                      {kind === "Pod" && (
-                        <ContextMenuItem disabled={readOnly} onSelect={() => setTransfer({ namespace: r.namespace, pod: r.name })}>
-                          <FolderSyncIcon /> {t("resource.list.files")}
+                        <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(r.name)}>
+                          <CopyIcon /> {t("resource.list.copyName")}
                         </ContextMenuItem>
-                      )}
-                      <ContextMenuItem onSelect={() => setDrawer([target(r, "yaml")])}>
-                        <FileCode2Icon /> YAML
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => setDrawer([target(r, "events")])}>
-                        <ListIcon /> {t("resource.list.events")}
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(r.name)}>
-                        <CopyIcon /> {t("resource.list.copyName")}
-                      </ContextMenuItem>
-                      <ContextMenuSeparator />
-                      {SCALABLE.includes(kind) && (
-                        <ContextMenuItem disabled={readOnly} onSelect={() => setAction({ action: "scale", ref: objRef(r) })}>
-                          <ScalingIcon /> {t("resource.list.scale")}
+                        <ContextMenuSeparator />
+                        {SCALABLE.includes(kind) && (
+                          <ContextMenuItem disabled={readOnly} onSelect={() => setAction({ action: "scale", ref: objRef(r) })}>
+                            <ScalingIcon /> {t("resource.list.scale")}
+                          </ContextMenuItem>
+                        )}
+                        {RESTARTABLE.includes(kind) && (
+                          <ContextMenuItem disabled={readOnly} onSelect={() => setAction({ action: "restart", ref: objRef(r) })}>
+                            <RotateCwIcon /> {t("resource.list.restart")}
+                          </ContextMenuItem>
+                        )}
+                        <ContextMenuItem variant="destructive" disabled={readOnly} onSelect={() => setAction({ action: "delete", ref: objRef(r) })}>
+                          <Trash2Icon /> {t("common.delete")}
                         </ContextMenuItem>
-                      )}
-                      {RESTARTABLE.includes(kind) && (
-                        <ContextMenuItem disabled={readOnly} onSelect={() => setAction({ action: "restart", ref: objRef(r) })}>
-                          <RotateCwIcon /> {t("resource.list.restart")}
-                        </ContextMenuItem>
-                      )}
-                      <ContextMenuItem variant="destructive" disabled={readOnly} onSelect={() => setAction({ action: "delete", ref: objRef(r) })}>
-                        <Trash2Icon /> {t("common.delete")}
-                      </ContextMenuItem>
-                    </ContextMenuContent>
-                  </ContextMenu>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {table && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">{t("resource.list.empty", { title: props.title.toLowerCase() })}</p>}
-        </div>
-        <div className="flex h-7 shrink-0 items-center border-t border-border/75 bg-muted/15 px-3.5 text-xs text-muted-foreground">
-          {table
-            ? rows.length !== table.rows.length
-              ? t("resource.list.itemsOf", { count: rows.length, total: table.rows.length })
-              : t("resource.list.items", { count: rows.length })
-            : ""}
-          {table?.more && <span className="ml-2 text-warning">{t("resource.list.more")}</span>}
+                      </ContextMenuContent>
+                    </ContextMenu>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {table && rows.length === 0 && <p className="p-6 text-center text-muted-foreground">{t("resource.list.empty", { title: props.title.toLowerCase() })}</p>}
+          </div>
+          <div className="flex h-7 shrink-0 items-center border-t border-border/75 bg-muted/15 px-3.5 text-xs text-muted-foreground">
+            {table
+              ? rows.length !== table.rows.length
+                ? t("resource.list.itemsOf", { count: rows.length, total: table.rows.length })
+                : t("resource.list.items", { count: rows.length })
+              : ""}
+            {table?.more && <span className="ml-2 text-warning">{t("resource.list.more")}</span>}
+          </div>
         </div>
         <ObjectDrawer conn={conn} stack={drawer} version={listVersion} onNavigate={setDrawer} />
       </div>

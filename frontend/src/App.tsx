@@ -1,9 +1,9 @@
 // App shell in a Linear / Raycast workspace layout: full-height ambient navigation
 // rail on the left, and a floating inset workspace card on the right hosting the
-// unified tab/action header, main view, docked terminal panel, AI chat, and status bar.
+// unified tab/action header, main view, and the side panel (AI chat, terminals, port forwards, transfers).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CpuIcon, BotIcon, FileInputIcon, FilePlusIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
-import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, onForwards, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
+import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
 import { Browser, System } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
@@ -17,7 +17,9 @@ import { AppSidebar, type TypesState } from "@/components/layout/AppSidebar";
 import { AppToolbar } from "@/components/layout/AppToolbar";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
-import { StatusBar } from "@/components/layout/StatusBar";
+import { ForwardsList, useForwards } from "@/components/layout/PortForwards";
+import { PANEL_VIEWS, SidePanel, type PanelView } from "@/components/layout/SidePanel";
+import { TransfersList, useTransfers } from "@/components/layout/Transfers";
 import { TerminalContext, TerminalPanel, type TerminalEntry, type TerminalOpener } from "@/components/layout/TerminalPanel";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useLoad, useProgressOp, useTheme } from "@/hooks";
@@ -37,9 +39,9 @@ import { loadWorkspace, saveWorkspace } from "@/utils/workspace";
 
 const isMac = System.IsMac();
 
-const PANEL_MAX_KEY = "theseus.terminal.maximized";
-const CHAT_OPEN_KEY = "theseus.chat.open";
-const CHAT_MAX_KEY = "theseus.chat.maximized";
+const PANEL_OPEN_KEY = "theseus.panel.open";
+const PANEL_VIEW_KEY = "theseus.panel.view";
+const PANEL_MAX_KEY = "theseus.panel.maximized";
 
 type DialogState =
   | { kind: "connection"; conn?: ConnectionView; env?: string }
@@ -82,15 +84,22 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [terms, setTerms] = useState<TerminalEntry[]>([]);
   const [activeTerm, setActiveTerm] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  // whether the terminal panel takes the whole main area, remembered like its height
+  // the side panel: whether it is shown, which of its tabs, and whether it takes the place of the main area
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_OPEN_KEY) === "1");
+  useEffect(() => localStorage.setItem(PANEL_OPEN_KEY, panelOpen ? "1" : "0"), [panelOpen]);
+  const [panelView, setPanelView] = useState<PanelView>(() => {
+    const v = localStorage.getItem(PANEL_VIEW_KEY) as PanelView;
+    return PANEL_VIEWS.includes(v) ? v : "chat";
+  });
+  useEffect(() => localStorage.setItem(PANEL_VIEW_KEY, panelView), [panelView]);
   const [panelMax, setPanelMax] = useState(() => localStorage.getItem(PANEL_MAX_KEY) === "1");
   useEffect(() => localStorage.setItem(PANEL_MAX_KEY, panelMax ? "1" : "0"), [panelMax]);
-  const [chatOpen, setChatOpen] = useState(() => localStorage.getItem(CHAT_OPEN_KEY) === "1");
-  useEffect(() => localStorage.setItem(CHAT_OPEN_KEY, chatOpen ? "1" : "0"), [chatOpen]);
-  // whether the AI chat takes the place of the main area
-  const [chatMax, setChatMax] = useState(() => localStorage.getItem(CHAT_MAX_KEY) === "1");
-  useEffect(() => localStorage.setItem(CHAT_MAX_KEY, chatMax ? "1" : "0"), [chatMax]);
+  const showPanel = (v: PanelView) => {
+    setPanelView(v);
+    setPanelOpen(true);
+  };
+  const forwards = useForwards();
+  const transfers = useTransfers();
   const [settingsRev, setSettingsRev] = useState(0); // counts saved settings
   useEffect(() => {
     if (!notice) return;
@@ -172,16 +181,12 @@ export default function App() {
   const usesCluster = (t: Tab) => t.kind !== "connection" && !dormant.has(t.id);
   const isShell = (t: TerminalEntry) => t.kind !== "create"; // an editor only holds text, which may be unsaved
   // port forwards too: saved ones can be started from a connection's page, with no other tab open
-  const [forwarding, setForwarding] = useState<string[]>([]);
-  useEffect(() => {
-    const load = () =>
-      BrowseService.PortForwards()
-        .then((l) => setForwarding([...new Set((l ?? []).map((f) => f.conn_id))]))
-        .catch(() => {});
-    load();
-    return onForwards(load);
-  }, []);
-  const connected = new Set([...Object.keys(types), ...tabs.filter(usesCluster).map((t) => t.connId), ...terms.filter(isShell).map((t) => t.connId), ...forwarding]);
+  const connected = new Set([
+    ...Object.keys(types),
+    ...tabs.filter(usesCluster).map((t) => t.connId),
+    ...terms.filter(isShell).map((t) => t.connId),
+    ...forwards.running.map((f) => f.conn_id),
+  ]);
   // a connection that comes into use starts its saved port forwards that are set to start with it
   const autoStarted = useRef(new Set<string>());
   const connectedKey = [...connected].sort().join(",");
@@ -201,7 +206,7 @@ export default function App() {
     );
     const left = terms.filter((t) => t.connId !== c.id || !isShell(t));
     setTerms(left);
-    if (left.length === 0) setPanelOpen(false);
+    if (left.length === 0 && panelView === "terminal") setPanelOpen(false);
     const drop = <T,>(s: Record<string, T>) => {
       const n = { ...s };
       delete n[c.id];
@@ -230,7 +235,7 @@ export default function App() {
       ts.some((x) => x.id === t.id) ? ts.map((x) => (x.id === t.id && (x.kind === "pod" || x.kind === "node") ? { ...x, reopen: x.reopen + 1 } : x)) : [...ts, t],
     );
     setActiveTerm(t.id);
-    setPanelOpen(true);
+    showPanel("terminal");
   };
   const terminals = useRef(0); // numbers local terminals; a ref, so memoized commands see the latest
   const openTerminal = (c: ConnectionView) => {
@@ -247,7 +252,7 @@ export default function App() {
       const i = ts.findIndex((t) => t.id === id);
       const next = ts.filter((t) => t.id !== id);
       if (id === activeTerm) setActiveTerm(next.length ? next[Math.min(i, next.length - 1)].id : null);
-      if (next.length === 0) setPanelOpen(false);
+      if (next.length === 0 && panelView === "terminal") setPanelOpen(false);
       return next;
     });
   };
@@ -260,11 +265,12 @@ export default function App() {
     }),
     [], // eslint-disable-line react-hooks/exhaustive-deps -- addTerm only uses state setters
   );
-  // showing an empty panel opens a terminal for the current connection
-  const togglePanel = () => {
-    if (panelOpen) return setPanelOpen(false);
-    if (terms.length === 0 && selected) openTerminal(selected);
-    else setPanelOpen(true);
+  // shows a tab of the side panel, or hides the panel if it shows that tab;
+  // showing the terminals with none open opens one for the current connection
+  const togglePanel = (v: PanelView) => {
+    if (panelOpen && panelView === v) return setPanelOpen(false);
+    if (v === "terminal" && terms.length === 0 && selected) openTerminal(selected);
+    else showPanel(v);
   };
   const togglePanelRef = useRef(togglePanel);
   togglePanelRef.current = togglePanel;
@@ -346,7 +352,7 @@ export default function App() {
       if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === "Backquote") {
         e.preventDefault();
         e.stopPropagation();
-        togglePanelRef.current();
+        togglePanelRef.current("terminal");
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -359,7 +365,7 @@ export default function App() {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === "KeyL") {
         e.preventDefault();
         e.stopPropagation();
-        setChatOpen((o) => !o);
+        togglePanelRef.current("chat");
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -390,7 +396,7 @@ export default function App() {
     const out: Command[] = [
       { id: "new", label: t("shell.commands.newConnection"), group: t("shell.commands.groups.command"), icon: <PlusIcon />, run: () => setDialog({ kind: "connection" }) },
       { id: "import", label: t("shell.toolbar.importKubeconfig"), group: t("shell.commands.groups.command"), icon: <FileInputIcon />, run: () => setDialog({ kind: "import" }) },
-      { id: "chat", label: t("chat.title"), group: t("shell.commands.groups.command"), icon: <BotMessageSquareIcon />, run: () => setChatOpen(true) },
+      { id: "chat", label: t("chat.title"), group: t("shell.commands.groups.command"), icon: <BotMessageSquareIcon />, run: () => showPanel("chat") },
       { id: "mcp", label: t("shell.commands.mcpSettings"), group: t("shell.commands.groups.command"), icon: <BotIcon />, run: () => openSettings("mcp") },
       { id: "settings", label: t("common.settings"), group: t("shell.commands.groups.command"), icon: <SettingsIcon />, run: () => openSettings("general") },
       { id: "theme", label: dark ? t("shell.toolbar.lightTheme") : t("shell.toolbar.darkTheme"), group: t("shell.commands.groups.command"), icon: <MoonIcon />, run: toggle },
@@ -529,7 +535,9 @@ export default function App() {
               onCloseTabs={closeTabs}
               onOpenPalette={() => setPaletteOpen(true)}
               panelOpen={panelOpen}
+              panelView={panelView}
               termCount={terms.length}
+              activity={forwards.running.length + transfers.filter((v) => v.state === "running").length}
               onTogglePanel={togglePanel}
               dark={dark}
               onToggleTheme={toggle}
@@ -538,11 +546,9 @@ export default function App() {
               onSettings={() => openSettings("general")}
               mcp={mcp.data}
               onUpdates={() => setDialog({ kind: "updates" })}
-              chatOpen={chatOpen}
-              onToggleChat={() => setChatOpen((o) => !o)}
             />
             <div className="flex min-h-0 flex-1">
-              <main className={chatOpen && chatMax ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
+              <main className={panelOpen && panelMax ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
                 {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
                   <div className="flex flex-col gap-2 px-4 pt-3">
                     {secrets.data && !secrets.data.available && (
@@ -553,7 +559,7 @@ export default function App() {
                     {notice && <Notice kind="info">{notice}</Notice>}
                   </div>
                 ) : null}
-                <div hidden={panelOpen && panelMax} data-closes-drawer className="relative min-h-0 flex-1">
+                <div data-closes-drawer className="relative min-h-0 flex-1">
                   {active ? (
                     renderTab(active)
                   ) : (
@@ -571,47 +577,40 @@ export default function App() {
                     </div>
                   )}
                 </div>
+              </main>
+              <SidePanel
+                open={panelOpen}
+                view={panelView}
+                maximized={panelMax}
+                counts={{ terminal: terms.length, forwards: forwards.running.length, transfers: transfers.length }}
+                busy={transfers.some((v) => v.state === "running")}
+                onView={setPanelView}
+                onToggleMaximized={() => setPanelMax((m) => !m)}
+                onClose={() => setPanelOpen(false)}
+              >
+                <ChatPanel
+                  open={panelOpen && panelView === "chat"}
+                  connections={conns}
+                  selected={selected}
+                  settingsRev={settingsRev}
+                  onSettings={() => openSettings("chat")}
+                  onCreateResource={(c, manifest) => openCreate(c, manifest)}
+                />
                 <TerminalPanel
-                  open={panelOpen}
-                  maximized={panelMax}
+                  open={panelOpen && panelView === "terminal"}
                   entries={terms}
                   activeId={activeTerm}
                   connections={conns}
                   newFor={selected}
-                  onActivate={(id) => {
-                    setActiveTerm(id);
-                    setPanelOpen(true);
-                  }}
+                  onActivate={setActiveTerm}
                   onClose={closeTerm}
                   onNewTerminal={() => selected && openTerminal(selected)}
                   onCreateResource={() => selected && openCreate(selected)}
-                  onToggle={togglePanel}
-                  onToggleMaximized={() => setPanelMax((m) => !m)}
                 />
-              </main>
-              <ChatPanel
-                open={chatOpen}
-                maximized={chatMax}
-                connections={conns}
-                selected={selected}
-                settingsRev={settingsRev}
-                onToggleMaximized={() => setChatMax((m) => !m)}
-                onClose={() => setChatOpen(false)}
-                onSettings={() => openSettings("chat")}
-                onCreateResource={(c, manifest) => {
-                  setChatMax(false); // the editor is in the main area
-                  openCreate(c, manifest);
-                }}
-              />
+                {panelView === "forwards" && <ForwardsList connections={conns} running={forwards.running} saved={forwards.saved} />}
+                {panelView === "transfers" && <TransfersList list={transfers} connections={conns} />}
+              </SidePanel>
             </div>
-            <StatusBar
-              selected={selected}
-              status={selected ? statuses[selected.id]?.state : undefined}
-              connections={conns}
-              panelOpen={panelOpen}
-              termCount={terms.length}
-              onTogglePanel={togglePanel}
-            />
           </div>
         </div>
 

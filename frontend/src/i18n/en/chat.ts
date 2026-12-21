@@ -16,8 +16,6 @@ export const chat = {
   pin: "Pin",
   unpin: "Unpin",
   rename: "Rename",
-  maximize: "Maximize",
-  restore: "Restore size",
   delete: {
     button: "Delete chat",
     title: "Delete this chat?",

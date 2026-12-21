@@ -1,19 +1,18 @@
-// The file transfers of this session, in the status bar: a count that opens a
-// list with progress, pause, resume, cancel and, for downloads, the file manager.
+// The file transfers of this session, in the side panel: progress, pause,
+// resume, cancel and, for downloads, the file manager.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { DownloadIcon, FolderOpenIcon, LoaderCircleIcon, PauseIcon, PlayIcon, RotateCwIcon, UploadIcon, XIcon } from "lucide-react";
+import { DownloadIcon, FolderOpenIcon, PauseIcon, PlayIcon, RotateCwIcon, UploadIcon, XIcon } from "lucide-react";
 import { BrowseService, errorMessage, onTransfers, type ConnectionView, type TransferView } from "@/api";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { connLabel } from "@/utils/connection";
 import { formatBytes } from "@/utils/k8s";
 
-export function Transfers({ connections }: { connections: ConnectionView[] }) {
-  const t = useT();
+/** The file transfers, kept current. */
+export function useTransfers(): TransferView[] {
   const [list, setList] = useState<TransferView[]>([]);
-  const [error, setError] = useState("");
   const request = useRef(0); // ignores responses of superseded requests
   useEffect(() => {
     const load = () => {
@@ -22,43 +21,38 @@ export function Transfers({ connections }: { connections: ConnectionView[] }) {
         .then((l) => id === request.current && setList(l ?? []))
         .catch(() => {});
     };
-    void load();
+    load();
     return onTransfers(load);
   }, []);
-  if (list.length === 0) return null;
-  const running = list.filter((v) => v.state === "running").length;
+  return list;
+}
+
+export function TransfersList({ list, connections }: { list: TransferView[]; connections: ConnectionView[] }) {
+  const t = useT();
+  const [error, setError] = useState("");
   const act = (call: Promise<void>) => {
     setError("");
     call.catch((e) => setError(errorMessage(e)));
   };
   return (
-    <DropdownMenu onOpenChange={() => setError("")}>
-      <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-1 rounded px-1.5 hover:bg-accent hover:text-foreground">
-          {running > 0 ? <LoaderCircleIcon className="size-3 animate-spin" /> : <UploadIcon className="size-3" />}
-          {running > 0 ? t("shell.transfers.running", { count: running }) : t("shell.transfers.count", { count: list.length })}
-          {list.some((v) => v.state === "failed") && <span className="text-warning">!</span>}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="w-[32rem] p-0 font-sans">
-        <div className="flex items-center border-b px-3 py-1.5 text-xs text-muted-foreground">
-          <span className="flex-1">{t("shell.transfers.title")}</span>
-          <button
-            className="rounded px-1.5 py-0.5 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-            disabled={!list.some((v) => v.state !== "running" && v.state !== "paused")}
-            onClick={() => act(BrowseService.ClearTransfers())}
-          >
-            {t("shell.transfers.clear")}
-          </button>
-        </div>
-        {error && <div className="border-b px-3 py-1.5 text-xs break-words text-destructive">{error}</div>}
-        <ul className="max-h-96 overflow-y-auto text-sm">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-8.5 shrink-0 items-center border-b border-border/75 bg-muted/25 px-3 text-xs text-muted-foreground">
+        <span className="flex-1">{t("shell.transfers.title")}</span>
+        <Button variant="ghost" size="xs" disabled={!list.some((v) => v.state !== "running" && v.state !== "paused")} onClick={() => act(BrowseService.ClearTransfers())}>
+          {t("shell.transfers.clear")}
+        </Button>
+      </div>
+      {error && <div className="border-b px-3 py-1.5 text-xs break-words text-destructive">{error}</div>}
+      {list.length === 0 ? (
+        <p className="p-6 text-center text-xs text-muted-foreground">{t("shell.transfers.none")}</p>
+      ) : (
+        <ul className="min-h-0 flex-1 overflow-y-auto text-sm">
           {list.map((v) => (
             <TransferRow key={v.id} view={v} conn={connections.find((c) => c.id === v.conn_id)} act={act} />
           ))}
         </ul>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      )}
+    </div>
   );
 }
 

@@ -192,7 +192,7 @@ export const object = {
   },
   transfer: {
     title: "Transfer files",
-    desc: "Copies a file or folder between this computer and a container of pod {name}. It runs in the background; the status bar shows its progress.",
+    desc: "Copies a file or folder between this computer and a container of pod {name}. It runs in the background; the side panel shows its progress.",
     upload: "Upload",
     download: "Download",
     container: "Container",
@@ -219,8 +219,8 @@ export const object = {
   },
   portForward: {
     title: "Port forward",
-    descPod: "Forwards a port on this computer (127.0.0.1 only) to pod {name}. It runs until you stop it in the status bar or quit Theseus.",
-    descService: "Forwards a port on this computer (127.0.0.1 only) to a ready pod behind service {name}. It runs until you stop it in the status bar or quit Theseus.",
+    descPod: "Forwards a port on this computer (127.0.0.1 only) to pod {name}. It runs until you stop it in the side panel or quit Theseus.",
+    descService: "Forwards a port on this computer (127.0.0.1 only) to a ready pod behind service {name}. It runs until you stop it in the side panel or quit Theseus.",
     forwarding: "Forwarding {address} to port {port}.",
     openInBrowser: "Open in browser",
     copyAddress: "Copy address",

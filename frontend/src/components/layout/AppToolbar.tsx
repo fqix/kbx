@@ -1,7 +1,9 @@
 // Unified workspace top bar: hosts tabs, omni-command search trigger, and panel toggles.
 // When the sidebar is collapsed on macOS, it also reserves space for the native traffic lights.
+import type { ReactNode } from "react";
 import { System } from "@wailsio/runtime";
 import {
+  ArrowRightLeftIcon,
   BotMessageSquareIcon,
   FileDownIcon,
   MoonIcon,
@@ -20,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
+import type { PanelView } from "@/components/layout/SidePanel";
 import type { Tab } from "@/types";
 import { cn } from "@/utils";
 
@@ -38,8 +41,10 @@ export function AppToolbar(props: {
   onCloseTabs: (ids: string[], anchor?: string) => void;
   onOpenPalette: () => void;
   panelOpen: boolean;
+  panelView: PanelView;
   termCount: number;
-  onTogglePanel: () => void;
+  activity: number; // running port forwards and file transfers
+  onTogglePanel: (v: PanelView) => void;
   dark: boolean;
   onToggleTheme: () => void;
   onNewConnection: () => void;
@@ -47,10 +52,27 @@ export function AppToolbar(props: {
   onSettings: () => void;
   mcp?: MCPStatus;
   onUpdates: () => void;
-  chatOpen: boolean;
-  onToggleChat: () => void;
 }) {
   const t = useT();
+  // a switch for one tab of the side panel: pressed while the panel shows it
+  const panelButton = (v: PanelView, label: string, icon: ReactNode, dot: boolean) => {
+    const on = props.panelOpen && props.panelView === v;
+    return (
+      <Tip label={label}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-pressed={on}
+          aria-label={label}
+          className={cn("relative", on && "bg-primary/12 text-primary hover:bg-primary/18 hover:text-primary")}
+          onClick={() => props.onTogglePanel(v)}
+        >
+          {icon}
+          {!on && dot && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />}
+        </Button>
+      </Tip>
+    );
+  };
   return (
     <header
       className={cn(
@@ -105,34 +127,9 @@ export function AppToolbar(props: {
 
         <UpdateButton mcp={props.mcp} onClick={props.onUpdates} />
 
-        <Tip label={t("shell.toolbar.terminal", { shortcut: TOGGLE_SHORTCUT })}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-pressed={props.panelOpen}
-            aria-label={t("shell.toolbar.terminal", { shortcut: TOGGLE_SHORTCUT })}
-            className={cn("relative", props.panelOpen && "bg-primary/12 text-primary hover:bg-primary/18 hover:text-primary")}
-            onClick={props.onTogglePanel}
-          >
-            <SquareTerminalIcon />
-            {!props.panelOpen && props.termCount > 0 && (
-              <span className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
-            )}
-          </Button>
-        </Tip>
-
-        <Tip label={t("chat.toggle", { shortcut: CHAT_SHORTCUT })}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("chat.title")}
-            aria-pressed={props.chatOpen}
-            className={cn(props.chatOpen && "bg-primary/12 text-primary hover:bg-primary/18 hover:text-primary")}
-            onClick={props.onToggleChat}
-          >
-            <BotMessageSquareIcon />
-          </Button>
-        </Tip>
+        {panelButton("chat", t("chat.toggle", { shortcut: CHAT_SHORTCUT }), <BotMessageSquareIcon />, false)}
+        {panelButton("terminal", t("shell.toolbar.terminal", { shortcut: TOGGLE_SHORTCUT }), <SquareTerminalIcon />, props.termCount > 0)}
+        {panelButton("forwards", t("shell.toolbar.activity"), <ArrowRightLeftIcon />, props.activity > 0)}
 
         {!props.sidebarOpen && (
           <>

@@ -44,7 +44,7 @@ export function ConnectionPage(props: {
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-lg font-semibold tracking-tight">{connLabel(c)}</h1>
+            <h1 className="truncate font-display text-xl font-semibold tracking-tight">{connLabel(c)}</h1>
             <StatusDot status={props.status?.state} />
             {c.production && <Badge variant="destructive">{t("connection.page.production")}</Badge>}
             {!c.production && isReadOnly(c) && <Badge variant="secondary">{t("common.readOnly")}</Badge>}

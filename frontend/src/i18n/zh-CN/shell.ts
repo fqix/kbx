@@ -1,5 +1,5 @@
-// Simplified Chinese UI strings: the app shell (toolbar, sidebar, tabs, status
-// bar, terminal panel, command palette) and shared components.
+// Simplified Chinese UI strings: the app shell (toolbar, sidebar, tabs, side
+// panel, terminal panel, command palette) and shared components.
 import type { Messages } from "..";
 
 export const shell: Messages["shell"] = {
@@ -13,6 +13,7 @@ export const shell: Messages["shell"] = {
     darkTheme: "深色主题",
     commandPalette: "搜索或跳转…",
     terminal: "终端（{shortcut}）",
+    activity: "端口转发和文件传输",
     workspace: "工作台",
     showSidebar: "展开侧栏",
   },
@@ -100,9 +101,8 @@ export const shell: Messages["shell"] = {
   },
   transfers: {
     title: "文件传输",
-    count: { one: "{count} 个传输", other: "{count} 个传输" },
-    running: { one: "{count} 个传输进行中", other: "{count} 个传输进行中" },
     clear: "清除已结束的",
+    none: "本次运行还没有文件传输。可以在 Pod 的「文件」按钮里开始。",
     upload: "上传",
     download: "下载",
     verifying: "校验中…",
@@ -120,15 +120,15 @@ export const shell: Messages["shell"] = {
     reveal: "打开所在文件夹",
   },
   portForwards: {
-    count: { one: "{count} 个端口转发", other: "{count} 个端口转发" },
     openConnections: { one: "，{count} 个打开的连接", other: "，{count} 个打开的连接" },
     openInBrowser: "在浏览器中打开",
     copyAddress: "复制地址",
     stop: "停止",
     save: "保存为常用，以后可以一键启动",
     savedBadge: "常用",
+    running: "正在运行",
+    none: "没有端口转发。可以在 Pod 或 Service 的「转发」按钮里开始。",
     saved: "常用",
-    savedOnly: "端口转发",
     savedTitle: "常用端口转发",
     start: "启动",
     startAll: "全部启动",
@@ -137,8 +137,13 @@ export const shell: Messages["shell"] = {
     forget: "删除",
     autoStartFailed: "有常用端口转发没能启动：{error}",
   },
-  statusBar: {
-    noConnection: "未选择连接",
+  panel: {
+    chat: "AI 对话",
+    terminal: "终端",
+    forwards: "端口转发",
+    transfers: "文件传输",
+    maximize: "最大化",
+    restore: "还原",
   },
   terminal: {
     local: "终端 {n} · {conn}",
@@ -152,12 +157,6 @@ export const shell: Messages["shell"] = {
     new: "新建",
     session: "终端会话",
     createResource: "新建资源",
-    restore: "还原面板大小",
-    maximize: "最大化面板",
-    collapse: "收起面板（{shortcut}）",
-    expand: "展开面板（{shortcut}）",
-    collapseAria: "收起终端面板",
-    expandAria: "展开终端面板",
     empty: "没有终端。点 + 新建终端会话，或在 Pod、节点上打开 Shell。",
     localHint: "你的 shell，KUBECONFIG 经 Theseus 指向此连接",
   },

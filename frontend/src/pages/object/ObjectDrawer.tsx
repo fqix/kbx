@@ -38,6 +38,7 @@ export const hasLogs = (kind: string, resource: string) => kind === "Pod" || LOG
 
 const WIDTH_KEY = "theseus.drawer.width";
 const MIN_WIDTH = 420;
+const MIN_CONTENT = 240; // of the page beside the drawer
 
 // Whether drawers stay open on a click elsewhere: one setting for all of them, remembered.
 const PIN_KEY = "theseus.drawer.pinned";
@@ -82,14 +83,26 @@ function closesDrawer(target: EventTarget | null): boolean {
 }
 
 /**
- * The drawer frame: docked to the right of its (relative) parent, resizable by
- * its left edge (the width is remembered), closed by Escape and, unless pinned,
- * by a click elsewhere in the page or the sidebar.
+ * The drawer frame: beside the page's content, at the right of its (flex row)
+ * parent, or over it with overlay (over another drawer) or when the page is too
+ * narrow for both. Resizable by its left edge (the width is remembered), closed
+ * by Escape and, unless pinned, by a click elsewhere in the page or the sidebar.
  */
-export function DrawerShell(props: { onClose: () => void; children: ReactNode }) {
+export function DrawerShell(props: { onClose: () => void; overlay?: boolean; children: ReactNode }) {
   const { onClose } = props;
-  const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 720);
+  const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 560);
   const aside = useRef<HTMLElement>(null);
+  // the parent's width: below room for both, the drawer covers the content
+  const [room, setRoom] = useState(Infinity);
+  useEffect(() => {
+    const parent = aside.current?.parentElement;
+    if (!parent) return;
+    const ro = new ResizeObserver(() => setRoom(parent.clientWidth));
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, []);
+  const over = props.overlay || room < MIN_WIDTH + MIN_CONTENT;
+  const shown = Math.max(Math.min(width, over ? room : room - MIN_CONTENT), Math.min(MIN_WIDTH, room));
 
   // Escape closes, unless a dialog or a text field has the key
   useEffect(() => {
@@ -128,7 +141,7 @@ export function DrawerShell(props: { onClose: () => void; children: ReactNode })
     e.preventDefault();
     const parent = aside.current?.parentElement;
     const right = parent?.getBoundingClientRect().right ?? window.innerWidth;
-    const maxWidth = (parent?.clientWidth ?? window.innerWidth) - 160;
+    const maxWidth = (parent?.clientWidth ?? window.innerWidth) - MIN_CONTENT;
     let last = width;
     const move = (ev: PointerEvent) => {
       last = Math.round(Math.min(Math.max(right - ev.clientX, MIN_WIDTH), Math.max(maxWidth, MIN_WIDTH)));
@@ -147,8 +160,11 @@ export function DrawerShell(props: { onClose: () => void; children: ReactNode })
     <aside
       ref={aside}
       data-keeps-drawer
-      className="absolute inset-y-0 right-0 z-20 flex max-w-[calc(100%-160px)] min-w-0 flex-col border-l border-border/85 bg-background/98 shadow-[-20px_0_48px_-16px_rgb(0_0_0/0.26)] backdrop-blur-xl"
-      style={{ width }}
+      className={cn(
+        "z-20 flex min-w-0 shrink-0 flex-col border-l border-border/85 bg-background",
+        over ? "absolute inset-y-0 right-0 shadow-[-20px_0_48px_-16px_rgb(0_0_0/0.26)]" : "relative",
+      )}
+      style={{ width: shown }}
     >
       <div
         className="absolute inset-y-0 -left-0.5 z-10 w-1.5 cursor-col-resize transition-colors hover:bg-primary/35"
@@ -164,14 +180,14 @@ export function DrawerShell(props: { onClose: () => void; children: ReactNode })
  * drawer). version is bumped by the page when the list behind changed, so the
  * overview stays current.
  */
-export function ObjectDrawer(props: { conn: ConnectionView; stack: ObjectTarget[]; version: number; onNavigate: (stack: ObjectTarget[]) => void }) {
+export function ObjectDrawer(props: { conn: ConnectionView; stack: ObjectTarget[]; version: number; overlay?: boolean; onNavigate: (stack: ObjectTarget[]) => void }) {
   const { stack, onNavigate } = props;
   const target = stack[stack.length - 1];
   const close = useCallback(() => onNavigate([]), [onNavigate]);
   useAnnounceObject(props.conn.id, target);
   if (!target) return null;
   return (
-    <DrawerShell onClose={close}>
+    <DrawerShell onClose={close} overlay={props.overlay}>
       <DrawerBody
         key={targetKey(target)}
         conn={props.conn}

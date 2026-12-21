@@ -1,23 +1,22 @@
-// Port forwards: the running ones in the status bar (open, copy, save, stop),
-// with the saved ones that are not running (start, auto-start, delete), and
-// a connection's saved forwards on its page.
+// Port forwards: in the side panel, the running ones (open, copy, save, stop)
+// and the saved ones that are not running (start, auto-start, delete); on a
+// connection's page, its saved forwards.
 import { useEffect, useState } from "react";
 import { Browser } from "@wailsio/runtime";
-import { ArrowRightLeftIcon, BookmarkIcon, CopyIcon, ExternalLinkIcon, PlayIcon, SquareIcon, Trash2Icon, ZapIcon } from "lucide-react";
+import { BookmarkIcon, CopyIcon, ExternalLinkIcon, PlayIcon, SquareIcon, Trash2Icon, ZapIcon } from "lucide-react";
 import { BrowseService, errorMessage, onForwards, type ConnectionView, type PortForwardView, type SavedForward } from "@/api";
 import { forwardURL } from "@/components/dialogs/PortForwardDialog";
 import { Notice } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { connLabel } from "@/utils/connection";
 
 /** The running and the saved port forwards, kept current. */
-function useForwards() {
+export function useForwards() {
   const [running, setRunning] = useState<PortForwardView[]>([]);
   const [saved, setSaved] = useState<SavedForward[]>([]);
   useEffect(() => {
@@ -70,35 +69,36 @@ function SavedActions({ f, onError }: { f: SavedForward; onError: (e: string) =>
   );
 }
 
-export function PortForwards({ connections }: { connections: ConnectionView[] }) {
+export function ForwardsList(props: { connections: ConnectionView[]; running: PortForwardView[]; saved: SavedForward[] }) {
   const t = useT();
-  const { running, saved } = useForwards();
+  const { running, saved } = props;
   const [error, setError] = useState("");
   const idle = saved.filter((s) => !running.some((r) => r.saved === s.id));
-  if (running.length === 0 && saved.length === 0) return null;
   const connName = (id: string) => {
-    const c = connections.find((c) => c.id === id);
+    const c = props.connections.find((c) => c.id === id);
     return c ? connLabel(c) : "?";
   };
   const save = (f: PortForwardView) =>
     void BrowseService.SaveForward({ id: "", conn_id: f.conn_id, namespace: f.namespace, kind: f.kind, name: f.name, port: f.port, local_port: f.local_port }, f.id).catch((e) =>
       setError(errorMessage(e)),
     );
+  const section = (title: string) => <li className="border-b bg-muted/25 px-3 py-1.5 text-xs text-muted-foreground">{title}</li>;
   return (
-    <DropdownMenu onOpenChange={() => setError("")}>
-      <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-1 rounded px-1.5 hover:bg-accent hover:text-foreground">
-          <ArrowRightLeftIcon className="size-3" />
-          {running.length > 0 ? t("shell.portForwards.count", { count: running.length }) : t("shell.portForwards.savedOnly")}
-          {running.some((f) => f.last_error) && <span className="text-warning">!</span>}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="w-[30rem] p-0 font-sans">
-        <ul className="max-h-96 overflow-y-auto text-sm">
+    <div className="flex min-h-0 flex-1 flex-col">
+      {error && (
+        <Notice kind="error" className="m-2">
+          {error}
+        </Notice>
+      )}
+      {running.length === 0 && idle.length === 0 ? (
+        <p className="p-6 text-center text-xs text-muted-foreground">{t("shell.portForwards.none")}</p>
+      ) : (
+        <ul className="min-h-0 flex-1 overflow-y-auto text-sm">
+          {running.length > 0 && section(t("shell.portForwards.running"))}
           {running.map((f) => (
-            <li key={f.id} className="flex items-start gap-2 border-b px-3 py-2 last:border-b-0">
+            <li key={f.id} className="flex items-start gap-2 border-b px-3 py-2">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 font-mono text-xs">
+                <div className="flex items-center gap-1.5 font-mono text-xs break-all">
                   {f.address} → {target(f)}
                   {f.saved && <Badge variant="secondary">{t("shell.portForwards.savedBadge")}</Badge>}
                 </div>
@@ -124,11 +124,11 @@ export function PortForwards({ connections }: { connections: ConnectionView[] })
               </IconButton>
             </li>
           ))}
-          {idle.length > 0 && <li className="bg-muted/40 px-3 py-1 text-xs font-medium text-muted-foreground">{t("shell.portForwards.saved")}</li>}
+          {idle.length > 0 && section(t("shell.portForwards.saved"))}
           {idle.map((f) => (
-            <li key={f.id} className="flex items-start gap-2 border-b px-3 py-2 last:border-b-0">
+            <li key={f.id} className="flex items-start gap-2 border-b px-3 py-2">
               <div className="min-w-0 flex-1">
-                <div className="font-mono text-xs text-muted-foreground">
+                <div className="font-mono text-xs break-all text-muted-foreground">
                   127.0.0.1:{f.local_port} → {target(f)}
                 </div>
                 <div className="text-xs text-muted-foreground">
@@ -139,13 +139,8 @@ export function PortForwards({ connections }: { connections: ConnectionView[] })
             </li>
           ))}
         </ul>
-        {error && (
-          <Notice kind="error" className="m-2">
-            {error}
-          </Notice>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      )}
+    </div>
   );
 }
 

@@ -194,7 +194,7 @@ export const object: Messages["object"] = {
   },
   transfer: {
     title: "传输文件",
-    desc: "在本机和 Pod {name} 的容器之间复制文件或文件夹。传输在后台进行，进度显示在状态栏。",
+    desc: "在本机和 Pod {name} 的容器之间复制文件或文件夹。传输在后台进行，进度显示在右侧面板。",
     upload: "上传",
     download: "下载",
     container: "容器",
@@ -221,8 +221,8 @@ export const object: Messages["object"] = {
   },
   portForward: {
     title: "端口转发",
-    descPod: "把本机的一个端口（只监听 127.0.0.1）转发到 Pod {name}。转发会一直运行，直到你在状态栏停止它或退出 Theseus。",
-    descService: "把本机的一个端口（只监听 127.0.0.1）转发到 Service {name} 后面一个就绪的 Pod。转发会一直运行，直到你在状态栏停止它或退出 Theseus。",
+    descPod: "把本机的一个端口（只监听 127.0.0.1）转发到 Pod {name}。转发会一直运行，直到你在右侧面板停止它或退出 Theseus。",
+    descService: "把本机的一个端口（只监听 127.0.0.1）转发到 Service {name} 后面一个就绪的 Pod。转发会一直运行，直到你在右侧面板停止它或退出 Theseus。",
     forwarding: "正在把 {address} 转发到端口 {port}。",
     openInBrowser: "在浏览器中打开",
     copyAddress: "复制地址",

@@ -61,7 +61,7 @@ export function useTheme() {
   const [themeId, setThemeId] = useState<string>(() => {
     const saved = localStorage.getItem("theseus.theme");
     if (themeById(saved)) return saved!;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "clay-dark" : "clay-light";
   });
   const theme = themeById(themeId) ?? THEMES[0];
   useEffect(() => setCurrentTheme(theme), [theme]);
@@ -69,6 +69,7 @@ export function useTheme() {
     localStorage.setItem("theseus.theme", id);
     setThemeId(id);
   }, []);
-  const toggle = useCallback(() => setTheme(theme.dark ? "light" : "dark"), [theme, setTheme]);
+  // a theme with a pair switches to it; the others to Clay
+  const toggle = useCallback(() => setTheme(theme.pair ?? (theme.dark ? "clay-light" : "clay-dark")), [theme, setTheme]);
   return { dark: theme.dark, theme, setTheme, toggle };
 }

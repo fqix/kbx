@@ -1,5 +1,5 @@
 // Copies a file or directory between this computer and a pod's container, like
-// scp. It only starts the transfer: progress is in the status bar (Transfers).
+// scp. It only starts the transfer: progress is in the side panel (Transfers).
 import { useEffect, useRef, useState } from "react";
 import { DownloadIcon, UploadIcon } from "lucide-react";
 import { BrowseService, errorMessage, type ConnectionView, type ContainerInfo, type TransferStart } from "@/api";

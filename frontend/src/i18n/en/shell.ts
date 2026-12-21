@@ -1,4 +1,4 @@
-// English UI strings: the app shell (toolbar, sidebar, tabs, status bar,
+// English UI strings: the app shell (toolbar, sidebar, tabs, side panel,
 // terminal panel, command palette) and shared components.
 export const shell = {
   app: {
@@ -11,6 +11,7 @@ export const shell = {
     darkTheme: "Dark theme",
     commandPalette: "Search or jump to…",
     terminal: "Terminal ({shortcut})",
+    activity: "Port forwards and file transfers",
     workspace: "Workspace",
     showSidebar: "Show sidebar",
   },
@@ -99,9 +100,8 @@ export const shell = {
   },
   transfers: {
     title: "File transfers",
-    count: { one: "{count} transfer", other: "{count} transfers" },
-    running: { one: "{count} transfer running", other: "{count} transfers running" },
     clear: "Clear finished",
+    none: "No file transfers in this session. Start one from a pod's Files button.",
     upload: "Upload",
     download: "Download",
     verifying: "Verifying…",
@@ -119,15 +119,15 @@ export const shell = {
     reveal: "Show in folder",
   },
   portForwards: {
-    count: { one: "{count} port forward", other: "{count} port forwards" },
     openConnections: { one: ", {count} open connection", other: ", {count} open connections" },
     openInBrowser: "Open in browser",
     copyAddress: "Copy address",
     stop: "Stop",
     save: "Save, to start again later",
     savedBadge: "saved",
+    running: "Running",
+    none: "No port forwards. Start one from a pod's or service's Forward button.",
     saved: "Saved",
-    savedOnly: "Port forwards",
     savedTitle: "Saved port forwards",
     start: "Start",
     startAll: "Start all",
@@ -136,8 +136,13 @@ export const shell = {
     forget: "Forget",
     autoStartFailed: "Some saved port forwards did not start: {error}",
   },
-  statusBar: {
-    noConnection: "No connection selected",
+  panel: {
+    chat: "AI chat",
+    terminal: "Terminal",
+    forwards: "Port forwards",
+    transfers: "Transfers",
+    maximize: "Maximize",
+    restore: "Restore",
   },
   terminal: {
     local: "Terminal {n} · {conn}",
@@ -151,12 +156,6 @@ export const shell = {
     new: "New",
     session: "Terminal Session",
     createResource: "Create resource",
-    restore: "Restore panel size",
-    maximize: "Maximize panel",
-    collapse: "Collapse panel ({shortcut})",
-    expand: "Expand panel ({shortcut})",
-    collapseAria: "Collapse terminal panel",
-    expandAria: "Expand terminal panel",
     empty: "No terminals. Use + for a terminal session, or Shell on a pod or node.",
     localHint: "your shell, with KUBECONFIG pointing at this connection through Theseus",
   },

@@ -18,8 +18,6 @@ export const chat: Messages["chat"] = {
   pin: "置顶",
   unpin: "取消置顶",
   rename: "重命名",
-  maximize: "放大",
-  restore: "恢复大小",
   delete: {
     button: "删除对话",
     title: "删除这个对话？",
