@@ -181,3 +181,24 @@
     scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 }
+
+/* React Flow in the topology tab: colors from the theme rather than the
+   system's light or dark scheme */
+.topology .react-flow {
+  color-scheme: normal;
+  --xy-background-color: transparent;
+  --xy-background-pattern-dots-color: var(--border);
+  --xy-edge-stroke: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  --xy-edge-stroke-width: 1.25;
+  --xy-edge-label-background-color: var(--background);
+  --xy-edge-label-color: var(--muted-foreground);
+  --xy-controls-button-background-color: var(--card);
+  --xy-controls-button-background-color-hover: var(--muted);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: none;
+}
+.topology .react-flow__edge-text {
+  font-size: 10.5px;
+}

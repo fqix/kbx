@@ -51,6 +51,8 @@ export type {
   ResourceType,
   TableRow,
   TableView,
+  Topology,
+  TopologyNode,
   ConnRef,
   ConnectionView,
   MCPClient,

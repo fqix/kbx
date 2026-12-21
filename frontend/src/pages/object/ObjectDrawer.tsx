@@ -27,6 +27,7 @@ import { cn } from "@/utils";
 import { groupOfResource, targetKey, type ObjectTarget } from "@/utils/k8s";
 import { ObjectDetails } from "./details";
 import { RolloutView } from "./RolloutView";
+import { TopologyView } from "./TopologyView";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
 
 export const SCALABLE = ["Deployment", "StatefulSet", "ReplicaSet", "ReplicationController"];
@@ -418,6 +419,7 @@ function DrawerBody(props: {
             <TabsTrigger value="events">{t("object.tabs.events")}</TabsTrigger>
             {logs && <TabsTrigger value="logs">{t("object.tabs.logs")}</TabsTrigger>}
             {rollable && <TabsTrigger value="history">{t("object.tabs.history")}</TabsTrigger>}
+            <TabsTrigger value="topology">{t("object.tabs.topology")}</TabsTrigger>
           </TabsList>
         </div>
         <TabsContent value="overview" className="min-h-0">
@@ -434,6 +436,9 @@ function DrawerBody(props: {
             <LogsView conn={props.conn} target={target} />
           </TabsContent>
         )}
+        <TabsContent value="topology" className="min-h-0">
+          {tab === "topology" && <TopologyView objRef={ref} kind={target.kind} version={props.version + version} onOpen={props.onOpen} />}
+        </TabsContent>
         {rollable && (
           <TabsContent value="history" className="min-h-0">
             <RolloutView objRef={ref} kind={target.kind} readOnly={readOnly ? readOnlyReason(props.conn) : ""} version={props.version + version} onDone={() => setVersion((v) => v + 1)} />

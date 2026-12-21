@@ -35,7 +35,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/the
 | | |
 |---|---|
 | **Browse** | Every resource type the cluster serves, custom resources included, in live tables with sorting, label filters and several namespaces at once; types you may not list are hidden |
-| **Inspect** | A details drawer for each kind, with related objects, YAML, events and logs (all containers of a pod or all pods of a workload, search, save) |
+| **Inspect** | A details drawer for each kind, with related objects, a topology graph (traffic through Gateways and Ingresses down to pods, and what owns, selects or uses any object), YAML, events and logs (all containers of a pod or all pods of a workload, search, save) |
 | **Observe** | Node health, requests and limits against capacity, workloads by status; GPUs by node, from device plugins and DRA drivers, with the pods that hold or wait for them, and their utilization and memory from NVIDIA's DCGM exporter; live usage from metrics-server and charts from the cluster's own Prometheus, found automatically |
 | **Change** | Edit YAML with a diff preview, apply YAML or templates, scale, restart, roll back to an earlier revision, delete in bulk, cordon and drain nodes, run or suspend CronJobs |
 | **Files** | Upload and download files and folders between this computer and a container, with progress, checksums, and resuming of single files |

@@ -426,6 +426,15 @@ namespace / 资源类型命中限制 ──▶ DENIED
   - 结束：主进程只等标准输入来一行，shell 由 exec 另开。exec 的连接断开后 shell 会留在容器里，所以关闭标签页、断开连接或退出 Theseus 时经 attach 送一个换行，主进程退出，运行时把其余进程一并结束。不能发信号：共享进程空间时 1 号进程是目标容器的。Theseus 崩溃时 6 小时后自己结束。不共享进程时主进程自己是 1 号进程，所以用 `trap` 处理 SIGTERM，否则删除 Pod 要等满宽限期。Reconnect 在同一个容器里再开一个 shell。
   - 限制：Kubernetes 不能移除加进去的临时容器，结束后仍列在 Pod 里，对话框里先说明。静态 Pod、已结束的 Pod、生产连接和 ssh-kubectl 连接拒绝。需要 `pods/ephemeralcontainers` 的 patch 权限，默认的 admin、edit 角色没有，报错时说明；收尾要用 `pods/attach`，没有这个权限时容器会运行到 6 小时的上限；被 Pod Security 拒绝时提示改用受限权限。
   - 详情页列出临时容器；日志和 Shell 的容器列表里只有还在运行的。没有做：复制 Pod 来调试（`--copy-to`）、自定义命令、MCP 工具。
+- 拓扑图（`internal/service/topology.go`、`topology_generic.go`，`BrowseService.Topology`；前端 `pages/object/TopologyView.tsx`）：每个对象的详情抽屉都有「Topology」标签，图从左到右画，节点可点开对应对象。只读，各种连接都能用，包括生产连接和 ssh-kubectl 连接。
+  - Gateway：GatewayClass → Gateway → 各 Listener（协议、端口、主机名、attachedRoutes）→ 挂上来的 Route → 各条规则的后端 Service → Pod。Route 按 `parentRefs` 的 `sectionName`、`port` 连到对应 Listener；没写时连到协议相符的所有 Listener（HTTPRoute、GRPCRoute 对应 HTTP / HTTPS，TLSRoute 对应 TLS，TCPRoute 对应 TCP，UDPRoute 对应 UDP）。Route 只在 Listener 的 `allowedRoutes` 允许的 namespace 里找。边上标出路径、端口和权重。
+  - Ingress：IngressClass（`ingressClassName`，没有时用 `kubernetes.io/ingress.class` 注解）→ Ingress → 每个 host 一个节点（没写 host 记为 `*`）→ Service → Pod；defaultBackend 直接从 Ingress 连到 Service；TLS 的 Secret 挂在对应 host 下。边上标出路径和端口。
+  - 其他对象：从对象出发，沿已知的引用向下、向上各推导两层；边一律从上游指向下游。向下是它拥有的、选中的、使用的对象，向上是拥有、选中、路由到或使用它的对象。规则：ownerReferences（已知的控制器只查它会建的类型；自定义资源在同一 namespace 里查 Deployment、StatefulSet、DaemonSet、Job、Pod、Service、ConfigMap、PVC）；Service、PDB、NetworkPolicy 的 selector 选中的 Pod；Service 和 HPA 指向的工作负载（Service 按 selector 与 Pod 模板标签匹配）；Pod 使用的 ConfigMap、Secret（卷、env、envFrom、imagePullSecrets）、PVC、ServiceAccount、Node；PVC → PV → StorageClass；Ingress、Gateway API 的 Route 和后端 Service；Node 上的 Pod。
+  - 状态着色：Gateway 看 Accepted / Programmed，Listener 看 Accepted / Programmed / ResolvedRefs，Route 看自己对这个 Gateway 的 Accepted / ResolvedRefs，Pod 看是否就绪，工作负载看就绪副本，PVC / PV 看 phase，Node 看 Ready，Service 看后面的 Pod 是否都就绪。引用了却找不到的对象画成红色虚线，类型集群根本不提供的不算缺失。
+  - 上限：每个对象下最多 5 个 Pod，其余合成一个「+N」节点；整张图最多 150 个对象。没有 list 权限的类型跳过并在图上方说明，在那里找不到的引用对象不标为缺失（可能只是看不到）。Node、StorageClass、IngressClass、GatewayClass、Namespace 被很多无关对象共用，只在自己是起点时才继续展开，否则一个 Pod 的图会列出同一节点上的所有 Pod。API server 给每个 Pod 自动加的 `kube-api-access-*` 投影卷（ServiceAccount token 和 `kube-root-ca.crt`）不画。没有 list 权限的类型跳过，在图上方说明。
+  - 画法：React Flow 画图、dagre 分层布局（列间距留给边上的路径、端口、权重标签），颜色取自主题变量（`global.css` 里覆盖 `--xy-*`），不跟系统的亮暗走；隐藏了 React Flow 角落的链接，以免在 WebView 里点开它。
+  - 视图：抽屉较窄，整张图放进去字会小到看不清，所以缩放到 0.6 以下时改为以当前对象和它直接相连的对象为中心，其余拖动查看；抽屉宽度变化时重新适配，用户拖动或缩放过就不再自动适配。右上角「放大查看」在接近整窗大小的浮窗里显示同一张图，总是适配整张图；在浮窗里点对象会关掉浮窗并在抽屉里打开它，Esc 只关浮窗。（2026-12-21 在 kind 上走查：Gateway、Ingress、Deployment，亮色和暗色主题）
+  - 没有做：经 ListenerSet 挂到 Gateway 的 Route、Gateway Listener 的证书 Secret、ReferenceGrant 的检查（跨 namespace 的后端照样画出来）、MCP 工具。
 - 版本历史与回滚（`internal/kube/rollout.go`，`BrowseService.RolloutHistory` / `RolloutDiff` / `Rollback`）：Deployment、StatefulSet、DaemonSet 抽屉的 History 标签，列出历史版本（版本号、创建时间、镜像、变更原因，Deployment 还有各版本的 Pod 数），可以查看某个版本的 Pod 模板、对比任意两个版本，回滚到某个版本。
   - 数据：Deployment 的历史是它控制的 ReplicaSet（版本号在注解 `deployment.kubernetes.io/revision`），StatefulSet 和 DaemonSet 的是 ControllerRevision；都按 selector 列出再用 ownerReference 过滤，版本号最大的是当前版本。全部经 `kubernetes.Interface` 读写，所以 ssh-kubectl 连接也能看历史。
   - 回滚：照搬 `kubectl rollout undo`（kubectl v0.36 的 `polymorphichelpers/rollback.go`）。Deployment 用 JSON patch 替换 `spec.template`（去掉 ReplicaSet 的 `pod-template-hash` 标签）和注解（Deployment 自己的版本号、last-applied 等保留，其余取 ReplicaSet 的）；StatefulSet、DaemonSet 直接发 ControllerRevision 里存的 strategic merge patch。只改 Pod 模板，不改副本数。暂停的 Deployment 拒绝；目标版本和当前模板相同时什么都不发，返回 `unchanged`。控制器随后把回滚到的版本重新编号为最新版本，和 kubectl 一样。
@@ -657,6 +666,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | 前端：react 19、vite 8、typescript 7、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |
 | 前端：recharts 3.11（及 peer 依赖 react-is 19） | 见 frontend/package-lock.json | 概览页图表 | M7 |
 | 前端：@xterm/xterm 6.0、@xterm/addon-fit 0.11 | 见 frontend/package-lock.json | exec 终端 | M8 |
+| 前端：@xyflow/react 13.1（React Flow，带入 react-compiler-runtime；MIT）、@dagrejs/dagre 3.1（带入 @dagrejs/graphlib；MIT） | 见 frontend/package-lock.json | 详情抽屉的拓扑图：画图和分层布局。dagre 原包 2022 年起不再维护，用同一组织的 @dagrejs/dagre | 2026-12-21 |
 | `github.com/aymanbagabas/go-pty` | v0.2.3（带入 creack/pty、u-root 为 indirect） | 本地终端的伪终端（macOS / Linux / Windows ConPTY） | M9 |
 | `gorilla/websocket`、`moby/spdystream`、`k8s.io/streaming`（indirect） | 见 go.mod | client-go 的 remotecommand / portforward 自带的依赖 | M8 |
 | `github.com/modelcontextprotocol/go-sdk` | v1.9.1 | MCP server | M2 |

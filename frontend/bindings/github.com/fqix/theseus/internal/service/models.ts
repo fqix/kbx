@@ -1284,6 +1284,61 @@ export interface TestResult {
 }
 
 /**
+ * Topology is how traffic reaches pods through a Gateway or an Ingress: a
+ * graph from the class through listeners or hosts and routes to Services
+ * and their pods. Read-only, so it works on every connection.
+ */
+export interface Topology {
+    "nodes": TopologyNode[] | null;
+    "edges": TopologyEdge[] | null;
+
+    /**
+     * parts left out, such as types the user may not list
+     */
+    "warnings"?: string[] | null;
+}
+
+/**
+ * TopologyEdge links two nodes; Label is what selects the way, such as a
+ * path, a port or a weight.
+ */
+export interface TopologyEdge {
+    "from": string;
+    "to": string;
+    "label"?: string;
+}
+
+/**
+ * TopologyNode is an object, or a part of one (a listener, a host), or the
+ * pods of a Service that are not shown.
+ */
+export interface TopologyNode {
+    "id": string;
+
+    /**
+     * Gateway, Listener, HTTPRoute, Host, Service, Pod, More...
+     */
+    "kind": string;
+
+    /**
+     * to open it; "" for parts and for kinds Theseus does not resolve
+     */
+    "resource"?: string;
+    "namespace"?: string;
+    "name": string;
+
+    /**
+     * ports, protocol, ready pods...
+     */
+    "detail"?: string;
+
+    /**
+     * ok, warning, error or missing (referenced but not found); "" if unknown
+     */
+    "status"?: string;
+}
+
+/**
  * TransferRequest copies a file or directory between this computer and a container.
  */
 export interface TransferRequest {

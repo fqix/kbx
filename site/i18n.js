@@ -83,6 +83,7 @@
     "feat.browse.1": "所有资源类型，包括自定义资源；没有 list 权限的类型会折叠起来。",
     "feat.browse.2": "排序、label 过滤、同时看多个 namespace、批量删除。",
     "feat.browse.3": "每种资源的专属详情、关联对象、YAML 和事件；Secret 的值默认打码。",
+    "feat.browse.4": "任何对象都有拓扑图：Gateway 和 Ingress 到 Pod 的流量路径，其他对象的属主、选择关系和引用。",
     "feat.change.t": "安全地修改",
     "feat.change.1": "编辑 YAML 前先看 diff，也可以从模板开始 apply。",
     "feat.change.2": "扩缩容、重启、回滚到历史版本、删除；cordon 和 drain 节点，遵守 PodDisruptionBudget。",

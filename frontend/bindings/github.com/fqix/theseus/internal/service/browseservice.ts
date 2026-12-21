@@ -549,6 +549,13 @@ export function SuspendCronJob(ref: $models.ObjectRef, on: boolean): $Cancellabl
 }
 
 /**
+ * Topology returns the traffic graph of a Gateway or an Ingress.
+ */
+export function Topology(ref: $models.ObjectRef): $CancellablePromise<$models.Topology> {
+    return $Call.ByID(2179168032, ref);
+}
+
+/**
  * Transfers lists the file transfers of this session, newest first.
  */
 export function Transfers(): $CancellablePromise<$models.TransferView[] | null> {
