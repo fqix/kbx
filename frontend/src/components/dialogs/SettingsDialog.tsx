@@ -14,6 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/hooks";
@@ -320,22 +321,37 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
       <div>
         <h3 className="font-semibold">{t("settings.general.language")}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.languageHint")}</p>
-        <div className="mt-2 flex gap-2">
-          {langs.map((l) => (
-            <Button key={l.id} variant={langSetting === l.id ? "default" : "outline"} size="sm" onClick={() => setLang(l.id)}>
-              {l.label}
-            </Button>
-          ))}
-        </div>
+        <Select value={langSetting} onValueChange={(v) => setLang(v as LangSetting)}>
+          <SelectTrigger className="mt-2 w-48" aria-label={t("settings.general.language")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {langs.map((l) => (
+              <SelectItem key={l.id} value={l.id}>
+                {l.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div>
         <h3 className="font-semibold">{t("settings.general.theme")}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.themeHint")}</p>
-        <div className="mt-2.5 grid grid-cols-5 gap-2">
-          {THEMES.map((th) => (
-            <ThemeSwatch key={th.id} theme={th} selected={th.id === theme.id} onSelect={() => onTheme(th.id)} />
-          ))}
-        </div>
+        <Select value={theme.id} onValueChange={onTheme}>
+          <SelectTrigger className="mt-2 w-48" aria-label={t("settings.general.theme")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {THEMES.map((th) => (
+              <SelectItem key={th.id} value={th.id}>
+                <span className="flex items-center gap-2">
+                  <ThemeChip theme={th} />
+                  {th.name}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div>
         <h3 className="font-semibold">{t("settings.general.sync")}</h3>
@@ -392,35 +408,18 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
   );
 }
 
-/** A theme as a small preview: sidebar, background, text and accent colors. */
-function ThemeSwatch({ theme, selected, onSelect }: { theme: Theme; selected: boolean; onSelect: () => void }) {
+/** A small sample of a theme's colors: its background with its primary, success and info colors. */
+function ThemeChip({ theme }: { theme: Theme }) {
   // the stylesheet's own Linear-inspired light and dark palettes, for the two themes without one
   const p = theme.palette ?? (theme.dark
-    ? { background: "#10121a", sidebar: "#0a0b10", foreground: "#f1f3f9", mutedForeground: "#8b92a8", primary: "#6366f1", border: "#222636", success: "#34d399", info: "#60a5fa" }
-    : { background: "#fcfcfd", sidebar: "#f3f4f8", foreground: "#171a26", mutedForeground: "#62667a", primary: "#4f46e5", border: "#e2e4ec", success: "#05773b", info: "#0267c7" });
+    ? { background: "#10121a", primary: "#6366f1", border: "#222636", success: "#34d399", info: "#60a5fa" }
+    : { background: "#fcfcfd", primary: "#4f46e5", border: "#e2e4ec", success: "#05773b", info: "#0267c7" });
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={cn(
-        "overflow-hidden rounded-lg border text-left transition-all",
-        selected ? "border-primary ring-2 ring-primary/25" : "border-border/80 hover:border-primary/40",
-      )}
-    >
-      <div className="flex h-13" style={{ background: p.background }}>
-        <div className="w-4 border-r" style={{ background: p.sidebar, borderColor: p.border }} />
-        <div className="flex flex-1 flex-col justify-center gap-1 px-2">
-          <div className="h-1.5 w-3/4 rounded" style={{ background: p.foreground }} />
-          <div className="h-1.5 w-1/2 rounded" style={{ background: p.mutedForeground }} />
-          <div className="flex gap-1">
-            <div className="size-2 rounded-full" style={{ background: p.primary }} />
-            <div className="size-2 rounded-full" style={{ background: p.success }} />
-            <div className="size-2 rounded-full" style={{ background: p.info }} />
-          </div>
-        </div>
-      </div>
-      <div className="truncate bg-card px-2 py-1 text-[11.5px] font-medium">{theme.name}</div>
-    </button>
+    <span className="flex h-4 shrink-0 items-center gap-0.5 rounded border px-1" style={{ background: p.background, borderColor: p.border }}>
+      {[p.primary, p.success, p.info].map((c, i) => (
+        <span key={i} className="size-1.5 rounded-full" style={{ background: c }} />
+      ))}
+    </span>
   );
 }
 
