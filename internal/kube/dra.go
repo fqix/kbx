@@ -207,7 +207,7 @@ func (x *draIndex) offered() map[string]map[string]*draOffer {
 			out[dev.node] = map[string]*draOffer{}
 		}
 		if out[dev.node][dev.resource] == nil {
-			out[dev.node][dev.resource] = &draOffer{model: dev.model}
+			out[dev.node][dev.resource] = &draOffer{}
 		}
 		return out[dev.node][dev.resource]
 	}
@@ -215,6 +215,7 @@ func (x *draIndex) offered() map[string]map[string]*draOffer {
 		o := get(dev)
 		o.count++
 		o.shared = o.shared || dev.shared
+		o.model = cmp.Or(o.model, dev.model)
 	}
 	seen := map[draKey]bool{}
 	for _, c := range x.claims {
