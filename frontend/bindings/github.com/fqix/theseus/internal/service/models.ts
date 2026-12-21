@@ -658,6 +658,11 @@ export interface DebugRequest {
 }
 
 /**
+ * Diagnosis says why a pod or a workload is not healthy; see kube.Diagnosis.
+ */
+export type Diagnosis = kube$0.Diagnosis;
+
+/**
  * DrainRequest drains a node; Op ties the EventProgress steps to the call.
  */
 export interface DrainRequest {

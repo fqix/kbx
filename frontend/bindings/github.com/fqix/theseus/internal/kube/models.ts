@@ -18,6 +18,66 @@ export interface Change {
 }
 
 /**
+ * Diagnosis says why a pod, or the pods of a workload, are not healthy: what
+ * the API shows of it (status, events, the last run's logs, its node) read
+ * against the usual causes. It only reads, so it works on every connection.
+ */
+export interface Diagnosis {
+    "kind": string;
+    "namespace": string;
+    "name": string;
+    "healthy": boolean;
+
+    /**
+     * of the workload itself
+     */
+    "findings": Finding[] | null;
+    "pods": PodDiagnosis[] | null;
+
+    /**
+     * pods of a workload that are not healthy, all of them
+     */
+    "unhealthy": number;
+
+    /**
+     * pods of a workload
+     */
+    "total": number;
+
+    /**
+     * what could not be read
+     */
+    "notes"?: string[] | null;
+}
+
+/**
+ * Finding is one cause, or one fact worth knowing. Code and Params let the
+ * GUI word it in the user's language; Title, Detail and Hint are English.
+ */
+export interface Finding {
+    "code": string;
+
+    /**
+     * error, warning or info
+     */
+    "severity": string;
+    "container"?: string;
+    "title": string;
+    "detail"?: string;
+
+    /**
+     * what to look at or do next; Theseus does not do it
+     */
+    "hint"?: string;
+    "params"?: { [_ in string]?: string } | null;
+
+    /**
+     * event messages, log lines, field values
+     */
+    "evidence"?: string[] | null;
+}
+
+/**
  * GPUAmount is a requested amount of a resource, in the unit of its plugin.
  */
 export interface GPUAmount {
@@ -152,6 +212,16 @@ export interface GPUView {
      * some list was cut short
      */
     "truncated"?: boolean;
+}
+
+/**
+ * PodDiagnosis is what was found on one pod.
+ */
+export interface PodDiagnosis {
+    "name": string;
+    "status": string;
+    "node"?: string;
+    "findings": Finding[] | null;
 }
 
 /**
