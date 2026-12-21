@@ -26,6 +26,7 @@ import { useAnnounceObject } from "@/utils/openObject";
 import { cn } from "@/utils";
 import { groupOfResource, targetKey, type ObjectTarget } from "@/utils/k8s";
 import { ObjectDetails } from "./details";
+import { RolloutView } from "./RolloutView";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
 
 export const SCALABLE = ["Deployment", "StatefulSet", "ReplicaSet", "ReplicationController"];
@@ -203,6 +204,7 @@ function DrawerBody(props: {
   const hasShell = isPod || isNode;
   const readOnly = isReadOnly(props.conn);
   const logs = hasLogs(target.kind, target.resource);
+  const rollable = RESTARTABLE.includes(target.kind); // the kinds with a rollout history
   const unavailable = target.tab === "logs" && !logs;
   const [tab, setTab] = useState<string>(unavailable ? "overview" : (target.tab ?? "overview"));
   const [forwarding, setForwarding] = useState(false);
@@ -371,6 +373,7 @@ function DrawerBody(props: {
             <TabsTrigger value="yaml">{t("object.tabs.yaml")}</TabsTrigger>
             <TabsTrigger value="events">{t("object.tabs.events")}</TabsTrigger>
             {logs && <TabsTrigger value="logs">{t("object.tabs.logs")}</TabsTrigger>}
+            {rollable && <TabsTrigger value="history">{t("object.tabs.history")}</TabsTrigger>}
           </TabsList>
         </div>
         <TabsContent value="overview" className="min-h-0">
@@ -385,6 +388,11 @@ function DrawerBody(props: {
         {logs && (
           <TabsContent value="logs" className="min-h-0">
             <LogsView conn={props.conn} target={target} />
+          </TabsContent>
+        )}
+        {rollable && (
+          <TabsContent value="history" className="min-h-0">
+            <RolloutView objRef={ref} kind={target.kind} readOnly={readOnly ? readOnlyReason(props.conn) : ""} version={props.version + version} onDone={() => setVersion((v) => v + 1)} />
           </TabsContent>
         )}
       </Tabs>

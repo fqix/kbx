@@ -248,10 +248,10 @@ footer a { color: var(--muted); }
             <tr><td>theseus_get / theseus_describe</td><td data-i18n="mcp.t.get">List objects, or read one with its events</td></tr>
             <tr><td>theseus_events / theseus_logs</td><td data-i18n="mcp.t.logs">Recent events and container logs</td></tr>
             <tr><td>theseus_top / theseus_metrics</td><td data-i18n="mcp.t.metrics">Current usage, and history from Prometheus</td></tr>
-            <tr><td>theseus_helm_releases</td><td data-i18n="mcp.t.helm">Helm releases and their history</td></tr>
+            <tr><td>theseus_helm_releases / theseus_rollout_history</td><td data-i18n="mcp.t.helm">Helm releases and workload revisions, with their history</td></tr>
             <tr><td>theseus_api_resources / theseus_explain</td><td data-i18n="mcp.t.explain">Find resource types and field docs</td></tr>
             <tr><td>theseus_apply / theseus_scale<span class="pill" data-i18n="mcp.write">write</span></td><td data-i18n="mcp.t.apply">Apply manifests with a diff, change replicas</td></tr>
-            <tr><td>theseus_rollout_restart / theseus_delete<span class="pill" data-i18n="mcp.write2">write</span></td><td data-i18n="mcp.t.restart">Restart a workload, delete one object</td></tr>
+            <tr><td>theseus_rollout_restart / theseus_rollout_undo / theseus_delete<span class="pill" data-i18n="mcp.write2">write</span></td><td data-i18n="mcp.t.restart">Restart or roll back a workload, delete one object</td></tr>
           </table>
         </div>
       </div>
@@ -312,7 +312,7 @@ footer a { color: var(--muted); }
         <h3 data-i18n="feat.change.t">Change things safely</h3>
         <ul>
           <li data-i18n="feat.change.1">Edit YAML with a diff preview, or apply from templates.</li>
-          <li data-i18n="feat.change.2">Scale, restart, delete; cordon and drain Nodes, respecting disruption budgets.</li>
+          <li data-i18n="feat.change.2">Scale, restart, roll back to an earlier revision, delete; cordon and drain Nodes, respecting disruption budgets.</li>
           <li data-i18n="feat.change.3">Run a CronJob now, suspend or resume it.</li>
         </ul>
       </div>

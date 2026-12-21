@@ -3,5 +3,6 @@
 
 export type {
     Change,
+    Revision,
     TypeRef
 } from "./models.js";

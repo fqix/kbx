@@ -13,11 +13,12 @@ import (
 var DefaultTools = []string{
 	"theseus_list_connections", "theseus_api_resources", "theseus_get", "theseus_describe",
 	"theseus_events", "theseus_logs", "theseus_top", "theseus_explain", "theseus_helm_releases", "theseus_metrics",
+	"theseus_rollout_history",
 }
 
 // WriteTools change the cluster. They are never enabled by default, and work
 // only on connections that are not read-only (see ConnectionReadOnly).
-var WriteTools = []string{"theseus_apply", "theseus_scale", "theseus_rollout_restart", "theseus_delete"}
+var WriteTools = []string{"theseus_apply", "theseus_scale", "theseus_rollout_restart", "theseus_rollout_undo", "theseus_delete"}
 
 // AllTools are all tools theseus-mcp knows.
 var AllTools = append(slices.Clone(DefaultTools), WriteTools...)

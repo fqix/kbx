@@ -1265,6 +1265,11 @@ export interface ResourceType {
 }
 
 /**
+ * Revision is one entry of a workload's rollout history; see kube.Revision.
+ */
+export type Revision = kube$0.Revision;
+
+/**
  * SaveInput is a connection to create (empty ID) or update, plus secrets typed
  * by the user. An empty secret keeps the stored one.
  */

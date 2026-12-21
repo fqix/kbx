@@ -296,6 +296,7 @@ type SSHTarget struct {
 | `theseus_top` | 节点 / Pod 资源用量 | 需要 metrics-server，没有时明确报错 |
 | `theseus_explain` | 字段说明（OpenAPI v3） | `resource` `field_path` |
 | `theseus_helm_releases`（M10） | Helm release 列表；指定 `name` 时给历史版本和安装的对象 | 读的是 Helm 存在 Secret 里的记录，所以连接必须允许读 secrets（含 namespace 限制）；values 和 notes 可能含机密，只在连接开了「显示 Secret 值」时给出 |
+| `theseus_rollout_history` | Deployment / StatefulSet / DaemonSet 的历史版本，同 `kubectl rollout history`：版本号、时间、镜像、变更原因，标出当前版本；给 `revision` 时返回该版本的 Pod 模板，再给 `compare_to` 时返回两个版本之间的 diff | `resource`（默认 deployments） `name` `revision` `compare_to`；同时按工作负载和存历史的资源（replicasets 或 controllerrevisions）校验权限 |
 | `theseus_metrics`（M10） | Prometheus 里 Pod、namespace、节点或整个集群的 CPU、内存、网络历史，每项给最新值和区间内最小、平均、最大 | `kind` `namespace` `name` `minutes`（默认 60，上限 7 天）；Prometheus 按连接设置或自动查找；Pod / namespace 按 pods 资源、节点 / 集群按 nodes 资源校验权限 |
 
 ### 8.2.1 写工具（M6）
@@ -307,6 +308,7 @@ type SSHTarget struct {
 | `theseus_apply` | server-side apply（field manager `theseus-mcp`），多文档；逐个对象检查策略，返回每个对象的 created / configured / unchanged 和 diff（Secret 打码） | `manifest` `namespace` `dry_run` `force_conflicts` |
 | `theseus_scale` | 经 scale 子资源设置副本数 | `resource`（默认 deployments） `name` `replicas` |
 | `theseus_rollout_restart` | 改 pod 模板注解 `kubectl.kubernetes.io/restartedAt`，仅 Deployment / StatefulSet / DaemonSet | `resource` `name` |
+| `theseus_rollout_undo` | 恢复某个历史版本的 Pod 模板，同 `kubectl rollout undo`，副本数不变；返回 Pod 模板的 diff。暂停的 Deployment 拒绝 | `resource`（默认 deployments） `name` `to_revision`（默认上一个版本） |
 | `theseus_delete` | 按名字删除一个对象，后台级联 | `resource` `name`；不支持选择器批量删除 |
 
 - 只读判断在连接集群之前做：生产 / 只读连接直接返回 `THESEUS_READ_ONLY`，不会为了拒绝而建立隧道。
@@ -376,7 +378,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 资源浏览（M4 实现）：侧栏展开连接后按 Workloads / Network / Config / Storage / Access / Cluster / Other / Custom Resources 分类列出可 list 的资源类型；点类型在主区以标签页打开服务端 Table（namespace 选择、label selector、按名过滤，watch 实时刷新，单次最多 2000 行）；点行打开对象详情（M7 起改为右侧抽屉，见下）：YAML（隐藏 managedFields，Secret 默认打码、二次确认后显示）、事件、Pod 日志（容器切换、previous、实时跟随，每 100ms 批量推送）。GUI 与 theseus-mcp 共用 `internal/kube` 的资源解析与 Table 请求。
 
 资源详情与概览（M7 实现，交互参考 Lens）：
-- 详情抽屉：在列表或概览页上从右侧滑出，可拖动调宽（宽度记在 localStorage），按 Esc 或点击页面、侧栏的其他位置关闭；点击列表里的另一行是切换对象，终端、AI 对话面板里的点击不关闭它，YAML 有未应用的修改时也不自动关闭；标题栏的图钉可以固定抽屉（记在 localStorage，Helm release 的抽屉共用），固定后只能用 Esc 或关闭按钮关；标签为 Overview / YAML / Events / Logs（Pod）。抽屉内的链接（所属对象、节点、Service、PVC、ConfigMap、Secret、关联对象等）压栈打开，Back 返回上一个。列表 watch 有变化时抽屉的 Overview 一并刷新。
+- 详情抽屉：在列表或概览页上从右侧滑出，可拖动调宽（宽度记在 localStorage），按 Esc 或点击页面、侧栏的其他位置关闭；点击列表里的另一行是切换对象，终端、AI 对话面板里的点击不关闭它，YAML 有未应用的修改时也不自动关闭；标题栏的图钉可以固定抽屉（记在 localStorage，Helm release 的抽屉共用），固定后只能用 Esc 或关闭按钮关；标签为 Overview / YAML / Events / Logs（Pod）和 History（Deployment、StatefulSet、DaemonSet）。抽屉内的链接（所属对象、节点、Service、PVC、ConfigMap、Secret、关联对象等）压栈打开，Back 返回上一个。列表 watch 有变化时抽屉的 Overview 一并刷新。
 - Overview 按 kind 展示：通用的 metadata（创建时间、Controlled by、labels、annotations、finalizers）+ 专用详情：Pod（状态、节点、IP、QoS、容器的状态 / 镜像 / 端口 / requests / limits / 探针 / 挂载 / 环境变量来源、卷、容忍）、Deployment / StatefulSet / DaemonSet / ReplicaSet / ReplicationController / Job / CronJob（副本或完成情况、策略、selector、conditions、Pod 模板）、Service（类型、IP、端口、selector）、Ingress（规则、TLS）、ConfigMap（键值）、Secret（键与打码长度）、Node（地址、系统信息、capacity / allocatable、taints、conditions、镜像）、Namespace、PVC、PV；其他 kind 只显示 metadata 与 conditions。数据来自 `BrowseService.Object`（净化后的对象）。
 - 关联对象（`BrowseService.Related`，复用服务端 Table）：Deployment → 它拥有的 ReplicaSet + selector 匹配的 Pod；ReplicaSet / StatefulSet / DaemonSet / Job / ReplicationController → selector 匹配且 ownerReference 指向它的 Pod；CronJob → 它拥有的 Job；Service → selector 匹配的 Pod；Node → `spec.nodeName` 为它的 Pod；PVC → 挂载它的 Pod（含通用临时卷）。
 - 概览页（侧栏每个连接下的 Overview，`BrowseService.Overview`）：全集群或单个 namespace；节点 Ready / 总数 / 已 cordon；CPU、内存的 requests、limits 占 allocatable 的比例（按调度器口径计算：app 容器与 sidecar 相加，取与 init 容器的较大值，加 overhead，不计还没调度到节点（没有 `spec.nodeName`）和已结束的 Pod；不是实时用量，实时用量需要 metrics-server，未做）；Pod / Deployment / StatefulSet / DaemonSet / ReplicaSet / Job / CronJob 按状态计数的环形图；最近 50 条 Warning 事件，可点开对象。每类最多统计 20000 个对象，超出时提示；连接无权读取的部分单独报错，其余照常显示；页面每 30 秒刷新一次。图表用 recharts。
@@ -397,6 +399,11 @@ namespace / 资源类型命中限制 ──▶ DENIED
   - 结束：主进程只等标准输入来一行，shell 由 exec 另开。exec 的连接断开后 shell 会留在容器里，所以关闭标签页、断开连接或退出 Theseus 时经 attach 送一个换行，主进程退出，运行时把其余进程一并结束。不能发信号：共享进程空间时 1 号进程是目标容器的。Theseus 崩溃时 6 小时后自己结束。不共享进程时主进程自己是 1 号进程，所以用 `trap` 处理 SIGTERM，否则删除 Pod 要等满宽限期。Reconnect 在同一个容器里再开一个 shell。
   - 限制：Kubernetes 不能移除加进去的临时容器，结束后仍列在 Pod 里，对话框里先说明。静态 Pod、已结束的 Pod、生产连接和 ssh-kubectl 连接拒绝。需要 `pods/ephemeralcontainers` 的 patch 权限，默认的 admin、edit 角色没有，报错时说明；收尾要用 `pods/attach`，没有这个权限时容器会运行到 6 小时的上限；被 Pod Security 拒绝时提示改用受限权限。
   - 详情页列出临时容器；日志和 Shell 的容器列表里只有还在运行的。没有做：复制 Pod 来调试（`--copy-to`）、自定义命令、MCP 工具。
+- 版本历史与回滚（`internal/kube/rollout.go`，`BrowseService.RolloutHistory` / `RolloutDiff` / `Rollback`）：Deployment、StatefulSet、DaemonSet 抽屉的 History 标签，列出历史版本（版本号、创建时间、镜像、变更原因，Deployment 还有各版本的 Pod 数），可以查看某个版本的 Pod 模板、对比任意两个版本，回滚到某个版本。
+  - 数据：Deployment 的历史是它控制的 ReplicaSet（版本号在注解 `deployment.kubernetes.io/revision`），StatefulSet 和 DaemonSet 的是 ControllerRevision；都按 selector 列出再用 ownerReference 过滤，版本号最大的是当前版本。全部经 `kubernetes.Interface` 读写，所以 ssh-kubectl 连接也能看历史。
+  - 回滚：照搬 `kubectl rollout undo`（kubectl v0.36 的 `polymorphichelpers/rollback.go`）。Deployment 用 JSON patch 替换 `spec.template`（去掉 ReplicaSet 的 `pod-template-hash` 标签）和注解（Deployment 自己的版本号、last-applied 等保留，其余取 ReplicaSet 的）；StatefulSet、DaemonSet 直接发 ControllerRevision 里存的 strategic merge patch。只改 Pod 模板，不改副本数。暂停的 Deployment 拒绝；目标版本和当前模板相同时什么都不发，返回 `unchanged`。控制器随后把回滚到的版本重新编号为最新版本，和 kubectl 一样。
+  - 确认：先以服务端 dry-run 发一次，对话框里给出当前模板到目标版本的 diff，用户确认后再执行；生产和 ssh-kubectl 连接只能看不能回滚。由 Helm 或 GitOps 工具管理的工作负载，下次升级或同步可能把回滚覆盖掉，对话框里提示。
+  - 没有做：Argo Rollouts 等 CRD、按版本回滚副本数、`kubectl rollout pause` / `resume`。
 - Pod 文件传输：Pod 抽屉的 Files 按钮和列表右键菜单，在本机和容器之间上传、下载文件或目录（像 `scp` / `kubectl cp`，不是 scp 协议）。打包、解包在 `internal/podfile`，任务在 `internal/service/transfer.go`、`transferrun.go`。
   - 入口和任务：对话框里选方向和容器，选本机的文件或目录，容器一侧在对话框里浏览目录来选（`ListContainerDir`，从工作目录开始，最多列 2000 项），也可以直接填绝对路径。列目录只用 shell 内建命令，所以没有 `ls` 的镜像也能用，`stat` 只用来补文件大小；没有 shell 的容器列不出来，只能填路径。上传目标是已有目录时放到它里面，否则就是目标路径本身。`StartTransfer` 先检查两端，目标已存在时返回 `conflict`，用户同意后带 `overwrite` 再调一次。开始后在后台运行，可以同时有多个；状态栏显示任务列表，有进度、速度、暂停、继续、取消、打开所在文件夹、清除已结束的。任务只在内存里，重启后没有。
   - 命令：单个文件用 `cat` / `tail` 经 exec 直接传，目录用 `tar`。所以容器有 shell 没有 `tar` 时只能传单个文件；有 `tar` 没有 shell 时都能传，但上传前检查不了目标（先问用户），也不能续传；两者都没有（distroless）时报错。

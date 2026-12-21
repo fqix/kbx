@@ -18,6 +18,42 @@ export interface Change {
 }
 
 /**
+ * Revision is one entry of a workload's rollout history, as `kubectl rollout
+ * history` shows it: a ReplicaSet of a Deployment, or a ControllerRevision of a
+ * StatefulSet or DaemonSet.
+ */
+export interface Revision {
+    "revision": number;
+
+    /**
+     * of the ReplicaSet or ControllerRevision
+     */
+    "name": string;
+    "created": string;
+    "images": string[] | null;
+
+    /**
+     * kubernetes.io/change-cause
+     */
+    "change_cause"?: string;
+
+    /**
+     * the revision the workload runs, or rolls out, now
+     */
+    "current": boolean;
+
+    /**
+     * Deployments only: the ReplicaSet's desired pods
+     */
+    "replicas"?: number | null;
+
+    /**
+     * Deployments only: its ready pods
+     */
+    "ready"?: number | null;
+}
+
+/**
  * TypeRef names an object type the way a manifest does.
  */
 export interface TypeRef {

@@ -87,6 +87,7 @@ export type {
     ProgressEvent,
     RelatedGroup,
     ResourceType,
+    Revision,
     SaveInput,
     SecretsStatus,
     StatusCount,

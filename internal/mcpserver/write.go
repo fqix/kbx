@@ -37,6 +37,13 @@ func registerWriteTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 			"Restart the pods of a Deployment, StatefulSet or DaemonSet with a rolling update, like `kubectl rollout restart`."+rules,
 			false, false), s.restart)
 	}
+	if enabled["theseus_rollout_undo"] {
+		mcp.AddTool(srv, tool("theseus_rollout_undo", "Rollout undo",
+			"Put back the pod template of an earlier revision of a Deployment, StatefulSet or DaemonSet, like `kubectl rollout undo`; replicas stay as they are. "+
+				"Find the revision with theseus_rollout_history. Returns the change to the pod template as a diff. A paused Deployment is refused."+rules,
+			false, false), s.rolloutUndo) // not idempotent: undoing twice goes back and forth, and a rollback renumbers the revision
+
+	}
 	if enabled["theseus_delete"] {
 		mcp.AddTool(srv, tool("theseus_delete", "Delete",
 			"Delete one object by name; dependents (e.g. a Deployment's pods) are removed in the background."+rules,

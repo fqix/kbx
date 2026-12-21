@@ -361,6 +361,37 @@ export function RevealTransfer(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * Rollback puts back the pod template of a revision (0: the one before the
+ * current), like `kubectl rollout undo`. With dryRun the API server only
+ * validates it; the diff shows what would change either way.
+ */
+export function Rollback(ref: $models.ObjectRef, revision: number, dryRun: boolean): $CancellablePromise<$models.Change> {
+    return $Call.ByID(162969041, ref, revision, dryRun);
+}
+
+/**
+ * RolloutDiff returns how the pod template changed from one revision to another.
+ */
+export function RolloutDiff(ref: $models.ObjectRef, $from: number, to: number): $CancellablePromise<string> {
+    return $Call.ByID(2274755653, ref, $from, to);
+}
+
+/**
+ * RolloutHistory lists the revisions of a Deployment, StatefulSet or DaemonSet,
+ * oldest first. It works on read-only connections too.
+ */
+export function RolloutHistory(ref: $models.ObjectRef): $CancellablePromise<$models.Revision[] | null> {
+    return $Call.ByID(1459643982, ref);
+}
+
+/**
+ * RolloutRevision returns the pod template of one revision as YAML.
+ */
+export function RolloutRevision(ref: $models.ObjectRef, revision: number): $CancellablePromise<string> {
+    return $Call.ByID(2944350847, ref, revision);
+}
+
+/**
  * SaveLogs asks where to save and writes the whole log there (not only what
  * the view holds). It returns the path, or "" when the user cancelled.
  */

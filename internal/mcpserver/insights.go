@@ -28,6 +28,11 @@ func registerInsightTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 			"for a pod, a namespace, a node or the whole cluster: for each, the latest value and the minimum, average and maximum over the range (default 60 minutes). For current usage only, theseus_top is enough."},
 			s.metrics)
 	}
+	if enabled["theseus_rollout_history"] {
+		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_rollout_history", Title: "Rollout history", Annotations: ro, Description: "List the revisions of a Deployment, StatefulSet or DaemonSet, like `kubectl rollout history`: " +
+			"number, age, images and change cause, the current one marked. With `revision`, show that revision's pod template; with `compare_to` as well, what changed between the two."},
+			s.rolloutHistory)
+	}
 }
 
 // ---- theseus_helm_releases
