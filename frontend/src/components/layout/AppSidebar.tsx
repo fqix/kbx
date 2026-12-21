@@ -231,6 +231,9 @@ export function AppSidebar(props: {
         <div className="flex h-7.5 flex-1 items-center gap-1.5 rounded-lg border border-sidebar-border/90 bg-background/65 px-2 transition-all focus-within:border-primary/50 focus-within:bg-background focus-within:ring-2 focus-within:ring-primary/15">
           <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <input
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("common.search")}

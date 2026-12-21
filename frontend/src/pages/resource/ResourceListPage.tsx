@@ -283,7 +283,7 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
         </form>
         <div className="flex h-8 items-center gap-1.5 rounded-lg border border-input/90 bg-background/60 px-2.5 shadow-2xs transition-all focus-within:border-primary/60 focus-within:ring-[3px] focus-within:ring-primary/18">
           <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <input className="w-32 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/80" placeholder={t("resource.list.filterPlaceholder")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input spellCheck={false} autoCorrect="off" autoCapitalize="off" className="w-32 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/80" placeholder={t("resource.list.filterPlaceholder")} value={filter} onChange={(e) => setFilter(e.target.value)} />
         </div>
         {/* one item, so that these wrap together */}
         <div className="ml-auto flex items-center gap-2">

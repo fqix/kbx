@@ -82,7 +82,7 @@ export function ChatHistory(props: {
       <PopoverContent align="end" className="flex max-h-80 w-64 flex-col p-0">
         <div className="flex items-center gap-2 border-b px-2">
           <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <input className="h-7 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground" placeholder={t("chat.searchHistory")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input spellCheck={false} autoCorrect="off" autoCapitalize="off" className="h-7 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground" placeholder={t("chat.searchHistory")} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
           {error && <p className="px-2 py-1.5 text-xs break-words text-destructive">{error}</p>}

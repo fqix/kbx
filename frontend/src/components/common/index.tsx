@@ -87,6 +87,9 @@ export function SuggestInput(props: { id: string; value: string; options: string
   return (
     <>
       <input
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="off"
         list={props.id}
         value={props.value}
         placeholder={props.placeholder}

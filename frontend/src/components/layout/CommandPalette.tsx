@@ -77,6 +77,9 @@ export function CommandPalette(props: { open: boolean; onClose: () => void; comm
         <div className="flex items-center gap-2.5 border-b border-border/75 px-4">
           <SearchIcon className="size-4 shrink-0 text-primary/85" />
           <input
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             autoFocus
             className="h-12 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted-foreground/75"
             placeholder={t("shell.palette.placeholder")}

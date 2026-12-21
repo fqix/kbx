@@ -311,7 +311,7 @@ export function ChartsView({ onInstall }: { onInstall: (c: HelmChart) => void })
       >
         <div className="flex h-8 items-center gap-1.5 rounded-lg border border-input/90 bg-background/60 px-2.5 shadow-2xs transition-all focus-within:border-primary/60 focus-within:ring-[3px] focus-within:ring-primary/18">
           <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <input className="w-64 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/80" placeholder={t("helm.charts.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input spellCheck={false} autoCorrect="off" autoCapitalize="off" className="w-64 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/80" placeholder={t("helm.charts.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         {busy && <LoaderCircleIcon className="size-4 animate-spin text-primary" />}
       </form>
