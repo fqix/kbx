@@ -38,4 +38,8 @@ function ContextMenuSeparator({ className, ...props }: React.ComponentProps<type
   return <ContextMenuPrimitive.Separator className={cn("-mx-1 my-1 h-px bg-border/80", className)} {...props} />;
 }
 
-export { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator };
+function ContextMenuShortcut({ className, ...props }: React.ComponentProps<"span">) {
+  return <span className={cn("ml-auto pl-6 text-xs tracking-wide text-muted-foreground", className)} {...props} />;
+}
+
+export { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut };

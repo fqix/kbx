@@ -1,6 +1,9 @@
 // The YAML editor itself, loaded on first use: see YamlEditor.tsx.
 import { useEffect, useRef, useState } from "react";
+import { Clipboard, System } from "@wailsio/runtime";
 import { BrowseService } from "@/api";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { useT } from "@/i18n";
 import { monaco, setYamlSchema } from "@/utils/monaco";
 import { cn } from "@/utils";
 import { OVERFLOW_CLASS, type YamlEditorProps } from "./YamlEditor";
@@ -38,7 +41,40 @@ function loadSchema(connId: string, types: TypeRef[]): Promise<object | null> {
 
 let nextModel = 0;
 
+const isMac = System.IsMac();
+
+// Monaco's default keybindings for the menu's items
+const SHORTCUTS = isMac
+  ? { cut: "⌘X", copy: "⌘C", paste: "⌘V", selectAll: "⌘A", find: "⌘F", replace: "⌥⌘F", toggleComment: "⌘/", foldAll: "⌘K ⌘0", unfoldAll: "⌘K ⌘J" }
+  : {
+      cut: "Ctrl+X",
+      copy: "Ctrl+C",
+      paste: "Ctrl+V",
+      selectAll: "Ctrl+A",
+      find: "Ctrl+F",
+      replace: "Ctrl+H",
+      toggleComment: "Ctrl+/",
+      foldAll: "Ctrl+K Ctrl+0",
+      unfoldAll: "Ctrl+K Ctrl+J",
+    };
+type MenuItemName = keyof typeof SHORTCUTS;
+
+type Editor = monaco.editor.IStandaloneCodeEditor;
+
+/** The editor's non-empty selections, in document order. */
+function selected(ed: Editor): monaco.Selection[] {
+  return (ed.getSelections() ?? []).filter((s) => !s.isEmpty()).sort(monaco.Range.compareRangesUsingStarts);
+}
+
+function selectedText(ed: Editor): string {
+  const model = ed.getModel()!;
+  return selected(ed)
+    .map((s) => model.getValueInRange(s))
+    .join(model.getEOL());
+}
+
 export default function MonacoYaml(props: YamlEditorProps) {
+  const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const onChange = useRef(props.onChange);
@@ -46,6 +82,9 @@ export default function MonacoYaml(props: YamlEditorProps) {
   const [uri] = useState(() => `file:///theseus/${++nextModel}.yaml`);
   const [text, setText] = useState(props.value);
   const readOnly = !props.onChange;
+  const [hasSelection, setHasSelection] = useState(false);
+  // what the chosen menu item does, once the menu has closed and given focus back
+  const pending = useRef<((ed: Editor) => void) | null>(null);
 
   useEffect(() => {
     const model = monaco.editor.createModel(props.value, "yaml", monaco.Uri.parse(uri));
@@ -61,6 +100,8 @@ export default function MonacoYaml(props: YamlEditorProps) {
       placeholder: props.placeholder,
       automaticLayout: true,
       fixedOverflowWidgets: true,
+      // the app's own menu (below): Monaco's offers code navigation, not editing
+      contextmenu: false,
       overflowWidgetsDomNode: overflow,
       wordBasedSuggestions: "off",
       minimap: { enabled: false },
@@ -127,5 +168,66 @@ export default function MonacoYaml(props: YamlEditorProps) {
     };
   }, [props.connId, typesKey, uri]);
 
-  return <div ref={host} className={cn("relative min-h-0 overflow-hidden", props.className)} />;
+  const item = (name: MenuItemName, run: (ed: Editor) => void, disabled = false) => (
+    <ContextMenuItem disabled={disabled} onSelect={() => (pending.current = run)}>
+      {t(`common.editorMenu.${name}`)}
+      <ContextMenuShortcut>{SHORTCUTS[name]}</ContextMenuShortcut>
+    </ContextMenuItem>
+  );
+  const action = (id: string) => (ed: Editor) => ed.trigger("contextmenu", id, null);
+
+  return (
+    <ContextMenu onOpenChange={(open) => open && editor.current && setHasSelection(selected(editor.current).length > 0)}>
+      <ContextMenuTrigger asChild>
+        <div
+          ref={host}
+          className={cn("relative min-h-0 overflow-hidden", props.className)}
+          // the find widget's input keeps the native text menu
+          onContextMenuCapture={(e) => {
+            if (e.target instanceof Element && e.target.closest(".find-widget")) e.stopPropagation();
+          }}
+        />
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        onCloseAutoFocus={(e) => {
+          const run = pending.current;
+          pending.current = null;
+          const ed = editor.current;
+          if (!run || !ed) return;
+          e.preventDefault();
+          ed.focus();
+          run(ed);
+        }}
+      >
+        {/* a read-only editor offers nothing that changes its text */}
+        {!readOnly &&
+          item(
+            "cut",
+            (ed) => {
+              const ranges = selected(ed);
+              void Clipboard.SetText(selectedText(ed));
+              ed.pushUndoStop();
+              ed.executeEdits("contextmenu", ranges.map((range) => ({ range, text: "" })));
+              ed.pushUndoStop();
+            },
+            !hasSelection,
+          )}
+        {item("copy", (ed) => void Clipboard.SetText(selectedText(ed)), !hasSelection)}
+        {!readOnly &&
+          item("paste", (ed) => {
+            void Clipboard.Text().then((text) => {
+              if (text) ed.trigger("contextmenu", "paste", { text });
+            });
+          })}
+        {item("selectAll", (ed) => ed.setSelection(ed.getModel()!.getFullModelRange()))}
+        <ContextMenuSeparator />
+        {item("find", action("actions.find"))}
+        {!readOnly && item("replace", action("editor.action.startFindReplaceAction"))}
+        <ContextMenuSeparator />
+        {!readOnly && item("toggleComment", action("editor.action.commentLine"))}
+        {item("foldAll", action("editor.foldAll"))}
+        {item("unfoldAll", action("editor.unfoldAll"))}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
 }

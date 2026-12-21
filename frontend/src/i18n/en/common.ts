@@ -56,4 +56,16 @@ export const common = {
     addToFile: "Add this to {path}; if the file exists, merge it into what is there:",
     addToConfig: "Add this to the agent's MCP config; most agents use this format:",
   },
+  // the YAML editor's context menu
+  editorMenu: {
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
+    selectAll: "Select All",
+    find: "Find",
+    replace: "Replace",
+    foldAll: "Fold All",
+    unfoldAll: "Unfold All",
+    toggleComment: "Toggle Line Comment",
+  },
 };
