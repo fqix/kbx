@@ -32,9 +32,7 @@ func TestDefaultImagesAreSynced(t *testing.T) {
 	mirror := wf.Env["REGISTRY"] + "/" + wf.Env["NAMESPACE"] + "/"
 	var copies, sources []string
 	for _, src := range wf.Jobs["sync"].Strategy.Matrix.Image {
-		// the source path without its registry, and without Docker Hub's library/
-		_, path, _ := strings.Cut(src, "/")
-		copies = append(copies, mirror+strings.TrimPrefix(path, "library/"))
+		copies = append(copies, mirror+src[strings.LastIndex(src, "/")+1:]) // the last part of the source
 		sources = append(sources, src)
 	}
 	var mirrored, upstream []string

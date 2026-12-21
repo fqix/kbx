@@ -26,8 +26,8 @@ concurrency:
 
 env:
   REGISTRY: registry.cn-beijing.aliyuncs.com
-  # the copies are <registry>/<namespace>/<source path>, without Docker Hub's
-  # library/: gh-mirror/alpine:latest, gh-mirror/nicolaka/netshoot:latest
+  # the copies are <registry>/<namespace>/<last part of the source>, e.g.
+  # gh-mirror/netshoot:latest: the registry takes no further / in a name
   NAMESPACE: gh-mirror
   PLATFORMS: linux/amd64,linux/arm64
   # copies with a platform list need a newer skopeo than the runner's 1.13
@@ -60,8 +60,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          path=${SRC#*/}
-          dst=$REGISTRY/$NAMESPACE/${path#library/}
+          dst=$REGISTRY/$NAMESPACE/${SRC##*/}
           # the "<os>/<arch> <digest>" of each wanted platform in a reference's list
           platforms() {
             skopeo inspect --retry-times 3 --raw "docker://$1" |
