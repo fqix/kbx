@@ -34,17 +34,20 @@ var ErrSecretNotFound = errors.New("secret not found")
 
 // Config is the content of config.json.
 type Config struct {
-	SchemaVersion int                `json:"schema_version"`
-	Connections   []model.Connection `json:"connections"`
-	Environments  []string           `json:"environments,omitempty"` // created by the user, so kept while no connection is in them
-	MCP           model.MCPPolicy    `json:"mcp"`
-	App           model.AppSettings  `json:"app"`
-	Chat          model.ChatSettings `json:"chat"`
+	SchemaVersion int                  `json:"schema_version"`
+	Connections   []model.Connection   `json:"connections"`
+	Environments  []string             `json:"environments,omitempty"` // created by the user, so kept while no connection is in them
+	MCP           model.MCPPolicy      `json:"mcp"`
+	App           model.AppSettings    `json:"app"`
+	Chat          model.ChatSettings   `json:"chat"`
+	PortForwards  []model.SavedForward `json:"port_forwards,omitempty"`
 }
 
-// ForgetConnection removes a deleted connection from the MCP and AI chat permissions.
+// ForgetConnection removes a deleted connection from the MCP and AI chat
+// permissions, and its saved port forwards.
 func (c *Config) ForgetConnection(id string) {
 	is := func(x string) bool { return x == id }
+	c.PortForwards = slices.DeleteFunc(c.PortForwards, func(f model.SavedForward) bool { return f.ConnID == id })
 	c.MCP.AllowedConnections = slices.DeleteFunc(c.MCP.AllowedConnections, is)
 	delete(c.MCP.Connections, id)
 	c.Chat.AllowedConnections = slices.DeleteFunc(c.Chat.AllowedConnections, is)

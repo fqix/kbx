@@ -235,5 +235,10 @@ export const object: Messages["object"] = {
     done: "完成",
     starting: "启动中…",
     start: "开始",
+    keep: "保存为常用，以后一键启动",
+    autoStart: "连接第一次使用时自动启动",
+    saved: "已保存为常用。",
+    savedAs: "已保存为常用，目标是 {target}，这样 Pod 重建后也能转发到新的 Pod。",
+    notSaved: "端口转发已启动，但没有保存：{error}",
   },
 };

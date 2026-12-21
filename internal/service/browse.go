@@ -62,6 +62,7 @@ type BrowseService struct {
 	conns     map[string]*liveConn // connections in use, by ID
 	streams   map[string]*stream   // watches, log follows and terminals, by ID
 	forwards  map[string]*forward  // port forwards, by ID
+	savedMu   sync.Mutex           // one saved port forward starts at a time, so none starts twice
 	transfers map[string]*transfer // file transfers, by ID
 	proxies   map[string]*localProxy
 	tmpDir    string // kubeconfigs of the local proxies

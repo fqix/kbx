@@ -3,7 +3,7 @@
 // unified tab/action header, main view, docked terminal panel, AI chat, and status bar.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CpuIcon, BotIcon, FileInputIcon, FilePlusIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
-import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
+import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, onForwards, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
 import { Browser, System } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
@@ -33,6 +33,7 @@ import type { ConnStatus, Tab } from "@/types";
 import { cn } from "@/utils";
 import { resourceIcon } from "@/utils/resourceIcons";
 import { connLabel, isReadOnly } from "@/utils/connection";
+import { loadWorkspace, saveWorkspace } from "@/utils/workspace";
 
 const isMac = System.IsMac();
 
@@ -57,11 +58,23 @@ export default function App() {
   const envs = useLoad(() => ConnectionService.Environments());
   const secrets = useLoad(() => ConnectionService.Secrets());
   const mcp = useLoad(() => MCPService.Status());
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // the tabs of the last session come back; until one is shown it does not count as using its cluster
+  const [restored] = useState(loadWorkspace);
+  const [dormant, setDormant] = useState(() => new Set(restored.tabs.map((t) => t.id).filter((id) => id !== restored.active)));
+  const [selectedId, setSelectedId] = useState<string | null>(() => restored.tabs.find((t) => t.id === restored.active)?.connId ?? null);
   const [statuses, setStatuses] = useState<Record<string, ConnStatus>>({});
   const [types, setTypes] = useState<Record<string, TypesState>>({});
-  const [tabs, setTabs] = useState<Tab[]>([]);
-  const [activeTab, setActiveTab] = useState<string | null>(null);
+  const [tabs, setTabs] = useState<Tab[]>(restored.tabs);
+  const [activeTab, setActiveTab] = useState<string | null>(restored.active);
+  useEffect(() => saveWorkspace({ tabs, active: activeTab }), [tabs, activeTab]);
+  useEffect(() => {
+    if (activeTab && dormant.has(activeTab))
+      setDormant((d) => {
+        const n = new Set(d);
+        n.delete(activeTab);
+        return n;
+      });
+  }, [activeTab, dormant]);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -156,9 +169,30 @@ export default function App() {
   };
 
   // what keeps a connection in use: loaded types, pages that read the cluster, and shells
-  const usesCluster = (t: Tab) => t.kind !== "connection";
+  const usesCluster = (t: Tab) => t.kind !== "connection" && !dormant.has(t.id);
   const isShell = (t: TerminalEntry) => t.kind !== "create"; // an editor only holds text, which may be unsaved
-  const connected = new Set([...Object.keys(types), ...tabs.filter(usesCluster).map((t) => t.connId), ...terms.filter(isShell).map((t) => t.connId)]);
+  // port forwards too: saved ones can be started from a connection's page, with no other tab open
+  const [forwarding, setForwarding] = useState<string[]>([]);
+  useEffect(() => {
+    const load = () =>
+      BrowseService.PortForwards()
+        .then((l) => setForwarding([...new Set((l ?? []).map((f) => f.conn_id))]))
+        .catch(() => {});
+    load();
+    return onForwards(load);
+  }, []);
+  const connected = new Set([...Object.keys(types), ...tabs.filter(usesCluster).map((t) => t.connId), ...terms.filter(isShell).map((t) => t.connId), ...forwarding]);
+  // a connection that comes into use starts its saved port forwards that are set to start with it
+  const autoStarted = useRef(new Set<string>());
+  const connectedKey = [...connected].sort().join(",");
+  useEffect(() => {
+    for (const id of autoStarted.current) if (!connected.has(id)) autoStarted.current.delete(id);
+    for (const id of connected) {
+      if (autoStarted.current.has(id)) continue;
+      autoStarted.current.add(id);
+      BrowseService.AutoStartForwards(id).catch((e) => setError(t("shell.portForwards.autoStartFailed", { error: errorMessage(e) })));
+    }
+  }, [connectedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const disconnect = async (c: ConnectionView) => {
     disconnects.current[c.id] = (disconnects.current[c.id] ?? 0) + 1;
     closeTabs(
@@ -428,6 +462,8 @@ export default function App() {
             resource={t.resource}
             title={t.title}
             namespaced={t.namespaced}
+            namespaces={t.namespaces}
+            onNamespaces={(namespaces) => setTabs((ts) => ts.map((x) => (x.id === t.id ? { ...x, namespaces } : x)))}
           />
         );
       case "overview":

@@ -57,6 +57,18 @@ type SyncSource struct {
 	Hash    string `json:"hash"` // of the context's settings, to notice changes
 }
 
+// SavedForward is a port forward the user keeps, to start again later.
+type SavedForward struct {
+	ID        string `json:"id"`
+	ConnID    string `json:"conn_id"`
+	Namespace string `json:"namespace"`
+	Kind      string `json:"kind"` // Service, Deployment, StatefulSet, DaemonSet or Pod
+	Name      string `json:"name"`
+	Port      int    `json:"port"`                 // the Service's port, or the pod's container port
+	LocalPort int    `json:"local_port"`           // fixed, so its address stays the same
+	AutoStart bool   `json:"auto_start,omitempty"` // started when the connection is first used
+}
+
 // AppSettings are Theseus's own settings.
 type AppSettings struct {
 	NodeShellImage string                 `json:"node_shell_image,omitempty"` // empty uses DefaultNodeShellImage

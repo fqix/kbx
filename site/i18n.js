@@ -92,7 +92,7 @@
     "feat.logs.3": "可以搜索，也可以把完整日志保存成文件。",
     "feat.term.t": "Shell 与端口转发",
     "feat.term.1": "进入容器的 Shell，或者节点上的 root Shell。镜像里没有 shell 时，可以往运行中的 Pod 加一个调试容器。",
-    "feat.term.2": "把 Pod、Service 的端口转发到本机。",
+    "feat.term.2": "把 Pod、Service 的端口转发到本机；常用的可以保存下来，随连接自动启动。",
     "feat.term.3": "本地终端里的 <code>kubectl</code> 和 <code>helm</code> 已经指向这个集群，磁盘上不落真实凭据。",
     "feat.files.t": "文件",
     "feat.files.1": "在本机和容器之间上传、下载文件和文件夹，可以浏览容器里的目录来选择。",

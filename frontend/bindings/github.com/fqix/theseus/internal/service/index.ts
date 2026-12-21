@@ -89,6 +89,7 @@ export type {
     ResourceType,
     Revision,
     SaveInput,
+    SavedForward,
     SecretsStatus,
     StatusCount,
     SyncResult,

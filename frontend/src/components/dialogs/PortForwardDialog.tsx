@@ -6,6 +6,8 @@ import { CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { BrowseService, errorMessage, type ConnectionView, type PortForwardView } from "@/api";
 import { Field, Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { t, tx, useT } from "@/i18n";
@@ -46,6 +48,9 @@ export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [started, setStarted] = useState<PortForwardView | null>(null);
+  const [keep, setKeep] = useState(false); // save it, to start again later
+  const [autoStart, setAutoStart] = useState(false);
+  const [savedAs, setSavedAs] = useState(""); // the workload a pod's forward was saved as
 
   useEffect(() => {
     BrowseService.Object({ conn_id: props.conn.id, resource: props.resource, namespace: props.namespace, name: props.name })
@@ -65,7 +70,20 @@ export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "
     setBusy(true);
     setError("");
     try {
-      setStarted(await BrowseService.StartPortForward({ conn_id: props.conn.id, namespace: props.namespace, kind: props.kind, name: props.name, port: portNum, local_port: localNum }));
+      const f = await BrowseService.StartPortForward({ conn_id: props.conn.id, namespace: props.namespace, kind: props.kind, name: props.name, port: portNum, local_port: localNum });
+      setStarted(f);
+      if (keep) {
+        // the forward runs either way; a failure here only means it is not saved
+        try {
+          const s = await BrowseService.SaveForward(
+            { id: "", conn_id: f.conn_id, namespace: f.namespace, kind: f.kind, name: f.name, port: f.port, local_port: f.local_port, auto_start: autoStart },
+            f.id,
+          );
+          setSavedAs(s.kind !== f.kind ? `${s.kind} ${s.name}` : "-");
+        } catch (e) {
+          setError(t("object.portForward.notSaved", { error: errorMessage(e) }));
+        }
+      }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -85,6 +103,7 @@ export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "
             <Notice kind="success">
               {tx("object.portForward.forwarding", { address: <span className="font-mono">{started.address}</span>, port: started.port })}
             </Notice>
+            {savedAs && <p className="text-sm text-muted-foreground">{savedAs === "-" ? t("object.portForward.saved") : t("object.portForward.savedAs", { target: savedAs })}</p>}
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={() => void Browser.OpenURL(forwardURL(started))}>
                 <ExternalLinkIcon /> {t("object.portForward.openInBrowser")}
@@ -112,6 +131,16 @@ export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "
               <Field label={t("object.portForward.localPort")} hint={t("object.portForward.localPortHint")}>
                 <Input value={local} onChange={(e) => setLocal(e.target.value)} placeholder={t("object.portForward.auto")} />
               </Field>
+            </div>
+            <div className="flex flex-col gap-2 text-sm">
+              <Label className="font-normal">
+                <Checkbox checked={keep} onCheckedChange={(v) => setKeep(v === true)} />
+                {t("object.portForward.keep")}
+              </Label>
+              <Label className={keep ? "font-normal" : "font-normal text-muted-foreground"}>
+                <Checkbox checked={keep && autoStart} disabled={!keep} onCheckedChange={(v) => setAutoStart(v === true)} />
+                {t("object.portForward.autoStart")}
+              </Label>
             </div>
           </div>
         )}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -25,13 +26,14 @@ const EventForwards = "theseus:forwards"
 type ForwardsEvent struct{}
 
 // PortForwardRequest forwards a local port to a port of a pod, or of a
-// Service (to a ready pod behind it, picked again for each connection).
+// Service or workload (to a ready pod behind it, picked again for each
+// connection).
 type PortForwardRequest struct {
 	ConnID    string `json:"conn_id"`
 	Namespace string `json:"namespace"`
-	Kind      string `json:"kind"` // Pod or Service
+	Kind      string `json:"kind"` // Pod, Service, Deployment, StatefulSet or DaemonSet
 	Name      string `json:"name"`
-	Port      int    `json:"port"`       // the pod's container port, or the Service's port
+	Port      int    `json:"port"`       // the Service's port, or the pod's container port
 	LocalPort int    `json:"local_port"` // 0 picks a free one
 }
 
@@ -47,7 +49,8 @@ type PortForwardView struct {
 	Address     string `json:"address"` // 127.0.0.1:<local port>
 	Connections int    `json:"connections"`
 	LastError   string `json:"last_error,omitempty"`
-	Started     string `json:"started"` // RFC 3339
+	Started     string `json:"started"`         // RFC 3339
+	Saved       string `json:"saved,omitempty"` // the saved forward it was started from
 }
 
 type forward struct {
@@ -55,7 +58,7 @@ type forward struct {
 	ln     net.Listener
 	cancel context.CancelFunc
 	active atomic.Int32
-	mu     sync.Mutex // guards view.LastError
+	mu     sync.Mutex // guards view.LastError and view.Saved
 }
 
 var forwardSeq atomic.Int64
@@ -63,11 +66,17 @@ var forwardSeq atomic.Int64
 // StartPortForward listens on 127.0.0.1 and forwards each connection to the
 // pod or Service port until StopPortForward.
 func (s *BrowseService) StartPortForward(ctx context.Context, r PortForwardRequest) (PortForwardView, error) {
+	return s.startForward(ctx, r, "")
+}
+
+var forwardKinds = []string{"Pod", "Service", "Deployment", "StatefulSet", "DaemonSet"}
+
+func (s *BrowseService) startForward(ctx context.Context, r PortForwardRequest, saved string) (PortForwardView, error) {
 	if err := s.checkWritable(r.ConnID); err != nil {
 		return PortForwardView{}, err
 	}
-	if r.Kind != "Pod" && r.Kind != "Service" {
-		return PortForwardView{}, fmt.Errorf("port forward works for pods and services, not %s", r.Kind)
+	if !slices.Contains(forwardKinds, r.Kind) {
+		return PortForwardView{}, fmt.Errorf("port forward works for pods, services and workloads, not %s", r.Kind)
 	}
 	if r.Port <= 0 || r.Port > 65535 || r.LocalPort < 0 || r.LocalPort > 65535 {
 		return PortForwardView{}, errors.New("ports must be between 1 and 65535")
@@ -89,7 +98,7 @@ func (s *BrowseService) StartPortForward(ctx context.Context, r PortForwardReque
 	fctx, cancel := context.WithCancel(context.Background())
 	f := &forward{ln: ln, cancel: cancel, view: PortForwardView{
 		ID: fmt.Sprintf("pf-%d", forwardSeq.Add(1)), ConnID: r.ConnID, Namespace: r.Namespace, Kind: r.Kind, Name: r.Name,
-		Port: r.Port, LocalPort: local, Address: ln.Addr().String(), Started: time.Now().UTC().Format(time.RFC3339),
+		Port: r.Port, LocalPort: local, Address: ln.Addr().String(), Started: time.Now().UTC().Format(time.RFC3339), Saved: saved,
 	}}
 	s.mu.Lock()
 	if lc.ctx.Err() != nil {
@@ -182,9 +191,18 @@ func (f *forward) stop() {
 	f.cancel()
 }
 
-// forwardTarget picks the pod and its port for a request: the pod itself, or
-// a ready pod selected by the Service with the Service port's target port.
+// forwardTarget picks the pod and its port for a request: the pod itself, a
+// ready pod of the workload, or a ready pod selected by the Service with the
+// Service port's target port.
 func forwardTarget(ctx context.Context, kc kubernetes.Interface, r PortForwardRequest) (pod string, port int, err error) {
+	switch r.Kind {
+	case "Deployment", "StatefulSet", "DaemonSet":
+		p, err := workloadPod(ctx, kc, r.Namespace, r.Kind, r.Name)
+		if err != nil {
+			return "", 0, err
+		}
+		return p, r.Port, nil
+	}
 	if r.Kind == "Pod" {
 		p, err := kc.CoreV1().Pods(r.Namespace).Get(ctx, r.Name, metav1.GetOptions{})
 		if err != nil {
@@ -263,4 +281,44 @@ func targetPort(sp corev1.ServicePort, p *corev1.Pod) (int, error) {
 		}
 	}
 	return 0, fmt.Errorf("pod %s has no container port named %q", p.Name, sp.TargetPort.StrVal)
+}
+
+// workloadPod picks a ready pod of a Deployment, StatefulSet or DaemonSet, as
+// `kubectl port-forward deploy/name` does.
+func workloadPod(ctx context.Context, kc kubernetes.Interface, ns, kind, name string) (string, error) {
+	var sel *metav1.LabelSelector
+	apps := kc.AppsV1()
+	switch kind {
+	case "Deployment":
+		d, err := apps.Deployments(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return "", err
+		}
+		sel = d.Spec.Selector
+	case "StatefulSet":
+		st, err := apps.StatefulSets(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return "", err
+		}
+		sel = st.Spec.Selector
+	default:
+		ds, err := apps.DaemonSets(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return "", err
+		}
+		sel = ds.Spec.Selector
+	}
+	selector, err := metav1.LabelSelectorAsSelector(sel)
+	if err != nil {
+		return "", err
+	}
+	pods, err := kc.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: selector.String()})
+	if err != nil {
+		return "", err
+	}
+	p := pickPod(pods.Items)
+	if p == nil {
+		return "", fmt.Errorf("%s %s has no running pods", kind, name)
+	}
+	return p.Name, nil
 }

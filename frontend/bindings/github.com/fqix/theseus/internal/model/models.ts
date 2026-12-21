@@ -326,6 +326,36 @@ export interface SSHTarget {
 }
 
 /**
+ * SavedForward is a port forward the user keeps, to start again later.
+ */
+export interface SavedForward {
+    "id": string;
+    "conn_id": string;
+    "namespace": string;
+
+    /**
+     * Service, Deployment, StatefulSet, DaemonSet or Pod
+     */
+    "kind": string;
+    "name": string;
+
+    /**
+     * the Service's port, or the pod's container port
+     */
+    "port": number;
+
+    /**
+     * fixed, so its address stays the same
+     */
+    "local_port": number;
+
+    /**
+     * started when the connection is first used
+     */
+    "auto_start"?: boolean;
+}
+
+/**
  * SecretRef is the ID of an entry in secrets.json; empty means unset.
  */
 export type SecretRef = string;

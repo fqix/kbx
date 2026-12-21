@@ -2,6 +2,7 @@
 import { BotIcon, PencilIcon, PlugIcon, PlugZapIcon, Trash2Icon, UnplugIcon } from "lucide-react";
 import type { ConnectionView } from "@/api";
 import { ModeIcon, Notice, ProgressSteps, StatusDot } from "@/components/common";
+import { SavedForwardsCard } from "@/components/layout/PortForwards";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -128,6 +129,8 @@ export function ConnectionPage(props: {
           <Row label={t("connection.page.note")} value={c.note} />
         </CardContent>
       </Card>
+
+      <SavedForwardsCard conn={c} />
 
       <Notice kind="info">{t("connection.page.browseHint")}</Notice>
     </div>

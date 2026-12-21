@@ -16,6 +16,7 @@ export type {
     MCPPolicy,
     PluginState,
     SSHTarget,
+    SavedForward,
     SecretRef,
     SyncSource
 } from "./models.js";

@@ -233,5 +233,10 @@ export const object = {
     done: "Done",
     starting: "Starting…",
     start: "Start",
+    keep: "Save it, to start again with one click",
+    autoStart: "Start it when the connection is first used",
+    saved: "Saved.",
+    savedAs: "Saved as {target}, so it reaches its pods after they are recreated.",
+    notSaved: "The port forward runs, but it was not saved: {error}",
   },
 };

@@ -154,6 +154,17 @@ type SSHTarget struct {
     ProxyCommand string  // 空表示由 ssh 配置决定；单独成字段，因为 ExtraArgs 在界面上按空格切分
     ExtraArgs   []string // 例如 -J jump；GUI 里高级选项
 }
+
+// 常用端口转发，存在 config.json 顶层的 port_forwards，不放进 Connection：
+// 连接的内容一变，cluster.Factory 会重建客户端
+type SavedForward struct {
+    ID, ConnID, Namespace string
+    Kind      string // Service | Deployment | StatefulSet | DaemonSet | Pod
+    Name      string
+    Port      int    // Service 的端口，或容器端口
+    LocalPort int    // 固定，地址不变
+    AutoStart bool   // 连接第一次使用时自动启动
+}
 ```
 
 每个连接有自己的隧道，同一台主机上的多个连接也不共用 ssh 进程（要只登录一次，用 ssh 自己的 ControlMaster）。
@@ -413,6 +424,12 @@ namespace / 资源类型命中限制 ──▶ DENIED
   - 取消下载：连接断开后，正在写 stdout 的远端命令不会被杀掉，会一直阻塞。所以下载命令外面的 shell 用一个读 stdin 的进程看着，stdin 关闭就结束它；没有 shell 的容器做不到，界面会提示。
   - 安全：解包经 `os.Root`，拒绝绝对路径和 `..`；符号链接和特殊文件跳过并计数，硬链接存成副本。上传时符号链接原样发送，不带文件的属主。生产连接和 ssh-kubectl 连接两个方向都拒绝（下载也要 exec），`StartTransfer`、`ResumeTransfer` 和每条命令执行前都检查。
 - port-forward：Pod / Service 抽屉的 Forward 按钮，只监听 127.0.0.1，本地端口可留空自动分配；Service 每条新连接都重新选一个 ready 的 Pod，并解析具名 targetPort；状态栏显示正在运行的转发，可打开、复制、停止。生产连接禁用；退出 Theseus 时全部关闭。
+- 常用端口转发（`internal/service/savedforward.go`）：转发对话框可以勾选「保存为常用」和「连接第一次使用时自动启动」，状态栏里正在运行的转发也可以保存。状态栏列出没在运行的常用转发（启动、切换自动启动、删除），连接页有这个连接的常用转发和「全部启动」。
+  - 保存：存在 `config.json` 顶层的 `port_forwards`（§4.2），删除连接时一并删除。本地端口固定下来（自动分配的记下实际端口），两个常用转发不能用同一个本地端口。由 Deployment、StatefulSet、DaemonSet 管理的 Pod 保存成这个工作负载，启动时和每条新连接都在它的 Pod 里挑一个 ready 的，同 `kubectl port-forward deploy/x`，所以 Pod 重建后也能用；单独的 Pod 按名字保存。从正在运行的转发保存时，它就算作从这条常用转发启动的，不会再启动一个去抢端口。
+  - 自动启动：连接开始被使用（展开侧栏、打开会连集群的标签页、打开终端，或有转发在运行）时，前端调用 `AutoStartForwards` 启动它设了自动启动且没在运行的转发；断开后再使用会再启动一次。失败的逐条列出，其余照常启动。
+  - 只读：生产和 ssh-kubectl 连接不能保存，也不能启动。
+  - 从连接页启动的转发可能没有任何标签页在用这个连接，所以正在运行的转发也算连接在用：连接页显示「关闭连接」，关闭时一并停止。
+- 工作区恢复（`frontend/src/utils/workspace.ts`）：打开的标签页、当前标签页和每个资源列表选的 namespace 存在 localStorage（`theseus.workspace`），重启后恢复；连接已删除的标签页丢弃，选的 namespace 不存在了就退回默认 namespace。主区只渲染当前标签页，所以只有它会连集群；恢复出来、还没打开过的标签页不算在用（`dormant`），不会让侧栏把它的连接显示为已连接，也不触发自动启动。namespace 记在标签页上，所以切换标签页也不再丢。终端、抽屉里打开的对象和侧栏的展开状态不恢复：终端要重新 exec，展开会加载资源类型。
 - Helm（只读）：侧栏每个连接下的「Helm releases」。直接读 Helm 3 存在集群里的 release 记录（`owner=helm` 的 `helm.sh/release.v1` Secret，以及 ConfigMap 驱动），解 base64 + gzip + JSON，不引入 Helm SDK。列表显示每个 release 的最新版本；抽屉显示状态、chart、notes、manifest 里的资源（可点开）、hooks、用户 values 与 chart 默认 values、渲染后的 manifest（其中 Secret 的值默认打码，二次确认后显示）、历史版本，以及任意两个版本的 values + manifest diff。卸载、回滚、升级不做。
 
 对齐 Lens（M9 实现）：

@@ -63,7 +63,14 @@ const rowKey = (r: { namespace: string; name: string }) => `${r.namespace}/${r.n
 const USAGE_KINDS: Record<string, "pods" | "nodes"> = { pods: "pods", nodes: "nodes" };
 const USAGE_REFRESH_MS = 30_000;
 
-export function ResourceListPage(props: { conn: ConnectionView; resource: string; title: string; namespaced: boolean }) {
+export function ResourceListPage(props: {
+  conn: ConnectionView;
+  resource: string;
+  title: string;
+  namespaced: boolean;
+  namespaces?: string[]; // chosen before, e.g. in the last session; [] is all
+  onNamespaces?: (namespaces: string[]) => void;
+}) {
   const t = useT();
   const { conn, resource } = props;
   const readOnly = isReadOnly(conn);
@@ -71,8 +78,11 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [nsError, setNsError] = useState("");
   // the namespaces shown; empty means all
-  const [selectedNS, setSelectedNS] = useState<string[]>(conn.default_namespace ? [conn.default_namespace] : []);
-  const [nsInput, setNsInput] = useState(conn.default_namespace ?? "");
+  const defaultNS = conn.default_namespace ? [conn.default_namespace] : [];
+  const [selectedNS, setSelectedNS] = useState<string[]>(props.namespaces ?? defaultNS);
+  const [nsInput, setNsInput] = useState((props.namespaces ?? defaultNS).join(", "));
+  const remembered = useRef(props.namespaces); // checked once the namespaces are known
+  useEffect(() => props.onNamespaces?.(selectedNS), [selectedNS]); // eslint-disable-line react-hooks/exhaustive-deps
   const [labelInput, setLabelInput] = useState("");
   const [labels, setLabels] = useState("");
   const [filter, setFilter] = useState("");
@@ -104,6 +114,17 @@ export function ResourceListPage(props: { conn: ConnectionView; resource: string
       .then((list) => {
         setNamespaces(list ?? []);
         setNsError("");
+        // remembered namespaces that are gone are dropped; with none left, the default is shown
+        const before = remembered.current;
+        remembered.current = undefined;
+        if (before?.length && list?.length) {
+          const left = before.filter((ns) => list.includes(ns));
+          if (left.length < before.length) {
+            const next = left.length ? left : defaultNS;
+            setSelectedNS(next);
+            setNsInput(next.join(", "));
+          }
+        }
       })
       .catch((e) => {
         setNamespaces([]);

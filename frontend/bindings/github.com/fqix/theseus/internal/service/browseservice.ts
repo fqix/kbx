@@ -28,6 +28,15 @@ export function Apply(connID: string, manifest: string, $namespace: string, dryR
 }
 
 /**
+ * AutoStartForwards starts the saved port forwards of a connection that are
+ * set to start with it and are not running. It goes on after a failure and
+ * returns all of them.
+ */
+export function AutoStartForwards(connID: string): $CancellablePromise<void> {
+    return $Call.ByID(1351517732, connID);
+}
+
+/**
  * CancelTransfer ends a transfer and deletes its partial copy.
  */
 export function CancelTransfer(id: string): $CancellablePromise<void> {
@@ -68,6 +77,13 @@ export function Cordon(connID: string, node: string, on: boolean): $CancellableP
  */
 export function Delete(ref: $models.ObjectRef): $CancellablePromise<$models.Change> {
     return $Call.ByID(1791374662, ref);
+}
+
+/**
+ * DeleteSavedForward forgets a saved port forward; one that runs goes on until stopped.
+ */
+export function DeleteSavedForward(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2540651834, id);
 }
 
 /**
@@ -392,6 +408,17 @@ export function RolloutRevision(ref: $models.ObjectRef, revision: number): $Canc
 }
 
 /**
+ * SaveForward keeps a port forward, or updates the saved one with the same
+ * ID. A pod that a Deployment, StatefulSet or DaemonSet manages is saved as
+ * that workload, since its own name changes when it is recreated. The local
+ * port must be fixed. running, if not empty, is the running port forward it
+ * was made from, which then counts as started from it. It returns what was saved.
+ */
+export function SaveForward(f: $models.SavedForward, running: string): $CancellablePromise<$models.SavedForward> {
+    return $Call.ByID(2117480329, f, running);
+}
+
+/**
  * SaveLogs asks where to save and writes the whole log there (not only what
  * the view holds). It returns the path, or "" when the user cancelled.
  */
@@ -407,6 +434,13 @@ export function SaveLogs(o: $models.LogOptions): $CancellablePromise<string> {
  */
 export function SaveWorkloadLogs(o: $models.WorkloadLogOptions): $CancellablePromise<string> {
     return $Call.ByID(4155245582, o);
+}
+
+/**
+ * SavedForwards lists the saved port forwards of all connections.
+ */
+export function SavedForwards(): $CancellablePromise<$models.SavedForward[] | null> {
+    return $Call.ByID(486691386);
 }
 
 /**
@@ -463,6 +497,13 @@ export function StartNodeShell(streamID: string, r: $models.NodeShellRequest): $
  */
 export function StartPortForward(r: $models.PortForwardRequest): $CancellablePromise<$models.PortForwardView> {
     return $Call.ByID(1814300513, r);
+}
+
+/**
+ * StartSavedForward starts a saved port forward, or returns it if it runs already.
+ */
+export function StartSavedForward(id: string): $CancellablePromise<$models.PortForwardView> {
+    return $Call.ByID(2956298579, id);
 }
 
 /**

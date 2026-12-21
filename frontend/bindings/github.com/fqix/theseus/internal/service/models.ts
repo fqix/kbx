@@ -1164,20 +1164,21 @@ export interface PluginView {
 
 /**
  * PortForwardRequest forwards a local port to a port of a pod, or of a
- * Service (to a ready pod behind it, picked again for each connection).
+ * Service or workload (to a ready pod behind it, picked again for each
+ * connection).
  */
 export interface PortForwardRequest {
     "conn_id": string;
     "namespace": string;
 
     /**
-     * Pod or Service
+     * Pod, Service, Deployment, StatefulSet or DaemonSet
      */
     "kind": string;
     "name": string;
 
     /**
-     * the pod's container port, or the Service's port
+     * the Service's port, or the pod's container port
      */
     "port": number;
 
@@ -1210,6 +1211,11 @@ export interface PortForwardView {
      * RFC 3339
      */
     "started": string;
+
+    /**
+     * the saved forward it was started from
+     */
+    "saved"?: string;
 }
 
 /**
@@ -1278,6 +1284,11 @@ export interface SaveInput {
     "token"?: string;
     "client_key"?: string;
 }
+
+/**
+ * SavedForward is a port forward the user keeps; see model.SavedForward.
+ */
+export type SavedForward = model$0.SavedForward;
 
 /**
  * SecretsStatus tells the frontend whether theseus-held credentials can be used.

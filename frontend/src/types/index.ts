@@ -41,7 +41,7 @@ export interface ConnStatus {
 /** A tab in the main area (DBX-style editor tabs). */
 export type Tab =
   | { id: string; kind: "connection"; connId: string }
-  | { id: string; kind: "list"; connId: string; resource: string; title: string; namespaced: boolean }
+  | { id: string; kind: "list"; connId: string; resource: string; title: string; namespaced: boolean; namespaces?: string[] /* chosen; [] is all */ }
   | { id: string; kind: "overview"; connId: string }
   | { id: string; kind: "gpu"; connId: string }
   | { id: string; kind: "helm"; connId: string; view: "releases" | "charts" };

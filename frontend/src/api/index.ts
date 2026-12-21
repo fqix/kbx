@@ -69,6 +69,7 @@ export type {
   PortForwardView,
   ProgressEvent,
   RelatedGroup,
+  SavedForward,
   Revision,
   SaveInput,
   SecretsStatus,
