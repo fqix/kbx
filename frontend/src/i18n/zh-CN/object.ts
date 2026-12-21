@@ -22,7 +22,6 @@ export const object: Messages["object"] = {
     suspend: "暂停",
     resume: "恢复",
     shell: "Shell",
-    shellImage: "用其他镜像打开",
     nodeShellTip: "在终端面板打开节点上的 root Shell",
     podShellTip: "在终端面板打开容器里的 Shell",
     debug: "调试",

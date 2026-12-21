@@ -42,7 +42,9 @@ export function AppToolbar(props: {
   onOpenPalette: () => void;
   panelOpen: boolean;
   panelView: PanelView;
+  termOpen: boolean;
   termCount: number;
+  onToggleTerminal: () => void;
   activity: number; // running port forwards and file transfers
   onTogglePanel: (v: PanelView) => void;
   dark: boolean;
@@ -128,7 +130,19 @@ export function AppToolbar(props: {
         <UpdateButton mcp={props.mcp} onClick={props.onUpdates} />
 
         {panelButton("chat", t("chat.toggle", { shortcut: CHAT_SHORTCUT }), <BotMessageSquareIcon />, false)}
-        {panelButton("terminal", t("shell.toolbar.terminal", { shortcut: TOGGLE_SHORTCUT }), <SquareTerminalIcon />, props.termCount > 0)}
+        <Tip label={t("shell.toolbar.terminal", { shortcut: TOGGLE_SHORTCUT })}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-pressed={props.termOpen}
+            aria-label={t("shell.toolbar.terminal", { shortcut: TOGGLE_SHORTCUT })}
+            className={cn("relative", props.termOpen && "bg-primary/12 text-primary hover:bg-primary/18 hover:text-primary")}
+            onClick={props.onToggleTerminal}
+          >
+            <SquareTerminalIcon />
+            {!props.termOpen && props.termCount > 0 && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />}
+          </Button>
+        </Tip>
         {panelButton("forwards", t("shell.toolbar.activity"), <ArrowRightLeftIcon />, props.activity > 0)}
 
         {!props.sidebarOpen && (

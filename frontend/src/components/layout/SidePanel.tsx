@@ -1,16 +1,16 @@
-// The side panel at the right of the main area: the AI chat, the terminals,
-// the port forwards and the file transfers, one at a time, switched by its
+// The side panel at the right of the main area: the AI chat, the port
+// forwards and the file transfers, one at a time, switched by its
 // tabs. Resizable by its left edge (the width is remembered), or in place of
 // the main area when maximized. What it shows stays mounted while hidden.
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowRightLeftIcon, BotMessageSquareIcon, LoaderCircleIcon, Maximize2Icon, Minimize2Icon, SquareTerminalIcon, UploadIcon, XIcon } from "lucide-react";
+import { ArrowRightLeftIcon, BotMessageSquareIcon, LoaderCircleIcon, Maximize2Icon, Minimize2Icon, UploadIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
 
-export type PanelView = "chat" | "terminal" | "forwards" | "transfers";
-export const PANEL_VIEWS: PanelView[] = ["chat", "terminal", "forwards", "transfers"];
+export type PanelView = "chat" | "forwards" | "transfers";
+export const PANEL_VIEWS: PanelView[] = ["chat", "forwards", "transfers"];
 
 const WIDTH_KEY = "theseus.panel.width";
 const MIN_WIDTH = 340;
@@ -50,7 +50,6 @@ export function SidePanel(props: {
   };
   const tabs: { view: PanelView; label: string; icon: ReactNode; count?: number }[] = [
     { view: "chat", label: t("shell.panel.chat"), icon: <BotMessageSquareIcon /> },
-    { view: "terminal", label: t("shell.panel.terminal"), icon: <SquareTerminalIcon />, count: props.counts.terminal },
     { view: "forwards", label: t("shell.panel.forwards"), icon: <ArrowRightLeftIcon />, count: props.counts.forwards },
     { view: "transfers", label: t("shell.panel.transfers"), icon: props.busy ? <LoaderCircleIcon className="animate-spin" /> : <UploadIcon />, count: props.counts.transfers },
   ];

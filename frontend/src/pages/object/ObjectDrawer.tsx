@@ -297,21 +297,14 @@ function DrawerBody(props: {
           {isCronJob && toggled !== null && (toggled ? actionButton("resume", t("object.actions.resume"), PlayIcon) : actionButton("suspend", t("object.actions.suspend"), PauseIcon))}
           {hasShell && (
             <Tip label={readOnly ? readOnlyReason(props.conn) : isNode ? t("object.actions.nodeShellTip") : t("object.actions.podShellTip")}>
-              <span className="flex">
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  disabled={readOnly}
-                  className={cn(isNode && shellImages.length > 1 && "rounded-r-none pr-1.5")}
-                  onClick={() => (isNode ? terminals.openNodeShell(props.conn, target.name) : terminals.openPodShell(props.conn, target.namespace, target.name))}
-                >
-                  <SquareTerminalIcon /> {t("object.actions.shell")}
-                </Button>
-                {isNode && shellImages.length > 1 && (
+              <span>
+                {isNode && shellImages.length > 1 ? (
+                  // with several images, the button asks which to run
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="xs" disabled={readOnly} className="rounded-l-none px-1" aria-label={t("object.actions.shellImage")}>
-                        <ChevronDownIcon />
+                      <Button variant="ghost" size="xs" disabled={readOnly}>
+                        <SquareTerminalIcon /> {t("object.actions.shell")}
+                        <ChevronDownIcon className="text-muted-foreground" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
@@ -323,6 +316,15 @@ function DrawerBody(props: {
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={readOnly}
+                    onClick={() => (isNode ? terminals.openNodeShell(props.conn, target.name) : terminals.openPodShell(props.conn, target.namespace, target.name))}
+                  >
+                    <SquareTerminalIcon /> {t("object.actions.shell")}
+                  </Button>
                 )}
               </span>
             </Tip>

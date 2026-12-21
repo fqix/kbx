@@ -1,11 +1,21 @@
-// The terminals in the side panel: local terminals, pod / node shells, debug
-// containers and Create resource editors as tabs. Sessions stay mounted while
-// the panel is hidden or another tab is shown, so shells keep running.
-import { createContext, useContext } from "react";
-import { FilePlusIcon, PlusIcon, ServerIcon, SquareTerminalIcon, XIcon } from "lucide-react";
-import { BrowseService, type ConnectionView } from "@/api";
+// The terminal panel docked below the main area, like Lens's dock: local
+// terminals, pod / node shells, debug containers and Create resource editors as tabs. Its tab bar stays when the panel is
+// collapsed; it can also take the whole main area. Sessions stay mounted while
+// the panel is collapsed or another tab is shown, so shells keep running.
+import { createContext, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { BoxIcon, BugIcon, ChevronDownIcon, ChevronUpIcon, FilePlusIcon, Maximize2Icon, Minimize2Icon, PlusIcon, ServerIcon, SquareTerminalIcon, XIcon } from "lucide-react";
+import { AppService, BrowseService, errorMessage, type ConnectionView } from "@/api";
+import { DebugDialog } from "@/components/dialogs/DebugDialog";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
 import { t, useT } from "@/i18n";
 import { DebugTerminal, NodeTerminal, TerminalSession, TerminalView, type DebugOptions } from "@/pages/object/TerminalView";
@@ -38,6 +48,9 @@ export function useTerminals(): TerminalOpener {
 
 export const TOGGLE_SHORTCUT = "Ctrl+`";
 
+const HEIGHT_KEY = "theseus.terminal.height";
+const MIN_HEIGHT = 120;
+
 /** An image's name without its registry and path: netshoot:latest. */
 export const shortImage = (image: string) => image.slice(image.lastIndexOf("/") + 1);
 
@@ -57,7 +70,8 @@ function entryTitle(e: TerminalEntry, conn: string): string {
 }
 
 export function TerminalPanel(props: {
-  open: boolean; // shown in the side panel
+  open: boolean; // false: only the tab bar shows
+  maximized: boolean; // takes the whole main area while open
   entries: TerminalEntry[];
   activeId: string | null;
   connections: ConnectionView[];
@@ -66,13 +80,65 @@ export function TerminalPanel(props: {
   onClose: (id: string) => void;
   onNewTerminal: () => void;
   onCreateResource: () => void;
+  onToggle: () => void;
+  onToggleMaximized: () => void;
 }) {
   useT();
+  const [height, setHeight] = useState(() => Number(localStorage.getItem(HEIGHT_KEY)) || 280);
+  const panel = useRef<HTMLDivElement>(null);
   const connById = (id: string) => props.connections.find((c) => c.id === id);
+  const startResize = (e: ReactPointerEvent) => {
+    e.preventDefault();
+    const bottom = panel.current?.getBoundingClientRect().bottom ?? window.innerHeight;
+    // leave room for the tab bar and some of the page above
+    const max = Math.max((panel.current?.parentElement?.clientHeight ?? window.innerHeight) - 120, MIN_HEIGHT);
+    let last = height;
+    const move = (ev: PointerEvent) => {
+      last = Math.round(Math.min(Math.max(bottom - ev.clientY, MIN_HEIGHT), max));
+      setHeight(last);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      localStorage.setItem(HEIGHT_KEY, String(last));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const full = props.open && props.maximized;
   const readOnly = !!props.newFor && isReadOnly(props.newFor);
+  const terminals = useTerminals();
+  const [debugging, setDebugging] = useState<{ namespace: string; pod: string } | null>(null); // the pod the debug dialog is for
+  // the nodes of the connection the + menu acts on, and the images a node shell can run, loaded as the menu opens
+  const [nodes, setNodes] = useState<{ names?: string[]; images: string[]; error?: string }>({ images: [] });
+  const loadNodes = () => {
+    const conn = props.newFor;
+    if (!conn || readOnly) return;
+    setNodes({ images: [] });
+    Promise.all([BrowseService.List(conn.id, "nodes", "", ""), AppService.Settings()])
+      .then(([table, settings]) => setNodes({ names: (table.rows ?? []).map((r) => r.name), images: settings.shell_images ?? [] }))
+      .catch((e) => setNodes({ images: [], error: errorMessage(e) }));
+  };
+  // Hide the empty dock strip when closed with zero sessions; the toolbar toggles it open.
+  if (!props.open && props.entries.length === 0) return null;
   return (
-    <div hidden={!props.open} className={cn("min-h-0 min-w-0 flex-1 flex-col", props.open && "flex")}>
-      <div className="flex h-8.5 shrink-0 items-center gap-1 border-b border-border/75 bg-muted/25 px-1.5">
+    <div
+      ref={panel}
+      className={cn(
+        "relative flex flex-col overflow-hidden border-t border-border/80 bg-background",
+        full ? "min-h-0 flex-1" : "max-h-[calc(100%-6rem)] shrink-0",
+      )}
+      style={props.open && !full ? { height } : undefined}
+    >
+      {props.open && !full && (
+        <div
+          className="absolute inset-x-0 top-0 z-10 h-1 cursor-row-resize transition-colors hover:bg-primary/40"
+          onPointerDown={startResize}
+        />
+      )}
+      {debugging && props.newFor && <DebugDialog conn={props.newFor} namespace={debugging.namespace} pod={debugging.pod} onClose={() => setDebugging(null)} />}
+      <div className={cn("flex h-8.5 shrink-0 items-center gap-1 bg-muted/35 px-1.5", props.open && "border-b border-border/75")}>
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {props.entries.map((entry) => {
             const conn = connById(entry.connId);
@@ -109,7 +175,7 @@ export function TerminalPanel(props: {
               </div>
             );
           })}
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={(open) => open && loadNodes()}>
             <Tip label={props.newFor ? t("shell.terminal.newIn", { name: props.newFor.name }) : t("shell.terminal.selectFirst")}>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" disabled={!props.newFor} aria-label={t("shell.terminal.new")}>
@@ -117,10 +183,62 @@ export function TerminalPanel(props: {
                 </Button>
               </DropdownMenuTrigger>
             </Tip>
-            <DropdownMenuContent align="start">
+            <DropdownMenuContent align="start" side="top">
               <DropdownMenuItem onSelect={props.onNewTerminal}>
                 <SquareTerminalIcon /> {t("shell.terminal.session")}
               </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger disabled={readOnly}>
+                  <ServerIcon /> {t("shell.terminal.nodeShell")}
+                  {readOnly && <span className="ml-auto pl-3 text-[10px] text-muted-foreground">{t("common.readOnly")}</span>}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+                  {nodes.error ? (
+                    <DropdownMenuItem disabled>{t("shell.terminal.nodesError", { error: nodes.error })}</DropdownMenuItem>
+                  ) : !nodes.names ? (
+                    <DropdownMenuItem disabled>{t("shell.terminal.nodesLoading")}</DropdownMenuItem>
+                  ) : nodes.names.length === 0 ? (
+                    <DropdownMenuItem disabled>{t("shell.terminal.noNodes")}</DropdownMenuItem>
+                  ) : (
+                    nodes.names.map((node) =>
+                      nodes.images.length > 1 ? (
+                        // with several images, each node asks which to run
+                        <DropdownMenuSub key={node}>
+                          <DropdownMenuSubTrigger>{node}</DropdownMenuSubTrigger>
+                          <DropdownMenuSubContent>
+                            {nodes.images.map((img, i) => (
+                              <DropdownMenuItem key={img} onSelect={() => props.newFor && terminals.openNodeShell(props.newFor, node, i === 0 ? undefined : img)}>
+                                <span className="font-mono text-xs">{img}</span>
+                                {i === 0 && <span className="ml-auto pl-3 text-[10px] text-muted-foreground">{t("settings.general.defaultImage")}</span>}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                      ) : (
+                        <DropdownMenuItem key={node} onSelect={() => props.newFor && terminals.openNodeShell(props.newFor, node)}>
+                          {node}
+                        </DropdownMenuItem>
+                      ),
+                    )
+                  )}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger disabled={readOnly}>
+                  <BoxIcon /> {t("shell.terminal.podShell")}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+                  {props.newFor && <NamespaceItems conn={props.newFor} onPick={(ns, pod) => props.newFor && terminals.openPodShell(props.newFor, ns, pod)} />}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger disabled={readOnly}>
+                  <BugIcon /> {t("shell.terminal.debugPod")}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+                  {props.newFor && <NamespaceItems conn={props.newFor} onPick={(namespace, pod) => setDebugging({ namespace, pod })} />}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
               <DropdownMenuItem disabled={readOnly} onSelect={props.onCreateResource}>
                 <FilePlusIcon /> {t("shell.terminal.createResource")}
                 {readOnly && <span className="ml-auto pl-3 text-[10px] text-muted-foreground">{t("common.readOnly")}</span>}
@@ -128,8 +246,20 @@ export function TerminalPanel(props: {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        {props.open && (
+          <Tip label={props.maximized ? t("shell.terminal.restore") : t("shell.terminal.maximize")}>
+            <Button variant="ghost" size="icon-sm" onClick={props.onToggleMaximized} aria-label={props.maximized ? t("shell.terminal.restore") : t("shell.terminal.maximize")}>
+              {props.maximized ? <Minimize2Icon /> : <Maximize2Icon />}
+            </Button>
+          </Tip>
+        )}
+        <Tip label={t(props.open ? "shell.terminal.collapse" : "shell.terminal.expand", { shortcut: TOGGLE_SHORTCUT })}>
+          <Button variant="ghost" size="icon-sm" onClick={props.onToggle} aria-label={props.open ? t("shell.terminal.collapseAria") : t("shell.terminal.expandAria")}>
+            {props.open ? <ChevronDownIcon /> : <ChevronUpIcon />}
+          </Button>
+        </Tip>
       </div>
-      <div className="relative min-h-0 flex-1">
+      <div hidden={!props.open} className="relative min-h-0 flex-1">
         {props.entries.length === 0 && (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
             {t("shell.terminal.empty")}
@@ -161,4 +291,48 @@ export function TerminalPanel(props: {
       </div>
     </div>
   );
+}
+
+/** The namespaces of a connection, the default first, each opening its running pods. */
+function NamespaceItems({ conn, onPick }: { conn: ConnectionView; onPick: (namespace: string, pod: string) => void }) {
+  const t = useT();
+  const [list, setList] = useState<string[] | null>(null);
+  useEffect(() => {
+    const own = conn.default_namespace || "default";
+    BrowseService.Namespaces(conn.id)
+      .then((all) => setList([own, ...(all ?? []).filter((ns) => ns !== own)]))
+      .catch(() => setList([own])); // namespaces that cannot be listed: the default still works
+  }, [conn.id, conn.default_namespace]);
+  if (!list) return <DropdownMenuItem disabled>{t("shell.terminal.loading")}</DropdownMenuItem>;
+  return list.map((ns) => (
+    <DropdownMenuSub key={ns}>
+      <DropdownMenuSubTrigger>{ns}</DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+        <PodItems conn={conn} namespace={ns} onPick={(pod) => onPick(ns, pod)} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  ));
+}
+
+/** The running pods of a namespace, loaded when its submenu opens. */
+function PodItems({ conn, namespace, onPick }: { conn: ConnectionView; namespace: string; onPick: (pod: string) => void }) {
+  const t = useT();
+  const [pods, setPods] = useState<{ names?: string[]; error?: string }>({});
+  useEffect(() => {
+    BrowseService.List(conn.id, "pods", namespace, "")
+      .then((table) => {
+        const status = (table.columns ?? []).indexOf("Status");
+        const rows = (table.rows ?? []).filter((r) => status < 0 || r.cells?.[status] === "Running");
+        setPods({ names: rows.map((r) => r.name) });
+      })
+      .catch((e) => setPods({ error: errorMessage(e) }));
+  }, [conn.id, namespace]);
+  if (pods.error) return <DropdownMenuItem disabled>{t("shell.terminal.podsError", { error: pods.error })}</DropdownMenuItem>;
+  if (!pods.names) return <DropdownMenuItem disabled>{t("shell.terminal.loading")}</DropdownMenuItem>;
+  if (pods.names.length === 0) return <DropdownMenuItem disabled>{t("shell.terminal.noPods")}</DropdownMenuItem>;
+  return pods.names.map((pod) => (
+    <DropdownMenuItem key={pod} onSelect={() => onPick(pod)}>
+      {pod}
+    </DropdownMenuItem>
+  ));
 }

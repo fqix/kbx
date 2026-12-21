@@ -42,6 +42,7 @@ const isMac = System.IsMac();
 const PANEL_OPEN_KEY = "theseus.panel.open";
 const PANEL_VIEW_KEY = "theseus.panel.view";
 const PANEL_MAX_KEY = "theseus.panel.maximized";
+const TERM_MAX_KEY = "theseus.terminal.maximized";
 
 type DialogState =
   | { kind: "connection"; conn?: ConnectionView; env?: string }
@@ -94,6 +95,10 @@ export default function App() {
   useEffect(() => localStorage.setItem(PANEL_VIEW_KEY, panelView), [panelView]);
   const [panelMax, setPanelMax] = useState(() => localStorage.getItem(PANEL_MAX_KEY) === "1");
   useEffect(() => localStorage.setItem(PANEL_MAX_KEY, panelMax ? "1" : "0"), [panelMax]);
+  // the terminal panel below the main area: whether it is open (else only its tab bar shows) and whether it takes the whole main area
+  const [termOpen, setTermOpen] = useState(false);
+  const [termMax, setTermMax] = useState(() => localStorage.getItem(TERM_MAX_KEY) === "1");
+  useEffect(() => localStorage.setItem(TERM_MAX_KEY, termMax ? "1" : "0"), [termMax]);
   const showPanel = (v: PanelView) => {
     setPanelView(v);
     setPanelOpen(true);
@@ -206,7 +211,7 @@ export default function App() {
     );
     const left = terms.filter((t) => t.connId !== c.id || !isShell(t));
     setTerms(left);
-    if (left.length === 0 && panelView === "terminal") setPanelOpen(false);
+    if (left.length === 0) setTermOpen(false);
     const drop = <T,>(s: Record<string, T>) => {
       const n = { ...s };
       delete n[c.id];
@@ -235,7 +240,7 @@ export default function App() {
       ts.some((x) => x.id === t.id) ? ts.map((x) => (x.id === t.id && (x.kind === "pod" || x.kind === "node") ? { ...x, reopen: x.reopen + 1 } : x)) : [...ts, t],
     );
     setActiveTerm(t.id);
-    showPanel("terminal");
+    setTermOpen(true);
   };
   const terminals = useRef(0); // numbers local terminals; a ref, so memoized commands see the latest
   const openTerminal = (c: ConnectionView) => {
@@ -252,7 +257,7 @@ export default function App() {
       const i = ts.findIndex((t) => t.id === id);
       const next = ts.filter((t) => t.id !== id);
       if (id === activeTerm) setActiveTerm(next.length ? next[Math.min(i, next.length - 1)].id : null);
-      if (next.length === 0 && panelView === "terminal") setPanelOpen(false);
+      if (next.length === 0) setTermOpen(false);
       return next;
     });
   };
@@ -270,11 +275,18 @@ export default function App() {
   // showing the terminals with none open opens one for the current connection
   const togglePanel = (v: PanelView) => {
     if (panelOpen && panelView === v) return setPanelOpen(false);
-    if (v === "terminal" && terms.length === 0 && selected) openTerminal(selected);
-    else showPanel(v);
+    showPanel(v);
   };
   const togglePanelRef = useRef(togglePanel);
   togglePanelRef.current = togglePanel;
+  // showing an empty terminal panel opens a terminal for the current connection
+  const toggleTerminal = () => {
+    if (termOpen) return setTermOpen(false);
+    if (terms.length === 0 && selected) openTerminal(selected);
+    else setTermOpen(true);
+  };
+  const toggleTerminalRef = useRef(toggleTerminal);
+  toggleTerminalRef.current = toggleTerminal;
 
   const runTest = async (c: ConnectionView) => {
     openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id });
@@ -353,7 +365,7 @@ export default function App() {
       if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === "Backquote") {
         e.preventDefault();
         e.stopPropagation();
-        togglePanelRef.current("terminal");
+        toggleTerminalRef.current();
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -537,7 +549,9 @@ export default function App() {
               onOpenPalette={() => setPaletteOpen(true)}
               panelOpen={panelOpen}
               panelView={panelView}
+              termOpen={termOpen}
               termCount={terms.length}
+              onToggleTerminal={toggleTerminal}
               activity={forwards.running.length + transfers.filter((v) => v.state === "running").length}
               onTogglePanel={togglePanel}
               dark={dark}
@@ -560,7 +574,7 @@ export default function App() {
                     {notice && <Notice kind="info">{notice}</Notice>}
                   </div>
                 ) : null}
-                <div data-closes-drawer className="relative min-h-0 flex-1">
+                <div hidden={termOpen && termMax} data-closes-drawer className="relative min-h-0 flex-1">
                   {active ? (
                     renderTab(active)
                   ) : (
@@ -578,12 +592,29 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                <TerminalPanel
+                  open={termOpen}
+                  maximized={termMax}
+                  entries={terms}
+                  activeId={activeTerm}
+                  connections={conns}
+                  newFor={selected}
+                  onActivate={(id) => {
+                    setActiveTerm(id);
+                    setTermOpen(true);
+                  }}
+                  onClose={closeTerm}
+                  onNewTerminal={() => selected && openTerminal(selected)}
+                  onCreateResource={() => selected && openCreate(selected)}
+                  onToggle={toggleTerminal}
+                  onToggleMaximized={() => setTermMax((m) => !m)}
+                />
               </main>
               <SidePanel
                 open={panelOpen}
                 view={panelView}
                 maximized={panelMax}
-                counts={{ terminal: terms.length, forwards: forwards.running.length, transfers: transfers.length }}
+                counts={{ forwards: forwards.running.length, transfers: transfers.length }}
                 busy={transfers.some((v) => v.state === "running")}
                 onView={setPanelView}
                 onToggleMaximized={() => setPanelMax((m) => !m)}
@@ -596,17 +627,6 @@ export default function App() {
                   settingsRev={settingsRev}
                   onSettings={() => openSettings("chat")}
                   onCreateResource={(c, manifest) => openCreate(c, manifest)}
-                />
-                <TerminalPanel
-                  open={panelOpen && panelView === "terminal"}
-                  entries={terms}
-                  activeId={activeTerm}
-                  connections={conns}
-                  newFor={selected}
-                  onActivate={setActiveTerm}
-                  onClose={closeTerm}
-                  onNewTerminal={() => selected && openTerminal(selected)}
-                  onCreateResource={() => selected && openCreate(selected)}
                 />
                 {panelView === "forwards" && <ForwardsList connections={conns} running={forwards.running} saved={forwards.saved} />}
                 {panelView === "transfers" && <TransfersList list={transfers} connections={conns} />}

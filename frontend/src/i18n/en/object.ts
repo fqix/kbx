@@ -20,7 +20,6 @@ export const object = {
     suspend: "Suspend",
     resume: "Resume",
     shell: "Shell",
-    shellImage: "Open with another image",
     nodeShellTip: "Root shell on the node, in the terminal panel",
     podShellTip: "Shell in a container, in the terminal panel",
     debug: "Debug",

@@ -76,7 +76,7 @@
     "shot.logs.cap": "同时跟随一个工作负载全部 Pod 的日志。",
     "shot.gpu.alt": "GPU 页面：已申请和空闲的 GPU、等待中的 Pod 及调度器给出的原因、各节点的 GPU，以及占用它们的 Pod",
     "shot.gpu.cap": "哪些 GPU 空闲、其余被谁占用、Pod 为什么还在等，一页看清。",
-    "shot.debug.alt": "Pod 列表旁边右侧面板里的调试容器终端，显示 Pod 原有容器的进程",
+    "shot.debug.alt": "Pod 列表下方的调试容器终端，显示 Pod 原有容器的进程",
     "shot.debug.cap": "镜像里没有 shell，也能调试运行中的 Pod。",
     "feat.browse.t": "浏览与查看",
     "feat.browse.1": "所有资源类型，包括自定义资源；没有 list 权限的类型会折叠起来。",

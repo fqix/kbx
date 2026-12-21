@@ -48,7 +48,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/the
 |---|---|
 | ![Pod list with a details drawer showing status, usage, node and conditions](site/img/pods-drawer.png) | ![Logs of a Deployment: the lines of its three pods in one view, each marked with its pod](site/img/logs.png) |
 | **GPUs, and who holds them** | **Debugging a running pod** |
-| ![GPU page: requested and free GPUs, a pod waiting with the scheduler's reason, GPUs on each node, and the pods that hold them](site/img/gpu.png) | ![A debug container's terminal in the side panel beside the pod list, showing the processes of the pod's own container](site/img/debug.png) |
+| ![GPU page: requested and free GPUs, a pod waiting with the scheduler's reason, GPUs on each node, and the pods that hold them](site/img/gpu.png) | ![A debug container's terminal under the pod list, showing the processes of the pod's own container](site/img/debug.png) |
 | **Helm releases** | **What AI agents may access** |
 | ![Helm release details: status, chart, sources and the resources it installed](site/img/helm.png) | ![MCP access settings: read-only mode, and a switch for each connection](site/img/mcp.png) |
 
