@@ -25,8 +25,14 @@ func registerInsightTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 	}
 	if enabled["theseus_metrics"] {
 		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_metrics", Title: "Metrics history", Annotations: ro, Description: "CPU, memory and network history from the cluster's Prometheus (found automatically, or as set on the connection) " +
-			"for a pod, a namespace, a node or the whole cluster: for each, the latest value and the minimum, average and maximum over the range (default 60 minutes). For current usage only, theseus_top is enough."},
+			"for a pod, a namespace, a node or the whole cluster, and GPU utilization and memory (from NVIDIA's DCGM exporter, not for a namespace) where there are any: for each, the latest value and the minimum, average and maximum over the range (default 60 minutes). For current usage only, theseus_top is enough."},
 			s.metrics)
+	}
+	if enabled["theseus_gpus"] {
+		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_gpus", Title: "GPUs", Annotations: ro, Description: "Show the cluster's GPUs and other accelerators: by resource and by node, what pods request of what device plugins offer, " +
+			"the pods that hold GPUs and those waiting for them with the scheduler's reason. When the cluster's Prometheus has NVIDIA DCGM exporter metrics, " +
+			"also the current utilization, memory, temperature and power of each GPU and the usage of each pod. Needs the nodes and the pods of all namespaces."},
+			s.gpus)
 	}
 	if enabled["theseus_rollout_history"] {
 		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_rollout_history", Title: "Rollout history", Annotations: ro, Description: "List the revisions of a Deployment, StatefulSet or DaemonSet, like `kubectl rollout history`: " +
@@ -118,10 +124,12 @@ type metricsInput struct {
 }
 
 var seriesUnits = map[string]func(float64) string{
-	"cpu":    func(v float64) string { return fmt.Sprintf("%.0fm", v*1000) },
-	"memory": func(v float64) string { return fmt.Sprintf("%.0fMi", v/(1<<20)) },
-	"net_rx": func(v float64) string { return fmt.Sprintf("%.1fKiB/s", v/1024) },
-	"net_tx": func(v float64) string { return fmt.Sprintf("%.1fKiB/s", v/1024) },
+	"cpu":        func(v float64) string { return fmt.Sprintf("%.0fm", v*1000) },
+	"memory":     func(v float64) string { return fmt.Sprintf("%.0fMi", v/(1<<20)) },
+	"net_rx":     func(v float64) string { return fmt.Sprintf("%.1fKiB/s", v/1024) },
+	"net_tx":     func(v float64) string { return fmt.Sprintf("%.1fKiB/s", v/1024) },
+	"gpu_util":   func(v float64) string { return fmt.Sprintf("%.0f%%", v*100) },
+	"gpu_memory": func(v float64) string { return fmt.Sprintf("%.0fMi", v/(1<<20)) },
 }
 
 func (s *Server) metrics(ctx context.Context, _ *mcp.CallToolRequest, in metricsInput) (*mcp.CallToolResult, any, error) {
@@ -172,6 +180,9 @@ func (s *Server) metrics(ctx context.Context, _ *mcp.CallToolRequest, in metrics
 	for _, sr := range res.Series {
 		f := seriesUnits[sr.Name]
 		if len(sr.Points) == 0 {
+			if strings.HasPrefix(sr.Name, "gpu_") { // no GPUs, or no DCGM exporter
+				continue
+			}
 			rows = append(rows, []string{sr.Name, "-", "-", "-", "-"})
 			continue
 		}

@@ -153,6 +153,14 @@ export function FollowWorkloadLogs(stream: string, o: $models.WorkloadLogOptions
 }
 
 /**
+ * GPUUsage returns the current usage of the cluster's GPUs and of the pods
+ * that hold them, from the DCGM exporter's metrics in Prometheus.
+ */
+export function GPUUsage(connID: string): $CancellablePromise<$models.GPUUsage> {
+    return $Call.ByID(2199109964, connID);
+}
+
+/**
  * GPUs returns the GPUs of the cluster and the pods that hold or wait for them.
  */
 export function GPUs(connID: string): $CancellablePromise<$models.GPUView> {
@@ -275,7 +283,7 @@ export function ManifestSchema(connID: string, types: kube$0.TypeRef[] | null): 
 }
 
 /**
- * Metrics returns the CPU, memory and network history of a pod, a
+ * Metrics returns the CPU, memory, network and GPU history of a pod, a
  * workload's pods, a node, a namespace or the cluster from Prometheus.
  */
 export function Metrics(r: $models.MetricsRequest): $CancellablePromise<$models.MetricsResult> {

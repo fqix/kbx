@@ -100,7 +100,7 @@ type Request struct {
 
 // Series is one metric over time.
 type Series struct {
-	Name   string       `json:"name"`   // cpu (cores), memory (bytes), net_rx, net_tx (bytes/s)
+	Name   string       `json:"name"`   // cpu (cores), memory (bytes), net_rx, net_tx (bytes/s), gpu_util (0 to 1), gpu_memory (bytes)
 	Points [][2]float64 `json:"points"` // [unix seconds, value]
 }
 
@@ -142,11 +142,7 @@ func Queries(r Request) (map[string]string, error) {
 		if len(r.Pods) == 0 {
 			return nil, errors.New("no pods to show metrics for")
 		}
-		quoted := make([]string, len(r.Pods))
-		for i, p := range r.Pods {
-			quoted[i] = regexp.QuoteMeta(p)
-		}
-		re := strings.Join(quoted, "|")
+		re := podsRegexp(r.Pods)
 		sel = fmt.Sprintf(`namespace=%q,pod=~%q,container!="",container!="POD"`, r.Namespace, re)
 		netSel = fmt.Sprintf(`namespace=%q,pod=~%q`, r.Namespace, re)
 	default:
@@ -165,7 +161,20 @@ func Queries(r Request) (map[string]string, error) {
 			q[k] = v + " or " + strings.ReplaceAll(v, sel, alt)
 		}
 	}
+	if sels := gpuSelectors(r); sels != nil {
+		q["gpu_util"] = dcgmUtil.query("avg", gpuLabels, sels)
+		q["gpu_memory"] = dcgmMemUsed.query("sum", gpuLabels, sels)
+	}
 	return q, nil
+}
+
+// podsRegexp matches any of the pods by name.
+func podsRegexp(pods []string) string {
+	quoted := make([]string, len(pods))
+	for i, p := range pods {
+		quoted[i] = regexp.QuoteMeta(p)
+	}
+	return strings.Join(quoted, "|")
 }
 
 // response is the part of a query_range answer Theseus reads.

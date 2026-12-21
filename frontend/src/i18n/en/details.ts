@@ -276,5 +276,8 @@ export const details = {
     received: "received",
     sent: "sent",
     noData: "No data in this range.",
+    gpuUtil: "GPU utilization",
+    gpuMemory: "GPU memory",
+    average: "average",
   },
 };

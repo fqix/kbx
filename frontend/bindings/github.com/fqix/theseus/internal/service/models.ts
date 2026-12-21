@@ -708,127 +708,24 @@ export interface ForwardsEvent {
 }
 
 /**
- * GPUAmount is a requested amount of a resource, in the unit of its plugin.
+ * The GPUs of a cluster; see kube.GPUView.
  */
-export interface GPUAmount {
-    "name": string;
-    "value": number;
-}
+export type GPUNode = kube$0.GPUNode;
 
 /**
- * GPUNode is a node with GPUs.
+ * The GPUs of a cluster; see kube.GPUView.
  */
-export interface GPUNode {
-    "name": string;
-
-    /**
-     * from the labels of the vendor's feature discovery; "" if there are none
-     */
-    "model": string;
-    "ready": boolean;
-    "unschedulable": boolean;
-    "resources": GPUNodeResource[] | null;
-}
+export type GPUTotal = kube$0.GPUTotal;
 
 /**
- * GPUNodeResource is one GPU resource of a node.
+ * Metrics history as the GUI asks for it; see package prom.
  */
-export interface GPUNodeResource {
-    "name": string;
-    "allocatable": number;
-    "requested": number;
-
-    /**
-     * each card is offered several times (HAMi, time-slicing, MPS)
-     */
-    "shared": boolean;
-
-    /**
-     * the cards behind shared ones; 0 if unknown
-     */
-    "physical": number;
-
-    /**
-     * not in Allocatable
-     */
-    "unhealthy": number;
-}
+export type GPUUsage = prom$0.GPUUsage;
 
 /**
- * GPUPod is a pod that requests GPUs.
+ * The GPUs of a cluster; see kube.GPUView.
  */
-export interface GPUPod {
-    "namespace": string;
-    "name": string;
-    "node"?: string;
-    "status": string;
-    "age": string;
-
-    /**
-     * the GPUs first, then their memory and cores where a sharing plugin has them
-     */
-    "requests": GPUAmount[] | null;
-
-    /**
-     * why it is not scheduled
-     */
-    "reason"?: string;
-
-    /**
-     * the scheduler's words
-     */
-    "message"?: string;
-}
-
-/**
- * GPUTotal sums one resource over the nodes.
- */
-export interface GPUTotal {
-    /**
-     * e.g. nvidia.com/gpu
-     */
-    "name": string;
-    "allocatable": number;
-    "requested": number;
-
-    /**
-     * only on nodes that are ready and not cordoned
-     */
-    "free": number;
-
-    /**
-     * on some node the number counts shares, not cards
-     */
-    "shared": boolean;
-}
-
-/**
- * GPUView shows the GPUs (and other accelerators) that device plugins offer
- * and the pods that hold or wait for them. Different resources, such as whole
- * GPUs and MIG slices, are never added up. It has only what pods request: live
- * utilization is not in the Kubernetes API, and devices allocated through
- * ResourceClaims (DRA) are not included.
- */
-export interface GPUView {
-    "resources": GPUTotal[] | null;
-    "nodes": GPUNode[] | null;
-
-    /**
-     * on a node and not finished, by node
-     */
-    "pods": GPUPod[] | null;
-
-    /**
-     * not scheduled yet, the oldest first
-     */
-    "waiting": GPUPod[] | null;
-    "errors"?: string[] | null;
-
-    /**
-     * some list hit maxOverviewItems
-     */
-    "truncated"?: boolean;
-}
+export type GPUView = kube$0.GPUView;
 
 /**
  * HelmChart is a chart version in a repository.

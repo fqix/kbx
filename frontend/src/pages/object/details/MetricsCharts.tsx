@@ -1,5 +1,6 @@
 // Metrics history from the cluster's Prometheus: CPU, memory and network
-// charts for a pod, a workload's pods, a node, a namespace or the cluster.
+// charts for a pod, a workload's pods, a node, a namespace or the cluster,
+// and GPU charts where NVIDIA's DCGM exporter has data for it.
 import { useEffect, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import { BrowseService, errorMessage, type MetricsRequest, type MetricsResult, type MetricSeries } from "@/api";
@@ -46,6 +47,8 @@ export function MetricsCharts({ request, className }: { request: Req; className?
   if (!result) return <p className="text-sm text-muted-foreground">{t("details.metrics.loading")}</p>;
   if (!result.available) return <p className="text-sm text-muted-foreground">{t("details.metrics.unavailable", { error: result.error })}</p>;
   const series = (name: string) => result.series?.find((s) => s.name === name);
+  // no GPU, or no DCGM exporter, over the whole range
+  const hasGPU = ["gpu_util", "gpu_memory"].some((n) => (series(n)?.points?.length ?? 0) > 0);
   const time = (ts: number) => new Date(ts * 1000).toLocaleTimeString(dateLocale(), minutes > 1440 ? { month: "numeric", day: "numeric" } : { hour: "2-digit", minute: "2-digit" });
   return (
     <div className={cn("flex flex-col gap-3", className)}>
@@ -78,6 +81,12 @@ export function MetricsCharts({ request, className }: { request: Req; className?
         format={(v) => `${formatBytes(v)}/s`}
         time={time}
       />
+      {hasGPU && (
+        <>
+          <Chart title={t("details.metrics.gpuUtil")} lines={[{ s: series("gpu_util"), color: "var(--info)", label: t("details.metrics.average") }]} format={(v) => `${Math.round(v * 100)}%`} time={time} />
+          <Chart title={t("details.metrics.gpuMemory")} lines={[{ s: series("gpu_memory"), color: "var(--success)", label: t("details.metrics.used") }]} format={formatBytes} time={time} />
+        </>
+      )}
     </div>
   );
 }

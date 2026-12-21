@@ -137,7 +137,7 @@ func TestOps(t *testing.T) {
 
 			// run.sh installs Prometheus: it is found, and the node has history
 			m, err := b.Metrics(ctx, service.MetricsRequest{ConnID: conn.ID, Kind: "node", Name: "k8s-control-plane", Minutes: 30})
-			if err != nil || !m.Available || m.Source != "monitoring/prometheus-server:http" || len(m.Series) != 4 {
+			if err != nil || !m.Available || m.Source != "monitoring/prometheus-server:http" || len(m.Series) != 6 { // gpu_util and gpu_memory are empty
 				t.Fatalf("metrics: %+v %v", m, err)
 			}
 			for _, s := range m.Series {

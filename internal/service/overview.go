@@ -187,7 +187,7 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 	ov.Workloads = stats
 	ov.GPUs = []GPUTotal{}
 	if podsListed { // or everything would look free
-		ov.GPUs = gpuView(nodes, pods).Resources
+		ov.GPUs = kube.BuildGPUView(nodes, pods).Resources
 	}
 	sort.Strings(ov.Errors)
 	return ov, nil
@@ -214,7 +214,7 @@ var workloadKinds = []workloadKind{
 		items, more, err := listPods(ctx, kc, ns)
 		counts := map[string]int{}
 		for _, p := range items {
-			counts[podStatus(p)]++
+			counts[kube.PodStatus(p)]++
 		}
 		return counts, items, more, err
 	}},
@@ -318,34 +318,15 @@ var workloadKinds = []workloadKind{
 // listAll pages through a list, up to maxOverviewItems objects; more reports
 // that it stopped there.
 func listAll[T any](ctx context.Context, list func(metav1.ListOptions) ([]T, string, error)) (items []T, more bool, err error) {
-	opts := metav1.ListOptions{Limit: 500}
-	for {
-		page, cont, err := list(opts)
-		if err != nil {
-			return items, false, err
-		}
-		items = append(items, page...)
-		if cont == "" {
-			return items, false, nil
-		}
-		if len(items) >= maxOverviewItems {
-			return items, true, nil
-		}
-		if err := ctx.Err(); err != nil {
-			return items, false, err
-		}
-		opts.Continue = cont
-	}
+	return kube.ListAll(ctx, maxOverviewItems, list)
 }
 
 func listNodes(ctx context.Context, kc kubernetes.Interface) ([]corev1.Node, bool, error) {
-	return listAll(ctx, func(o metav1.ListOptions) ([]corev1.Node, string, error) {
-		l, err := kc.CoreV1().Nodes().List(ctx, o)
-		if err != nil {
-			return nil, "", err
-		}
-		return l.Items, l.Continue, nil
-	})
+	return kube.ListNodes(ctx, kc, maxOverviewItems)
+}
+
+func listPods(ctx context.Context, kc kubernetes.Interface, ns string) ([]corev1.Pod, bool, error) {
+	return kube.ListPods(ctx, kc, ns, maxOverviewItems)
 }
 
 // nodeStats counts nodes and sums their CPU (cores) and memory (bytes) as
@@ -377,7 +358,7 @@ func podRequests(pods []corev1.Pod) (cpu, mem [2]float64) {
 		if p.Spec.NodeName == "" || p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed {
 			continue
 		}
-		req, lim := podResources(p)
+		req, lim := kube.PodResources(p)
 		cpu[0] += cores(req[corev1.ResourceCPU])
 		mem[0] += memBytes(req[corev1.ResourceMemory])
 		cpu[1] += cores(lim[corev1.ResourceCPU])
@@ -386,78 +367,8 @@ func podRequests(pods []corev1.Pod) (cpu, mem [2]float64) {
 	return cpu, mem
 }
 
-// podResources returns a pod's effective requests and limits as the scheduler
-// sees them: the sum over app containers and restartable init (sidecar)
-// containers, at least the largest other init container, plus the overhead.
-func podResources(p corev1.Pod) (req, lim corev1.ResourceList) {
-	req, lim = corev1.ResourceList{}, corev1.ResourceList{}
-	add := func(dst, src corev1.ResourceList) {
-		for k, v := range src {
-			q := dst[k]
-			q.Add(v)
-			dst[k] = q
-		}
-	}
-	for _, c := range p.Spec.Containers {
-		add(req, c.Resources.Requests)
-		add(lim, c.Resources.Limits)
-	}
-	sidecarReq, sidecarLim := corev1.ResourceList{}, corev1.ResourceList{}
-	initReq, initLim := corev1.ResourceList{}, corev1.ResourceList{}
-	for _, c := range p.Spec.InitContainers {
-		if c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways {
-			add(sidecarReq, c.Resources.Requests)
-			add(sidecarLim, c.Resources.Limits)
-			continue
-		}
-		// an init container runs alongside the sidecars started before it
-		maxInto(initReq, c.Resources.Requests, sidecarReq)
-		maxInto(initLim, c.Resources.Limits, sidecarLim)
-	}
-	add(req, sidecarReq)
-	add(lim, sidecarLim)
-	maxList(req, initReq)
-	maxList(lim, initLim)
-	add(req, p.Spec.Overhead)
-	if len(lim) > 0 {
-		add(lim, p.Spec.Overhead)
-	}
-	return req, lim
-}
-
-// maxInto raises dst to c plus base where that is larger.
-func maxInto(dst, c, base corev1.ResourceList) {
-	for k, v := range c {
-		sum := v
-		if b, ok := base[k]; ok {
-			sum.Add(b)
-		}
-		if cur, ok := dst[k]; !ok || sum.Cmp(cur) > 0 {
-			dst[k] = sum
-		}
-	}
-}
-
-// maxList raises dst to src where that is larger.
-func maxList(dst, src corev1.ResourceList) {
-	for k, v := range src {
-		if cur, ok := dst[k]; !ok || v.Cmp(cur) > 0 {
-			dst[k] = v
-		}
-	}
-}
-
 func cores(q resource.Quantity) float64    { return float64(q.MilliValue()) / 1000 }
 func memBytes(q resource.Quantity) float64 { return float64(q.Value()) }
-
-func podStatus(p corev1.Pod) string {
-	switch p.Status.Phase {
-	case corev1.PodRunning, corev1.PodPending, corev1.PodSucceeded, corev1.PodFailed:
-		return string(p.Status.Phase)
-	default:
-		return "Unknown"
-	}
-}
 
 func deploymentStatus(d appsv1.Deployment) string {
 	want := int32(1)

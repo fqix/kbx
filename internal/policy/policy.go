@@ -13,7 +13,7 @@ import (
 var DefaultTools = []string{
 	"theseus_list_connections", "theseus_api_resources", "theseus_get", "theseus_describe",
 	"theseus_events", "theseus_logs", "theseus_top", "theseus_explain", "theseus_helm_releases", "theseus_metrics",
-	"theseus_rollout_history",
+	"theseus_rollout_history", "theseus_gpus",
 }
 
 // WriteTools change the cluster. They are never enabled by default, and work

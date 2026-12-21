@@ -52,6 +52,7 @@
     "mcp.t.get": "列出对象，或查看单个对象及其事件",
     "mcp.t.logs": "最近的事件和容器日志",
     "mcp.t.metrics": "当前用量，以及来自 Prometheus 的历史数据",
+    "mcp.t.gpus": "各节点的 GPU、占用和等待它们的 Pod，以及实际用量",
     "mcp.t.helm": "Helm release 和工作负载的历史版本",
     "mcp.t.explain": "查找资源类型和字段说明",
     "mcp.write": "写",

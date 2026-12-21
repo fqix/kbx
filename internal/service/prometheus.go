@@ -20,6 +20,9 @@ type (
 	MetricsRequest = prom.Request
 	MetricSeries   = prom.Series
 	MetricsResult  = prom.Result
+	GPUUsage       = prom.GPUUsage
+	GPUDevice      = prom.GPUDevice
+	GPUPodUsage    = prom.GPUPodUsage
 )
 
 // promCache remembers a connection's Prometheus for a while, so each chart does not search again.
@@ -55,29 +58,51 @@ func promTarget(ctx context.Context, c *model.Connection, kc kubernetes.Interfac
 	return t, nil
 }
 
-// Metrics returns the CPU, memory and network history of a pod, a
+// Metrics returns the CPU, memory, network and GPU history of a pod, a
 // workload's pods, a node, a namespace or the cluster from Prometheus.
 func (s *BrowseService) Metrics(ctx context.Context, r MetricsRequest) (MetricsResult, error) {
-	cfg, err := s.core.load()
-	if err != nil {
-		return MetricsResult{}, err
-	}
-	c, ok := cfg.Connection(r.ConnID)
-	if !ok {
-		return MetricsResult{}, fmt.Errorf("connection %s not found", r.ConnID)
-	}
-	cl, err := s.clients(ctx, r.ConnID)
-	if err != nil {
-		return MetricsResult{}, err
-	}
 	if _, err := prom.Queries(r); err != nil {
 		return MetricsResult{}, err
 	}
-	t, err := promTarget(ctx, c, cl.Kube)
+	kc, t, missing, err := s.prometheus(ctx, r.ConnID)
 	if err != nil {
-		return MetricsResult{Error: err.Error(), Series: []MetricSeries{}}, nil
+		return MetricsResult{}, err
 	}
-	return prom.Query(ctx, cl.Kube, t, r)
+	if missing != nil {
+		return MetricsResult{Error: missing.Error(), Series: []MetricSeries{}}, nil
+	}
+	return prom.Query(ctx, kc, t, r)
+}
+
+// GPUUsage returns the current usage of the cluster's GPUs and of the pods
+// that hold them, from the DCGM exporter's metrics in Prometheus.
+func (s *BrowseService) GPUUsage(ctx context.Context, connID string) (GPUUsage, error) {
+	kc, t, missing, err := s.prometheus(ctx, connID)
+	if err != nil {
+		return GPUUsage{}, err
+	}
+	if missing != nil {
+		return GPUUsage{Error: missing.Error(), Devices: []GPUDevice{}, Pods: []GPUPodUsage{}}, nil
+	}
+	return prom.GPUs(ctx, kc, t)
+}
+
+// prometheus finds a connection's Prometheus; missing says why there is none.
+func (s *BrowseService) prometheus(ctx context.Context, connID string) (kc kubernetes.Interface, t prom.Target, missing, err error) {
+	cfg, err := s.core.load()
+	if err != nil {
+		return nil, t, nil, err
+	}
+	c, ok := cfg.Connection(connID)
+	if !ok {
+		return nil, t, nil, fmt.Errorf("connection %s not found", connID)
+	}
+	cl, err := s.clients(ctx, connID)
+	if err != nil {
+		return nil, t, nil, err
+	}
+	t, missing = promTarget(ctx, c, cl.Kube)
+	return cl.Kube, t, missing, nil
 }
 
 // hashOfConnection fingerprints a connection's settings.

@@ -15,6 +15,19 @@ export const gpu = {
   pods: "Pods holding GPUs ({count})",
   waiting: "Waiting for GPUs ({count})",
   noPods: "No pod holds a GPU.",
+  usage: {
+    title: "Utilization",
+    note: "Now, from the metrics of NVIDIA's DCGM exporter in Prometheus at {source}. A GPU that pods share by time-slicing counts in full for each of them.",
+    unavailable: "No GPU utilization: {error}. It needs NVIDIA's DCGM exporter and a Prometheus that scrapes it.",
+    mig: "MIG {id}",
+    columns: {
+      gpu: "GPU",
+      util: "GPU util",
+      memory: "GPU memory",
+      temperature: "Temp",
+      power: "Power",
+    },
+  },
   columns: {
     model: "Model",
     resource: "Resource",

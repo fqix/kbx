@@ -17,6 +17,19 @@ export const gpu: Messages["gpu"] = {
   pods: "占用 GPU 的 Pod（{count}）",
   waiting: "等待 GPU 的 Pod（{count}）",
   noPods: "没有 Pod 占用 GPU。",
+  usage: {
+    title: "实际用量",
+    note: "当前值，来自 {source} 里 NVIDIA DCGM exporter 的指标。time-slicing 共享的卡，对每个共享它的 Pod 都按整卡计算。",
+    unavailable: "没有 GPU 实际用量：{error}。需要安装 NVIDIA DCGM exporter，并由 Prometheus 采集。",
+    mig: "MIG {id}",
+    columns: {
+      gpu: "GPU",
+      util: "GPU 利用率",
+      memory: "GPU 显存",
+      temperature: "温度",
+      power: "功耗",
+    },
+  },
   columns: {
     model: "型号",
     resource: "资源",

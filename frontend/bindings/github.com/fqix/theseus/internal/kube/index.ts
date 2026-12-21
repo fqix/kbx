@@ -3,6 +3,12 @@
 
 export type {
     Change,
+    GPUAmount,
+    GPUNode,
+    GPUNodeResource,
+    GPUPod,
+    GPUTotal,
+    GPUView,
     Revision,
     TypeRef
 } from "./models.js";

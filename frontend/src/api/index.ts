@@ -36,8 +36,8 @@ export type {
   EventView,
   ExecRequest,
   GPUNode,
-  GPUPod,
   GPUTotal,
+  GPUUsage,
   GPUView,
   HelmChart,
   HelmRelease,
@@ -102,7 +102,8 @@ export type {
 } from "../../bindings/github.com/fqix/theseus/internal/model";
 export type { Model as ChatModel } from "../../bindings/github.com/fqix/theseus/internal/chat";
 export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/theseus/internal/helm";
-export type { Series as MetricSeries } from "../../bindings/github.com/fqix/theseus/internal/prom";
+export type { Series as MetricSeries, GPUDevice, GPUPodUsage } from "../../bindings/github.com/fqix/theseus/internal/prom";
+export type { GPUPod } from "../../bindings/github.com/fqix/theseus/internal/kube";
 
 import { TheseusAskpass, TheseusChanged, TheseusChat, TheseusConnections, TheseusForwards, TheseusLog, TheseusPluginProgress, TheseusProgress, TheseusTerm, TheseusTransfers, TheseusUpdate } from "../../bindings/events";
 import type { AskpassEvent, ChatEvent, LogEvent, TermEvent, UpdateStatus } from "../../bindings/github.com/fqix/theseus/internal/service";
