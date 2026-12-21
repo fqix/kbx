@@ -2,7 +2,10 @@ name: sync images
 
 # Copies images that node shells and debug containers can run to the Aliyun
 # registry every week, for clusters that cannot reach docker.io or ghcr.io:
-# every platform, with the same digests, checked after the copy. Needs the
+# their linux/amd64 and linux/arm64 images, checked by digest after the copy.
+# Only those two: the registry refuses newer build attestations (an OCI
+# artifact whose config is application/vnd.oci.empty.v1+json), so the copied
+# list has its own digest, while each image keeps the source's. Needs the
 # repository secrets ALIYUN_REGISTRY_USERNAME and ALIYUN_REGISTRY_PASSWORD
 # (an account that may push to the gh-mirror namespace).
 on:
@@ -23,7 +26,12 @@ concurrency:
 
 env:
   REGISTRY: registry.cn-beijing.aliyuncs.com
-  NAMESPACE: gh-mirror # the copies are <registry>/<namespace>/<last part of the source>, e.g. gh-mirror/alpine:latest
+  # the copies are <registry>/<namespace>/<source path>, without Docker Hub's
+  # library/: gh-mirror/alpine:latest, gh-mirror/nicolaka/netshoot:latest
+  NAMESPACE: gh-mirror
+  PLATFORMS: linux/amd64,linux/arm64
+  # copies with a platform list need a newer skopeo than the runner's 1.13
+  SKOPEO: quay.io/skopeo/stable:v1.25.1
 
 jobs:
   sync:
@@ -35,37 +43,59 @@ jobs:
           - docker.io/library/alpine:latest
           - docker.io/library/ubuntu:latest
           - docker.io/nicolaka/netshoot:latest
-    runs-on: ubuntu-24.04 # comes with skopeo
+    runs-on: ubuntu-24.04 # comes with skopeo, jq and docker
     timeout-minutes: 30
     steps:
       - name: skopeo login
         env:
           USERNAME: ${{ secrets.ALIYUN_REGISTRY_USERNAME }}
           PASSWORD: ${{ secrets.ALIYUN_REGISTRY_PASSWORD }}
-        run: printf '%s' "$PASSWORD" | skopeo login --username "$USERNAME" --password-stdin "$REGISTRY"
+        # in a file of its own, for skopeo here and, mounted, in the container
+        run: |
+          echo "REGISTRY_AUTH_FILE=$RUNNER_TEMP/auth.json" >> "$GITHUB_ENV"
+          printf '%s' "$PASSWORD" | skopeo login --authfile "$RUNNER_TEMP/auth.json" --username "$USERNAME" --password-stdin "$REGISTRY"
       - name: copy ${{ matrix.image }}
         env:
           SRC: ${{ matrix.image }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          dst=$REGISTRY/$NAMESPACE/${SRC##*/}
-          # the digest a reference points to (the manifest list's, for a multi-platform image)
-          digest() { skopeo inspect --retry-times 3 --raw "docker://$1" | skopeo manifest-digest /dev/stdin; }
-          want=$(digest "$SRC")
-          echo "$SRC -> $dst ($want)"
+          path=${SRC#*/}
+          dst=$REGISTRY/$NAMESPACE/${path#library/}
+          # the "<os>/<arch> <digest>" of each wanted platform in a reference's list
+          platforms() {
+            skopeo inspect --retry-times 3 --raw "docker://$1" |
+              jq -r --arg want "$PLATFORMS" '.manifests[] | "\(.platform.os)/\(.platform.architecture)" as $p
+                | select($want | split(",") | index($p)) | "\($p) \(.digest)"' | sort
+          }
+          want=$(platforms "$SRC")
+          echo "$SRC -> $dst"
+          echo "$want"
+          if [ -z "$want" ]; then
+            echo "::error::$SRC has none of $PLATFORMS"
+            exit 1
+          fi
           # a tag that is moved changes what every deployment using it runs: say what it was
-          if had=$(digest "$dst" 2>/dev/null); then
-            [ "$had" = "$want" ] && echo "$dst is already $want" || echo "$dst was $had"
+          if had=$(platforms "$dst" 2>/dev/null) && [ -n "$had" ]; then
+            if [ "$had" = "$want" ]; then
+              echo "$dst is already the same: nothing to copy" # and no pull against Docker Hub's limit
+              printf -- '- `%s`: unchanged\n' "$dst" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            printf '%s was:\n%s\n' "$dst" "$had"
           fi
           if [ "$DRY_RUN" = true ]; then
             echo "dry run: nothing copied"
             exit 0
           fi
-          skopeo copy --all --preserve-digests --retry-times 3 "docker://$SRC" "docker://$dst"
-          got=$(digest "$dst")
+          # the list keeps only the copied platforms (else it names images the registry lacks),
+          # which skopeo allows only without the list's own signatures
+          docker run --rm -v "$REGISTRY_AUTH_FILE:/auth.json:ro" "$SKOPEO" copy --dest-authfile /auth.json \
+            --multi-arch "$PLATFORMS" --strip-removed-platforms --remove-list-signatures \
+            --retry-times 3 "docker://$SRC" "docker://$dst"
+          got=$(platforms "$dst")
           if [ "$got" != "$want" ]; then
-            echo "::error::$dst is $got, not $want"
+            printf '::error::%s has\n%s\nnot\n%s\n' "$dst" "$got" "$want"
             exit 1
           fi
-          echo "- \`$dst\` = \`$got\`" >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- `%s`: %s\n' "$dst" "$(echo "$got" | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"

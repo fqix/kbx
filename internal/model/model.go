@@ -97,7 +97,7 @@ var DefaultNodeShellImages = []string{
 	"docker.io/nicolaka/netshoot:latest",
 	"registry.cn-beijing.aliyuncs.com/gh-mirror/alpine:latest",
 	"registry.cn-beijing.aliyuncs.com/gh-mirror/ubuntu:latest",
-	"registry.cn-beijing.aliyuncs.com/gh-mirror/netshoot:latest",
+	"registry.cn-beijing.aliyuncs.com/gh-mirror/nicolaka/netshoot:latest",
 }
 
 // ShellImages returns the images node shells can run, the default first.
