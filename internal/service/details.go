@@ -45,9 +45,10 @@ type RelatedGroup struct {
 // of a workload, the pods behind a Service, selected by a
 // PodDisruptionBudget or NetworkPolicy, on a Node or using a
 // PersistentVolumeClaim, ResourceClaim or ResourceClaimTemplate, the
-// ResourceSlices of a Node and the ResourceClaims of a Pod, and the objects
-// linked by Gateway API references (see gatewayRelated). Kinds without
-// related objects return none.
+// ResourceSlices of a Node and the ResourceClaims of a Pod, the objects
+// linked by Gateway API references (see gatewayRelated), and the bindings,
+// policy and parameters of admission policies (see admissionRelated). Kinds
+// without related objects return none.
 func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGroup, error) {
 	cl, r, ri, err := s.object(ctx, ref)
 	if err != nil {
@@ -130,6 +131,7 @@ func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGr
 		}
 	default:
 		q.gatewayRelated(ctx, obj)
+		q.admissionRelated(ctx, obj)
 	}
 	return q.groups, q.err
 }

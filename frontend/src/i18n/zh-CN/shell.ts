@@ -60,6 +60,7 @@ export const shell: Messages["shell"] = {
     charts: "Charts",
     releases: "Releases",
     accessControl: "访问控制",
+    admissionPolicies: "准入策略",
     customResources: "自定义资源",
     definitions: "定义（CRD）",
   },

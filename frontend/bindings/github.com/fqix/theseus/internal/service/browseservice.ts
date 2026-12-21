@@ -350,9 +350,10 @@ export function PortForwards(): $CancellablePromise<$models.PortForwardView[] | 
  * of a workload, the pods behind a Service, selected by a
  * PodDisruptionBudget or NetworkPolicy, on a Node or using a
  * PersistentVolumeClaim, ResourceClaim or ResourceClaimTemplate, the
- * ResourceSlices of a Node and the ResourceClaims of a Pod, and the objects
- * linked by Gateway API references (see gatewayRelated). Kinds without
- * related objects return none.
+ * ResourceSlices of a Node and the ResourceClaims of a Pod, the objects
+ * linked by Gateway API references (see gatewayRelated), and the bindings,
+ * policy and parameters of admission policies (see admissionRelated). Kinds
+ * without related objects return none.
  */
 export function Related(ref: $models.ObjectRef): $CancellablePromise<$models.RelatedGroup[] | null> {
     return $Call.ByID(2077950388, ref);

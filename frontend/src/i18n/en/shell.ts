@@ -59,6 +59,7 @@ export const shell = {
     charts: "Charts",
     releases: "Releases",
     accessControl: "Access Control",
+    admissionPolicies: "Admission Policies",
     customResources: "Custom Resources",
     definitions: "Definitions",
   },

@@ -12,6 +12,7 @@ import {
   PackageIcon,
   PuzzleIcon,
   ServerIcon,
+  ShieldCheckIcon,
   ShieldIcon,
   SlidersHorizontalIcon,
   type LucideIcon,
@@ -57,8 +58,6 @@ export const SIDEBAR_MENU: MenuTop[] = [
       t("priorityclasses.scheduling.k8s.io", "Priority Classes"),
       t("runtimeclasses.node.k8s.io", "Runtime Classes"),
       t("leases.coordination.k8s.io", "Leases"),
-      t("mutatingwebhookconfigurations.admissionregistration.k8s.io", "Mutating Webhook Configs"),
-      t("validatingwebhookconfigurations.admissionregistration.k8s.io", "Validating Webhook Configs"),
     ],
   },
   {
@@ -120,6 +119,19 @@ export const SIDEBAR_MENU: MenuTop[] = [
       t("clusterrolebindings.rbac.authorization.k8s.io", "Cluster Role Bindings"),
       t("rolebindings.rbac.authorization.k8s.io", "Role Bindings"),
       t("podsecuritypolicies.policy", "Pod Security Policies"),
+    ],
+  },
+  {
+    // admission control (admissionregistration.k8s.io); Lens lists the webhook configs under Config
+    label: "Admission Policies",
+    icon: ShieldCheckIcon,
+    items: [
+      t("validatingadmissionpolicies.admissionregistration.k8s.io", "Validating Admission Policies"),
+      t("validatingadmissionpolicybindings.admissionregistration.k8s.io", "Validating Admission Policy Bindings"),
+      t("mutatingadmissionpolicies.admissionregistration.k8s.io", "Mutating Admission Policies"),
+      t("mutatingadmissionpolicybindings.admissionregistration.k8s.io", "Mutating Admission Policy Bindings"),
+      t("validatingwebhookconfigurations.admissionregistration.k8s.io", "Validating Webhook Configs"),
+      t("mutatingwebhookconfigurations.admissionregistration.k8s.io", "Mutating Webhook Configs"),
     ],
   },
   { label: "Custom Resources", icon: PuzzleIcon, items: [t("customresourcedefinitions.apiextensions.k8s.io", "Definitions")], crds: true },

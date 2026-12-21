@@ -59,6 +59,7 @@ const MENU_LABELS: Record<string, MessageKey> = {
   Charts: "shell.menu.charts",
   Releases: "shell.menu.releases",
   "Access Control": "shell.menu.accessControl",
+  "Admission Policies": "shell.menu.admissionPolicies",
   "Custom Resources": "shell.menu.customResources",
   Definitions: "shell.menu.definitions",
 };
