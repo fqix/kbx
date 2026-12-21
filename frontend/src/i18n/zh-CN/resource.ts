@@ -35,6 +35,8 @@ export const resource: Messages["resource"] = {
     startFrom: "从模板开始",
     templatePlaceholder: "选择模板…",
     templateServiceAccountRole: "ServiceAccount + Role",
+    templateGpuJob: "申请 GPU 的 Job",
+    templateVllm: "vLLM 推理服务",
     title: "Apply YAML 到 {name}",
     description: "用 server-side apply 创建或更新对象。预览会显示将要发生的变化；点 Apply 之前不会保存任何内容。",
     manifest: "清单",

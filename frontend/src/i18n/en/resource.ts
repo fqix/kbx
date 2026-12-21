@@ -33,6 +33,8 @@ export const resource = {
     startFrom: "Start from",
     templatePlaceholder: "a template…",
     templateServiceAccountRole: "ServiceAccount with a Role",
+    templateGpuJob: "Job with a GPU",
+    templateVllm: "vLLM inference server",
     title: "Apply YAML to {name}",
     description: "Creates or updates the objects with server-side apply. Preview shows what would change; nothing is stored until you apply.",
     manifest: "Manifest",
