@@ -4,7 +4,9 @@
 
 # Theseus
 
-**A Kubernetes desktop app for clusters behind SSH bastions, with an MCP server that gives AI agents only the access you allow.**
+**A Kubernetes desktop app for any cluster, even those only an SSH bastion can reach. Its AI chat and MCP server give AI agents only the access you allow.**
+
+Named after the ship of Theseus: its planks are replaced one by one, and it stays the same ship, much like an app whose pods come and go.
 
 [![CI](https://github.com/fqix/theseus/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/theseus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -40,7 +42,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/the
 | **Terminals** | A shell in a container, or in a debug container added to a running pod whose image has none, a root shell on a node, port forwards, and a local terminal whose `kubectl` and `helm` already reach the cluster, with no credentials on disk |
 | **Helm** | Values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install with the `helm` on your computer |
 | **MCP** | Get, describe, events, logs, metrics and Helm releases for AI agents; apply, scale, restart and delete if you allow them |
-| **And** | Tray icon, command palette (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>), kubeconfig files kept in sync, eight color themes, English and Simplified Chinese, signed in-app updates |
+| **And** | Tray icon, command palette (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>), kubeconfig files kept in sync, ten color themes, English and Simplified Chinese, signed in-app updates |
 
 | Pods and their details | Logs of a whole workload |
 |---|---|

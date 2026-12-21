@@ -4,7 +4,9 @@
 
 # Theseus
 
-**管理 Kubernetes 集群的桌面应用，可访问 SSH 堡垒机后面的集群；自带 MCP server，AI agent 只能拿到你允许的权限。**
+**管理 Kubernetes 集群的桌面应用，只有 SSH 堡垒机能访问的集群也能管理；AI 对话和 MCP server 只给 AI agent 你允许的权限。**
+
+名字取自“忒修斯之船”：船板一块块换掉，船还是那艘船，正如 Pod 来来去去，应用不变。
 
 [![CI](https://github.com/fqix/theseus/actions/workflows/ci.yml/badge.svg)](https://github.com/fqix/theseus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -40,7 +42,7 @@
 | **终端** | 容器 Shell（镜像里没有 shell 时，可以往运行中的 Pod 加一个调试容器）、节点上的 root Shell、端口转发，以及一个本地终端：其中的 `kubectl` 和 `helm` 已经能访问集群，磁盘上不落凭据 |
 | **Helm** | 从集群读取 values、清单、历史版本和 diff；调用本机的 `helm` 升级、回滚、卸载和安装 |
 | **MCP** | AI agent 可以查看对象、事件、日志、指标和 Helm release；经你允许还可以 apply、扩缩容、重启和删除 |
-| **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、kubeconfig 文件自动同步、八套配色主题、中英文界面、带签名的应用内更新 |
+| **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、kubeconfig 文件自动同步、十套配色主题、中英文界面、带签名的应用内更新 |
 
 | Pod 列表与详情 | 整个工作负载的日志 |
 |---|---|

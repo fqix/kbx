@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n="meta.title">Theseus: Kubernetes behind your bastions, with an MCP server for AI agents</title>
-<meta name="description" data-i18n-content="meta.desc" content="Theseus is a desktop app for Kubernetes clusters, direct or through SSH hosts, with an MCP server that gives Claude Code, Codex, Cursor and other AI agents only the access you choose.">
+<meta name="description" data-i18n-content="meta.desc" content="Theseus is a desktop app for Kubernetes clusters, direct or through SSH hosts, with an AI chat and an MCP server that give Claude Code, Codex, Cursor and other AI agents only the access you choose.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root {
@@ -48,6 +48,8 @@ h1 { font-size: clamp(32px, 5.2vw, 54px); line-height: 1.1; letter-spacing: -0.0
 .lead { font-size: 18px; color: var(--muted); max-width: 700px; margin: 0 auto 28px; }
 .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 .platforms { margin-top: 14px; font-size: 13px; color: var(--muted); }
+.hero .name { max-width: 620px; margin: 10px auto 0; font-size: 13px; color: var(--muted); }
+html:lang(en) .hero .name { font-style: italic; }
 
 .shot { margin: 0; }
 .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--subtle); }
@@ -157,12 +159,13 @@ footer a { color: var(--muted); }
   <div class="wrap">
     <span class="eyebrow" data-i18n="hero.eyebrow">Kubernetes desktop app + MCP server</span>
     <h1 data-i18n="hero.title">Your clusters behind bastions, in one window. AI agents too, on your terms.</h1>
-    <p class="lead" data-i18n="hero.lead">Theseus reaches clusters directly or through the SSH hosts you already use, without copying credentials around. Its MCP server lets Claude Code, Codex, Cursor and other AI agents look at the same clusters, read-only unless you say otherwise.</p>
+    <p class="lead" data-i18n="hero.lead">Theseus reaches clusters directly or through the SSH hosts you already use, without copying credentials around. Its AI chat and MCP server let Claude Code, Codex, Cursor and other AI agents look at the same clusters, read-only unless you say otherwise.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/fqix/theseus/releases/latest" data-i18n="hero.download">Download</a>
       <a class="btn" href="https://github.com/fqix/theseus" data-i18n="hero.github">View on GitHub</a>
     </div>
     <div class="platforms" data-i18n="hero.platforms">macOS (Apple silicon and Intel) · Windows · Linux</div>
+    <p class="name" data-i18n="hero.name">Named after the ship of Theseus: its planks are replaced one by one, and it stays the same ship, much like an app whose pods come and go.</p>
     <figure class="shot">
       <img src="img/overview.png" width="1800" height="1130" data-i18n-alt="shot.overview.alt" alt="Theseus cluster overview: nodes, CPU and memory against capacity, GPUs, and workloads by status">
       <figcaption data-i18n="shot.overview.cap">Cluster overview: live usage, GPUs and workloads by status, then charts from the cluster's own Prometheus.</figcaption>
@@ -361,7 +364,7 @@ footer a { color: var(--muted); }
         <h3 data-i18n="feat.more.t">Make it yours</h3>
         <ul>
           <li data-i18n="feat.more.1">Command palette (<code>⌘K</code> / <code>Ctrl+K</code>), and kubeconfig files kept in sync.</li>
-          <li data-i18n="feat.more.2">Eight color themes, including Nord, Dracula, Solarized and Tokyo Night.</li>
+          <li data-i18n="feat.more.2">Ten color themes, including Nord, Dracula, Solarized and Tokyo Night.</li>
           <li data-i18n="feat.more.3">Plugins add panels, actions and commands for your own resources, with only the permissions you approve. <a href="https://github.com/fqix/theseus/blob/main/docs/plugins.md">Plugin guide</a></li>
         </ul>
       </div>
