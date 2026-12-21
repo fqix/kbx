@@ -69,6 +69,17 @@ export const SIDEBAR_MENU: MenuTop[] = [
       t("ingresses.networking.k8s.io", "Ingresses"),
       t("ingressclasses.networking.k8s.io", "Ingress Classes"),
       t("networkpolicies.networking.k8s.io", "Network Policies"),
+      // Gateway API: custom resources, shown only where they are installed
+      t("gatewayclasses.gateway.networking.k8s.io", "Gateway Classes"),
+      t("gateways.gateway.networking.k8s.io", "Gateways"),
+      t("listenersets.gateway.networking.k8s.io", "Listener Sets"),
+      t("httproutes.gateway.networking.k8s.io", "HTTP Routes"),
+      t("grpcroutes.gateway.networking.k8s.io", "GRPC Routes"),
+      t("tlsroutes.gateway.networking.k8s.io", "TLS Routes"),
+      t("tcproutes.gateway.networking.k8s.io", "TCP Routes"),
+      t("udproutes.gateway.networking.k8s.io", "UDP Routes"),
+      t("referencegrants.gateway.networking.k8s.io", "Reference Grants"),
+      t("backendtlspolicies.gateway.networking.k8s.io", "Backend TLS Policies"),
     ],
   },
   {

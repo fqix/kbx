@@ -44,7 +44,8 @@ type RelatedGroup struct {
 // Related lists the objects related to one: the pods (and ReplicaSets or Jobs)
 // of a workload, the pods behind a Service, selected by a
 // PodDisruptionBudget or NetworkPolicy, on a Node or using a
-// PersistentVolumeClaim. Kinds without related objects return none.
+// PersistentVolumeClaim, and the objects linked by Gateway API references
+// (see gatewayRelated). Kinds without related objects return none.
 func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGroup, error) {
 	cl, r, ri, err := s.object(ctx, ref)
 	if err != nil {
@@ -96,6 +97,8 @@ func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGr
 		if len(names) > 0 {
 			q.add(ctx, "Pods", "pods", ns, "", "", func(m metav1.ObjectMeta) bool { return names[m.Name] })
 		}
+	default:
+		q.gatewayRelated(ctx, obj)
 	}
 	return q.groups, q.err
 }
