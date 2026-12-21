@@ -525,9 +525,15 @@ function ConnectionMenu(props: {
     props.items.filter((rt) => rt.category === "Custom Resources" && !MENU_TYPES.has(typeKey(rt))),
     (rt) => rt.group,
   );
-  // the leaf's click handler, or null when the connection does not have that type
+  // the leaf's click handler, or null when the connection does not have that
+  // type (or the user may not list it, unless those are shown)
   const action = (l: MenuLeaf): (() => void) | null => {
-    if ("page" in l) return l.page === "overview" ? props.onOpenOverview : () => props.onOpenHelm(l.view);
+    if ("page" in l) {
+      if (l.page === "overview") return props.onOpenOverview;
+      // Helm's release records are Secrets: without them there is only an error to show
+      if (l.view === "releases" && !byKey.has("secrets")) return null;
+      return () => props.onOpenHelm(l.view);
+    }
     const rt = byKey.get(l.type);
     return rt ? () => props.onOpenResource(rt) : null;
   };

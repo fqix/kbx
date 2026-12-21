@@ -116,7 +116,7 @@ export const details = {
     concurrency: "Concurrency",
     startingDeadline: "Starting deadline",
     history: "History",
-    historyText: "{successful} successful, {failed} failed",
+    historyText: "keeps {successful} successful, {failed} failed",
     lastScheduled: "Last scheduled",
     lastSuccessful: "Last successful",
     active: "Active",

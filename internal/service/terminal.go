@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -8,6 +9,9 @@ import (
 	"io"
 	"sync"
 	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/fqix/theseus/internal/kstream"
 )
@@ -27,7 +31,8 @@ type TermEvent struct {
 
 // ExecRequest opens a terminal in a container. An empty command starts a
 // shell: bash if the image has it, else sh. Attach connects to the
-// container's running process instead (it needs stdin and a TTY to be useful).
+// container's running process instead, with the TTY and stdin it has (it
+// needs both to take input).
 type ExecRequest struct {
 	ConnID    string   `json:"conn_id"`
 	Namespace string   `json:"namespace"`
@@ -37,6 +42,9 @@ type ExecRequest struct {
 	Attach    bool     `json:"attach"`
 	Cols      int      `json:"cols"`
 	Rows      int      `json:"rows"`
+
+	// an attach uses the TTY and stdin the container was started with
+	attachTTY, attachStdin bool
 }
 
 var defaultShell = []string{"/bin/sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"}
@@ -58,8 +66,55 @@ func (s *BrowseService) StartExec(ctx context.Context, streamID string, r ExecRe
 		s.endStream(streamID, st)
 		return err
 	}
+	if r.Attach {
+		pod, err := cl.Kube.CoreV1().Pods(r.Namespace).Get(st.ctx, r.Pod, metav1.GetOptions{})
+		if err != nil {
+			s.endStream(streamID, st)
+			return err
+		}
+		var ok bool
+		if r.attachTTY, r.attachStdin, ok = containerTerminal(pod, r.Container); !ok {
+			s.endStream(streamID, st)
+			return fmt.Errorf("pod %s has no container %s", r.Pod, r.Container)
+		}
+	}
 	s.startTerminal(streamID, st, cl, r, nil)
 	return nil
+}
+
+// containerTerminal reports whether a container was started with a TTY and
+// with stdin open; ok is false when the pod has no such container.
+func containerTerminal(pod *corev1.Pod, name string) (tty, stdin, ok bool) {
+	for _, c := range pod.Spec.Containers {
+		if c.Name == name {
+			return c.TTY, c.Stdin, true
+		}
+	}
+	for _, c := range pod.Spec.InitContainers {
+		if c.Name == name {
+			return c.TTY, c.Stdin, true
+		}
+	}
+	for _, c := range pod.Spec.EphemeralContainers {
+		if c.Name == name {
+			return c.TTY, c.Stdin, true
+		}
+	}
+	return false, false, false
+}
+
+// execOptions are the options of a terminal: a TTY for a command, and for
+// an attach the TTY and stdin the container has. Asking for a TTY a container
+// was not started with makes the kubelet wait until it times out; kubectl
+// attach likewise asks only for what the container has.
+func execOptions(r ExecRequest, cmd []string) (o kstream.ExecOptions, stdin bool) {
+	o = kstream.ExecOptions{Namespace: r.Namespace, Pod: r.Pod, Container: r.Container, Command: cmd, TTY: true, Attach: r.Attach}
+	if !r.Attach {
+		return o, true
+	}
+	o.Command = nil
+	o.TTY = r.attachTTY
+	return o, r.attachStdin
 }
 
 // startTerminal runs the terminal of StartExec on st, the stream registered
@@ -86,7 +141,20 @@ func (s *BrowseService) startTerminal(streamID string, st *stream, cl execer, r 
 			defer onEnd()
 		}
 		stop := out.start()
-		err := cl.Exec(st.ctx, kstream.ExecOptions{Namespace: r.Namespace, Pod: r.Pod, Container: r.Container, Command: cmd, TTY: true, Attach: r.Attach}, stdinR, out, nil, resize)
+		o, withStdin := execOptions(r, cmd)
+		var in io.Reader = stdinR
+		if !withStdin {
+			in = nil
+			go func() { _, _ = io.Copy(io.Discard, stdinR) }() // the container reads no input: keystrokes are dropped
+		}
+		var stdout, stderr io.Writer = out, nil
+		if !o.TTY {
+			// without a TTY lines end in a bare \n and stderr comes apart: show
+			// both in the terminal, with the carriage returns a TTY would add
+			stdout = crlfWriter{out}
+			stderr = stdout
+		}
+		err := cl.Exec(st.ctx, o, in, stdout, stderr, resize)
 		stop()
 		stdinR.Close()
 		ev := TermEvent{Stream: streamID, Done: true}
@@ -168,6 +236,16 @@ func (s *BrowseService) checkWritable(connID string) error {
 		return readOnlyError(c)
 	}
 	return nil
+}
+
+// crlfWriter turns each \n into \r\n, as a TTY's output processing does.
+type crlfWriter struct{ w io.Writer }
+
+func (c crlfWriter) Write(p []byte) (int, error) {
+	if _, err := c.w.Write(bytes.ReplaceAll(p, []byte("\n"), []byte("\r\n"))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
 
 // termOutput batches terminal output into one event per termFlushInterval.

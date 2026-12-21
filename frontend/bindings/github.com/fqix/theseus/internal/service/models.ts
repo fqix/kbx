@@ -693,7 +693,8 @@ export interface EventView {
 /**
  * ExecRequest opens a terminal in a container. An empty command starts a
  * shell: bash if the image has it, else sh. Attach connects to the
- * container's running process instead (it needs stdin and a TTY to be useful).
+ * container's running process instead, with the TTY and stdin it has (it
+ * needs both to take input).
  */
 export interface ExecRequest {
     "conn_id": string;
