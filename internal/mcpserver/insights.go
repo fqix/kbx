@@ -35,6 +35,13 @@ func registerInsightTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 			"also the current utilization, memory, temperature and power of each GPU and the usage of each pod. Needs the nodes and the pods of all namespaces."},
 			s.gpus)
 	}
+	if enabled["theseus_diagnose"] {
+		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_diagnose", Title: "Diagnose", Annotations: ro, Description: "Explain why a pod, or a workload (deployment, statefulset, daemonset, replicaset, job), is not healthy: " +
+			"reads its status, events, the last run's logs, its claims and its node, and names the likely cause (unschedulable and why, image pull errors, " +
+			"crash loops by exit code, OOMKilled, failing probes, missing ConfigMaps or Secrets, quota, stuck terminating) with the evidence and what to check next. " +
+			"For a workload, up to three unhealthy pods are diagnosed. Read-only: it changes nothing."},
+			s.diagnose)
+	}
 	if enabled["theseus_rollout_history"] {
 		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_rollout_history", Title: "Rollout history", Annotations: ro, Description: "List the revisions of a Deployment, StatefulSet or DaemonSet, like `kubectl rollout history`: " +
 			"number, age, images and change cause, the current one marked. With `revision`, show that revision's pod template; with `compare_to` as well, what changed between the two."},

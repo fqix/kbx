@@ -3,6 +3,7 @@ import type { Messages } from "..";
 
 export const resource: Messages["resource"] = {
   list: {
+    diagnose: "诊断",
     nsUnlistable: "无法列出 namespace（{error}）；请输入一个或多个，用逗号分隔，留空表示全部",
     nsPlaceholder: "namespace",
     labelPlaceholder: "label selector，例如 app=web",

@@ -268,3 +268,19 @@ func Query(ctx context.Context, kc kubernetes.Interface, t Target, r Request) (R
 	sort.Slice(res.Series, func(i, j int) bool { return res.Series[i].Name < res.Series[j].Name })
 	return res, nil
 }
+
+// MemoryPeak returns the highest working set of a container over the last 7
+// days; false when Prometheus has none.
+func MemoryPeak(ctx context.Context, kc kubernetes.Interface, t Target, ns, pod, container string) (float64, bool) {
+	for _, v := range []string{ns, pod, container} {
+		if !labelValue.MatchString(v) {
+			return 0, false
+		}
+	}
+	q := fmt.Sprintf(`max(max_over_time(container_memory_working_set_bytes{namespace=%q,pod=%q,container=%q}[7d]))`, ns, pod, container)
+	s, err := Instant(ctx, kc, t, q)
+	if err != nil || len(s) == 0 {
+		return 0, false
+	}
+	return s[0].Value, true
+}

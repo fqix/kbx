@@ -50,6 +50,7 @@ export type {
     ContainerEntry,
     ContainerInfo,
     DebugRequest,
+    Diagnosis,
     DrainRequest,
     EventView,
     ExecRequest,

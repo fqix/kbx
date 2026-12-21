@@ -7,6 +7,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   BugIcon,
+  StethoscopeIcon,
   ChevronDownIcon,
   CopyIcon,
   FileCode2Icon,
@@ -39,7 +40,8 @@ import { Input } from "@/components/ui/input";
 import { Tip } from "@/components/ui/tooltip";
 import { useTerminals } from "@/components/layout/TerminalPanel";
 import { useT } from "@/i18n";
-import { ObjectDrawer, hasLogs, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
+import { ObjectDrawer, canDiagnose, hasLogs, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
+import { DiagnoseDialog } from "@/pages/object/DiagnoseDialog";
 import { cn } from "@/utils";
 import { cellTone, formatBytes, formatCores, targetKey, TONE_TEXT, type DrawerTab, type ObjectTarget } from "@/utils/k8s";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
@@ -100,6 +102,7 @@ export function ResourceListPage(props: {
   const [batchDelete, setBatchDelete] = useState(false);
   const [transfer, setTransfer] = useState<{ namespace: string; pod: string } | null>(null);
   const [debug, setDebug] = useState<{ namespace: string; pod: string } | null>(null);
+  const [diagnose, setDiagnose] = useState<{ namespace: string; name: string } | null>(null);
   const [usage, setUsage] = useState<UsageList | null>(null);
   const [gpus, setGPUs] = useState<Map<string, GPUNode>>(new Map()); // of the nodes that have any
   const request = useRef(0); // ignores responses of superseded requests
@@ -422,6 +425,11 @@ export function ResourceListPage(props: {
                         <ContextMenuItem onSelect={() => setDrawer([target(r)])}>
                           <InfoIcon /> {t("resource.list.details")}
                         </ContextMenuItem>
+                        {canDiagnose(kind, resource) && (
+                          <ContextMenuItem onSelect={() => setDiagnose({ namespace: r.namespace, name: r.name })}>
+                            <StethoscopeIcon /> {t("resource.list.diagnose")}
+                          </ContextMenuItem>
+                        )}
                         {hasLogs(kind, resource) && (
                           <ContextMenuItem onSelect={() => setDrawer([target(r, "logs")])}>
                             <ScrollTextIcon /> {t("resource.list.logs")}
@@ -497,6 +505,7 @@ export function ResourceListPage(props: {
         />
       )}
       {debug && <DebugDialog conn={conn} {...debug} onClose={() => setDebug(null)} />}
+      {diagnose && <DiagnoseDialog conn={conn} objRef={{ conn_id: conn.id, resource, ...diagnose }} kind={kind} onClose={() => setDiagnose(null)} />}
       {transfer && <TransferDialog conn={conn} namespace={transfer.namespace} pod={transfer.pod} onClose={() => setTransfer(null)} />}
       {batchDelete && (
         <BatchDeleteDialog

@@ -17,6 +17,7 @@ import { useLoad } from "@/hooks";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { connLabel, isReadOnly } from "@/utils/connection";
+import { ASK_AI_EVENT, takeAskAI, type AskAI } from "@/utils/askAI";
 
 type Row = { id: string; index: number; item: ChatItem };
 
@@ -56,6 +57,17 @@ export function ChatPanel(props: {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [allowing, setAllowing] = useState<{ conn: ConnectionView; write: boolean } | null>(null); // asks to let the chat read or change it
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
+  // a question handed over from elsewhere (askAI), and the composer text it leaves
+  const [handoff, setHandoff] = useState<AskAI | null>(() => takeAskAI());
+  const [draft, setDraft] = useState<{ text: string; n: number }>();
+  useEffect(() => {
+    const take = () => {
+      const a = takeAskAI();
+      if (a) setHandoff(a);
+    };
+    window.addEventListener(ASK_AI_EVENT, take);
+    return () => window.removeEventListener(ASK_AI_EVENT, take);
+  }, []);
 
   const cfg = settings.data?.settings;
   const allowed = cfg?.allowed_connections ?? [];
@@ -97,7 +109,7 @@ export function ChatPanel(props: {
   useEffect(() => {
     if (!cfg || restored.current) return;
     restored.current = true;
-    if (!cfg.restore_last || chat.items.length) return;
+    if (!cfg.restore_last || chat.items.length || handoff) return; // a handed-over question gets a new chat
     ChatService.History()
       .then((list) => {
         const latest = [...(list ?? [])].sort((a, b) => b.updated.localeCompare(a.updated))[0];
@@ -105,6 +117,21 @@ export function ChatPanel(props: {
       })
       .catch((e) => fail(errorMessage(e)));
   }, [cfg]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the settings are known
+
+  // a handed-over question opens a new chat in plan mode with its text and
+  // attachment in the composer: the user reads it and sends it
+  useEffect(() => {
+    if (!handoff || !cfg) return; // which connections the chat may use is known
+    const a = handoff;
+    setHandoff(null);
+    chats.create();
+    enter();
+    setAttachments([a.attachment]);
+    setDraft((d) => ({ text: a.text, n: (d?.n ?? 0) + 1 }));
+    const conn = props.connections.find((c) => c.id === a.connId);
+    if (conn && (cfg.allowed_connections ?? []).includes(conn.id)) setPinnedId(conn.id);
+    else if (conn) setAllowing({ conn, write: false });
+  }, [handoff, cfg]); // eslint-disable-line react-hooks/exhaustive-deps -- once per question
 
   const send = async (text: string, files: ChatAttachment[], replace?: number) => {
     setNotice(null);
@@ -220,6 +247,7 @@ export function ChatPanel(props: {
                   connections={props.connections}
                   allowed={allowed}
                   attachments={attachments}
+                  draft={draft}
                   templates={templates}
                   skills={skills}
                   onSend={send}

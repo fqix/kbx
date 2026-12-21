@@ -50,6 +50,7 @@ export function ChatComposer(props: {
   onActive: (id: string, model: string, effort: string) => void;
   onError: (text: string) => void;
   onSettings: () => void;
+  draft?: { text: string; n: number }; // text to put in the composer, when n changes
 }) {
   const t = useT();
   const aui = useAui();
@@ -59,6 +60,11 @@ export function ChatComposer(props: {
   useEffect(() => {
     if (props.open) input.current?.focus();
   }, [props.open]);
+  useEffect(() => {
+    if (!props.draft) return;
+    aui.composer.setText(props.draft.text);
+    input.current?.focus();
+  }, [props.draft?.n]); // eslint-disable-line react-hooks/exhaustive-deps -- each new draft once
   const { running, active, attachments } = props;
   const empty = useAuiState((s) => !s.composer.text.trim()) && attachments.length === 0;
   const canSend = !empty && !!active?.ready;

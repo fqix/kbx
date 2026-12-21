@@ -87,6 +87,14 @@ export function DeleteSavedForward(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * Diagnose diagnoses a pod, or a workload and its unhealthy pods. It only
+ * reads, so it works on read-only connections too.
+ */
+export function Diagnose(ref: $models.ObjectRef): $CancellablePromise<$models.Diagnosis> {
+    return $Call.ByID(3765606209, ref);
+}
+
+/**
  * Disconnect closes everything Theseus has open to a connection's cluster: watches,
  * log follows, terminals, port forwards, file transfers (a single file can be
  * resumed later), the local proxy, the AI chat's clients and the SSH tunnel.

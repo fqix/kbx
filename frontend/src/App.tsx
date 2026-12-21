@@ -18,6 +18,7 @@ import { AppToolbar } from "@/components/layout/AppToolbar";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
 import { ForwardsList, useForwards } from "@/components/layout/PortForwards";
+import { ASK_AI_EVENT } from "@/utils/askAI";
 import { PANEL_VIEWS, SidePanel, type PanelView } from "@/components/layout/SidePanel";
 import { TransfersList, useTransfers } from "@/components/layout/Transfers";
 import { TerminalContext, TerminalPanel, type TerminalEntry, type TerminalOpener } from "@/components/layout/TerminalPanel";
@@ -103,6 +104,15 @@ export default function App() {
     setPanelView(v);
     setPanelOpen(true);
   };
+  // a question handed to the AI (askAI) shows the chat, which takes it
+  useEffect(() => {
+    const show = () => {
+      setPanelView("chat");
+      setPanelOpen(true);
+    };
+    window.addEventListener(ASK_AI_EVENT, show);
+    return () => window.removeEventListener(ASK_AI_EVENT, show);
+  }, []);
   const forwards = useForwards();
   const transfers = useTransfers();
   const [settingsRev, setSettingsRev] = useState(0); // counts saved settings

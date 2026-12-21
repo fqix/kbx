@@ -1,6 +1,7 @@
 // English UI strings: resource lists, Apply YAML / Create resource, and batch delete.
 export const resource = {
   list: {
+    diagnose: "Diagnose",
     nsUnlistable: "Namespaces cannot be listed ({error}); type one or more, comma separated, or leave empty for all",
     nsPlaceholder: "namespace",
     labelPlaceholder: "label selector, e.g. app=web",

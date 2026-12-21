@@ -309,6 +309,7 @@ type SavedForward struct {
 | `theseus_helm_releases`（M10） | Helm release 列表；指定 `name` 时给历史版本和安装的对象 | 读的是 Helm 存在 Secret 里的记录，所以连接必须允许读 secrets（含 namespace 限制）；values 和 notes 可能含机密，只在连接开了「显示 Secret 值」时给出 |
 | `theseus_rollout_history` | Deployment / StatefulSet / DaemonSet 的历史版本，同 `kubectl rollout history`：版本号、时间、镜像、变更原因，标出当前版本；给 `revision` 时返回该版本的 Pod 模板，再给 `compare_to` 时返回两个版本之间的 diff | `resource`（默认 deployments） `name` `revision` `compare_to`；同时按工作负载和存历史的资源（replicasets 或 controllerrevisions）校验权限 |
 | `theseus_gpus` | GPU 页的内容：按资源和节点的申请量 / 可分配量（含 DRA 驱动发布、ResourceClaim 分到的 GPU）、占用 GPU 的 Pod、等待 GPU 的 Pod 及调度器原因；Prometheus 里有 DCGM exporter 指标时附上每张卡的利用率、显存、温度、功耗和每个 Pod 的用量 | 无参数；要列所有 namespace 的 Pod，所以按 nodes 和全部 namespace 的 pods 校验权限，限定了 namespace 的连接会被拒绝 |
+| `theseus_diagnose` | Pod 或工作负载为什么不健康：读状态、事件、上次运行的日志、PVC 和节点，给出可能原因、依据和下一步（见 §10 一键诊断） | `resource`（默认 pods，也可以是 deployments、statefulsets、daemonsets、replicasets、jobs） `name`；按对象本身、pods、pods/log 和 events 校验权限；只读 |
 | `theseus_metrics`（M10） | Prometheus 里 Pod、namespace、节点或整个集群的 CPU、内存、网络历史，有 DCGM exporter 指标时还有 GPU 利用率和显存（namespace 没有，见 §10 GPU），每项给最新值和区间内最小、平均、最大 | `kind` `namespace` `name` `minutes`（默认 60，上限 7 天）；Prometheus 按连接设置或自动查找；Pod / namespace 按 pods 资源、节点 / 集群按 nodes 资源校验权限 |
 
 ### 8.2.1 写工具（M6）
@@ -435,6 +436,11 @@ namespace / 资源类型命中限制 ──▶ DENIED
   - 画法：React Flow 画图、dagre 分层布局（列间距留给边上的路径、端口、权重标签），颜色取自主题变量（`global.css` 里覆盖 `--xy-*`），不跟系统的亮暗走；隐藏了 React Flow 角落的链接，以免在 WebView 里点开它。
   - 视图：抽屉较窄，整张图放进去字会小到看不清，所以缩放到 0.6 以下时改为以当前对象和它直接相连的对象为中心，其余拖动查看；抽屉宽度变化时重新适配，用户拖动或缩放过就不再自动适配。右上角「放大查看」在接近整窗大小的浮窗里显示同一张图，总是适配整张图；在浮窗里点对象会关掉浮窗并在抽屉里打开它，Esc 只关浮窗。（2026-12-21 在 kind 上走查：Gateway、Ingress、Deployment，亮色和暗色主题）
   - 没有做：经 ListenerSet 挂到 Gateway 的 Route、Gateway Listener 的证书 Secret、ReferenceGrant 的检查（跨 namespace 的后端照样画出来）、MCP 工具。
+- 一键诊断（`internal/kube/diagnose.go`，GUI 的 `BrowseService.Diagnose` 和 MCP 的 `theseus_diagnose` 共用；前端 `pages/object/DiagnoseDialog.tsx`）：Pod 和工作负载（Deployment、StatefulSet、DaemonSet、ReplicaSet、Job）的抽屉上有「诊断」按钮，列表右键菜单也有。读状态、事件、上次运行的日志（最后 50 行，挑出像报错的行，最多 12 行）、PVC 和所在节点，按常见原因给出判断，每条附依据和下一步建议；只读，所以生产连接和 ssh-kubectl 连接也能用，建议只是文字，不替用户执行。
+  - 覆盖：调度不上（按调度器消息拆出资源不足、污点、亲和性、PVC 未绑定、卷的可用区，GPU 不足时附上各资源的空闲数；Volcano 等 gang 调度看事件）；镜像拉取（镜像不存在、仓库认证并检查 imagePullSecret 是否存在、证书、网络、限流、名字非法、Never 策略；Docker Hub 对不存在和私有仓库给同一条消息，归为不存在并在建议里提到私有）；配置引用（ConfigMap、Secret 或其中的 key 不存在）；容器启动失败、卷挂载失败；崩溃（OOMKilled 附 limit 和 Prometheus 里 7 天的内存峰值，存活探针杀掉、127/126 命令找不到、139 段错误、137 被杀、其他退出码看日志）；就绪探针失败；init 容器运行超过 5 分钟；卡在 Terminating（finalizer）；被驱逐；节点未就绪或有压力。工作负载先看自己的条件（发布卡住、配额不够建不出 Pod、准入拒绝、Job 失败），再诊断最多 3 个不健康的 Pod（最新的优先）。
+  - 文案：后端每条判断带 `code` 和参数，界面按 code 取中英文案，没有的用后端的英文；MCP 和交给 AI 的报告用英文。
+  - 交给 AI：诊断框里「交给 AI 分析」会打开右侧对话、新开一个计划模式的对话，诊断报告作为 Markdown 附件、说明文字放进输入框，由用户点发送；对话还不能用这个连接时先弹出允许的提示。前端用 `utils/askAI.ts` 交接，对话面板还没挂载时等它挂载后取走。
+  - 没有做：Service 没有 endpoints、PVC 一直不绑定等非 Pod 对象的诊断；网络连通性检查（要在 Pod 里执行命令）；CronJob 的诊断。
 - 版本历史与回滚（`internal/kube/rollout.go`，`BrowseService.RolloutHistory` / `RolloutDiff` / `Rollback`）：Deployment、StatefulSet、DaemonSet 抽屉的 History 标签，列出历史版本（版本号、创建时间、镜像、变更原因，Deployment 还有各版本的 Pod 数），可以查看某个版本的 Pod 模板、对比任意两个版本，回滚到某个版本。
   - 数据：Deployment 的历史是它控制的 ReplicaSet（版本号在注解 `deployment.kubernetes.io/revision`），StatefulSet 和 DaemonSet 的是 ControllerRevision；都按 selector 列出再用 ownerReference 过滤，版本号最大的是当前版本。全部经 `kubernetes.Interface` 读写，所以 ssh-kubectl 连接也能看历史。
   - 回滚：照搬 `kubectl rollout undo`（kubectl v0.36 的 `polymorphichelpers/rollback.go`）。Deployment 用 JSON patch 替换 `spec.template`（去掉 ReplicaSet 的 `pod-template-hash` 标签）和注解（Deployment 自己的版本号、last-applied 等保留，其余取 ReplicaSet 的）；StatefulSet、DaemonSet 直接发 ControllerRevision 里存的 strategic merge patch。只改 Pod 模板，不改副本数。暂停的 Deployment 拒绝；目标版本和当前模板相同时什么都不发，返回 `unchanged`。控制器随后把回滚到的版本重新编号为最新版本，和 kubectl 一样。

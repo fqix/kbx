@@ -3,7 +3,7 @@
 // scale, restart, port forward, file transfer, a shell in the terminal panel and delete where they apply. Links to other objects push them
 // on a stack, so Back returns to the previous one.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { BugIcon, ChevronDownIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
+import { BugIcon, StethoscopeIcon, ChevronDownIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
 import { AppService, BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef, type WorkloadLogStatus } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
 import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
@@ -28,6 +28,7 @@ import { groupOfResource, targetKey, type ObjectTarget } from "@/utils/k8s";
 import { ObjectDetails } from "./details";
 import { RolloutView } from "./RolloutView";
 import { TopologyView } from "./TopologyView";
+import { DiagnoseDialog } from "./DiagnoseDialog";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
 
 export const SCALABLE = ["Deployment", "StatefulSet", "ReplicaSet", "ReplicationController"];
@@ -36,6 +37,8 @@ export const RESTARTABLE = ["Deployment", "StatefulSet", "DaemonSet"];
 const LOG_WORKLOADS: Record<string, string> = { Deployment: "apps", StatefulSet: "apps", DaemonSet: "apps", ReplicaSet: "apps", ReplicationController: "", Job: "batch" };
 /** Whether an object has logs. The group matters: Volcano has a Job of its own. */
 export const hasLogs = (kind: string, resource: string) => kind === "Pod" || LOG_WORKLOADS[kind] === groupOfResource(resource);
+/** Pods and the workloads the backend diagnoses (kube.DiagnoseKinds). */
+export const canDiagnose = (kind: string, resource: string) => hasLogs(kind, resource) && kind !== "ReplicationController";
 
 const WIDTH_KEY = "theseus.drawer.width";
 const MIN_WIDTH = 420;
@@ -227,6 +230,7 @@ function DrawerBody(props: {
   const [forwarding, setForwarding] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [debugging, setDebugging] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(false);
   const terminals = useTerminals();
   const forwardable = target.kind === "Pod" || target.kind === "Service";
   const [action, setAction] = useState<ObjectAction | null>(null);
@@ -293,6 +297,11 @@ function DrawerBody(props: {
                 </Button>
               </span>
             </Tip>
+          )}
+          {canDiagnose(target.kind, target.resource) && (
+            <Button variant="ghost" size="xs" onClick={() => setDiagnosing(true)}>
+              <StethoscopeIcon /> {t("object.diagnose.button")}
+            </Button>
           )}
           {isCronJob && actionButton("trigger", t("object.actions.runNow"), PlayIcon)}
           {isCronJob && toggled !== null && (toggled ? actionButton("resume", t("object.actions.resume"), PlayIcon) : actionButton("suspend", t("object.actions.suspend"), PauseIcon))}
@@ -393,6 +402,7 @@ function DrawerBody(props: {
           onClose={() => setForwarding(false)}
         />
       )}
+      {diagnosing && <DiagnoseDialog conn={props.conn} objRef={ref} kind={target.kind} onClose={() => setDiagnosing(false)} />}
       {debugging && <DebugDialog conn={props.conn} namespace={target.namespace} pod={target.name} onClose={() => setDebugging(false)} />}
       {transferring && <TransferDialog conn={props.conn} namespace={target.namespace} pod={target.name} onClose={() => setTransferring(false)} />}
       {pluginRun && <PluginActionDialog action={pluginRun} objRef={ref} kind={target.kind} onClose={() => setPluginRun(null)} onDone={() => setVersion((v) => v + 1)} />}
