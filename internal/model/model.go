@@ -55,6 +55,10 @@ type SyncSource struct {
 	Path    string `json:"path"`
 	Context string `json:"context"`
 	Hash    string `json:"hash"` // of the context's settings, to notice changes
+	// the context's namespace at the last sync: the connection's default
+	// namespace follows the file's only when this changes, so one the user
+	// chose stays. Nil for connections synced before it was recorded.
+	Namespace *string `json:"namespace,omitempty"`
 }
 
 // SavedForward is a port forward the user keeps, to start again later.

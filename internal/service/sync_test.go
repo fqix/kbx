@@ -225,3 +225,86 @@ func TestSyncKeepsHostKubeconfig(t *testing.T) {
 		t.Errorf("%d secrets stored", n)
 	}
 }
+
+// A context's namespace becomes its connection's default namespace when it
+// changes in the file, and only then: a namespace the user chose stays.
+func TestSyncNamespace(t *testing.T) {
+	core, _ := newCore(t, nil)
+	app := NewAppService(core)
+	file := filepath.Join(t.TempDir(), "config")
+	write := func(ns, token string) {
+		s := strings.ReplaceAll(syncKubeconfig, "%TOKEN%", token)
+		s = strings.Replace(s, "{cluster: a, user: u}", "{cluster: a, user: u, namespace: "+ns+"}", 1)
+		if err := os.WriteFile(file, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	namespace := func() (string, string) {
+		cfg, _ := core.load()
+		for _, c := range cfg.Connections {
+			if c.Synced != nil && c.Synced.Context == "ctx-a" {
+				if c.Synced.Namespace == nil {
+					return c.DefaultNamespace, "<not recorded>"
+				}
+				return c.DefaultNamespace, *c.Synced.Namespace
+			}
+		}
+		t.Fatal("no connection for ctx-a")
+		return "", ""
+	}
+	setNamespace := func(ns string, record bool) {
+		if err := core.update(func(cfg *store.Config) error {
+			for i, c := range cfg.Connections {
+				if c.Synced != nil && c.Synced.Context == "ctx-a" {
+					cfg.Connections[i].DefaultNamespace = ns
+					if record {
+						cfg.Connections[i].Synced.Namespace = nil
+					}
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("shop", "t1")
+	if err := app.SaveSettings(model.AppSettings{KubeconfigSync: []string{file}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncKubeconfigs(); err != nil {
+		t.Fatal(err)
+	}
+	if ns, from := namespace(); ns != "shop" || from != "shop" {
+		t.Fatalf("added: namespace %q, from the file %q", ns, from)
+	}
+
+	// the file's namespace changes: the connection follows it
+	write("cart", "t1")
+	if res, err := app.SyncKubeconfigs(); err != nil || len(res.Updated) != 1 {
+		t.Fatalf("namespace changed: %+v %v", res, err)
+	}
+	if ns, from := namespace(); ns != "cart" || from != "cart" {
+		t.Fatalf("namespace changed: namespace %q, from the file %q", ns, from)
+	}
+
+	// the user picks another one; a new token leaves it
+	setNamespace("mine", false)
+	write("cart", "t2")
+	if res, err := app.SyncKubeconfigs(); err != nil || !slices.Contains(res.Updated, "ctx-a") {
+		t.Fatalf("token changed: %+v %v", res, err)
+	}
+	if ns, _ := namespace(); ns != "mine" {
+		t.Fatalf("token changed: the user's namespace became %q", ns)
+	}
+
+	// a connection synced before the file's namespace was recorded keeps its
+	// namespace when something else changes, and records the file's
+	setNamespace("mine", true)
+	write("cart", "t3")
+	if _, err := app.SyncKubeconfigs(); err != nil {
+		t.Fatal(err)
+	}
+	if ns, from := namespace(); ns != "mine" || from != "cart" {
+		t.Fatalf("older record: namespace %q, from the file %q", ns, from)
+	}
+}

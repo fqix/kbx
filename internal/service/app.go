@@ -226,6 +226,12 @@ func (s *AppService) SyncKubeconfigs() (SyncResult, error) {
 			}
 			seen[src] = true
 			conn.Synced.Context = src.context // its number may have changed
+			if ns := cand.Connection.DefaultNamespace; conn.Synced.Namespace == nil || *conn.Synced.Namespace != ns {
+				if conn.Synced.Namespace != nil {
+					conn.DefaultNamespace = ns // changed in the file
+				}
+				conn.Synced.Namespace = &ns
+			}
 			hash := candidateHash(cand)
 			if conn.Mode == model.ModeSSHKubectl && conn.Cluster == nil {
 				conn.Synced.Hash = hash // uses the kubeconfig on the SSH host; a cluster here would send these credentials there
@@ -257,7 +263,8 @@ func (s *AppService) SyncKubeconfigs() (SyncResult, error) {
 				return err
 			}
 			conn.Name = uniqueName(cfg, conn.Name)
-			conn.Synced = &model.SyncSource{Path: src.path, Context: src.context, Hash: candidateHash(cand)}
+			ns := cand.Connection.DefaultNamespace
+			conn.Synced = &model.SyncSource{Path: src.path, Context: src.context, Hash: candidateHash(cand), Namespace: &ns}
 			cfg.Connections = append(cfg.Connections, conn)
 			res.Added = append(res.Added, conn.Name)
 		}

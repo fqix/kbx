@@ -376,4 +376,11 @@ export interface SyncSource {
      * of the context's settings, to notice changes
      */
     "hash": string;
+
+    /**
+     * the context's namespace at the last sync: the connection's default
+     * namespace follows the file's only when this changes, so one the user
+     * chose stays. Nil for connections synced before it was recorded.
+     */
+    "namespace"?: string | null;
 }
