@@ -44,8 +44,10 @@ type RelatedGroup struct {
 // Related lists the objects related to one: the pods (and ReplicaSets or Jobs)
 // of a workload, the pods behind a Service, selected by a
 // PodDisruptionBudget or NetworkPolicy, on a Node or using a
-// PersistentVolumeClaim, and the objects linked by Gateway API references
-// (see gatewayRelated). Kinds without related objects return none.
+// PersistentVolumeClaim, ResourceClaim or ResourceClaimTemplate, the
+// ResourceSlices of a Node and the ResourceClaims of a Pod, and the objects
+// linked by Gateway API references (see gatewayRelated). Kinds without
+// related objects return none.
 func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGroup, error) {
 	cl, r, ri, err := s.object(ctx, ref)
 	if err != nil {
@@ -89,6 +91,35 @@ func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGr
 		}
 	case "Node":
 		q.add(ctx, "Pods", "pods", "", "", fields.OneTermEqualSelector("spec.nodeName", obj.GetName()).String(), nil)
+		if _, err := kube.Resolve(cl, resourceSlices); err == nil { // a cluster with DRA
+			q.add(ctx, "Resource Slices", resourceSlices, "", "", fields.OneTermEqualSelector("spec.nodeName", obj.GetName()).String(), nil)
+			// most nodes have no devices of DRA drivers: an empty group would only be noise
+			if n := len(q.groups); q.err == nil && q.groups[n-1].Resource == resourceSlices && len(q.groups[n-1].Table.Rows) == 0 {
+				q.groups = q.groups[:n-1]
+			}
+		}
+	case "Pod":
+		var p corev1.Pod
+		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(obj.Object, &p); err != nil {
+			return nil, fmt.Errorf("read pod: %w", err)
+		}
+		if names := podResourceClaims(p); len(names) > 0 {
+			q.add(ctx, "Resource Claims", "resourceclaims.resource.k8s.io", ns, "", "", func(m metav1.ObjectMeta) bool { return names[m.Name] })
+		}
+	case "ResourceClaim.resource.k8s.io", "ResourceClaimTemplate.resource.k8s.io":
+		pods, err := cl.Kube.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{})
+		if err != nil {
+			return nil, fmt.Errorf("list pods: %w", err)
+		}
+		names := map[string]bool{}
+		for _, p := range pods.Items {
+			if r.GVK.Kind == "ResourceClaim" && podResourceClaims(p)[obj.GetName()] || r.GVK.Kind == "ResourceClaimTemplate" && usesClaimTemplate(p, obj.GetName()) {
+				names[p.Name] = true
+			}
+		}
+		if len(names) > 0 {
+			q.add(ctx, "Pods", "pods", ns, "", "", func(m metav1.ObjectMeta) bool { return names[m.Name] })
+		}
 	case "PersistentVolumeClaim":
 		names, err := podsUsingClaim(ctx, cl, ns, obj.GetName())
 		if err != nil {
@@ -101,6 +132,35 @@ func (s *BrowseService) Related(ctx context.Context, ref ObjectRef) ([]RelatedGr
 		q.gatewayRelated(ctx, obj)
 	}
 	return q.groups, q.err
+}
+
+const resourceSlices = "resourceslices.resource.k8s.io"
+
+// podResourceClaims returns the names of the ResourceClaims a pod uses: named
+// in its spec, or made for it from a template.
+func podResourceClaims(p corev1.Pod) map[string]bool {
+	names := map[string]bool{}
+	for _, c := range p.Spec.ResourceClaims {
+		if c.ResourceClaimName != nil {
+			names[*c.ResourceClaimName] = true
+		}
+	}
+	for _, s := range p.Status.ResourceClaimStatuses {
+		if s.ResourceClaimName != nil {
+			names[*s.ResourceClaimName] = true
+		}
+	}
+	return names
+}
+
+// usesClaimTemplate reports whether a pod has claims made from a template.
+func usesClaimTemplate(p corev1.Pod, template string) bool {
+	for _, c := range p.Spec.ResourceClaims {
+		if c.ResourceClaimTemplateName != nil && *c.ResourceClaimTemplateName == template {
+			return true
+		}
+	}
+	return false
 }
 
 // workloadPods tells which pods belong to a workload: those that match the

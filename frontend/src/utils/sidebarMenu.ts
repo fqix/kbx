@@ -4,6 +4,7 @@
 import {
   ActivityIcon,
   BoxesIcon,
+  CpuIcon,
   DatabaseIcon,
   Grid2x2Icon,
   LayoutDashboardIcon,
@@ -86,6 +87,18 @@ export const SIDEBAR_MENU: MenuTop[] = [
     label: "Storage",
     icon: DatabaseIcon,
     items: [t("persistentvolumeclaims", "Persistent Volume Claims"), t("persistentvolumes", "Persistent Volumes"), t("storageclasses.storage.k8s.io", "Storage Classes")],
+  },
+  {
+    // dynamic resource allocation (resource.k8s.io), hidden on clusters without it
+    label: "Dynamic Resources",
+    icon: CpuIcon,
+    items: [
+      t("resourceclaims.resource.k8s.io", "Resource Claims"),
+      t("resourceclaimtemplates.resource.k8s.io", "Resource Claim Templates"),
+      t("deviceclasses.resource.k8s.io", "Device Classes"),
+      t("resourceslices.resource.k8s.io", "Resource Slices"),
+      t("devicetaintrules.resource.k8s.io", "Device Taint Rules"),
+    ],
   },
   { ...t("namespaces", "Namespaces"), icon: Grid2x2Icon },
   { ...t("events", "Events"), icon: ActivityIcon },

@@ -55,6 +55,7 @@ const MENU_LABELS: Record<string, MessageKey> = {
   Config: "shell.menu.config",
   Network: "shell.menu.network",
   Storage: "shell.menu.storage",
+  "Dynamic Resources": "shell.menu.dynamicResources",
   Charts: "shell.menu.charts",
   Releases: "shell.menu.releases",
   "Access Control": "shell.menu.accessControl",

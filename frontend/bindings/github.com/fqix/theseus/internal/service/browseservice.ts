@@ -349,7 +349,10 @@ export function PortForwards(): $CancellablePromise<$models.PortForwardView[] | 
  * Related lists the objects related to one: the pods (and ReplicaSets or Jobs)
  * of a workload, the pods behind a Service, selected by a
  * PodDisruptionBudget or NetworkPolicy, on a Node or using a
- * PersistentVolumeClaim. Kinds without related objects return none.
+ * PersistentVolumeClaim, ResourceClaim or ResourceClaimTemplate, the
+ * ResourceSlices of a Node and the ResourceClaims of a Pod, and the objects
+ * linked by Gateway API references (see gatewayRelated). Kinds without
+ * related objects return none.
  */
 export function Related(ref: $models.ObjectRef): $CancellablePromise<$models.RelatedGroup[] | null> {
     return $Call.ByID(2077950388, ref);

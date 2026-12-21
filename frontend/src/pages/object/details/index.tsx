@@ -11,6 +11,7 @@ import { cellTone, TONE_TEXT, timeWithAge, type ObjectTarget } from "@/utils/k8s
 import { BindingDetails, RoleDetails, ServiceAccountDetails } from "./access";
 import { ConfigMapDetails, HPADetails, LimitRangeDetails, PDBDetails, PriorityClassDetails, ResourceQuotaDetails, SecretDetails } from "./config";
 import { CRDDetails, NamespaceDetails, NodeDetails, PVCDetails, PVDetails, StorageClassDetails } from "./cluster";
+import { DeviceClassDetails, ResourceClaimDetails, ResourceClaimTemplateDetails, ResourceSliceDetails } from "./dra";
 import { EndpointSliceDetails, EndpointsDetails, IngressClassDetails, IngressDetails, NetworkPolicyDetails, ServiceDetails } from "./network";
 import { MetricsCharts } from "./MetricsCharts";
 import { Annotations, Conditions, KeyValues, list, Mono, RefLink, Rows, Section, ValueTree, type DetailProps, type K8sObject, type OpenFn } from "./parts";
@@ -51,6 +52,10 @@ const DETAILS: Record<string, ComponentType<DetailProps>> = {
   "rbac.authorization.k8s.io/ClusterRoleBinding": BindingDetails,
   "storage.k8s.io/StorageClass": StorageClassDetails,
   "apiextensions.k8s.io/CustomResourceDefinition": CRDDetails,
+  "resource.k8s.io/ResourceClaim": ResourceClaimDetails,
+  "resource.k8s.io/ResourceClaimTemplate": ResourceClaimTemplateDetails,
+  "resource.k8s.io/DeviceClass": DeviceClassDetails,
+  "resource.k8s.io/ResourceSlice": ResourceSliceDetails,
 };
 
 function detailsFor(obj: K8sObject): ComponentType<DetailProps> | undefined {

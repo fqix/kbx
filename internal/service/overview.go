@@ -10,6 +10,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
@@ -108,6 +109,7 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 	var mu sync.Mutex
 	var nodes []corev1.Node // for the GPUs, with pods
 	var pods []corev1.Pod
+	var dra *kube.DRA
 	podsListed := false
 	fail := func(what string, err error) {
 		mu.Lock()
@@ -174,6 +176,22 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 		mu.Unlock()
 	})
 	run(func() {
+		d, more, err := kube.ListDRA(ctx, kc, namespace, maxOverviewItems)
+		if apierrors.IsForbidden(err) { // many may not read DRA: the GPUs of device plugins are still right
+			return
+		}
+		if err != nil {
+			fail("dynamic resource allocation", err)
+			return
+		}
+		if more {
+			truncated()
+		}
+		mu.Lock()
+		dra = d
+		mu.Unlock()
+	})
+	run(func() {
 		ws, err := warnings(ctx, kc, namespace)
 		if err != nil {
 			fail("events", err)
@@ -187,7 +205,7 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 	ov.Workloads = stats
 	ov.GPUs = []GPUTotal{}
 	if podsListed { // or everything would look free
-		ov.GPUs = kube.BuildGPUView(nodes, pods).Resources
+		ov.GPUs = kube.BuildGPUView(nodes, pods, dra).Resources
 	}
 	sort.Strings(ov.Errors)
 	return ov, nil

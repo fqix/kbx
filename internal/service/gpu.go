@@ -22,7 +22,7 @@ func (s *BrowseService) GPUs(ctx context.Context, connID string) (GPUView, error
 	if err != nil {
 		return GPUView{}, err
 	}
-	return kube.GPUs(ctx, cl.Kube, maxOverviewItems)
+	return kube.GPUs(ctx, cl.Kube, maxOverviewItems, true)
 }
 
 // NodeGPUs returns the nodes with GPUs, for the list of nodes. Without any it

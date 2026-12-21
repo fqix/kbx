@@ -56,6 +56,7 @@ export const shell: Messages["shell"] = {
     config: "配置",
     network: "网络",
     storage: "存储",
+    dynamicResources: "动态资源",
     charts: "Charts",
     releases: "Releases",
     accessControl: "访问控制",

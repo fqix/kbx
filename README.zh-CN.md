@@ -36,7 +36,7 @@
 |---|---|
 | **浏览** | 集群提供的所有资源类型，包括自定义资源；表格实时刷新，支持排序、label 过滤、同时看多个 namespace；没有 list 权限的类型会隐藏 |
 | **查看** | 每种资源都有专属的详情抽屉，以及关联对象、YAML、事件和日志（一个 Pod 的全部容器或一个工作负载的全部 Pod，可搜索、保存） |
-| **观测** | 节点健康、requests 和 limits 与容量的对比、工作负载状态；各节点的 GPU，以及占用和等待它们的 Pod，有 NVIDIA DCGM exporter 时还有利用率和显存；实时用量来自 metrics-server，曲线来自集群里已有的 Prometheus，自动发现 |
+| **观测** | 节点健康、requests 和 limits 与容量的对比、工作负载状态；各节点的 GPU（设备插件和 DRA 驱动提供的），以及占用和等待它们的 Pod，有 NVIDIA DCGM exporter 时还有利用率和显存；实时用量来自 metrics-server，曲线来自集群里已有的 Prometheus，自动发现 |
 | **修改** | 编辑 YAML 前先看 diff，apply YAML 或模板，扩缩容、重启、回滚到历史版本、批量删除，cordon 和 drain 节点，立即运行或暂停 CronJob |
 | **文件** | 在本机和容器之间上传、下载文件和文件夹，有进度和校验和，单个文件可以断点续传 |
 | **终端** | 容器 Shell（镜像里没有 shell 时，可以往运行中的 Pod 加一个调试容器）、节点上的 root Shell、端口转发（可以保存为常用，随连接自动启动），以及一个本地终端：其中的 `kubectl` 和 `helm` 已经能访问集群，磁盘上不落凭据 |

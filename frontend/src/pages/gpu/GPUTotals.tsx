@@ -16,6 +16,17 @@ export function SharedBadge() {
   );
 }
 
+export function DRABadge() {
+  const t = useT();
+  return (
+    <Tip label={t("gpu.draTip")}>
+      <span>
+        <Badge variant="outline">{t("gpu.dra")}</Badge>
+      </span>
+    </Tip>
+  );
+}
+
 export function GPUTotals({ totals }: { totals: GPUTotal[] }) {
   const t = useT();
   return (
@@ -28,6 +39,7 @@ export function GPUTotals({ totals }: { totals: GPUTotal[] }) {
               <span className="min-w-0 truncate font-mono text-xs" title={r.name}>
                 {r.name}
               </span>
+              {r.dra && <DRABadge />}
               {r.shared && <SharedBadge />}
               <span className="ml-auto whitespace-nowrap tabular-nums">
                 {r.allocatable > 0 || r.requested === 0 ? t("gpu.totals", { requested: r.requested, allocatable: r.allocatable }) : t("gpu.requestedOnly", { requested: r.requested })}

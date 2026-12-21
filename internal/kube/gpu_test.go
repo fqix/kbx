@@ -83,13 +83,13 @@ func TestGPUView(t *testing.T) {
 		{migSingle, "A100-MIG-1g.5gb", []GPUNodeResource{{Name: gpu, Allocatable: 112, Shared: true}}},
 		{npu, "", []GPUNodeResource{{Name: "huawei.com/Ascend910B4", Allocatable: 80, Shared: true}}},
 	} {
-		v := BuildGPUView([]corev1.Node{c.node}, nil)
+		v := BuildGPUView([]corev1.Node{c.node}, nil, nil)
 		if len(v.Nodes) != 1 || v.Nodes[0].Model != c.model || !reflect.DeepEqual(v.Nodes[0].Resources, c.want) {
 			t.Errorf("%s: %+v", c.node.Name, v.Nodes)
 		}
 	}
 	memoryOnly := gpuTestNode("volcano", map[string]string{"volcano.sh/gpu-number": "8", "volcano.sh/gpu-memory": "1000"}, nil)
-	if v := BuildGPUView([]corev1.Node{gpuTestNode("cpu", nil, nil), memoryOnly}, nil); len(v.Nodes) != 0 || len(v.Resources) != 0 {
+	if v := BuildGPUView([]corev1.Node{gpuTestNode("cpu", nil, nil), memoryOnly}, nil, nil); len(v.Nodes) != 0 || len(v.Resources) != 0 {
 		t.Errorf("nodes without a count of GPUs: %+v", v)
 	}
 }
@@ -116,7 +116,7 @@ func TestGPUViewPods(t *testing.T) {
 		gpuTestPod("web", "cpu", nil),
 		gpuTestPod("lost", "cpu", map[string]string{"amd.com/gpu": "1"}), // the plugin of its node is gone
 	}
-	v := BuildGPUView(nodes, pods)
+	v := BuildGPUView(nodes, pods, nil)
 	if want := []GPUTotal{
 		{Name: "amd.com/gpu", Requested: 1},
 		{Name: gpu, Allocatable: 16, Requested: 10, Free: 6}, // b is full, and cordoned
@@ -131,7 +131,7 @@ func TestGPUViewPods(t *testing.T) {
 	if want := []string{"a/init", "a/starting", "a/vgpu", "b/train", "cpu/lost"}; !reflect.DeepEqual(names, want) {
 		t.Errorf("pods: %v", names)
 	}
-	if want := []GPUAmount{{gpu, 1}, {"nvidia.com/gpucores", 50}, {"nvidia.com/gpumem", 8192}}; !reflect.DeepEqual(v.Pods[2].Requests, want) {
+	if want := []GPUAmount{{Name: gpu, Value: 1}, {Name: "nvidia.com/gpucores", Value: 50}, {Name: "nvidia.com/gpumem", Value: 8192}}; !reflect.DeepEqual(v.Pods[2].Requests, want) {
 		t.Errorf("a pod's requests: %+v", v.Pods[2].Requests)
 	}
 	if len(v.Waiting) != 2 || v.Waiting[0].Name != "older" || v.Waiting[1].Reason != "Unschedulable" || v.Waiting[1].Message == "" {
@@ -142,11 +142,11 @@ func TestGPUViewPods(t *testing.T) {
 	}
 
 	// free GPUs of a node that takes no pods are not free to use
-	if v := BuildGPUView([]corev1.Node{cordoned}, nil); v.Resources[0].Free != 0 {
+	if v := BuildGPUView([]corev1.Node{cordoned}, nil, nil); v.Resources[0].Free != 0 {
 		t.Errorf("cordoned: %+v", v.Resources)
 	}
 	// one namespace, or nodes that may not be listed
-	if v := BuildGPUView(nil, pods); len(v.Nodes) != 0 || len(v.Pods) != 5 || v.Resources[1] != (GPUTotal{Name: gpu, Requested: 10}) {
+	if v := BuildGPUView(nil, pods, nil); len(v.Nodes) != 0 || len(v.Pods) != 5 || v.Resources[1] != (GPUTotal{Name: gpu, Requested: 10}) {
 		t.Errorf("without nodes: %+v", v)
 	}
 }
@@ -159,7 +159,7 @@ func TestGPUViewUnhealthy(t *testing.T) {
 	// with MIG's mixed strategy a node may report no whole GPUs at all
 	none := gpuTestNode("none", map[string]string{gpu: "0"}, nil)
 	none.Status.Capacity = amounts(map[string]string{gpu: "0"})
-	v := BuildGPUView([]corev1.Node{n, none}, nil)
+	v := BuildGPUView([]corev1.Node{n, none}, nil, nil)
 	want := []GPUNodeResource{{Name: gpu, Unhealthy: 8}, {Name: slice, Allocatable: 6, Unhealthy: 1}}
 	if len(v.Nodes) != 1 || !reflect.DeepEqual(v.Nodes[0].Resources, want) {
 		t.Errorf("nodes: %+v", v.Nodes)

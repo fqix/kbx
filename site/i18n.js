@@ -100,7 +100,7 @@
     "feat.files.2": "有进度和校验和，单个文件可以断点续传。",
     "feat.gpu.t": "GPU",
     "feat.gpu.1": "各节点已申请和空闲的 GPU、占用它们的 Pod，以及等待中的 Pod 和调度器给出的原因。",
-    "feat.gpu.2": "支持 NVIDIA（含 MIG）、AMD、Intel 和昇腾，以及用 HAMi、Volcano、时间片或 MPS 共享的卡。",
+    "feat.gpu.2": "支持 NVIDIA（含 MIG）、AMD、Intel 和昇腾，用 HAMi、Volcano、时间片或 MPS 共享的卡，以及通过 DRA 分配的 GPU。",
     "feat.helm.t": "Helm",
     "feat.helm.1": "直接从集群读取 release：values、资源、历史版本和版本间 diff。",
     "feat.helm.2": "升级、回滚、卸载，以及从你的仓库安装 chart，调用本机的 <code>helm</code>。",

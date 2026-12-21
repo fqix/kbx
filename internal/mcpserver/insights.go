@@ -29,7 +29,8 @@ func registerInsightTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 			s.metrics)
 	}
 	if enabled["theseus_gpus"] {
-		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_gpus", Title: "GPUs", Annotations: ro, Description: "Show the cluster's GPUs and other accelerators: by resource and by node, what pods request of what device plugins offer, " +
+		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_gpus", Title: "GPUs", Annotations: ro, Description: "Show the cluster's GPUs and other accelerators: by resource and by node, what pods request of what device plugins offer " +
+			"and what ResourceClaims are allocated of the GPUs DRA drivers publish (resource.k8s.io/v1), " +
 			"the pods that hold GPUs and those waiting for them with the scheduler's reason. When the cluster's Prometheus has NVIDIA DCGM exporter metrics, " +
 			"also the current utilization, memory, temperature and power of each GPU and the usage of each pod. Needs the nodes and the pods of all namespaces."},
 			s.gpus)

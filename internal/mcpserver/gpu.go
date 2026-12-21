@@ -37,9 +37,24 @@ func (s *Server) gpus(ctx context.Context, _ *mcp.CallToolRequest, in gpusInput)
 	if err := c.pol.CheckResource(c.conn, policy.Resource{Resource: "pods", Namespaced: true}, ""); err != nil {
 		return fail(err)
 	}
-	v, err := kube.GPUs(c.ctx, c.cl.Kube, maxGPUObjects)
+	// DRA is read only where the policy lets every kind of it be read
+	var draDenied error
+	for _, r := range []policy.Resource{
+		{Resource: "resourceclaims", Group: "resource.k8s.io", Namespaced: true},
+		{Resource: "resourceclaimtemplates", Group: "resource.k8s.io", Namespaced: true},
+		{Resource: "resourceslices", Group: "resource.k8s.io"},
+		{Resource: "deviceclasses", Group: "resource.k8s.io"},
+	} {
+		if err := c.pol.CheckResource(c.conn, r, ""); err != nil && draDenied == nil {
+			draDenied = err
+		}
+	}
+	v, err := kube.GPUs(c.ctx, c.cl.Kube, maxGPUObjects, draDenied == nil)
 	if err != nil {
 		return fail(mapError(err))
+	}
+	if draDenied != nil {
+		v.Errors = append(v.Errors, "dynamic resource allocation (GPUs of ResourceClaims are left out): "+draDenied.Error())
 	}
 	usage := prom.GPUUsage{}
 	if t, err := prom.Find(c.ctx, c.cl.Kube); err != nil {
@@ -65,7 +80,7 @@ func renderGPUs(v kube.GPUView, u prom.GPUUsage) string {
 	b.WriteString("GPUs that pods request, by resource (not utilization; free counts only ready, schedulable nodes):\n")
 	var rows [][]string
 	for _, r := range v.Resources {
-		rows = append(rows, []string{r.Name, itoa(r.Requested), itoa(r.Allocatable), itoa(r.Free), yesNo(r.Shared)})
+		rows = append(rows, []string{draName(r.Name, r.DRA), itoa(r.Requested), itoa(r.Allocatable), itoa(r.Free), yesNo(r.Shared)})
 	}
 	b.WriteString(renderTable([]string{"RESOURCE", "REQUESTED", "ALLOCATABLE", "FREE", "SHARED"}, rows))
 
@@ -81,7 +96,7 @@ func renderGPUs(v kube.GPUView, u prom.GPUUsage) string {
 				state += ",SchedulingDisabled"
 			}
 			for _, r := range n.Resources {
-				name := r.Name
+				name := draName(r.Name, r.DRA)
 				if r.Shared {
 					name += " (shared"
 					if r.Physical > 0 {
@@ -149,9 +164,21 @@ func renderGPUs(v kube.GPUView, u prom.GPUUsage) string {
 func requests(a []kube.GPUAmount) string {
 	parts := make([]string, len(a))
 	for i, r := range a {
-		parts[i] = r.Name + "=" + itoa(r.Value)
+		value := itoa(r.Value)
+		if r.DRA && r.Value == 0 {
+			value = "all"
+		}
+		parts[i] = draName(r.Name, r.DRA) + "=" + value
 	}
 	return strings.Join(parts, ",")
+}
+
+// draName marks the resources of DRA drivers.
+func draName(name string, dra bool) string {
+	if dra {
+		return name + " (DRA)"
+	}
+	return name
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

@@ -15,11 +15,10 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-// GPUView shows the GPUs (and other accelerators) that device plugins offer
-// and the pods that hold or wait for them. Different resources, such as whole
-// GPUs and MIG slices, are never added up. It has only what pods request: live
-// utilization is not in the Kubernetes API, and devices allocated through
-// ResourceClaims (DRA) are not included.
+// GPUView shows the GPUs (and other accelerators) that device plugins and DRA
+// drivers offer and the pods that hold or wait for them. Different resources,
+// such as whole GPUs and MIG slices, are never added up. It has only what pods
+// request or are allocated: live utilization is not in the Kubernetes API.
 type GPUView struct {
 	Resources []GPUTotal `json:"resources"`
 	Nodes     []GPUNode  `json:"nodes"`
@@ -34,8 +33,9 @@ type GPUTotal struct {
 	Name        string `json:"name"` // e.g. nvidia.com/gpu
 	Allocatable int64  `json:"allocatable"`
 	Requested   int64  `json:"requested"`
-	Free        int64  `json:"free"`   // only on nodes that are ready and not cordoned
-	Shared      bool   `json:"shared"` // on some node the number counts shares, not cards
+	Free        int64  `json:"free"`          // only on nodes that are ready and not cordoned
+	Shared      bool   `json:"shared"`        // on some node the number counts shares, not cards
+	DRA         bool   `json:"dra,omitempty"` // devices of a DRA driver
 }
 
 // GPUNode is a node with GPUs.
@@ -55,6 +55,7 @@ type GPUNodeResource struct {
 	Shared      bool   `json:"shared"`    // each card is offered several times (HAMi, time-slicing, MPS)
 	Physical    int64  `json:"physical"`  // the cards behind shared ones; 0 if unknown
 	Unhealthy   int64  `json:"unhealthy"` // not in Allocatable
+	DRA         bool   `json:"dra,omitempty"`
 }
 
 // GPUPod is a pod that requests GPUs.
@@ -72,7 +73,8 @@ type GPUPod struct {
 // GPUAmount is a requested amount of a resource, in the unit of its plugin.
 type GPUAmount struct {
 	Name  string `json:"name"`
-	Value int64  `json:"value"`
+	Value int64  `json:"value"`         // 0 for a claim on all matching devices
+	DRA   bool   `json:"dra,omitempty"` // through a ResourceClaim
 }
 
 const (
@@ -133,17 +135,27 @@ func isGPUPart(name corev1.ResourceName, vendors map[string]bool) bool {
 }
 
 // GPUs returns the GPUs of the cluster and the pods that hold or wait for
-// them, listing up to max nodes and pods.
-func GPUs(ctx context.Context, kc kubernetes.Interface, max int) (GPUView, error) {
+// them, listing up to max nodes, pods and objects of each DRA kind; withDRA
+// false leaves DRA out.
+func GPUs(ctx context.Context, kc kubernetes.Interface, max int, withDRA bool) (GPUView, error) {
 	nodes, moreNodes, nodesErr := ListNodes(ctx, kc, max)
 	pods, morePods, err := ListPods(ctx, kc, "", max)
 	if err != nil {
 		return GPUView{}, fmt.Errorf("list pods: %w", err)
 	}
-	v := BuildGPUView(nodes, pods)
-	v.Truncated = moreNodes || morePods
+	var dra *DRA
+	var moreDRA bool
+	var draErr error
+	if withDRA {
+		dra, moreDRA, draErr = ListDRA(ctx, kc, "", max)
+	}
+	v := BuildGPUView(nodes, pods, dra)
+	v.Truncated = moreNodes || morePods || moreDRA
 	if nodesErr != nil { // the pods are still worth showing
 		v.Errors = append(v.Errors, fmt.Sprintf("nodes: %v", nodesErr))
+	}
+	if draErr != nil {
+		v.Errors = append(v.Errors, fmt.Sprintf("dynamic resource allocation: %v", draErr))
 	}
 	return v, nil
 }
@@ -155,21 +167,26 @@ func NodeGPUs(ctx context.Context, kc kubernetes.Interface, max int) ([]GPUNode,
 	if err != nil {
 		return nil, fmt.Errorf("list nodes: %w", err)
 	}
-	if len(BuildGPUView(nodes, nil).Nodes) == 0 {
+	dra, _, _ := ListDRA(ctx, kc, "", max) // a column of the list: DRA is left out if it cannot be read
+	if len(BuildGPUView(nodes, nil, dra).Nodes) == 0 {
 		return []GPUNode{}, nil
 	}
 	pods, _, err := ListPods(ctx, kc, "", max)
 	if err != nil {
 		return nil, fmt.Errorf("list pods: %w", err)
 	}
-	return BuildGPUView(nodes, pods).Nodes, nil
+	return BuildGPUView(nodes, pods, dra).Nodes, nil
 }
 
-// BuildGPUView works out the view from all nodes and pods. Without nodes (they may
-// not be listed, or the pods are of one namespace) it has only what is
-// requested.
-func BuildGPUView(nodes []corev1.Node, pods []corev1.Pod) GPUView {
+// BuildGPUView works out the view from all nodes and pods, and the DRA
+// objects (nil without any). Without nodes (they may not be listed, or the
+// pods are of one namespace) it has only what is requested.
+func BuildGPUView(nodes []corev1.Node, pods []corev1.Pod, dra *DRA) GPUView {
 	v := GPUView{Resources: []GPUTotal{}, Nodes: []GPUNode{}, Pods: []GPUPod{}, Waiting: []GPUPod{}}
+	x := newDRAIndex(dra)
+	offered := x.offered()
+	// without the slices the devices allocated are unknown: count what pods hold
+	podsCountDRA := len(x.devices) == 0
 	requested := map[string]map[string]int64{} // by node and resource
 	totals := map[string]*GPUTotal{}
 	total := func(name string) *GPUTotal {
@@ -183,7 +200,7 @@ func BuildGPUView(nodes []corev1.Node, pods []corev1.Pod) GPUView {
 		if p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed {
 			continue
 		}
-		req := gpuRequests(p)
+		req := append(gpuRequests(p), x.podRequests(p)...)
 		if len(req) == 0 {
 			continue
 		}
@@ -207,13 +224,25 @@ func BuildGPUView(nodes []corev1.Node, pods []corev1.Pod) GPUView {
 				requested[gp.Node][a.Name] += a.Value
 				total(a.Name).Requested += a.Value
 			}
+			if a.DRA && podsCountDRA {
+				total(a.Name).Requested += a.Value
+				total(a.Name).DRA = true
+			}
+		}
+	}
+	for _, byName := range offered { // a device shared by several claims counts once
+		for name, o := range byName {
+			if o.requested > 0 {
+				total(name).Requested += o.requested
+				total(name).DRA = true
+			}
 		}
 	}
 	slices.SortStableFunc(v.Pods, func(a, b GPUPod) int {
 		return cmp.Or(strings.Compare(a.Node, b.Node), strings.Compare(a.Namespace, b.Namespace), strings.Compare(a.Name, b.Name))
 	})
 	for _, n := range nodes {
-		gn, ok := gpuNode(n, requested[n.Name])
+		gn, ok := gpuNode(n, requested[n.Name], offered[n.Name])
 		if !ok {
 			continue
 		}
@@ -222,10 +251,17 @@ func BuildGPUView(nodes []corev1.Node, pods []corev1.Pod) GPUView {
 			t := total(r.Name)
 			t.Allocatable += r.Allocatable
 			t.Shared = t.Shared || r.Shared
+			t.DRA = t.DRA || r.DRA
 			if gn.Ready && !gn.Unschedulable {
 				t.Free += max(0, r.Allocatable-r.Requested)
 			}
 		}
+	}
+	for name, o := range offered[""] { // devices reached from several nodes
+		t := total(name)
+		t.Allocatable += o.count
+		t.Free += max(0, o.count-o.requested)
+		t.Shared, t.DRA = t.Shared || o.shared, true
 	}
 	slices.SortFunc(v.Nodes, func(a, b GPUNode) int { return strings.Compare(a.Name, b.Name) })
 	for _, t := range totals {
@@ -236,9 +272,9 @@ func BuildGPUView(nodes []corev1.Node, pods []corev1.Pod) GPUView {
 	return v
 }
 
-// gpuNode describes the GPUs of a node; ok is false when it has none and no
-// pod on it holds any.
-func gpuNode(n corev1.Node, requested map[string]int64) (gn GPUNode, ok bool) {
+// gpuNode describes the GPUs of a node, those of device plugins and those of
+// DRA drivers; ok is false when it has none and no pod on it holds any.
+func gpuNode(n corev1.Node, requested map[string]int64, dra map[string]*draOffer) (gn GPUNode, ok bool) {
 	gn = GPUNode{Name: n.Name, Unschedulable: n.Spec.Unschedulable,
 		Model: cmp.Or(strings.TrimSuffix(n.Labels[nvidiaProductLabel], sharedSuffix), n.Labels[amdProductLabel])}
 	for _, c := range n.Status.Conditions {
@@ -272,6 +308,10 @@ func gpuNode(n corev1.Node, requested map[string]int64) (gn GPUNode, ok bool) {
 			r.Physical, _ = strconv.ParseInt(n.Labels[nvidiaCountLabel], 10, 64)
 		}
 		gn.Resources = append(gn.Resources, r)
+	}
+	for name, o := range dra {
+		gn.Resources = append(gn.Resources, GPUNodeResource{Name: name, Allocatable: o.count, Requested: o.requested, Shared: o.shared, DRA: true})
+		gn.Model = cmp.Or(gn.Model, o.model)
 	}
 	slices.SortFunc(gn.Resources, func(a, b GPUNodeResource) int { return strings.Compare(a.Name, b.Name) })
 	return gn, len(gn.Resources) > 0

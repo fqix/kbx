@@ -55,6 +55,7 @@ export const shell = {
     config: "Config",
     network: "Network",
     storage: "Storage",
+    dynamicResources: "Dynamic Resources",
     charts: "Charts",
     releases: "Releases",
     accessControl: "Access Control",

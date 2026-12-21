@@ -22,7 +22,16 @@ export interface Change {
  */
 export interface GPUAmount {
     "name": string;
+
+    /**
+     * 0 for a claim on all matching devices
+     */
     "value": number;
+
+    /**
+     * through a ResourceClaim
+     */
+    "dra"?: boolean;
 }
 
 /**
@@ -62,6 +71,7 @@ export interface GPUNodeResource {
      * not in Allocatable
      */
     "unhealthy": number;
+    "dra"?: boolean;
 }
 
 /**
@@ -110,14 +120,18 @@ export interface GPUTotal {
      * on some node the number counts shares, not cards
      */
     "shared": boolean;
+
+    /**
+     * devices of a DRA driver
+     */
+    "dra"?: boolean;
 }
 
 /**
- * GPUView shows the GPUs (and other accelerators) that device plugins offer
- * and the pods that hold or wait for them. Different resources, such as whole
- * GPUs and MIG slices, are never added up. It has only what pods request: live
- * utilization is not in the Kubernetes API, and devices allocated through
- * ResourceClaims (DRA) are not included.
+ * GPUView shows the GPUs (and other accelerators) that device plugins and DRA
+ * drivers offer and the pods that hold or wait for them. Different resources,
+ * such as whole GPUs and MIG slices, are never added up. It has only what pods
+ * request or are allocated: live utilization is not in the Kubernetes API.
  */
 export interface GPUView {
     "resources": GPUTotal[] | null;

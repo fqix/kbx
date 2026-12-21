@@ -15,7 +15,7 @@ import { Status } from "@/pages/object/details/parts";
 import { Card } from "@/pages/overview/OverviewPage";
 import { cn } from "@/utils";
 import { formatBytes, type ObjectTarget } from "@/utils/k8s";
-import { GPUTotals, SharedBadge } from "./GPUTotals";
+import { DRABadge, GPUTotals, SharedBadge } from "./GPUTotals";
 
 const REFRESH_MS = 30_000;
 
@@ -157,6 +157,7 @@ export function GPUPage({ conn }: { conn: ConnectionView }) {
                           i === 0 && n.model,
                           <span className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-xs break-all">{r.name}</span>
+                            {r.dra && <DRABadge />}
                             {r.shared && <SharedBadge />}
                             {r.unhealthy > 0 && <Badge variant="destructive">{t("gpu.unhealthy", { count: r.unhealthy })}</Badge>}
                             {r.physical > 0 && <span className="text-xs whitespace-nowrap text-muted-foreground">{t("gpu.physical", { count: r.physical })}</span>}
@@ -206,11 +207,15 @@ export function GPUPage({ conn }: { conn: ConnectionView }) {
 
 /** What a pod requests, a line each: the GPUs, and their memory and cores. */
 function Requests({ pod }: { pod: GPUPod }) {
+  const t = useT();
   return (
     <div className="flex flex-col font-mono text-xs">
       {(pod.requests ?? []).map((r) => (
-        <span key={r.name} className="whitespace-nowrap">
-          {r.name} <span className="font-semibold">{r.value}</span>
+        <span key={r.name} className="flex items-center gap-1.5 whitespace-nowrap">
+          <span>
+            {r.name} <span className="font-semibold">{r.dra && r.value === 0 ? t("gpu.all") : r.value}</span>
+          </span>
+          {r.dra && <DRABadge />}
         </span>
       ))}
     </div>
