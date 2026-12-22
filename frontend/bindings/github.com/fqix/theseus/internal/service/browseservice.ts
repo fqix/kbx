@@ -87,7 +87,7 @@ export function DeleteSavedForward(id: string): $CancellablePromise<void> {
 }
 
 /**
- * Diagnose diagnoses a pod, or a workload and its unhealthy pods. It only
+ * Diagnose diagnoses an object and the unhealthy pods behind it. It only
  * reads, so it works on read-only connections too.
  */
 export function Diagnose(ref: $models.ObjectRef): $CancellablePromise<$models.Diagnosis> {

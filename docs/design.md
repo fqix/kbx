@@ -1,6 +1,6 @@
 # Theseus 设计方案
 
-> 状态：v0.2（2026-12-18），M1–M10 已实现（插件系统见 docs/plugins.md）
+> 状态：v0.2（2026-12-18），M1–M13 已实现（插件系统见 docs/plugins.md）
 > 一句话：像 dbx 管数据库那样管 Kubernetes 集群——桌面客户端保存连接与加密凭据，可直连，也可经跳板机的 SSH 端口转发，或用跳板机上的 kubectl 访问集群；附带一个受权限约束的 MCP server，让 AI 按连接名安全地查集群。
 >
 > v0.2 变更：去掉通用隧道链（SOCKS5 / HTTP CONNECT / direct-tcpip 串联），改为 `direct` / `ssh-remote` / `tsh-remote` 三种连接模式；补充跨平台。
@@ -309,7 +309,7 @@ type SavedForward struct {
 | `theseus_helm_releases`（M10） | Helm release 列表；指定 `name` 时给历史版本和安装的对象 | 读的是 Helm 存在 Secret 里的记录，所以连接必须允许读 secrets（含 namespace 限制）；values 和 notes 可能含机密，只在连接开了「显示 Secret 值」时给出 |
 | `theseus_rollout_history` | Deployment / StatefulSet / DaemonSet 的历史版本，同 `kubectl rollout history`：版本号、时间、镜像、变更原因，标出当前版本；给 `revision` 时返回该版本的 Pod 模板，再给 `compare_to` 时返回两个版本之间的 diff | `resource`（默认 deployments） `name` `revision` `compare_to`；同时按工作负载和存历史的资源（replicasets 或 controllerrevisions）校验权限 |
 | `theseus_gpus` | GPU 页的内容：按资源和节点的申请量 / 可分配量（含 DRA 驱动发布、ResourceClaim 分到的 GPU）、占用 GPU 的 Pod、等待 GPU 的 Pod 及调度器原因；Prometheus 里有 DCGM exporter 指标时附上每张卡的利用率、显存、温度、功耗和每个 Pod 的用量 | 无参数；要列所有 namespace 的 Pod，所以按 nodes 和全部 namespace 的 pods 校验权限，限定了 namespace 的连接会被拒绝 |
-| `theseus_diagnose` | Pod 或工作负载为什么不健康：读状态、事件、上次运行的日志、PVC 和节点，给出可能原因、依据和下一步（见 §10 一键诊断） | `resource`（默认 pods，也可以是 deployments、statefulsets、daemonsets、replicasets、jobs） `name`；按对象本身、pods、pods/log 和 events 校验权限；只读 |
+| `theseus_diagnose` | Pod 或工作负载为什么不健康、Service 和 Ingress 为什么通不到 Pod、PVC 为什么不绑定、CronJob 为什么没跑：读状态、事件、上次运行的日志、PVC 和节点，给出可能原因、依据和下一步（见 §10 一键诊断） | `resource`（默认 pods，也可以是 deployments、statefulsets、daemonsets、replicasets、jobs、cronjobs、services、ingresses、persistentvolumeclaims） `name`；按对象本身、events、pods、pods/log（PVC 不需要后两项）以及 services（Ingress）、jobs（CronJob）校验权限，其余用到的类型（endpointslices、storageclasses、persistentvolumes、ingressclasses、secrets 等）不允许读时跳过并注明；只读 |
 | `theseus_metrics`（M10） | Prometheus 里 Pod、namespace、节点或整个集群的 CPU、内存、网络历史，有 DCGM exporter 指标时还有 GPU 利用率和显存（namespace 没有，见 §10 GPU），每项给最新值和区间内最小、平均、最大 | `kind` `namespace` `name` `minutes`（默认 60，上限 7 天）；Prometheus 按连接设置或自动查找；Pod / namespace 按 pods 资源、节点 / 集群按 nodes 资源校验权限 |
 
 ### 8.2.1 写工具（M6）
@@ -436,11 +436,16 @@ namespace / 资源类型命中限制 ──▶ DENIED
   - 画法：React Flow 画图、dagre 分层布局（列间距留给边上的路径、端口、权重标签），颜色取自主题变量（`global.css` 里覆盖 `--xy-*`），不跟系统的亮暗走；隐藏了 React Flow 角落的链接，以免在 WebView 里点开它。
   - 视图：抽屉较窄，整张图放进去字会小到看不清，所以缩放到 0.6 以下时改为以当前对象和它直接相连的对象为中心，其余拖动查看；抽屉宽度变化时重新适配，用户拖动或缩放过就不再自动适配。右上角「放大查看」在接近整窗大小的浮窗里显示同一张图，总是适配整张图；在浮窗里点对象会关掉浮窗并在抽屉里打开它，Esc 只关浮窗。（2026-12-21 在 kind 上走查：Gateway、Ingress、Deployment，亮色和暗色主题）
   - 没有做：经 ListenerSet 挂到 Gateway 的 Route、Gateway Listener 的证书 Secret、ReferenceGrant 的检查（跨 namespace 的后端照样画出来）、MCP 工具。
-- 一键诊断（`internal/kube/diagnose.go`，GUI 的 `BrowseService.Diagnose` 和 MCP 的 `theseus_diagnose` 共用；前端 `pages/object/DiagnoseDialog.tsx`）：Pod 和工作负载（Deployment、StatefulSet、DaemonSet、ReplicaSet、Job）的抽屉上有「诊断」按钮，列表右键菜单也有。读状态、事件、上次运行的日志（最后 500 行，挑出像报错的行和最后一行，最多 12 行；Python 嵌套异常的 traceback 会把根因推到一百多行之前）、PVC 和所在节点，按常见原因给出判断，每条附依据和下一步建议；只读，所以生产连接和 ssh-kubectl 连接也能用，建议只是文字，不替用户执行。
+- 一键诊断（`internal/kube/diagnose.go`，GUI 的 `BrowseService.Diagnose` 和 MCP 的 `theseus_diagnose` 共用；前端 `pages/object/DiagnoseDialog.tsx`）：Pod、工作负载（Deployment、StatefulSet、DaemonSet、ReplicaSet、Job、CronJob）、Service、Ingress 和 PVC 的抽屉上有「诊断」按钮，列表右键菜单也有。读状态、事件、上次运行的日志（最后 500 行，挑出像报错的行和最后一行，最多 12 行；Python 嵌套异常的 traceback 会把根因推到一百多行之前）、PVC 和所在节点，按常见原因给出判断，每条附依据和下一步建议；只读，所以生产连接和 ssh-kubectl 连接也能用，建议只是文字，不替用户执行。
   - 覆盖：调度不上（按调度器消息拆出资源不足、污点、亲和性、PVC 未绑定、卷的可用区，GPU 不足时附上各资源的空闲数；Volcano 等 gang 调度看事件）；镜像拉取（镜像不存在、仓库认证并检查 imagePullSecret 是否存在、证书、网络、限流、名字非法、Never 策略；Docker Hub 对不存在和私有仓库给同一条消息，归为不存在并在建议里提到私有）；配置引用（ConfigMap、Secret 或其中的 key 不存在）；容器启动失败、卷挂载失败；崩溃（OOMKilled 附 limit 和 Prometheus 里 7 天的内存峰值，存活探针杀掉、127/126 命令找不到、139 段错误、137 被杀、其他退出码看日志）；就绪探针失败；init 容器运行超过 5 分钟；卡在 Terminating（finalizer）；被驱逐；节点未就绪或有压力。工作负载先看自己的条件（发布卡住、配额不够建不出 Pod、准入拒绝、Job 失败），再诊断最多 3 个不健康的 Pod（最新的优先）。
+  - Service（M13，`diagnose_service.go`）：以 EndpointSlice 为准判断有没有就绪的后端。选择器选不中 Pod（列出 namespace 里 Pod 在这些标签上的实际取值；如果是模板匹配的 Deployment / StatefulSet 缩到了 0，直接指出）；选中的 Pod 都没就绪（接着诊断这些 Pod）；`targetPort` 写的端口名没有容器声明——这时 EndpointSlice 里 endpoint 仍是 ready，只是 `ports` 为空，最难看出来；端口号没有容器声明只作说明，因为声明端口不是必须的，正常的 Service 也常这样；LoadBalancer 没有地址；没有选择器也没有后端。headless Service 不检查端口。
+  - Ingress（M13）：没有指定 class、IngressClass 不存在、没有地址（有的控制器不上报，所以只是警告）；TLS Secret、后端 Service 或它的端口不存在；然后对后端 Service 做上面的诊断，一路到 Pod（最多 10 个 Service，其余注明没有诊断）。没有做：Gateway API 的 Route、`backend.resource`、证书内容。
+  - PVC（M13，`diagnose_claim.go`）：StorageClass 不存在、存储插件报错（`ProvisioningFailed` 事件原文）、没有适合的 PV（逐个列出空闲 PV 差在哪里）、卷丢失、在等存储插件。`WaitForFirstConsumer` 还没有 Pod 使用时算正常；有 Pod 在用但没调度上时指出是哪个 Pod。Pod 因 PVC 调度不上时用同一套判断。
+  - CronJob（M13，`diagnose_cronjob.go`）：已暂停、调度表达式或时区无效、建不出 Job、错过调度、`Forbid` 时上一个 Job 没跑完挡住了后面的；然后诊断还在运行的和最近结束的那个 Job 的 Pod。上次成功启动 Job 之前的事件不算；还在运行的 Job 只看最新 3 个。
+  - 这四类对象删除后 30 秒还在，会指出挡住删除的 finalizer；PVC 还会列出正在使用它的 Pod。
   - 文案：后端每条判断带 `code` 和参数，界面按 code 取中英文案，没有的用后端的英文；MCP 和交给 AI 的报告用英文。
   - 交给 AI：诊断框里「交给 AI 分析」会打开右侧对话、新开一个计划模式的对话，诊断报告作为 Markdown 附件、说明文字放进输入框，由用户点发送；对话还不能用这个连接时先弹出允许的提示。前端用 `utils/askAI.ts` 交接，对话面板还没挂载时等它挂载后取走。
-  - 没有做：Service 没有 endpoints、PVC 一直不绑定等非 Pod 对象的诊断；网络连通性检查（要在 Pod 里执行命令）；CronJob 的诊断。
+  - 没有做：网络连通性检查（要在 Pod 里执行命令，就不是只读了）；NetworkPolicy 是否挡住了流量。
 - 版本历史与回滚（`internal/kube/rollout.go`，`BrowseService.RolloutHistory` / `RolloutDiff` / `Rollback`）：Deployment、StatefulSet、DaemonSet 抽屉的 History 标签，列出历史版本（版本号、创建时间、镜像、变更原因，Deployment 还有各版本的 Pod 数），可以查看某个版本的 Pod 模板、对比任意两个版本，回滚到某个版本。
   - 数据：Deployment 的历史是它控制的 ReplicaSet（版本号在注解 `deployment.kubernetes.io/revision`），StatefulSet 和 DaemonSet 的是 ControllerRevision；都按 selector 列出再用 ownerReference 过滤，版本号最大的是当前版本。全部经 `kubernetes.Interface` 读写，所以 ssh-kubectl 连接也能看历史。
   - 回滚：照搬 `kubectl rollout undo`（kubectl v0.36 的 `polymorphichelpers/rollback.go`）。Deployment 用 JSON patch 替换 `spec.template`（去掉 ReplicaSet 的 `pod-template-hash` 标签）和注解（Deployment 自己的版本号、last-applied 等保留，其余取 ReplicaSet 的）；StatefulSet、DaemonSet 直接发 ControllerRevision 里存的 strategic merge patch。只改 Pod 模板，不改副本数。暂停的 Deployment 拒绝；目标版本和当前模板相同时什么都不发，返回 `unchanged`。控制器随后把回滚到的版本重新编号为最新版本，和 kubectl 一样。
@@ -656,8 +661,9 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | M9 对齐 Lens | 节点 cordon / drain / shell、attach、CronJob 触发与暂停、日志增强、按权限隐藏、命令面板、资源模板、kubeconfig 同步、Prometheus 曲线、本地认证代理 + Helm 写操作（helm 命令）、本地 kubectl 终端、配色主题 | 集成测试覆盖 direct / ssh-remote；GUI 于 2026-12-21 在 kind 上走查（drain 只看了对话框，没在单节点集群上执行），修了 attach 不带 TTY 的容器连不上、没权限时 Helm Releases 仍显示 |
 | M10 插件与收尾 | 插件系统（方案 A，GUI）、示例插件、theseus-mcp 的 `theseus_helm_releases` / `theseus_metrics`、Helm / Prometheus 读取逻辑抽成 `internal/helm`、`internal/prom` 供 GUI 和 MCP 共用 | 单元测试含插件协议全流程；集成测试在装了 metrics-server 和 Prometheus 的 kind 上覆盖插件、MCP 新工具、实时用量和历史曲线；另在临时 1.29 双节点集群上测 SPDY 回退和 drain |
 | M8 完善 | 其余资源详情、列表交互（排序 / 多 namespace / 右键菜单 / 批量删除）、metrics-server 实时用量、exec 终端与 port-forward（agent 协议 v2）、Helm release 只读浏览 | 集成测试覆盖 direct / ssh-remote 的 exec、port-forward、用量、Helm；GUI 于 2026-12-21 在 kind 上走查，修了批量删除的结果框随列表清空 |
-| M11 应用内更新 | Wails updater + 签名清单、发布流程生成更新包和 `theseus-update.json`、Linux / Windows 附带文件、About 页与工具栏提示 | 单元测试覆盖签名、防篡改、换钥、附带文件；用最小程序在 macOS（.app.zip）和 Linux 容器（tar.gz）上实测替换并重启；Theseus 本体的 GUI 升级和 Windows 未实测 |
+| M11 应用内更新 | Wails updater + 签名清单、发布流程生成更新包和 `theseus-update.json`、Linux / Windows 附带文件、About 页与工具栏提示 | 单元测试覆盖签名、防篡改、换钥、附带文件；用最小程序在 macOS（.app.zip）和 Linux 容器（tar.gz）上实测替换并重启；Theseus 本体于 2026-12-22 在 macOS 上从 0.7.0 升到 0.8.0 实测通过（约 9 秒，theseus-mcp 随后自动更新）；Windows、Linux 本体和更新失败时的回退未实测 |
 | M12 AI 对话 | 右侧对话面板、计划 / 执行模式、两种模型服务 API、四个本机 AI CLI、独立权限、可改的系统提示词、加密历史、附件、并行对话、上下文压缩、Skills（§10.1） | 单元测试覆盖工具循环、停止、报错、重试、压缩、确认、权限、并行、历史、附件、Skills 和 CLI 参数；集成测试覆盖 direct / ssh-remote 的读、计划模式拒绝、拒绝和确认修改、生产只读；界面用真实 claude 对 kind 走查；codex、opencode、agy 见 §10.1；Anthropic API 未用真实 key 实测，Windows 未实测 |
+| M13 诊断扩展 | 一键诊断从 Pod 和工作负载扩展到 Service、Ingress、PVC、CronJob，GUI 和 `theseus_diagnose` 共用（§10 一键诊断） | 单元测试覆盖每条规则；集成测试在 kind 上造出这些故障，在 direct / ssh-tunnel / ssh-kubectl 和 MCP 上各跑一遍；GUI 于 2026-12-22 在 kind 上走查（中英文、亮色和暗色主题） |
 
 ---
 

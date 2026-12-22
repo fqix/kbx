@@ -36,10 +36,12 @@ func registerInsightTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 			s.gpus)
 	}
 	if enabled["theseus_diagnose"] {
-		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_diagnose", Title: "Diagnose", Annotations: ro, Description: "Explain why a pod, or a workload (deployment, statefulset, daemonset, replicaset, job), is not healthy: " +
+		mcp.AddTool(srv, &mcp.Tool{Name: "theseus_diagnose", Title: "Diagnose", Annotations: ro, Description: "Explain why a pod or a workload (deployment, statefulset, daemonset, replicaset, job, cronjob) is not healthy, " +
+			"why a service or an ingress reaches no pod, or why a persistentvolumeclaim is not bound: " +
 			"reads its status, events, the last run's logs, its claims and its node, and names the likely cause (unschedulable and why, image pull errors, " +
-			"crash loops by exit code, OOMKilled, failing probes, missing ConfigMaps or Secrets, quota, stuck terminating) with the evidence and what to check next. " +
-			"For a workload, up to three unhealthy pods are diagnosed. Read-only: it changes nothing."},
+			"crash loops by exit code, OOMKilled, failing probes, missing ConfigMaps or Secrets, quota, stuck terminating; selectors, target ports and backends that lead nowhere; " +
+			"missing storage classes and provisioning errors; missed or blocked schedules) with the evidence and what to check next. " +
+			"Up to three unhealthy pods behind the object are diagnosed. Read-only: it changes nothing."},
 			s.diagnose)
 	}
 	if enabled["theseus_rollout_history"] {

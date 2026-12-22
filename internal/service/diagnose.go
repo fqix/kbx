@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/fqix/theseus/internal/kube"
 	"github.com/fqix/theseus/internal/prom"
@@ -16,7 +15,7 @@ type (
 	Finding      = kube.Finding
 )
 
-// Diagnose diagnoses a pod, or a workload and its unhealthy pods. It only
+// Diagnose diagnoses an object and the unhealthy pods behind it. It only
 // reads, so it works on read-only connections too.
 func (s *BrowseService) Diagnose(ctx context.Context, ref ObjectRef) (Diagnosis, error) {
 	cl, r, _, err := s.object(ctx, ref)
@@ -24,7 +23,7 @@ func (s *BrowseService) Diagnose(ctx context.Context, ref ObjectRef) (Diagnosis,
 		return Diagnosis{}, err
 	}
 	gk := r.GVK.GroupKind()
-	if !slices.Contains(kube.DiagnoseKinds, gk.Kind) || (gk.Group != "" && gk.Group != "apps" && gk.Group != "batch") {
+	if !kube.CanDiagnose(gk) {
 		return Diagnosis{}, fmt.Errorf("%s cannot be diagnosed", gk.Kind)
 	}
 	o := kube.DiagnoseOptions{

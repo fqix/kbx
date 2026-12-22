@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -19,9 +18,9 @@ import (
 
 type diagnoseInput struct {
 	Connection  string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
-	Resource    string `json:"resource,omitempty" jsonschema:"pods (default), deployments, statefulsets, daemonsets, replicasets or jobs"`
+	Resource    string `json:"resource,omitempty" jsonschema:"pods (default), deployments, statefulsets, daemonsets, replicasets, jobs, cronjobs, services, ingresses or persistentvolumeclaims"`
 	Namespace   string `json:"namespace,omitempty" jsonschema:"default: the connection's default namespace"`
-	Name        string `json:"name" jsonschema:"the pod or workload"`
+	Name        string `json:"name" jsonschema:"the object to diagnose"`
 	TimeoutSecs int    `json:"timeout_secs,omitempty" jsonschema:"request timeout in seconds, default 15, max 60"`
 }
 
@@ -32,7 +31,7 @@ func (s *Server) diagnose(ctx context.Context, _ *mcp.CallToolRequest, in diagno
 	}
 	defer cancel()
 	if in.Name == "" {
-		return fail(errors.New("name the pod or workload"))
+		return fail(errors.New("name the object to diagnose"))
 	}
 	if in.Resource == "" {
 		in.Resource = "pods"
@@ -42,18 +41,33 @@ func (s *Server) diagnose(ctx context.Context, _ *mcp.CallToolRequest, in diagno
 		return fail(err)
 	}
 	gk := r.GVK.GroupKind()
-	if !slices.Contains(kube.DiagnoseKinds, gk.Kind) || (gk.Group != "" && gk.Group != "apps" && gk.Group != "batch") {
+	if !kube.CanDiagnose(gk) {
 		return fail(fmt.Errorf("%s cannot be diagnosed; diagnose one of: %s", gk.Kind, strings.Join(kube.DiagnoseKinds, ", ")))
 	}
 	ns := c.namespace(r, in.Namespace, false)
-	// it reads the object, its pods, their logs and events
-	checks := []policy.Resource{policyResource(r), {Resource: "pods", Namespaced: true}, {Resource: "pods/log", Namespaced: true}, {Resource: "events", Namespaced: true}}
+	// it reads the object, its events, the pods behind it and their logs
+	checks := []policy.Resource{policyResource(r), {Resource: "events", Namespaced: true}}
+	if gk.Kind != "PersistentVolumeClaim" {
+		checks = append(checks, policy.Resource{Resource: "pods", Namespaced: true}, policy.Resource{Resource: "pods/log", Namespaced: true})
+	}
+	switch gk.Kind {
+	case "Ingress":
+		checks = append(checks, policy.Resource{Resource: "services", Namespaced: true})
+	case "CronJob":
+		checks = append(checks, policy.Resource{Resource: "jobs", Group: "batch", Namespaced: true})
+	}
 	for _, pr := range checks {
 		if err := c.pol.CheckResource(c.conn, pr, ns); err != nil {
 			return fail(err)
 		}
 	}
-	o := kube.DiagnoseOptions{MemoryPeak: func(ctx context.Context, ns, pod, container string) (float64, bool) {
+	o := kube.DiagnoseOptions{MayRead: func(group, resource string, namespaced bool) bool {
+		in := ns
+		if !namespaced {
+			in = ""
+		}
+		return c.pol.CheckResource(c.conn, policy.Resource{Resource: resource, Group: group, Namespaced: namespaced}, in) == nil
+	}, MemoryPeak: func(ctx context.Context, ns, pod, container string) (float64, bool) {
 		t, err := prom.Find(ctx, c.cl.Kube)
 		if err != nil {
 			return 0, false
@@ -64,13 +78,13 @@ func (s *Server) diagnose(ctx context.Context, _ *mcp.CallToolRequest, in diagno
 	if err != nil {
 		return fail(mapError(err))
 	}
-	return text(sanitize.Truncate(renderDiagnosis(d), "diagnose one pod of the workload instead"))
+	return text(sanitize.Truncate(renderDiagnosis(d), "diagnose one of the pods instead"))
 }
 
 func renderDiagnosis(d kube.Diagnosis) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Diagnosis of %s %s/%s", d.Kind, d.Namespace, d.Name)
-	if d.Kind != "Pod" {
+	if d.Kind != "Pod" && d.Total > 0 {
 		fmt.Fprintf(&b, ": %d of %d pods unhealthy", d.Unhealthy, d.Total)
 	}
 	b.WriteString("\n")

@@ -1,5 +1,5 @@
-// The diagnosis of a pod or a workload: the likely causes of what is wrong,
-// each with its evidence and the next thing to check. It can be handed to the
+// The diagnosis of an object and the pods behind it: the likely causes of what
+// is wrong, each with its evidence and the next thing to check. It can be handed to the
 // AI chat as an attachment.
 import { useCallback, useEffect, useState } from "react";
 import { BotMessageSquareIcon, CircleAlertIcon, CircleCheckIcon, InfoIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
@@ -47,7 +47,7 @@ export function DiagnoseDialog(props: { conn: ConnectionView; objRef: ObjectRef;
       <DialogContent className="flex max-h-[calc(100vh-4rem)] flex-col sm:max-w-3xl" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{t("object.diagnose.title", { kind, name: objRef.name })}</DialogTitle>
-          {d && d.kind !== "Pod" && (
+          {d && d.kind !== "Pod" && d.total > 0 && (
             <p className="text-sm text-muted-foreground">{t("object.diagnose.podsUnhealthy", { count: d.unhealthy, total: d.total })}</p>
           )}
         </DialogHeader>
@@ -164,7 +164,7 @@ function SeverityIcon({ severity }: { severity: string }) {
 /** The diagnosis as Markdown for the AI, in the backend's English. */
 function report(d: Diagnosis): string {
   const lines = [`# Diagnosis of ${d.kind} ${d.namespace}/${d.name}`, ""];
-  if (d.kind !== "Pod") lines.push(`${d.unhealthy} of ${d.total} pods unhealthy.`, "");
+  if (d.kind !== "Pod" && d.total > 0) lines.push(`${d.unhealthy} of ${d.total} pods unhealthy.`, "");
   const findings = (fs: Finding[]) => {
     for (const f of fs) {
       lines.push(`- [${f.severity}] ${f.title}${f.container ? ` (container ${f.container})` : ""}`);
