@@ -186,6 +186,80 @@ E`
 	}
 }
 
+func TestKubectlTableColumns(t *testing.T) {
+	pods := `case "$*" in
+*custom-columns*) echo 'web  a  <none>'; echo 'web  b  <none>';;
+*--output=wide*--label-columns=*) cat <<'E'
+NAMESPACE   NAME   STATUS    AGE   IP         NODE   APP   NAME
+web         a      Running   5d    10.0.0.1   n1     x     
+web         b      Pending   2h    <none>     n2           y
+E
+;;
+*--label-columns=*) cat <<'E'
+NAMESPACE   NAME   STATUS    AGE   APP   NAME
+web         a      Running   5d    x     
+E
+;;
+*) cat <<'E'
+NAMESPACE   NAME   STATUS    AGE
+web         a      Running   5d
+E
+;;
+esac`
+	k, args := fakeKubectl(t, model.KubectlTarget{Context: "c"}, pods)
+	labels := []string{"app", "app.kubernetes.io/name"}
+	read := func(c TableColumns) (tbl metav1.Table, cols []string, meta []metav1.PartialObjectMetadata) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(WithTableColumns(t.Context(), c), http.MethodGet, "http://kubectl/api/v1/pods?includeObject=Metadata", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Accept", "application/json;as=Table;v=v1;g=meta.k8s.io, application/json")
+		resp, err := k.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if err := json.NewDecoder(resp.Body).Decode(&tbl); err != nil || tbl.Kind != "Table" {
+			t.Fatalf("%+v %v", tbl, err)
+		}
+		for _, c := range tbl.ColumnDefinitions {
+			name := c.Name
+			if c.Priority > 0 {
+				name += "+"
+			}
+			cols = append(cols, name)
+		}
+		for _, r := range tbl.Rows {
+			var m metav1.PartialObjectMetadata
+			if err := json.Unmarshal(r.Object.Raw, &m); err != nil {
+				t.Fatal(err)
+			}
+			meta = append(meta, m)
+		}
+		return tbl, cols, meta
+	}
+
+	tbl, cols, meta := read(TableColumns{Wide: true, Labels: labels})
+	if want := []string{"--context=c", "get", "--output=wide", "--label-columns=app,app.kubernetes.io/name", "--all-namespaces", "--", "pods.v1."}; !slices.Equal(args(), want) {
+		t.Errorf("want kubectl to get %q", want)
+	}
+	if strings.Join(cols, "|") != "Name|Status|Age|Ip+|Node+" {
+		t.Errorf("columns %q", cols)
+	}
+	if len(tbl.Rows) != 2 || len(tbl.Rows[0].Cells) != 5 || tbl.Rows[0].Cells[3] != "10.0.0.1" || tbl.Rows[1].Cells[4] != "n2" {
+		t.Fatalf("rows %+v", tbl.Rows)
+	}
+	if meta[0].Name != "a" || len(meta[0].Labels) != 1 || meta[0].Labels["app"] != "x" || len(meta[1].Labels) != 1 || meta[1].Labels["app.kubernetes.io/name"] != "y" {
+		t.Errorf("labels %v %v", meta[0].Labels, meta[1].Labels)
+	}
+
+	_, cols, meta = read(TableColumns{Labels: labels})
+	if strings.Join(cols, "|") != "Name|Status|Age" || meta[0].Labels["app"] != "x" {
+		t.Errorf("labels only: columns %q, labels %v", cols, meta[0].Labels)
+	}
+}
+
 func TestKubectlWatch(t *testing.T) {
 	k, args := fakeKubectl(t, model.KubectlTarget{Context: "c"}, `echo '{"type":"ADDED"}'; exec sleep 60`)
 	ctx, cancel := context.WithCancel(t.Context())

@@ -108,14 +108,14 @@ func TestBrowse(t *testing.T) {
 				t.Fatalf("namespaces: %v %v", nss, err)
 			}
 
-			tbl, err := b.List(ctx, conn.ID, "pods", "kube-system", "")
+			tbl, err := b.List(ctx, conn.ID, "pods", "kube-system", "", service.ExtraColumns{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if tbl.Columns[0] != "Name" || len(tbl.Rows) == 0 || tbl.Rows[0].Namespace != "kube-system" || tbl.Rows[0].Name == "" {
 				t.Fatalf("pods table: %+v", tbl)
 			}
-			all, err := b.List(ctx, conn.ID, "deployments.v1.apps", "", "")
+			all, err := b.List(ctx, conn.ID, "deployments.v1.apps", "", "", service.ExtraColumns{})
 			if err != nil || len(all.Rows) == 0 || !all.Namespaced {
 				t.Fatalf("deployments in all namespaces: %+v %v", all, err)
 			}
@@ -160,6 +160,7 @@ func TestBrowse(t *testing.T) {
 			})
 			b.StopStream(watch)
 
+			testColumns(ctx, t, b, conn.ID, pod)
 			testDetails(ctx, t, b, conn.ID, pod)
 			if conn.Mode == model.ModeSSHKubectl {
 				text, err := conns.HostKubeconfig(ctx, conn.ID)
@@ -179,6 +180,56 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// testColumns covers the columns besides the default ones; they are the same in
+// every mode, but for the case of the names.
+func testColumns(ctx context.Context, t *testing.T, b *service.BrowseService, connID, pod string) {
+	t.Helper()
+	list := func(resource, ns string, extra service.ExtraColumns) (service.TableView, string) {
+		t.Helper()
+		v, err := b.List(ctx, connID, resource, ns, "", extra)
+		if err != nil {
+			t.Fatalf("%s %+v: %v", resource, extra, err)
+		}
+		for _, r := range v.Rows {
+			if len(r.Cells) != len(v.Columns) {
+				t.Fatalf("%s %+v: %d cells for the columns %q", resource, extra, len(r.Cells), v.Columns)
+			}
+		}
+		return v, strings.ToLower(strings.Join(v.Columns, "|"))
+	}
+	wide := service.ExtraColumns{Wide: true, Labels: []string{"k8s-app", "theseus.example.com/none"}}
+	v, cols := list("pods", "kube-system", wide)
+	if cols != "name|ready|status|restarts|age|ip|node|nominated node|readiness gates|k8s-app|theseus.example.com/none" || fmt.Sprint(v.Wide) != "[5 6 7 8]" {
+		t.Errorf("wide pods: columns %s, wide %v", cols, v.Wide)
+	}
+	found := false
+	for _, r := range v.Rows {
+		if r.Name == pod {
+			found = true
+			if r.Cells[0] != pod || strings.Count(r.Cells[5], ".") != 3 || r.Cells[6] == "" || r.Cells[9] != "kube-dns" || r.Cells[10] != "" {
+				t.Errorf("wide pod: %q", r.Cells)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("%s is not in the wide list", pod)
+	}
+	if v, cols := list("pods", "", service.ExtraColumns{Labels: []string{"k8s-app"}}); cols != "name|ready|status|restarts|age|k8s-app" || len(v.Wide) != 0 || !hasRow(v, pod) {
+		t.Errorf("pods with a label: columns %s, wide %v", cols, v.Wide)
+	}
+	if v, cols := list("nodes", "", wide); !strings.Contains(cols, "|internal-ip|") || len(v.Wide) == 0 || len(v.Rows) == 0 {
+		t.Errorf("wide nodes: columns %s, wide %v", cols, v.Wide)
+	}
+	// no wide columns, and none at all where there is no table
+	if v, cols := list("configmaps", "kube-system", wide); !strings.HasPrefix(cols, "name|data|age|") || len(v.Wide) != 0 {
+		t.Errorf("wide configmaps: columns %s, wide %v", cols, v.Wide)
+	}
+	if v, cols := list("pods.v1beta1.metrics.k8s.io", "kube-system", wide); !strings.HasSuffix(cols, "|k8s-app|theseus.example.com/none") || !hasRow(v, pod) {
+		t.Errorf("metrics of pods: columns %s, wide %v", cols, v.Wide)
+	}
+	list("events", "", wide)
 }
 
 // testDetails covers the details panel (object, related objects) and the

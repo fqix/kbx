@@ -54,6 +54,7 @@ export type {
     DrainRequest,
     EventView,
     ExecRequest,
+    ExtraColumns,
     ForwardsEvent,
     GPUNode,
     GPUTotal,

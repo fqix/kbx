@@ -267,8 +267,8 @@ export function HelmUpgrade(r: $models.HelmUpgradeRequest): $CancellablePromise<
 /**
  * List returns the table for a resource type; namespace "" means all namespaces.
  */
-export function List(connID: string, resource: string, $namespace: string, labelSelector: string): $CancellablePromise<$models.TableView> {
-    return $Call.ByID(522562429, connID, resource, $namespace, labelSelector);
+export function List(connID: string, resource: string, $namespace: string, labelSelector: string, extra: $models.ExtraColumns): $CancellablePromise<$models.TableView> {
+    return $Call.ByID(522562429, connID, resource, $namespace, labelSelector, extra);
 }
 
 /**

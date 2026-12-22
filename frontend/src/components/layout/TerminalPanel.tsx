@@ -116,7 +116,7 @@ export function TerminalPanel(props: {
     const conn = props.newFor;
     if (!conn || readOnly) return;
     setNodes({ images: [] });
-    Promise.all([BrowseService.List(conn.id, "nodes", "", ""), AppService.Settings()])
+    Promise.all([BrowseService.List(conn.id, "nodes", "", "", { wide: false, labels: null }), AppService.Settings()])
       .then(([table, settings]) => setNodes({ names: (table.rows ?? []).map((r) => r.name), images: settings.shell_images ?? [] }))
       .catch((e) => setNodes({ images: [], error: errorMessage(e) }));
   };
@@ -319,7 +319,7 @@ function PodItems({ conn, namespace, onPick }: { conn: ConnectionView; namespace
   const t = useT();
   const [pods, setPods] = useState<{ names?: string[]; error?: string }>({});
   useEffect(() => {
-    BrowseService.List(conn.id, "pods", namespace, "")
+    BrowseService.List(conn.id, "pods", namespace, "", { wide: false, labels: null })
       .then((table) => {
         const status = (table.columns ?? []).indexOf("Status");
         const rows = (table.rows ?? []).filter((r) => status < 0 || r.cells?.[status] === "Running");

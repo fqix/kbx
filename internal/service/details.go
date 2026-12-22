@@ -204,7 +204,7 @@ func (q *relatedQuery) add(ctx context.Context, title, resource, ns, labelSel, f
 		q.err = fmt.Errorf("list %s: %w", strings.ToLower(title), err)
 		return
 	}
-	q.groups = append(q.groups, RelatedGroup{Title: title, Resource: resource, Table: tableView(tbl, r, keep)})
+	q.groups = append(q.groups, RelatedGroup{Title: title, Resource: resource, Table: tableView(tbl, r, keep, ExtraColumns{})})
 }
 
 // ownedBy keeps objects with a controller owner reference to uid.
