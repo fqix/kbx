@@ -85,7 +85,7 @@ type topoFetch interface {
 	list(ctx context.Context, resource, ns string) (items []unstructured.Unstructured, installed bool, err error)
 	// resourceFor names the resource of a kind as kube.Resolve takes it
 	// ("deployments.apps"); false when the cluster does not serve it.
-	resourceFor(gvk schema.GroupVersionKind) (string, bool)
+	resourceFor(gvk schema.GroupVersionKind) (resource string, namespaced, ok bool)
 	// refused reports whether the user may not list resource in ns: what is
 	// not found there may still exist.
 	refused(resource, ns string) bool
@@ -130,12 +130,12 @@ func (f *dynamicFetch) list(ctx context.Context, resource, ns string) ([]unstruc
 	return l.Items, true, nil
 }
 
-func (f *dynamicFetch) resourceFor(gvk schema.GroupVersionKind) (string, bool) {
+func (f *dynamicFetch) resourceFor(gvk schema.GroupVersionKind) (resource string, namespaced, ok bool) {
 	m, err := f.cl.Mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
 	if err != nil {
-		return "", false
+		return "", false, false
 	}
-	return strings.TrimSuffix(m.Resource.Resource+"."+m.Resource.Group, "."), true
+	return strings.TrimSuffix(m.Resource.Resource+"."+m.Resource.Group, "."), m.Scope.Name() == meta.RESTScopeNameNamespace, true
 }
 
 // topoGraph builds a Topology, each node once.
