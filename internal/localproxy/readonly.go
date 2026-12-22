@@ -28,6 +28,10 @@ var reviewPaths = map[string]bool{
 // endpoints, under an optional route prefix.
 var promQuery = regexp.MustCompile(`^/api/v1/namespaces/[a-z0-9-]+/services/[a-z0-9.:-]+/proxy(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*/api/v1/(query|query_range)$`)
 
+// logTraceQuery matches the queries of Loki and Tempo in the same way.
+var logTraceQuery = regexp.MustCompile(`^/api/v1/namespaces/[a-z0-9-]+/services/[a-z0-9.:-]+/proxy(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*` +
+	`(/loki/api/v1/(labels|label/[A-Za-z0-9_][^/]*/values|query_range)|/api/v2/traces/[A-Za-z0-9]+|/api/search|/api/v2/search/tags|/api/v2/search/tag/[A-Za-z0-9_][^/]*/values)$`)
+
 // readOnlyViolation reports why a request is denied on a read-only connection, or "" if it is allowed.
 func readOnlyViolation(r *http.Request, apiPath string) string {
 	if r.Method == http.MethodPost && reviewPaths[apiPath] && r.URL.RawQuery == "" {
@@ -36,7 +40,7 @@ func readOnlyViolation(r *http.Request, apiPath string) string {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return "method not allowed: " + r.Method
 	}
-	if r.Method == http.MethodGet && promQuery.MatchString(apiPath) && r.Header.Get("Upgrade") == "" {
+	if r.Method == http.MethodGet && (promQuery.MatchString(apiPath) || logTraceQuery.MatchString(apiPath)) && r.Header.Get("Upgrade") == "" {
 		return ""
 	}
 	if r.Header.Get("Upgrade") != "" || strings.EqualFold(r.Header.Get("Connection"), "upgrade") {

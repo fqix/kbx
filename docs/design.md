@@ -85,6 +85,7 @@ theseus/
 │   ├── cluster/            # 连接 → rest.Config → clients
 │   ├── podfile/            # 本地文件和 tar 流互转，供 Pod 文件传输用
 │   ├── policy/  sanitize/  mcpserver/  service/   # M2 / M3
+│   ├── kmcp/               # 内置的 kubernetes-mcp-server 工具及其权限检查（§8.2.2）
 │   ├── chat/               # AI 对话：模型服务 API 与本机 AI CLI（M12）
 ├── test/integration/       # build tag: integration
 └── docs/design.md
@@ -353,6 +354,21 @@ type SavedForward struct {
 - 设置里增减工具后，`theseus-mcp` 几秒内更新工具列表并通知客户端（`Server.FollowTools`），支持 `list_changed` 的客户端不用重连。
 
 GUI 写操作（M6）：对象页的 Edit（只把与打开时 YAML 的差异作为 JSON merge patch 发出，类似 `kubectl edit`，不会因 status 更新冲突，也保留隐藏的 managedFields / last-applied 注解；先 Preview 看 diff 再 Apply）、Scale、Restart、Delete，资源列表页的 Apply YAML。生产连接在 GUI 里同样只读。Secret 必须先显示值才能编辑，带打码值的 YAML 会被拒绝写回。
+
+### 8.2.2 平台工具（内置 kubernetes-mcp-server）
+
+Tekton、KubeVirt、Kiali（Istio）、Loki、Tempo 五组共 34 个工具，直接用 [kubernetes-mcp-server](https://github.com/containers/kubernetes-mcp-server)（Apache-2.0）的 Go 包，名字前加 `theseus_`。**默认全部关闭**，在「Settings → Tools」按组打开；AI 对话不提供。它的其余工具不用：核心资源、Prometheus 和我们自己的重复，Helm 工具集和 client-go 0.38 编译不过。
+
+只用工具本身，不用它的 server、登录和 kubeconfig 处理。适配层在 `internal/kmcp`：
+
+- **集群请求**：上游的处理函数用调用方给的客户端，我们给的客户端每个请求都先过 `guard.go`，再经本地代理（§8.2.1 Helm 同款）到集群。`guard` 按连接的策略检查资源、子资源和 namespace，给 Secret 打码（只认 JSON，认不出的格式直接报错），拒绝 exec、attach、portforward、proxy、console 和协议升级；标为只读的工具发出任何修改请求都会被拒绝。
+- **预演**：上游的写工具没有 dry-run。预演时 `guard` 给修改请求加 `dryRun=All`，和修改前的对象比较得出 diff；同一次调用里先后改同一个对象时，后一次和前一次预演的结果比较。只对已知会遵守 dryRun 的组（`tekton.dev`、`kubevirt.io`、`clone.kubevirt.io` 和核心组）的完整对象这样做。其他请求**不发出**，例如 `subresources.kubevirt.io`（暂停虚拟机）由聚合 API server 处理，可能忽略 dryRun 而真的执行；预演停在这里，确认框写明请求内容和「no dry run」。
+- **确认**：和其他写工具走同一套（`addWriteTool`）。确认框写改了什么，加上完整参数。
+- **Loki、Tempo、Kiali** 有自己的 HTTP API，经 API server 的 service proxy 访问，不经过 `guard`。返回什么由后端决定，所以限定了 namespace 或禁止了某些资源的连接一律拒绝。按 `app.kubernetes.io/name` 标签找服务，也支持 Loki、Tempo operator 管理的实例；有多个时要指明（Kiali 用我们加的 `kialiNamespace` 参数）。
+- 这三组用本地代理的另一个 token（`ServiceToken`），只能访问 service proxy 路径，响应里的 `Location` 会去掉。上游的客户端会跟随重定向并重新带上 token，而 API server 不改写相对地址，否则集群里一个恶意服务可以把请求引到 Secret，绕过打码。
+- 本地代理在只读连接上额外放行 Loki 和 Tempo 的查询路径（只有 GET，见 `readonly.go`）。Kiali 的查询用 POST，所以生产连接和 ssh-kubectl 连接不能用。
+- API server 会去掉凭据，所以要求登录的后端用不了：OpenShift 上 LokiStack / TempoStack 的多租户网关、认证方式不是 `anonymous` 的 Kiali。
+- 工具名单在 `internal/policy` 里手写（GUI 和策略不依赖上游的包），`TestPlatformToolNames` 保证它和上游一致；升级上游版本时这个测试会指出增减。
 
 ### 8.3 输出净化
 
@@ -670,6 +686,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | 集成环境里的观测组件 | `test/integration/run.sh` 第 2 步在 kind 里装 metrics-server（`--kubelet-insecure-tls`）和精简版 Prometheus（prometheus-community chart，只留 server），已装则跳过；helm 用临时的空仓库配置，不碰用户自己的。kind 上 cAdvisor 指标的节点名在 `instance` 标签 |
 | 老版本与多节点 | `TestOldCluster` 需要设置 `THESEUS_IT_OLD_KUBECONFIG` / `THESEUS_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
 | Pod 文件传输 | `internal/podfile` 单元测试覆盖路径穿越、链接逃逸、归档截断；`internal/service` 用本机的 sh 和 tar 代替容器，覆盖只读拒绝、冲突、续传、截断、取消、断开和退出；集成测试在 direct 和 ssh-tunnel 上对 BusyBox、GNU、没有 tar 和 distroless 的容器跑 |
+| 平台工具 | `internal/kmcp`、`internal/mcpserver` 单元测试用模拟的 API server 覆盖权限、打码、预演不落库、确认和后端发现；没有对真实的 Tekton、KubeVirt、Kiali、Loki、Tempo 跑过 |
 | 插件 | `internal/plugin` 单元测试编译示例插件，走完整协议（面板、回调 kube.list、写动作只在确认期间可写、只读连接拒绝、权限外资源拒绝、命令、重启）；集成测试在 kind 上安装、批准、渲染、执行写动作、生产连接拒绝 |
 
 ---
@@ -713,6 +730,8 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | `github.com/modelcontextprotocol/go-sdk` | v1.9.1 | MCP server | M2 |
 | 前端：@assistant-ui/react 0.15（带入 zustand、zod、assistant-stream 等 17 个包，均为 MIT） | 见 frontend/package-lock.json | AI 对话的消息和输入框 | M12 |
 | `k8s.io/metrics` | v0.38.0 | `theseus_top` | M2 |
+| `github.com/containers/kubernetes-mcp-server` | v0.2.0（Apache-2.0；0.x 版本，升级时可能要改适配层） | 平台工具（§8.2.2）；带入 tekton、prometheus、opentelemetry 等间接依赖，theseus-mcp 从约 32 MB 增加到约 60 MB | 2026-12-23 |
+| `github.com/google/jsonschema-go`、`github.com/go-logr/logr` | 见 go.mod | 平台工具的参数 schema 和关掉上游日志；原来就是间接依赖 | 2026-12-23 |
 | `github.com/anthropics/anthropic-sdk-go/v2` | v2.24.0 | AI 对话的 Anthropic API；只有 GUI 引入，theseus-mcp 不依赖 | M12 |
 
 `golang.org/x/crypto` 不再需要（SSH 交给系统命令）。版本核实来源：`gh release list`、`go list -m`（2026-12-17）。

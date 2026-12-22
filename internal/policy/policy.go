@@ -28,8 +28,40 @@ var WriteTools = []string{
 	"theseus_exec", "theseus_run", "theseus_helm_install", "theseus_helm_uninstall",
 }
 
+// Platform is a group of tools for one platform that runs on Kubernetes. The
+// tools come from kubernetes-mcp-server (package kmcp). None is enabled by default.
+type Platform struct {
+	Name  string   `json:"name"`
+	Read  []string `json:"read"`
+	Write []string `json:"write"`
+}
+
+// Platforms are the groups the user can enable.
+var Platforms = []Platform{
+	{Name: "tekton", Read: []string{"theseus_tekton_pipelinerun_logs", "theseus_tekton_pipelinerun_diagnose", "theseus_tekton_taskrun_logs"},
+		Write: []string{"theseus_tekton_pipeline_start", "theseus_tekton_pipelinerun_lifecycle", "theseus_tekton_task_start", "theseus_tekton_taskrun_restart"}},
+	{Name: "kubevirt", Read: []string{"theseus_vm_console_screenshot", "theseus_vm_guest_info", "theseus_vm_troubleshoot"},
+		Write: []string{"theseus_vm_clone", "theseus_vm_create", "theseus_vm_create_from_template", "theseus_vm_lifecycle"}},
+	{Name: "kiali", Read: []string{"theseus_kiali_get_mesh_traffic_graph", "theseus_kiali_get_mesh_status", "theseus_kiali_manage_istio_config_read", "theseus_kiali_list_mesh_clusters",
+		"theseus_kiali_get_resource_details", "theseus_kiali_list_traces", "theseus_kiali_get_trace_details", "theseus_kiali_get_pod_performance", "theseus_kiali_get_logs", "theseus_kiali_get_metrics"},
+		Write: []string{"theseus_kiali_manage_istio_config"}},
+	{Name: "loki", Read: []string{"theseus_loki_list_instances", "theseus_loki_label_names", "theseus_loki_label_values", "theseus_loki_query_range"}},
+	{Name: "tempo", Read: []string{"theseus_tempo_list_instances", "theseus_tempo_get_trace_by_id", "theseus_tempo_search_traces", "theseus_tempo_search_tags", "theseus_tempo_search_tag_values"}},
+}
+
 // AllTools are all tools theseus-mcp knows.
-var AllTools = slices.Concat(DefaultTools, OptionalTools, WriteTools)
+var AllTools = func() []string {
+	all := slices.Concat(DefaultTools, OptionalTools, WriteTools)
+	for _, p := range Platforms {
+		all = slices.Concat(all, p.Read, p.Write)
+	}
+	return all
+}()
+
+// IsWrite reports whether a tool changes the cluster.
+func IsWrite(tool string) bool {
+	return slices.Contains(WriteTools, tool) || slices.ContainsFunc(Platforms, func(p Platform) bool { return slices.Contains(p.Write, tool) })
+}
 
 // DefaultClusterScoped are the cluster-scoped resources readable by default when namespaces are limited.
 var DefaultClusterScoped = []string{"namespaces", "nodes", "storageclasses", "ingressclasses", "customresourcedefinitions"}

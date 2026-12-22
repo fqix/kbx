@@ -21,7 +21,7 @@ const fakeProm = "/api/v1/namespaces/monitoring/services/prometheus-k8s:web/prox
 func fakeCluster(t *testing.T, answers map[string]func(r *http.Request) (int, string)) *store.Config {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/services" {
+		if _, ok := answers[r.URL.Path]; !ok && r.URL.Path == "/api/v1/services" {
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"kind":"ServiceList","apiVersion":"v1","metadata":{},"items":[{"metadata":{"namespace":"monitoring","name":"prometheus-k8s"},"spec":{"ports":[{"name":"web","port":9090}]}}]}`)
 			return
@@ -34,6 +34,9 @@ func fakeCluster(t *testing.T, answers map[string]func(r *http.Request) (int, st
 		code, body := f(r)
 		if strings.HasPrefix(body, "{") {
 			w.Header().Set("Content-Type", "application/json")
+		}
+		if code == http.StatusFound {
+			w.Header().Set("Location", body)
 		}
 		w.WriteHeader(code)
 		fmt.Fprint(w, body)

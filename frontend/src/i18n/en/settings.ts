@@ -30,6 +30,16 @@ export const settings = {
     read: "Read",
     write: "Write: change clusters, on connections that are not read-only",
     writeButReadOnly: "Write tools are enabled but the access mode is read-only, so every write is refused. Switch to read-write under MCP access.",
+    platforms: "Platforms on Kubernetes",
+    platformsHint: "Tools of kubernetes-mcp-server for what runs in your clusters. Turn on only what you use: every tool takes up some of the model's context. Kiali, Loki and Tempo are not available on connections limited to namespaces or resources, and Kiali not on production ones.",
+    platformCount: "{read} read tools, {write} write tools",
+    platform: {
+      tekton: "Tekton: pipelines and tasks",
+      kubevirt: "KubeVirt: virtual machines",
+      kiali: "Kiali: Istio service mesh",
+      loki: "Loki: logs",
+      tempo: "Tempo: traces",
+    },
   },
   about: {
     checking: "Checking…",

@@ -3,6 +3,7 @@
 package localproxy
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -23,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +50,7 @@ type proxy struct {
 	srv        *http.Server
 	addr       string
 	token      string
+	service    string // a token for the services in the cluster only
 	caPEM      []byte
 	kubeconfig string // file path
 }
@@ -78,7 +81,7 @@ func (m *Manager) Kubeconfig(connID string) (string, error) {
 	if p, ok := m.proxies[connID]; ok {
 		return p.kubeconfig, writeKubeconfig(p, c.Name, c.DefaultNamespace)
 	}
-	tok := make([]byte, 32)
+	tok := make([]byte, 64) // two tokens
 	if _, err := rand.Read(tok); err != nil {
 		return "", err
 	}
@@ -99,7 +102,7 @@ func (m *Manager) Kubeconfig(connID string) (string, error) {
 		ln.Close()
 		return "", err
 	}
-	p := &proxy{connID: connID, addr: ln.Addr().String(), token: hex.EncodeToString(tok), caPEM: certPEM, kubeconfig: filepath.Join(dir, safeFileName(connID)+".kubeconfig")}
+	p := &proxy{connID: connID, addr: ln.Addr().String(), token: hex.EncodeToString(tok[:32]), service: hex.EncodeToString(tok[32:]), caPEM: certPEM, kubeconfig: filepath.Join(dir, safeFileName(connID)+".kubeconfig")}
 	p.srv = &http.Server{Handler: m.handler(p), ReadHeaderTimeout: 30 * time.Second}
 	go func() { _ = p.srv.Serve(ln) }()
 	if err := writeKubeconfig(p, c.Name, c.DefaultNamespace); err != nil {
@@ -112,6 +115,21 @@ func (m *Manager) Kubeconfig(connID string) (string, error) {
 	m.proxies[connID] = p
 	return p.kubeconfig, nil
 }
+
+// ServiceToken returns a second token of the connection's proxy, once
+// Kubeconfig has started it. It only reaches services, through the service
+// proxy of the API server, and never gets a redirect: a client that talks to a
+// service would follow one to the rest of the API, with the token.
+func (m *Manager) ServiceToken(connID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p, ok := m.proxies[connID]; ok {
+		return p.service
+	}
+	return ""
+}
+
+var serviceProxy = regexp.MustCompile(`^/api/v1/namespaces/[a-z0-9-]+/services/[a-z0-9.:-]+/proxy/`)
 
 // toolDir is a private folder for the kubeconfigs of this process.
 func (m *Manager) toolDir() (string, error) {
@@ -145,6 +163,9 @@ func writeKubeconfig(p *proxy, name, namespace string) error {
 	b, err := clientcmd.Write(*kc)
 	if err != nil {
 		return err
+	}
+	if old, err := os.ReadFile(p.kubeconfig); err == nil && bytes.Equal(old, b) {
+		return nil // a tool may be reading it
 	}
 	return os.WriteFile(p.kubeconfig, b, 0o600)
 }
@@ -192,11 +213,16 @@ func (m *Manager) cert() (certPEM, keyPEM []byte, err error) {
 func (m *Manager) handler(p *proxy) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if subtle.ConstantTimeCompare([]byte(got), []byte(p.token)) != 1 {
+		toService := subtle.ConstantTimeCompare([]byte(got), []byte(p.service)) == 1
+		if !toService && subtle.ConstantTimeCompare([]byte(got), []byte(p.token)) != 1 {
 			writeProxyStatus(w, http.StatusUnauthorized, "Unauthorized", "Theseus local proxy: wrong or missing token")
 			return
 		}
 		r.Header.Del("Authorization")
+		if toService && (!serviceProxy.MatchString(r.URL.Path) || slices.Contains(strings.Split(r.URL.Path, "/"), "..")) {
+			writeProxyStatus(w, http.StatusForbidden, "Forbidden", "Theseus local proxy: this token only reaches services")
+			return
+		}
 		c, err := m.Connection(p.connID)
 		if errors.Is(err, ErrNoConnection) {
 			writeProxyStatus(w, http.StatusNotFound, "TheseusUnknownContext", "the connection was deleted")
@@ -233,6 +259,9 @@ func (m *Manager) handler(p *proxy) http.Handler {
 			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 				writeProxyStatus(w, http.StatusBadGateway, "TheseusUpstreamError", err.Error())
 			},
+		}
+		if toService {
+			rp.ModifyResponse = func(resp *http.Response) error { resp.Header.Del("Location"); return nil }
 		}
 		rp.ServeHTTP(w, r)
 	})

@@ -32,6 +32,16 @@ export const settings: Messages["settings"] = {
     read: "读",
     write: "写：修改集群，仅限非只读连接",
     writeButReadOnly: "打开了写工具，但访问模式是只读，所有写操作都会被拒绝。请到「MCP 访问」切换为读写。",
+    platforms: "Kubernetes 上的平台",
+    platformsHint: "来自 kubernetes-mcp-server，用于操作集群里安装的平台。只开用得到的：每个工具都会占用模型的上下文。限制了命名空间或资源的连接不能用 Kiali、Loki 和 Tempo，生产连接不能用 Kiali。",
+    platformCount: "{read} 个读工具，{write} 个写工具",
+    platform: {
+      tekton: "Tekton：流水线和任务",
+      kubevirt: "KubeVirt：虚拟机",
+      kiali: "Kiali：Istio 服务网格",
+      loki: "Loki：日志",
+      tempo: "Tempo：链路追踪",
+    },
   },
   about: {
     checking: "检查中…",

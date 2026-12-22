@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -143,6 +142,7 @@ func (s *Server) register(srv *mcp.Server, enabled map[string]bool) {
 	registerNodeTools(srv, s, enabled)
 	registerHealth(srv, s, enabled)
 	registerWriteTools(srv, s, enabled)
+	registerPlatformTools(srv, s, enabled)
 }
 
 // FollowTools offers and withdraws tools as the user enables and disables them
@@ -216,7 +216,7 @@ func (s *Server) begin(ctx context.Context, tool, connName string, timeoutSecs i
 		return nil, nil, err
 	}
 	// refuse writes to read-only connections before contacting the cluster
-	if slices.Contains(policy.WriteTools, tool) && pol.ConnectionReadOnly(conn) {
+	if policy.IsWrite(tool) && pol.ConnectionReadOnly(conn) {
 		return nil, nil, pol.CheckWrite(conn, policy.Resource{}, "")
 	}
 	s.mu.Lock()

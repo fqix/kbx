@@ -128,7 +128,7 @@ func Apply(ctx context.Context, cl *cluster.Clients, manifest, defaultNS string,
 		if err != nil {
 			return changes, fmt.Errorf("%s %s: %w", gvk.Kind, obj.GetName(), err)
 		}
-		diff, err := objectDiff(before, after, o.ShowSecrets)
+		diff, err := ObjectDiff(before, after, o.ShowSecrets)
 		if err != nil {
 			return changes, err
 		}
@@ -183,9 +183,9 @@ func decodeManifest(manifest string) ([]*unstructured.Unstructured, error) {
 	}
 }
 
-// objectDiff diffs two versions of an object, ignoring fields the server
+// ObjectDiff diffs two versions of an object, ignoring fields the server
 // changes on every write.
-func objectDiff(before, after *unstructured.Unstructured, showSecrets bool) (string, error) {
+func ObjectDiff(before, after *unstructured.Unstructured, showSecrets bool) (string, error) {
 	a, err := diffYAML(before, showSecrets)
 	if err != nil {
 		return "", err
@@ -318,7 +318,7 @@ func Edit(ctx context.Context, cl *cluster.Clients, r Resource, ns string, origi
 	if err != nil {
 		return Change{}, err
 	}
-	if ch.Diff, err = objectDiff(before, after, o.ShowSecrets); err != nil {
+	if ch.Diff, err = ObjectDiff(before, after, o.ShowSecrets); err != nil {
 		return Change{}, err
 	}
 	if ch.Diff != "" {

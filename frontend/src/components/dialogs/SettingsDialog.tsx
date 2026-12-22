@@ -2,7 +2,7 @@
 // AI chat, MCP (the theseus-mcp permissions) and About (DBX settings layout).
 import { useEffect, useRef, useState } from "react";
 import { BotIcon, ChevronDownIcon, FolderOpenIcon, InfoIcon, BotMessageSquareIcon, PlusIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
-import { AppService, MCPService, PluginService, errorMessage, type PluginView, type MCPPolicy, type MCPStatus, type SyncResult } from "@/api";
+import { AppService, MCPService, PluginService, errorMessage, type PluginView, type MCPPolicy, type MCPStatus, type Platform, type SyncResult } from "@/api";
 import { Notice } from "@/components/common";
 import { MCPClientSetup } from "@/components/common/MCPClientSetup";
 import { UpdatesPanel } from "@/components/common/Updates";
@@ -103,7 +103,7 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
               ) : section === "mcp" ? (
                 <AccessSection policy={policy} settings={settings.data} change={change} />
               ) : section === "tools" ? (
-                <ToolsSection policy={policy} allTools={settings.data.all_tools ?? []} writeTools={settings.data.write_tools ?? []} defaultTools={settings.data.default_tools ?? []} change={change} />
+                <ToolsSection policy={policy} allTools={settings.data.all_tools ?? []} writeTools={settings.data.write_tools ?? []} defaultTools={settings.data.default_tools ?? []} platforms={settings.data.platforms ?? []} change={change} />
               ) : (
                 <AboutSection status={status.data} onChanged={() => {
                     void status.reload();
@@ -182,28 +182,51 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
   );
 }
 
-function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools: string[]; defaultTools: string[]; change: (p: Partial<MCPPolicy>) => void }) {
+function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools: string[]; defaultTools: string[]; platforms: Platform[]; change: (p: Partial<MCPPolicy>) => void }) {
   const t = useT();
   const tools = props.policy.allowed_tools ?? null;
-  const readTools = props.allTools.filter((tool) => !props.writeTools.includes(tool));
+  const ofPlatform = (p: Platform) => [...(p.read ?? []), ...(p.write ?? [])];
+  const platformTools = props.platforms.flatMap(ofPlatform);
+  const writeTools = [...props.writeTools, ...props.platforms.flatMap((p) => p.write ?? [])];
+  const readTools = props.allTools.filter((tool) => !props.writeTools.includes(tool) && !platformTools.includes(tool));
   const toggle = (tool: string, on: boolean) => {
     const cur = tools ?? props.defaultTools;
     props.change({ allowed_tools: on ? [...cur, tool] : cur.filter((x) => x !== tool) });
   };
-  const writeEnabled = (tools ?? []).some((tool) => props.writeTools.includes(tool));
+  const writeEnabled = (tools ?? []).some((tool) => writeTools.includes(tool));
+  const boxes = (list: string[]) => (
+    <div className="grid grid-cols-2 gap-2">
+      {list.map((tool) => (
+        <Label key={tool} className="rounded-md border px-3 py-2 font-mono text-xs font-normal break-all">
+          <Checkbox disabled={tools === null} checked={(tools ?? props.defaultTools).includes(tool)} onCheckedChange={(v) => toggle(tool, v === true)} />
+          {tool}
+        </Label>
+      ))}
+    </div>
+  );
   const group = (title: string, list: string[]) => (
     <div className="flex flex-col gap-2">
       <h4 className="text-xs font-medium text-muted-foreground">{title}</h4>
-      <div className="grid grid-cols-2 gap-2">
-        {list.map((tool) => (
-          <Label key={tool} className="rounded-md border px-3 py-2 font-mono text-xs font-normal">
-            <Checkbox disabled={tools === null} checked={(tools ?? props.defaultTools).includes(tool)} onCheckedChange={(v) => toggle(tool, v === true)} />
-            {tool}
-          </Label>
-        ))}
-      </div>
+      {boxes(list)}
     </div>
   );
+  const platform = (p: Platform) => {
+    const list = ofPlatform(p);
+    const on = (tools ?? []).some((tool) => list.includes(tool));
+    const others = (tools ?? props.defaultTools).filter((tool) => !list.includes(tool));
+    return (
+      <div key={p.name} className="flex flex-col gap-2">
+        <Label className="items-start font-normal">
+          <Switch disabled={tools === null} checked={on} onCheckedChange={(v) => props.change({ allowed_tools: v ? [...others, ...list] : others })} />
+          <span>
+            {t(`settings.tools.platform.${p.name as "tekton" | "kubevirt" | "kiali" | "loki" | "tempo"}`)}
+            <span className="block text-xs text-muted-foreground">{t("settings.tools.platformCount", { read: p.read?.length ?? 0, write: p.write?.length ?? 0 })}</span>
+          </span>
+        </Label>
+        {on && boxes(list)}
+      </div>
+    );
+  };
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -216,6 +239,13 @@ function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools
       </Label>
       {group(t("settings.tools.read"), readTools)}
       {group(t("settings.tools.write"), props.writeTools)}
+      <div className="flex flex-col gap-3">
+        <div>
+          <h4 className="text-xs font-medium text-muted-foreground">{t("settings.tools.platforms")}</h4>
+          <p className="text-xs text-muted-foreground">{t("settings.tools.platformsHint")}</p>
+        </div>
+        {props.platforms.map(platform)}
+      </div>
       {writeEnabled && (props.policy.mode || "read_only") !== "read_write" && (
         <Notice kind="warning">{t("settings.tools.writeButReadOnly")}</Notice>
       )}
