@@ -1,10 +1,19 @@
 package kube
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+
+	"github.com/fqix/theseus/internal/cluster"
 )
 
 func TestUnifiedDiff(t *testing.T) {
@@ -70,6 +79,73 @@ func TestMergePatch(t *testing.T) {
 	}
 	if p := MergePatch(a, a); len(p) != 0 {
 		t.Fatalf("equal objects should give an empty patch: %v", p)
+	}
+	// a map removed whole is one null, never a null per key: under Recreate the
+	// server rejects a rollingUpdate that is emptied and left in place
+	a = map[string]any{"spec": map[string]any{"strategy": map[string]any{"type": "RollingUpdate", "rollingUpdate": map[string]any{"maxSurge": "25%", "maxUnavailable": "25%"}}}}
+	b = map[string]any{"spec": map[string]any{"strategy": map[string]any{"type": "Recreate"}}}
+	want = map[string]any{"spec": map[string]any{"strategy": map[string]any{"type": "Recreate", "rollingUpdate": nil}}}
+	if got := MergePatch(a, b); !reflect.DeepEqual(got, want) {
+		t.Errorf("removed map: got %v, want %v", got, want)
+	}
+}
+
+func TestEditKeepsHiddenAnnotations(t *testing.T) {
+	const hidden = "kubectl.kubernetes.io/last-applied-configuration"
+	res := Resource{
+		GVR:        schema.GroupVersionResource{Version: "v1", Resource: "configmaps"},
+		GVK:        schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"},
+		Namespaced: true,
+	}
+	// the YAML of the view and of the edit: the hidden annotation is not in it
+	manifest := func(annotations string) string {
+		return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: ns\n" + annotations + "data:\n  k: v\n"
+	}
+	const note = "  annotations:\n    note: x\n"
+	for name, c := range map[string]struct {
+		live        map[string]any
+		shown, edit string
+		want        map[string]any
+		action      string
+	}{
+		"block removed":  {map[string]any{hidden: "{}", "note": "x"}, note, "", map[string]any{hidden: "{}"}, "configured"},
+		"key left bare":  {map[string]any{hidden: "{}", "note": "x"}, note, "  annotations:\n", map[string]any{hidden: "{}"}, "configured"},
+		"bare key added": {map[string]any{hidden: "{}"}, "", "  annotations:\n", map[string]any{hidden: "{}"}, "unchanged"},
+		// not a string: sent as it is, for the API server to reject
+		"number": {map[string]any{hidden: "{}", "note": "x"}, note, "  annotations:\n    note: 5\n", map[string]any{hidden: "{}", "note": int64(5)}, "configured"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			live := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": "v1",
+				"kind":       "ConfigMap",
+				"metadata":   map[string]any{"name": "cm", "namespace": "ns", "annotations": c.live},
+				"data":       map[string]any{"k": "v"},
+			}}
+			cl := &cluster.Clients{Dynamic: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), live)}
+			original, err := DecodeObject(manifest(c.shown))
+			if err != nil {
+				t.Fatal(err)
+			}
+			edited, err := DecodeObject(manifest(c.edit))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ch, err := Edit(ctx, cl, res, "ns", original, edited, WriteOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ch.Action != c.action {
+				t.Errorf("action = %q, want %s", ch.Action, c.action)
+			}
+			got, err := cl.Dynamic.Resource(res.GVR).Namespace("ns").Get(ctx, "cm", metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ann, _, _ := unstructured.NestedMap(got.Object, "metadata", "annotations"); !reflect.DeepEqual(ann, c.want) {
+				t.Errorf("annotations after the edit = %v, want %v", ann, c.want)
+			}
+		})
 	}
 }
 
