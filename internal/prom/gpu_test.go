@@ -14,9 +14,10 @@ import (
 
 func TestGPUQueries(t *testing.T) {
 	q, _ := Queries(Request{Kind: "pod", Namespace: "ml", Name: "train-0"})
-	// merged per GPU before the average: nodes may run exporters of different versions
-	want := `avg(max by (hostname, Hostname, gpu, UUID, GPU_I_ID) (DCGM_FI_DEV_GPU_UTIL_RATIO{exported_namespace="ml",exported_pod="train-0"} or DCGM_FI_DEV_GPU_UTIL_RATIO{namespace="ml",pod="train-0"})` +
-		` or max by (hostname, Hostname, gpu, UUID, GPU_I_ID) (DCGM_FI_DEV_GPU_UTIL{exported_namespace="ml",exported_pod="train-0"} or DCGM_FI_DEV_GPU_UTIL{namespace="ml",pod="train-0"}) * 0.01)`
+	// merged per GPU before the average: nodes may run exporters of different versions;
+	// a target's own labels are those of up: the exporter does not hold the idle GPUs
+	want := `avg(max by (hostname, Hostname, gpu, UUID, GPU_I_ID) (DCGM_FI_DEV_GPU_UTIL_RATIO{exported_namespace="ml",exported_pod="train-0"} or DCGM_FI_DEV_GPU_UTIL_RATIO{namespace="ml",pod="train-0"} unless on (job, instance, namespace, pod) up)` +
+		` or max by (hostname, Hostname, gpu, UUID, GPU_I_ID) (DCGM_FI_DEV_GPU_UTIL{exported_namespace="ml",exported_pod="train-0"} or DCGM_FI_DEV_GPU_UTIL{namespace="ml",pod="train-0"} unless on (job, instance, namespace, pod) up) * 0.01)`
 	if q["gpu_util"] != want {
 		t.Errorf("pod gpu_util:\n%s\nwant\n%s", q["gpu_util"], want)
 	}
@@ -60,8 +61,9 @@ func TestGPUUsage(t *testing.T) {
 	}
 	u := gpuUsage(map[string][]Sample{
 		"util":     {{g10, 0}, {g1, 0.25}, {g0, 0.5}},
-		"used":     {{g0, 4 << 30}},
-		"free":     {{g0, 36 << 30}, {g1, 40 << 30}},
+		"used":     {{g0, 4 << 30}, {g10, 2 << 30}},
+		"free":     {{g0, 35 << 30}, {g1, 40 << 30}, {g10, 30 << 30}},
+		"reserved": {{g0, 1 << 30}, {g0, 1 << 30}, {g1, 1 << 30}}, // g0 twice: two exporters on its node
 		"temp":     {{g0, 61}},
 		"pod_util": {{pod(g0, "ml", "train-0"), 0.5}, {pod(g1, "ml", "train-0"), 0.25}, {pod(g1, "gpu-operator", "dcgm-exporter-x"), 0.25}},
 		"pod_used": {{pod(g0, "ml", "train-0"), 4 << 30}},
@@ -72,6 +74,9 @@ func TestGPUUsage(t *testing.T) {
 	d := u.Devices[0]
 	if d.Node != "n1" || d.UUID != "GPU-a" || d.Model != "A100" || *d.Util != 0.5 || *d.MemoryUsed != 4<<30 || *d.MemoryTotal != 40<<30 || *d.Temperature != 61 || d.Power != nil {
 		t.Errorf("device 0: %+v", d)
+	}
+	if d := u.Devices[2]; *d.MemoryTotal != 32<<30 { // older exporters do not give the reserved memory
+		t.Errorf("device 10: %+v", d)
 	}
 	if d := u.Devices[1]; d.MemoryUsed != nil || d.MemoryTotal != nil { // no total without the used memory
 		t.Errorf("device 1: %+v", d)

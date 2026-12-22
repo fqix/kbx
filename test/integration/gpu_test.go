@@ -158,11 +158,14 @@ func TestGPUs(t *testing.T) {
 			if d0.Node != node.Name || d0.Index != "0" || d0.Model != "Fake GPU" || *d0.Util != 0.4 || *d0.MemoryUsed != 1<<30 || *d0.MemoryTotal != 4<<30 || *d0.Temperature != 50 || *d0.Power != 100 {
 				t.Errorf("GPU 0 (old names): %s", show(d0))
 			}
-			if d1.Node != node.Name || d1.Index != "1" || *d1.Util != 0.1 || *d1.MemoryUsed != 2<<30 || *d1.MemoryTotal != 4<<30 || *d1.Temperature != 40 || *d1.Power != 60 {
+			if d1.Node != node.Name || d1.Index != "1" || *d1.Util != 0.1 || *d1.MemoryUsed != 2<<30 || *d1.MemoryTotal != 5<<30 || *d1.Temperature != 40 || *d1.Power != 60 {
 				t.Errorf("GPU 1 (current names): %s", show(d1))
 			}
 			holder := false
 			for _, p := range u.Pods {
+				if p.Name == "dcgm-exporter" { // the idle GPU 1 carries the exporter's own pod
+					t.Errorf("the exporter holds no GPU: %s", show(p))
+				}
 				if p.Namespace == gpuNS && p.Name == "holder" {
 					holder = p.GPUs == 1 && *p.Util == 0.4 && *p.MemoryUsed == 1<<30
 				}
@@ -194,6 +197,15 @@ func TestGPUs(t *testing.T) {
 			if v := last(pod, "gpu_memory"); v != 1<<30 {
 				t.Errorf("pod gpu_memory %v", v)
 			}
+			m, err := b.Metrics(ctx, service.MetricsRequest{ConnID: conn.ID, Kind: "pod", Namespace: gpuNS, Name: "dcgm-exporter", Minutes: 10})
+			if err != nil || !m.Available {
+				t.Errorf("metrics of the exporter: %+v %v", m, err)
+			}
+			for _, s := range m.Series {
+				if strings.HasPrefix(s.Name, "gpu_") && len(s.Points) > 0 {
+					t.Errorf("the exporter holds no GPU, but has %s: %s", s.Name, show(s.Points))
+				}
+			}
 			if v := last(nodeReq, "gpu_util"); v != 0.25 {
 				t.Errorf("node gpu_util %v", v)
 			}
@@ -206,7 +218,7 @@ func TestGPUs(t *testing.T) {
 	// theseus-mcp shows the same, but not to a connection limited to namespaces
 	cs := mcpSession(t)
 	for _, conn := range []string{"kind-direct", "kind-kubectl"} {
-		mustOK(t, cs, "theseus_gpus", map[string]any{"connection": conn}, "Fake-GPU", "holder", "Running", "Unschedulable", "Fake GPU", "1024Mi / 4096Mi", "2048Mi / 4096Mi")
+		mustOK(t, cs, "theseus_gpus", map[string]any{"connection": conn}, "Fake-GPU", "holder", "Running", "Unschedulable", "Fake GPU", "1024Mi / 4096Mi", "2048Mi / 5120Mi")
 		mustOK(t, cs, "theseus_metrics", map[string]any{"connection": conn, "kind": "pod", "namespace": gpuNS, "name": "holder", "minutes": 10}, "gpu_util", "40%", "gpu_memory", "1024Mi")
 	}
 	mustErr(t, cs, "theseus_gpus", map[string]any{"connection": "kind-limited"}, "THESEUS_POLICY_DENIED")
@@ -226,6 +238,7 @@ func fakeExporter(node string) *corev1.Pod {
 		"DCGM_FI_DEV_GPU_UTIL_RATIO{" + gpu1 + "} 0.1",
 		"DCGM_FI_DEV_FB_USED_BYTES{" + gpu1 + "} 2147483648",
 		"DCGM_FI_DEV_FB_FREE_BYTES{" + gpu1 + "} 2147483648",
+		"DCGM_FI_DEV_FB_RESERVED_BYTES{" + gpu1 + "} 1073741824",
 		"DCGM_FI_DEV_GPU_TEMP_CELSIUS{" + gpu1 + "} 40",
 		"DCGM_FI_DEV_BOARD_POWER_WATTS{" + gpu1 + "} 60",
 	}, "\n") + "\n"

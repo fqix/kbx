@@ -15,6 +15,7 @@ spec:
       labels:
         app: vllm
     spec:
+      enableServiceLinks: false # else a Service named vllm sets VLLM_PORT, which vLLM reads as its own
       tolerations:
         - key: nvidia.com/gpu
           operator: Exists
@@ -22,7 +23,7 @@ spec:
       containers:
         - name: vllm
           image: vllm/vllm-openai:v0.35.0
-          args: ["Qwen/Qwen3-0.6B", "--port", "8000"]
+          args: ["Qwen/Qwen3-0.6B", "--port", "8000", "--max-model-len", "8192"] # the full context needs more than 8 GB of GPU memory
           ports:
             - containerPort: 8000
           resources:

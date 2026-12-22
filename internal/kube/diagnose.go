@@ -69,7 +69,7 @@ type DiagnoseOptions struct {
 
 const (
 	maxDiagnosedPods = 3
-	logTail          = 50
+	logTail          = 500 // a Python traceback of a wrapped exception alone takes over 100 lines
 	logEvidence      = 12
 )
 
@@ -593,11 +593,11 @@ var (
 	// status codes as words: digests and tags in the same message are full of digits
 	pullAuth    = regexp.MustCompile(`(?i)unauthorized|authentication required|access denied|denied|forbidden|\b40[13]\b`)
 	pullTLS     = regexp.MustCompile(`(?i)x509|certificate`)
-	pullNetwork = regexp.MustCompile(`(?i)timeout|timed out|no such host|connection refused|dial tcp|network is unreachable|i/o`)
+	pullNetwork = regexp.MustCompile(`(?i)timeout|timed out|no such host|connection refused|connection reset|dial tcp|network is unreachable|i/o|: eof\b`)
 	pullLimit   = regexp.MustCompile(`(?i)toomanyrequests|rate limit|\b429\b`)
 	configMiss  = regexp.MustCompile(`(configmap|secret) "([^"]+)" not found`)
 	configKey   = regexp.MustCompile(`couldn't find key (\S+) in (ConfigMap|Secret) ([^/\s]+)/(\S+)`)
-	errorLine   = regexp.MustCompile(`(?i)\b(error|exception|fatal|panic|traceback|failed|refused|denied|cannot|can't|not found|no such)\b`)
+	errorLine   = regexp.MustCompile(`(?i)\b(\w*error|\w*exception|fatal|panic|traceback|failed|refused|denied|cannot|can't|not found|no such)\b`)
 )
 
 func (g *diagnoser) container(ctx context.Context, p *corev1.Pod, cs corev1.ContainerStatus, init bool, evs []corev1.Event) []Finding {
@@ -763,8 +763,14 @@ func (g *diagnoser) logLines(ctx context.Context, p *corev1.Pod, container strin
 		return nil
 	}
 	defer rc.Close()
+	return pickLogLines(io.LimitReader(rc, 8<<20)) // cuts the end off, so well above logTail long lines
+}
+
+// pickLogLines returns the lines of a log worth showing: those that look like
+// errors and how it ends, else the last ones.
+func pickLogLines(r io.Reader) []string {
 	var lines, errs []string
-	sc := bufio.NewScanner(io.LimitReader(rc, 1<<20))
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
 		l := strings.TrimRight(sc.Text(), "\r")
@@ -782,6 +788,9 @@ func (g *diagnoser) logLines(ctx context.Context, p *corev1.Pod, container strin
 	pick := lines
 	if len(errs) > 0 {
 		pick = errs
+		if end := lines[len(lines)-1]; errs[len(errs)-1] != end {
+			pick = append(errs, end)
+		}
 	}
 	if len(pick) > logEvidence {
 		pick = pick[len(pick)-logEvidence:]
