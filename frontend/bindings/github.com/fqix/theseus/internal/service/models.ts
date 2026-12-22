@@ -708,6 +708,21 @@ export interface ExecRequest {
 }
 
 /**
+ * ExtraColumns are columns to show besides kubectl's default ones.
+ */
+export interface ExtraColumns {
+    /**
+     * those of kubectl get -o wide
+     */
+    "wide": boolean;
+
+    /**
+     * a column with the value of each label, after the others
+     */
+    "labels": string[] | null;
+}
+
+/**
  * ForwardsEvent is emitted with EventForwards.
  */
 export interface ForwardsEvent {
@@ -1252,6 +1267,11 @@ export interface TableRow {
  */
 export interface TableView {
     "columns": string[] | null;
+
+    /**
+     * indexes of the columns that kubectl shows only with -o wide
+     */
+    "wide": number[] | null;
     "rows": TableRow[] | null;
     "namespaced": boolean;
     "kind": string;

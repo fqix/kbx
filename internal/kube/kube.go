@@ -15,6 +15,7 @@ import (
 	"k8s.io/client-go/restmapper"
 
 	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/remote"
 )
 
 // Resource is a resource type resolved against the cluster's discovery data.
@@ -98,6 +99,7 @@ type ListOptions struct {
 	Limit         int
 	LabelSelector string
 	FieldSelector string
+	Columns       remote.TableColumns // what the caller reads besides the default columns
 }
 
 // FetchTable asks the API server for the resource as a table (the columns
@@ -116,7 +118,7 @@ func FetchTable(ctx context.Context, cl *cluster.Clients, r Resource, ns, name s
 			req = req.Param("fieldSelector", opts.FieldSelector)
 		}
 	}
-	raw, err := req.Do(ctx).Raw()
+	raw, err := req.Do(remote.WithTableColumns(ctx, opts.Columns)).Raw()
 	if err != nil {
 		return nil, err
 	}

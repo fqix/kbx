@@ -127,7 +127,7 @@ func (k *Kubectl) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if strings.Contains(req.Header.Get("Accept"), "as=Table") {
 		if args, from, limit, ok := tableArgs(req.URL.Path, q); ok {
-			resp, err := k.table(req, args, from, limit)
+			resp, err := k.table(req, args, from, limit, tableColumnsOf(req.Context()))
 			if resp != nil || err != nil {
 				return resp, err
 			}
@@ -503,12 +503,45 @@ func tableArgs(path string, q url.Values) (args []string, from, limit int, ok bo
 	return append(args, segs[1:]...), from, limit, true
 }
 
+// TableColumns asks for more than the table kubectl prints by default. The API
+// server always sends the wide columns and, with the metadata, the labels; only
+// kubectl has to be told.
+type TableColumns struct {
+	Wide   bool     // the columns of -o wide, with a priority above 0
+	Labels []string // the labels to have in the rows' metadata
+}
+
+type tableColumnsKey struct{}
+
+// WithTableColumns returns a context whose table requests get these columns.
+func WithTableColumns(ctx context.Context, c TableColumns) context.Context {
+	return context.WithValue(ctx, tableColumnsKey{}, c)
+}
+
+func tableColumnsOf(ctx context.Context) TableColumns {
+	c, _ := ctx.Value(tableColumnsKey{}).(TableColumns)
+	return c
+}
+
 // table runs kubectl get and turns what it prints back into a Table. kubectl
 // has no limit, so the rows are cut here, with continue tokens of our own.
 // A second run gets the owners of the objects, which Theseus finds related ones by.
+// For the wide columns there is a third: only a comparison with the default
+// output tells which ones they are.
 // It returns nil, nil when the output does not name the objects (events).
-func (k *Kubectl) table(req *http.Request, args []string, from, limit int) (*http.Response, error) {
-	outs, failed, err := k.run(req, args, append([]string{ownerColumns, "--no-headers"}, args...))
+func (k *Kubectl) table(req *http.Request, args []string, from, limit int, extra TableColumns) (*http.Response, error) {
+	var more []string
+	if extra.Wide {
+		more = append(more, "--output=wide")
+	}
+	if len(extra.Labels) > 0 {
+		more = append(more, "--label-columns="+strings.Join(extra.Labels, ","))
+	}
+	runs := [][]string{append(more, args...), append([]string{ownerColumns, "--no-headers"}, args...)}
+	if extra.Wide {
+		runs = append(runs, args)
+	}
+	outs, failed, err := k.run(req, runs...)
 	if failed != nil || err != nil {
 		return failed, err
 	}
@@ -519,9 +552,14 @@ func (k *Kubectl) table(req *http.Request, args []string, from, limit int) (*htt
 		}
 		all = all || a == "--all-namespaces"
 	}
-	tbl, ok := parseTable(string(outs[0]), ns, all, parseOwners(string(outs[1])))
+	tbl, ok := parseTable(string(outs[0]), ns, all, parseOwners(string(outs[1])), extra.Labels)
 	if !ok {
 		return nil, nil
+	}
+	if extra.Wide {
+		if def, ok := parseTable(string(outs[2]), ns, all, nil, nil); ok {
+			markWide(tbl.ColumnDefinitions, def.ColumnDefinitions)
+		}
 	}
 	tbl.Rows = tbl.Rows[min(from, len(tbl.Rows)):]
 	if limit > 0 && len(tbl.Rows) > limit {
@@ -560,9 +598,25 @@ func parseOwners(out string) map[string][]metav1.OwnerReference {
 // at most single spaces.
 var columnGap = regexp.MustCompile(` {2,}`)
 
+// markWide gives the columns that are not in the default output the priority
+// the API server has for them.
+func markWide(cols, defaults []metav1.TableColumnDefinition) {
+	if len(defaults) == 0 { // no objects at that moment, so no header either
+		return
+	}
+	for i := range cols {
+		if len(defaults) > 0 && cols[i].Name == defaults[0].Name {
+			defaults = defaults[1:]
+		} else {
+			cols[i].Priority = 1
+		}
+	}
+}
+
 // parseTable reads the aligned columns kubectl prints, by the position of their
-// headers: cells may be empty or contain spaces. ok is false without a NAME column.
-func parseTable(out, ns string, allNamespaces bool, owners map[string][]metav1.OwnerReference) (tbl *metav1.Table, ok bool) {
+// headers: cells may be empty or contain spaces. The last columns are those of
+// labels, which go to the metadata. ok is false without a NAME column.
+func parseTable(out, ns string, allNamespaces bool, owners map[string][]metav1.OwnerReference, labels []string) (tbl *metav1.Table, ok bool) {
 	tbl = &metav1.Table{Kind: "Table", APIVersion: "meta.k8s.io/v1",
 		ColumnDefinitions: []metav1.TableColumnDefinition{}, Rows: []metav1.TableRow{}}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
@@ -581,10 +635,11 @@ func parseTable(out, ns string, allNamespaces bool, owners map[string][]metav1.O
 	if allNamespaces && names[0] == "NAMESPACE" {
 		first = 1 // in the metadata, as the API server has it
 	}
-	if len(names) <= first || names[first] != "NAME" {
+	last := len(names) - len(labels)
+	if last <= first || names[first] != "NAME" {
 		return nil, false
 	}
-	for _, n := range names[first:] {
+	for _, n := range names[first:last] {
 		tbl.ColumnDefinitions = append(tbl.ColumnDefinitions, metav1.TableColumnDefinition{Name: title(n), Type: "string"})
 	}
 	for _, line := range lines[1:] {
@@ -604,12 +659,20 @@ func parseTable(out, ns string, allNamespaces bool, owners map[string][]metav1.O
 			meta.Namespace = cells[0]
 		}
 		meta.OwnerReferences = owners[meta.Namespace+"/"+meta.Name]
+		for i, l := range labels {
+			if v := cells[last+i]; v != "" {
+				if meta.Labels == nil {
+					meta.Labels = map[string]string{}
+				}
+				meta.Labels[l] = v
+			}
+		}
 		obj, err := json.Marshal(metav1.PartialObjectMetadata{Kind: "PartialObjectMetadata", APIVersion: "meta.k8s.io/v1", ObjectMeta: meta})
 		if err != nil {
 			return nil, false
 		}
 		row := metav1.TableRow{Object: runtime.RawExtension{Raw: obj}}
-		for _, c := range cells[first:] {
+		for _, c := range cells[first:last] {
 			row.Cells = append(row.Cells, c)
 		}
 		tbl.Rows = append(tbl.Rows, row)

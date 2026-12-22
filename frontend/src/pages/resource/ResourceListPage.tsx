@@ -1,5 +1,6 @@
 // A resource type as a live table: namespace (one, several or all) and label
-// filters, refreshed by a watch; columns sort on click; rows open in the
+// filters, refreshed by a watch; columns sort on click and can be chosen, with
+// more of them than kubectl shows by default; rows open in the
 // details drawer, have a context menu and can be picked for a batch delete.
 // Pods and nodes get live CPU and memory columns when metrics-server runs.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -43,6 +44,8 @@ import { useT } from "@/i18n";
 import { ObjectDrawer, canDiagnose, hasLogs, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
 import { DiagnoseDialog } from "@/pages/object/DiagnoseDialog";
 import { cn } from "@/utils";
+import { ColumnPicker } from "./ColumnPicker";
+import { availableColumns, isShown, loadColumns, orderColumns, saveColumns, type ColumnSettings, type TableColumns } from "@/utils/columns";
 import { cellTone, formatBytes, formatCores, targetKey, TONE_TEXT, type DrawerTab, type ObjectTarget } from "@/utils/k8s";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
 
@@ -53,11 +56,13 @@ interface Row {
   cells: string[];
 }
 
-/** Sorting: a column index (-1 is the namespace column) and direction. */
+/** Sorting: the key of a column and direction. */
 interface Sort {
-  col: number;
+  col: string;
   desc: boolean;
 }
+
+const NS_COLUMN = "namespace:"; // not one of the server's
 
 const rowKey = (r: { namespace: string; name: string }) => `${r.namespace}/${r.name}`;
 
@@ -88,7 +93,9 @@ export function ResourceListPage(props: {
   const [labelInput, setLabelInput] = useState("");
   const [labels, setLabels] = useState("");
   const [filter, setFilter] = useState("");
-  const [table, setTable] = useState<{ columns: string[]; kind: string; rows: Row[]; more: boolean } | null>(null);
+  const [table, setTable] = useState<(TableColumns & { kind: string; rows: Row[]; more: boolean; withWide: boolean }) | null>(null);
+  const [columnSettings, setColumnSettings] = useState(() => loadColumns(resource));
+  const [choosing, setChoosing] = useState(false); // the column picker is open and lists the wide columns too
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [live, setLive] = useState(false);
@@ -135,16 +142,27 @@ export function ResourceListPage(props: {
       });
   }, [conn.id, props.namespaced]);
 
+  // the columns to request; a ref, as other columns are no reason for a new watch
+  const extra = { wide: choosing || columnSettings.shown.length > 0, labels: columnSettings.labels };
+  const extraRef = useRef(extra);
+  extraRef.current = extra;
+  const requested = useRef(extra); // by the last load
+
   const load = useCallback(async () => {
+    const extra = (requested.current = extraRef.current);
     const id = ++request.current;
     setLoading(true);
     try {
-      const parts: TableView[] = await Promise.all((scope.length ? scope : [""]).map((ns) => BrowseService.List(conn.id, resource, ns, labels)));
+      const parts: TableView[] = await Promise.all((scope.length ? scope : [""]).map((ns) => BrowseService.List(conn.id, resource, ns, labels, extra)));
       if (id !== request.current) return;
-      const first = parts[0];
+      // an empty table of an ssh-kubectl connection has no columns
+      const widest = parts.reduce((a, b) => ((b.columns?.length ?? 0) > (a.columns?.length ?? 0) ? b : a));
       setTable({
-        columns: first.columns ?? [],
-        kind: first.kind,
+        columns: widest.columns ?? [],
+        wide: widest.wide ?? [],
+        labels: extra.labels,
+        withWide: extra.wide,
+        kind: widest.kind,
         more: parts.some((p) => p.more),
         rows: parts.flatMap((p) => (p.rows ?? []).map((r) => ({ namespace: r.namespace, name: r.name, cells: r.cells ?? [] }))),
       });
@@ -176,6 +194,12 @@ export function ResourceListPage(props: {
       watches.forEach((w) => void BrowseService.StopStream(w.id));
     };
   }, [conn.id, resource, scopeKey, labels, load, watchGen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // load again for columns the table lacks
+  useEffect(() => {
+    const { wide, labels: had } = requested.current;
+    if ((extra.wide && !wide) || extra.labels.some((l) => !had.includes(l))) void load();
+  }, [extra.wide, extra.labels, load]);
 
   // live usage for pods and nodes, refreshed with the list and every 30s
   const loadUsage = useCallback(async () => {
@@ -227,25 +251,30 @@ export function ResourceListPage(props: {
     });
   }, [table]);
 
-  const columns = useMemo(() => table?.columns ?? [], [table]);
   const showUsage = !!usage?.available;
+  const showGPUs = gpus.size > 0;
+  const allColumns = useMemo(() => availableColumns(table, [...(showUsage ? ["CPU", "Memory"] : []), ...(showGPUs ? ["GPU"] : [])], columnSettings.labels), [table, showUsage, showGPUs, columnSettings.labels]);
+  const columns = useMemo(() => orderColumns(allColumns, columnSettings).filter((c, i) => i === 0 || isShown(c, columnSettings)), [allColumns, columnSettings]);
+  const changeColumns = (s: ColumnSettings) => {
+    setColumnSettings(s);
+    saveColumns(resource, s);
+  };
   // usage of a row: pods are keyed namespace/name, nodes by name
   const usageOf = useCallback((r: Row) => usage?.items?.[usageKind === "nodes" ? r.name : rowKey(r)], [usage, usageKind]);
   const rows = useMemo(() => {
     const q = filter.trim().toLowerCase();
     const all = table?.rows ?? [];
     const shown = q ? all.filter((r) => r.name.toLowerCase().includes(q) || r.namespace.toLowerCase().includes(q)) : all;
-    if (!sort) return shown;
-    const isAge = sort.col >= 0 && columns[sort.col] === "Age";
-    const gpuCol = sort.col === columns.length + 2;
-    const usageCol = !gpuCol && sort.col >= columns.length ? (sort.col === columns.length ? "cpu" : "memory") : null;
-    const value = (r: Row) => (sort.col < 0 ? r.namespace : (r.cells[sort.col] ?? ""));
+    const column = columns.find((c) => c.key === sort?.col);
+    if (!sort || (!column && sort.col !== NS_COLUMN)) return shown; // or sorted by a column that is hidden now
+    const usageCol = column?.key === "live:cpu" ? "cpu" : column?.key === "live:memory" ? "memory" : null;
+    const value = (r: Row) => (column ? (r.cells[column.cell] ?? "") : r.namespace);
     const sorted = [...shown].sort((a, b) => {
-      const c = gpuCol
+      const c = column?.key === "live:gpu"
         ? requestedGPUs(gpus.get(a.name)) - requestedGPUs(gpus.get(b.name))
         : usageCol
           ? (usageOf(a)?.[usageCol] ?? -1) - (usageOf(b)?.[usageCol] ?? -1)
-          : isAge
+          : column?.key === "age"
             ? ageSeconds(value(a)) - ageSeconds(value(b))
             : value(a).localeCompare(value(b), undefined, { numeric: true, sensitivity: "base" });
       return c || a.name.localeCompare(b.name);
@@ -261,7 +290,7 @@ export function ResourceListPage(props: {
   const allPicked = rows.length > 0 && rows.every((r) => picked.has(rowKey(r)));
   const pickedRows = (table?.rows ?? []).filter((r) => picked.has(rowKey(r)));
 
-  const toggleSort = (col: number) => setSort((s) => (s?.col !== col ? { col, desc: false } : s.desc ? null : { col, desc: true }));
+  const toggleSort = (col: string) => setSort((s) => (s?.col !== col ? { col, desc: false } : s.desc ? null : { col, desc: true }));
   const togglePick = (r: Row) =>
     setPicked((p) => {
       const n = new Set(p);
@@ -270,8 +299,8 @@ export function ResourceListPage(props: {
       return n;
     });
 
-  const header = (label: string, col: number) => (
-    <th key={label + col} className="px-3 py-2 font-semibold whitespace-nowrap">
+  const header = (label: string, col: string, title?: string) => (
+    <th key={col} title={title} className="px-3 py-2 font-semibold whitespace-nowrap">
       <button className="flex items-center gap-1 transition-colors hover:text-foreground" onClick={() => toggleSort(col)}>
         {label}
         {sort?.col === col && (sort.desc ? <ArrowDownIcon className="size-3 text-primary" /> : <ArrowUpIcon className="size-3 text-primary" />)}
@@ -326,6 +355,7 @@ export function ResourceListPage(props: {
               </Button>
             </>
           )}
+          <ColumnPicker columns={allColumns} settings={columnSettings} wideKnown={!!table?.withWide} loading={!table?.withWide && !error} onChange={changeColumns} onOpenChange={setChoosing} />
           <Tip label={readOnly ? readOnlyReason(conn) : t("resource.list.applyTip")}>
             <span>
               <Button variant="outline" size="xs" disabled={readOnly} onClick={() => setApplying(true)}>
@@ -360,11 +390,9 @@ export function ResourceListPage(props: {
                     <th className="w-8 pl-3">
                       <Checkbox checked={allPicked} onCheckedChange={(v) => setPicked(v === true ? new Set(rows.map(rowKey)) : new Set())} aria-label={t("resource.list.selectAll")} />
                     </th>
-                    {showNS && header("Namespace", -1)}
-                    {columns.map((c, i) => header(c, i))}
-                    {showUsage && header("CPU", columns.length)}
-                    {showUsage && header("Memory", columns.length + 1)}
-                    {gpus.size > 0 && header("GPU", columns.length + 2)}
+                    {showNS && header("Namespace", NS_COLUMN)}
+                    {/* a label by the end of its key, like kubectl get -L */}
+                    {columns.map((c) => (c.kind === "label" ? header(c.name.slice(c.name.indexOf("/") + 1), c.key, c.name) : header(c.name, c.key)))}
                   </tr>
                 </thead>
                 <tbody>
@@ -384,12 +412,18 @@ export function ResourceListPage(props: {
                             <Checkbox checked={picked.has(rowKey(r))} onCheckedChange={() => togglePick(r)} aria-label={t("resource.list.selectRow", { name: r.name })} />
                           </td>
                           {showNS && <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{r.namespace}</td>}
-                          {r.cells.map((c, i) => {
-                            const colName = columns[i] ?? "";
+                          {columns.map((column, i) => {
+                            if (column.key === "live:gpu") return <GPUCell key={column.key} node={gpus.get(r.name)} />;
+                            if (column.kind === "live") {
+                              const metric = column.key === "live:cpu" ? "cpu" : "memory";
+                              return <UsageCell key={column.key} metric={metric} value={usageOf(r)?.[metric]} allocatable={usageKind === "nodes" ? usage?.allocatable?.[r.name]?.[metric] : undefined} />;
+                            }
+                            const c = r.cells[column.cell] ?? "";
+                            const colName = column.kind === "label" ? "" : column.name;
                             const tone = cellTone(colName, c);
                             const isStatusPill = (colName === "Status" || colName === "Phase") && tone && tone !== "muted";
                             return (
-                              <td key={i} className={cn("max-w-[420px] truncate px-3 py-2 whitespace-nowrap", i === 0 && "font-medium text-foreground", !isStatusPill && tone && TONE_TEXT[tone])} title={c}>
+                              <td key={column.key} className={cn("max-w-[420px] truncate px-3 py-2 whitespace-nowrap", i === 0 && "font-medium text-foreground", !isStatusPill && tone && TONE_TEXT[tone])} title={c}>
                                 {isStatusPill ? (
                                   <span
                                     className={cn(
@@ -417,8 +451,6 @@ export function ResourceListPage(props: {
                               </td>
                             );
                           })}
-                          {showUsage && <UsageCells value={usageOf(r)} allocatable={usageKind === "nodes" ? usage?.allocatable?.[r.name] : undefined} />}
-                          {gpus.size > 0 && <GPUCell node={gpus.get(r.name)} />}
                         </tr>
                       </ContextMenuTrigger>
                       <ContextMenuContent>
@@ -586,27 +618,13 @@ function GPUCell({ node }: { node?: GPUNode }) {
   );
 }
 
-/** Live CPU and memory cells; for nodes also the share of what they can allocate. */
-function UsageCells({ value, allocatable }: { value?: { cpu: number; memory: number }; allocatable?: { cpu: number; memory: number } }) {
-  const pct = (v: number, of?: number) => (of ? ` (${Math.round((v / of) * 100)}%)` : "");
-  if (!value) {
-    return (
-      <>
-        <td className="px-3 py-1.5 text-muted-foreground">-</td>
-        <td className="px-3 py-1.5 text-muted-foreground">-</td>
-      </>
-    );
-  }
+/** A live CPU or memory cell; for nodes also the share of what they can allocate. */
+function UsageCell({ metric, value, allocatable }: { metric: "cpu" | "memory"; value?: number; allocatable?: number }) {
+  if (value === undefined) return <td className="px-3 py-1.5 text-muted-foreground">-</td>;
   return (
-    <>
-      <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
-        {formatCores(value.cpu)}
-        <span className="text-muted-foreground">{pct(value.cpu, allocatable?.cpu)}</span>
-      </td>
-      <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
-        {formatBytes(value.memory)}
-        <span className="text-muted-foreground">{pct(value.memory, allocatable?.memory)}</span>
-      </td>
-    </>
+    <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
+      {metric === "cpu" ? formatCores(value) : formatBytes(value)}
+      {!!allocatable && <span className="text-muted-foreground"> ({Math.round((value / allocatable) * 100)}%)</span>}
+    </td>
   );
 }

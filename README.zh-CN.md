@@ -34,7 +34,7 @@
 
 | | |
 |---|---|
-| **浏览** | 集群提供的所有资源类型，包括自定义资源；表格实时刷新，支持排序、label 过滤、同时看多个 namespace；没有 list 权限的类型会隐藏 |
+| **浏览** | 集群提供的所有资源类型，包括自定义资源；表格实时刷新，支持排序、label 过滤、同时看多个 namespace；可以选择显示哪些列，包括 `kubectl get -o wide` 的列和任意 label；没有 list 权限的类型会隐藏 |
 | **查看** | 每种资源都有专属的详情抽屉，以及关联对象、拓扑图（经 Gateway 和 Ingress 到 Pod 的流量路径，以及任何对象的属主、选择关系和引用）、Pod、工作负载、Service、Ingress、PVC 和 CronJob 的一键诊断（指出可能原因并附依据）、YAML、事件和日志（一个 Pod 的全部容器或一个工作负载的全部 Pod，可搜索、保存） |
 | **观测** | 节点健康、requests 和 limits 与容量的对比、工作负载状态；各节点的 GPU（设备插件和 DRA 驱动提供的），以及占用和等待它们的 Pod，有 NVIDIA DCGM exporter 时还有利用率和显存；实时用量来自 metrics-server，曲线来自集群里已有的 Prometheus，自动发现 |
 | **修改** | 编辑 YAML 前先看 diff，apply YAML 或模板，扩缩容、重启、回滚到历史版本、批量删除，cordon 和 drain 节点，立即运行或暂停 CronJob |

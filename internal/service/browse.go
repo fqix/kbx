@@ -17,6 +17,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/duration"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
@@ -25,6 +26,7 @@ import (
 	"github.com/fqix/theseus/internal/conncmd"
 	"github.com/fqix/theseus/internal/kstream"
 	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/remote"
 	"github.com/fqix/theseus/internal/sanitize"
 )
 
@@ -407,6 +409,7 @@ func (s *BrowseService) Namespaces(ctx context.Context, connID string) ([]string
 // TableView is a resource list as the server's table columns.
 type TableView struct {
 	Columns    []string   `json:"columns"`
+	Wide       []int      `json:"wide"` // indexes of the columns that kubectl shows only with -o wide
 	Rows       []TableRow `json:"rows"`
 	Namespaced bool       `json:"namespaced"`
 	Kind       string     `json:"kind"`
@@ -420,11 +423,22 @@ type TableRow struct {
 	Cells     []string `json:"cells"`
 }
 
+// ExtraColumns are columns to show besides kubectl's default ones.
+type ExtraColumns struct {
+	Wide   bool     `json:"wide"`   // those of kubectl get -o wide
+	Labels []string `json:"labels"` // a column with the value of each label, after the others
+}
+
 // maxRows caps a table in the GUI.
 const maxRows = 2000
 
 // List returns the table for a resource type; namespace "" means all namespaces.
-func (s *BrowseService) List(ctx context.Context, connID, resource, namespace, labelSelector string) (TableView, error) {
+func (s *BrowseService) List(ctx context.Context, connID, resource, namespace, labelSelector string, extra ExtraColumns) (TableView, error) {
+	for _, l := range extra.Labels {
+		if errs := validation.IsQualifiedName(l); len(errs) > 0 {
+			return TableView{}, fmt.Errorf("label %q: %s", l, strings.Join(errs, "; "))
+		}
+	}
 	cl, err := s.clients(ctx, connID)
 	if err != nil {
 		return TableView{}, err
@@ -437,45 +451,55 @@ func (s *BrowseService) List(ctx context.Context, connID, resource, namespace, l
 	if !r.Namespaced {
 		ns = ""
 	}
-	tbl, err := kube.FetchTable(ctx, cl, r, ns, "", kube.ListOptions{Limit: maxRows, LabelSelector: labelSelector})
+	tbl, err := kube.FetchTable(ctx, cl, r, ns, "", kube.ListOptions{
+		Limit: maxRows, LabelSelector: labelSelector, Columns: remote.TableColumns{Wide: extra.Wide, Labels: extra.Labels},
+	})
 	if errors.Is(err, kube.ErrNoTable) {
-		return s.plainList(ctx, cl, r, ns, labelSelector)
+		return s.plainList(ctx, cl, r, ns, labelSelector, extra.Labels)
 	}
 	if err != nil {
 		return TableView{}, err
 	}
-	return tableView(tbl, r, nil), nil
+	return tableView(tbl, r, nil, extra), nil
 }
 
 // tableView converts a server table, keeping the columns kubectl shows by
-// default; keep, if set, selects the rows.
-func tableView(tbl *metav1.Table, r kube.Resource, keep func(metav1.ObjectMeta) bool) TableView {
+// default and the extra ones; keep, if set, selects the rows.
+func tableView(tbl *metav1.Table, r kube.Resource, keep func(metav1.ObjectMeta) bool, extra ExtraColumns) TableView {
 	view := TableView{Namespaced: r.Namespaced, Kind: r.GVK.Kind, More: tbl.Continue != ""}
 	var cols []int
 	for i, c := range tbl.ColumnDefinitions {
-		if c.Priority == 0 {
-			view.Columns = append(view.Columns, c.Name)
-			cols = append(cols, i)
+		if c.Priority > 0 {
+			if !extra.Wide {
+				continue
+			}
+			view.Wide = append(view.Wide, len(view.Columns))
 		}
+		view.Columns = append(view.Columns, c.Name)
+		cols = append(cols, i)
 	}
+	view.Columns = append(view.Columns, extra.Labels...)
 	for _, row := range tbl.Rows {
 		m := kube.RowObjectMeta(row)
 		if keep != nil && !keep(m) {
 			continue
 		}
-		cells := make([]string, 0, len(cols))
+		cells := make([]string, 0, len(cols)+len(extra.Labels))
 		for _, i := range cols {
 			if i < len(row.Cells) {
 				cells = append(cells, kube.Cell(row.Cells[i], 500))
 			}
+		}
+		for _, l := range extra.Labels {
+			cells = append(cells, m.Labels[l])
 		}
 		view.Rows = append(view.Rows, TableRow{Namespace: m.Namespace, Name: m.Name, Cells: cells})
 	}
 	return view
 }
 
-// plainList lists objects without a server table: name and age only.
-func (s *BrowseService) plainList(ctx context.Context, cl *cluster.Clients, r kube.Resource, ns, labelSelector string) (TableView, error) {
+// plainList lists objects without a server table: name, age and labels only.
+func (s *BrowseService) plainList(ctx context.Context, cl *cluster.Clients, r kube.Resource, ns, labelSelector string, labels []string) (TableView, error) {
 	var ri dynamic.ResourceInterface = cl.Dynamic.Resource(r.GVR)
 	if r.Namespaced && ns != "" {
 		ri = cl.Dynamic.Resource(r.GVR).Namespace(ns)
@@ -484,12 +508,13 @@ func (s *BrowseService) plainList(ctx context.Context, cl *cluster.Clients, r ku
 	if err != nil {
 		return TableView{}, err
 	}
-	view := TableView{Columns: []string{"Name", "Age"}, Namespaced: r.Namespaced, Kind: r.GVK.Kind, More: list.GetContinue() != ""}
+	view := TableView{Columns: append([]string{"Name", "Age"}, labels...), Namespaced: r.Namespaced, Kind: r.GVK.Kind, More: list.GetContinue() != ""}
 	for _, o := range list.Items {
-		view.Rows = append(view.Rows, TableRow{
-			Namespace: o.GetNamespace(), Name: o.GetName(),
-			Cells: []string{o.GetName(), duration.HumanDuration(time.Since(o.GetCreationTimestamp().Time))},
-		})
+		cells := []string{o.GetName(), duration.HumanDuration(time.Since(o.GetCreationTimestamp().Time))}
+		for _, l := range labels {
+			cells = append(cells, o.GetLabels()[l])
+		}
+		view.Rows = append(view.Rows, TableRow{Namespace: o.GetNamespace(), Name: o.GetName(), Cells: cells})
 	}
 	return view, nil
 }
