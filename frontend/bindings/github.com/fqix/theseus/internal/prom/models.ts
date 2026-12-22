@@ -31,7 +31,7 @@ export interface GPUDevice {
     "memory_used": number | null;
 
     /**
-     * bytes, used and free
+     * bytes, used, free and, where given, reserved
      */
     "memory_total": number | null;
 

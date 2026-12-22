@@ -593,7 +593,7 @@ var (
 	// status codes as words: digests and tags in the same message are full of digits
 	pullAuth    = regexp.MustCompile(`(?i)unauthorized|authentication required|access denied|denied|forbidden|\b40[13]\b`)
 	pullTLS     = regexp.MustCompile(`(?i)x509|certificate`)
-	pullNetwork = regexp.MustCompile(`(?i)timeout|timed out|no such host|connection refused|dial tcp|network is unreachable|i/o`)
+	pullNetwork = regexp.MustCompile(`(?i)timeout|timed out|no such host|connection refused|connection reset|dial tcp|network is unreachable|i/o|: eof\b`)
 	pullLimit   = regexp.MustCompile(`(?i)toomanyrequests|rate limit|\b429\b`)
 	configMiss  = regexp.MustCompile(`(configmap|secret) "([^"]+)" not found`)
 	configKey   = regexp.MustCompile(`couldn't find key (\S+) in (ConfigMap|Secret) ([^/\s]+)/(\S+)`)

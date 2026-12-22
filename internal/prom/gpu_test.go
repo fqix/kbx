@@ -61,8 +61,9 @@ func TestGPUUsage(t *testing.T) {
 	}
 	u := gpuUsage(map[string][]Sample{
 		"util":     {{g10, 0}, {g1, 0.25}, {g0, 0.5}},
-		"used":     {{g0, 4 << 30}},
-		"free":     {{g0, 36 << 30}, {g1, 40 << 30}},
+		"used":     {{g0, 4 << 30}, {g10, 2 << 30}},
+		"free":     {{g0, 35 << 30}, {g1, 40 << 30}, {g10, 30 << 30}},
+		"reserved": {{g0, 1 << 30}, {g0, 1 << 30}, {g1, 1 << 30}}, // g0 twice: two exporters on its node
 		"temp":     {{g0, 61}},
 		"pod_util": {{pod(g0, "ml", "train-0"), 0.5}, {pod(g1, "ml", "train-0"), 0.25}, {pod(g1, "gpu-operator", "dcgm-exporter-x"), 0.25}},
 		"pod_used": {{pod(g0, "ml", "train-0"), 4 << 30}},
@@ -73,6 +74,9 @@ func TestGPUUsage(t *testing.T) {
 	d := u.Devices[0]
 	if d.Node != "n1" || d.UUID != "GPU-a" || d.Model != "A100" || *d.Util != 0.5 || *d.MemoryUsed != 4<<30 || *d.MemoryTotal != 40<<30 || *d.Temperature != 61 || d.Power != nil {
 		t.Errorf("device 0: %+v", d)
+	}
+	if d := u.Devices[2]; *d.MemoryTotal != 32<<30 { // older exporters do not give the reserved memory
+		t.Errorf("device 10: %+v", d)
 	}
 	if d := u.Devices[1]; d.MemoryUsed != nil || d.MemoryTotal != nil { // no total without the used memory
 		t.Errorf("device 1: %+v", d)

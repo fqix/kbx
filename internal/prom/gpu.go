@@ -39,6 +39,7 @@ var (
 	dcgmUtil    = dcgmField{"DCGM_FI_DEV_GPU_UTIL_RATIO", "DCGM_FI_DEV_GPU_UTIL", 0.01}
 	dcgmMemUsed = dcgmField{"DCGM_FI_DEV_FB_USED_BYTES", "DCGM_FI_DEV_FB_USED", 1 << 20}
 	dcgmMemFree = dcgmField{"DCGM_FI_DEV_FB_FREE_BYTES", "DCGM_FI_DEV_FB_FREE", 1 << 20}
+	dcgmMemRsvd = dcgmField{"DCGM_FI_DEV_FB_RESERVED_BYTES", "DCGM_FI_DEV_FB_RESERVED", 1 << 20} // kept by the driver; not in the defaults before 4.9.0
 	dcgmTemp    = dcgmField{"DCGM_FI_DEV_GPU_TEMP_CELSIUS", "DCGM_FI_DEV_GPU_TEMP", 1}
 	dcgmPower   = dcgmField{"DCGM_FI_DEV_BOARD_POWER_WATTS", "DCGM_FI_DEV_POWER_USAGE", 1}
 )
@@ -107,7 +108,7 @@ type GPUDevice struct {
 	Model       string   `json:"model,omitempty"`
 	Util        *float64 `json:"util"`         // 0 to 1
 	MemoryUsed  *float64 `json:"memory_used"`  // bytes
-	MemoryTotal *float64 `json:"memory_total"` // bytes, used and free
+	MemoryTotal *float64 `json:"memory_total"` // bytes, used, free and, where given, reserved
 	Temperature *float64 `json:"temperature"`  // °C
 	Power       *float64 `json:"power"`        // W
 }
@@ -197,6 +198,7 @@ func GPUs(ctx context.Context, kc kubernetes.Interface, t Target) (GPUUsage, err
 		"util":     dcgmUtil.query("", devBy, []string{""}),
 		"used":     dcgmMemUsed.query("", devBy, []string{""}),
 		"free":     dcgmMemFree.query("", devBy, []string{""}),
+		"reserved": dcgmMemRsvd.query("", devBy, []string{""}),
 		"temp":     dcgmTemp.query("", devBy, []string{""}),
 		"power":    dcgmPower.query("", devBy, []string{""}),
 		"pod_util": podQuery(dcgmUtil),
@@ -262,9 +264,13 @@ func gpuUsage(results map[string][]Sample) GPUUsage {
 	set("used", func(d *GPUDevice) **float64 { return &d.MemoryUsed })
 	set("temp", func(d *GPUDevice) **float64 { return &d.Temperature })
 	set("power", func(d *GPUDevice) **float64 { return &d.Power })
+	reserved := map[string]float64{}
+	for _, s := range results["reserved"] {
+		reserved[devKey(s.Labels)] = s.Value
+	}
 	for _, s := range results["free"] {
 		if d := device(s.Labels); d.MemoryUsed != nil {
-			total := *d.MemoryUsed + s.Value
+			total := *d.MemoryUsed + s.Value + reserved[devKey(s.Labels)]
 			d.MemoryTotal = &total
 		}
 	}
