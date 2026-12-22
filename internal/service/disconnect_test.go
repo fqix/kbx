@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/client-go/tools/clientcmd"
+
 	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/store"
 )
@@ -80,7 +82,14 @@ func TestDisconnect(t *testing.T) {
 	}
 	f1, kc1 := use("c1")
 	f2, kc2 := use("c2")
-	proxy1 := b.proxies["c1"].addr
+	rc, err := clientcmd.BuildConfigFromFlags("", kc1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy1 := strings.TrimPrefix(rc.Host, "https://")
+	if !listening(proxy1) {
+		t.Fatal("the local proxy should run")
+	}
 
 	if err := b.Disconnect(context.Background(), "c1"); err != nil {
 		t.Fatal(err)

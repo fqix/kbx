@@ -26,6 +26,7 @@ import (
 	"github.com/fqix/theseus/internal/conncmd"
 	"github.com/fqix/theseus/internal/kstream"
 	"github.com/fqix/theseus/internal/kube"
+	"github.com/fqix/theseus/internal/localproxy"
 	"github.com/fqix/theseus/internal/remote"
 	"github.com/fqix/theseus/internal/sanitize"
 )
@@ -66,10 +67,7 @@ type BrowseService struct {
 	forwards  map[string]*forward  // port forwards, by ID
 	savedMu   sync.Mutex           // one saved port forward starts at a time, so none starts twice
 	transfers map[string]*transfer // file transfers, by ID
-	proxies   map[string]*localProxy
-	tmpDir    string // kubeconfigs of the local proxies
-
-	proxyCertPEM, proxyKeyPEM []byte // the local proxies' certificate, made once per process
+	proxy     localproxy.Manager   // for local tools (helm, the kubectl terminal)
 
 	localResize map[string]chan [2]int // resizes of local terminals, by stream ID
 
@@ -80,7 +78,9 @@ type BrowseService struct {
 
 // NewBrowseService creates a BrowseService.
 func NewBrowseService(c *Core) *BrowseService {
-	return &BrowseService{core: c, conns: map[string]*liveConn{}, streams: map[string]*stream{}, localResize: map[string]chan [2]int{}}
+	s := &BrowseService{core: c, conns: map[string]*liveConn{}, streams: map[string]*stream{}, localResize: map[string]chan [2]int{}}
+	s.proxy = localproxy.Manager{Connection: s.connection, Clients: s.clients}
+	return s
 }
 
 // shutdownCleanup is how long quitting and disconnecting wait for node shell pods and partial uploads to be deleted.
@@ -147,8 +147,7 @@ func (s *BrowseService) Disconnect(ctx context.Context, connID string) error {
 			delete(s.forwards, id)
 		}
 	}
-	proxy := s.proxies[connID]
-	delete(s.proxies, connID)
+	s.proxy.Stop(connID) // under the lock, as toolKubeconfig starts it: none is left behind or taken from a new use
 	closeConns := func() {}
 	if s.factory != nil {
 		closeConns = s.factory.Disconnect(connID)
@@ -160,10 +159,6 @@ func (s *BrowseService) Disconnect(ctx context.Context, connID string) error {
 	}
 	if len(forwards) > 0 {
 		s.core.opts.Emit(EventForwards, ForwardsEvent{})
-	}
-	if proxy != nil {
-		_ = proxy.srv.Close()
-		_ = os.Remove(proxy.kubeconfig)
 	}
 	if used {
 		waitCleanups(lc) // while the connection is still up
@@ -209,7 +204,7 @@ func (s *BrowseService) ServiceShutdown() error {
 	conns := slices.Collect(maps.Values(s.conns))
 	s.mu.Unlock()
 	waitCleanups(conns...) // while the SSH tunnels are still up
-	s.stopProxies()
+	s.proxy.Close()
 	if f != nil {
 		f.Close()
 	}

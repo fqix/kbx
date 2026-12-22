@@ -888,6 +888,11 @@ export interface MCPSettings {
      * the subset of AllTools that changes clusters
      */
     "write_tools": string[] | null;
+
+    /**
+     * the tools enabled while the policy names none; the other read tools have to be chosen
+     */
+    "default_tools": string[] | null;
 }
 
 /**

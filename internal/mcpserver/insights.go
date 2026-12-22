@@ -191,6 +191,9 @@ func (s *Server) metrics(ctx context.Context, _ *mcp.CallToolRequest, in metrics
 	return text(header + renderMetrics(res))
 }
 
+// stoppedNote explains the age of a value.
+const stoppedNote = "\nA series with an age in LATEST has stopped: that is its last value, not the current one.\n"
+
 // renderMetrics is the table of a metrics result. The last value of a series
 // that has stopped comes with its age.
 func renderMetrics(res prom.Result) string {
@@ -212,7 +215,7 @@ func renderMetrics(res prom.Result) string {
 		latest := f(sr.Points[len(sr.Points)-1][1])
 		if sr.Stopped > 0 {
 			latest += " (" + duration.HumanDuration(time.Duration(sr.Stopped)*time.Second) + " ago)"
-			note = "\nA series with an age in LATEST has stopped: that is its last value, not the current one."
+			note = stoppedNote
 		}
 		rows = append(rows, []string{sr.Name, latest, f(lo), f(sum / float64(len(sr.Points))), f(hi)})
 	}

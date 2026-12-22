@@ -1,4 +1,4 @@
-package service
+package localproxy
 
 import (
 	"net/http/httptest"

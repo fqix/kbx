@@ -31,6 +31,8 @@ type MCPSettings struct {
 	Connections []ConnRef       `json:"connections"`
 	AllTools    []string        `json:"all_tools"`
 	WriteTools  []string        `json:"write_tools"` // the subset of AllTools that changes clusters
+	// the tools enabled while the policy names none; the other read tools have to be chosen
+	DefaultTools []string `json:"default_tools"`
 }
 
 // ConnRef identifies a connection on the MCP and AI chat pages.
@@ -49,7 +51,7 @@ func (s *MCPService) Settings() (MCPSettings, error) {
 	if err != nil {
 		return MCPSettings{}, err
 	}
-	return MCPSettings{Policy: cfg.MCP, Connections: connRefs(cfg), AllTools: policy.AllTools, WriteTools: policy.WriteTools}, nil
+	return MCPSettings{Policy: cfg.MCP, Connections: connRefs(cfg), AllTools: policy.AllTools, WriteTools: policy.WriteTools, DefaultTools: policy.DefaultTools}, nil
 }
 
 func connRefs(cfg *store.Config) []ConnRef {

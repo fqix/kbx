@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,7 +47,7 @@ func registerTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 		mcp.AddTool(srv, tool("theseus_get", "Get resources",
 			"List resources or get one by name. Output `table` (default, the same columns as kubectl get) or `yaml` (managedFields removed, Secret values masked). "+
 				"Namespaced resources default to the connection's default namespace; set all_namespaces for all. "+
-				"At most `limit` items (default 100, max 1000); an incomplete result says so."),
+				"At most `limit` items (default 100, max 1000); an incomplete result says so and gives the `continue` token of the next page."),
 			s.get)
 	}
 	if enabled["theseus_describe"] {
@@ -175,6 +177,7 @@ type getInput struct {
 	FieldSelector string `json:"field_selector,omitempty" jsonschema:"field selector, e.g. status.phase=Running"`
 	Output        string `json:"output,omitempty" jsonschema:"table (default) or yaml"`
 	Limit         int    `json:"limit,omitempty" jsonschema:"maximum number of items, default 100, max 1000"`
+	Continue      string `json:"continue,omitempty" jsonschema:"token from an incomplete result, to get the next page; keep the other arguments the same"`
 	TimeoutSecs   int    `json:"timeout_secs,omitempty" jsonschema:"request timeout in seconds, default 15, max 60"`
 }
 
@@ -230,7 +233,7 @@ func (c *call) namespace(r resolved, ns string, all bool) string {
 }
 
 func (c *call) getTable(r resolved, ns string, in getInput, limit int) (string, error) {
-	tbl, err := kube.FetchTable(c.ctx, c.cl, r, ns, in.Name, kube.ListOptions{Limit: limit, LabelSelector: in.LabelSelector, FieldSelector: in.FieldSelector})
+	tbl, err := kube.FetchTable(c.ctx, c.cl, r, ns, in.Name, kube.ListOptions{Limit: limit, Continue: in.Continue, LabelSelector: in.LabelSelector, FieldSelector: in.FieldSelector})
 	if err != nil {
 		if errors.Is(err, kube.ErrNoTable) {
 			return "", fmt.Errorf("%w; use output=yaml", err)
@@ -239,7 +242,7 @@ func (c *call) getTable(r resolved, ns string, in getInput, limit int) (string, 
 	}
 	if len(tbl.Rows) == 0 {
 		if tbl.Continue != "" {
-			return emptyPageNotice(r.GVR.Resource, tbl.RemainingItemCount, "name a namespace or raise limit"), nil
+			return emptyPageNotice(r.GVR.Resource, tbl.RemainingItemCount, nextPage(tbl.Continue)+"name a namespace or raise limit"), nil
 		}
 		return fmt.Sprintf("No %s found%s.", r.GVR.Resource, inNamespace(r, ns)), nil
 	}
@@ -271,7 +274,7 @@ func (c *call) getTable(r resolved, ns string, in getInput, limit int) (string, 
 	}
 	out := renderTable(headers, rows)
 	if tbl.Continue != "" {
-		out += moreNotice(len(tbl.Rows), tbl.RemainingItemCount)
+		out += moreNotice(len(tbl.Rows), tbl.RemainingItemCount, tbl.Continue)
 	}
 	return sanitize.Truncate(out, "narrow it with label_selector or field_selector"), nil
 }
@@ -287,13 +290,13 @@ func (c *call) getYAML(r resolved, ns string, in getInput, limit int) (string, e
 		sanitize.Object(obj, show)
 		return toYAML(obj.Object)
 	}
-	list, err := ri.List(c.ctx, metav1.ListOptions{Limit: int64(limit), LabelSelector: in.LabelSelector, FieldSelector: in.FieldSelector})
+	list, err := ri.List(c.ctx, metav1.ListOptions{Limit: int64(limit), Continue: in.Continue, LabelSelector: in.LabelSelector, FieldSelector: in.FieldSelector})
 	if err != nil {
 		return "", err
 	}
 	if len(list.Items) == 0 {
 		if list.GetContinue() != "" {
-			return emptyPageNotice(r.GVR.Resource, list.GetRemainingItemCount(), "name a namespace or raise limit"), nil
+			return emptyPageNotice(r.GVR.Resource, list.GetRemainingItemCount(), nextPage(list.GetContinue())+"name a namespace or raise limit"), nil
 		}
 		return fmt.Sprintf("No %s found%s.", r.GVR.Resource, inNamespace(r, ns)), nil
 	}
@@ -307,7 +310,7 @@ func (c *call) getYAML(r resolved, ns string, in getInput, limit int) (string, e
 		return "", err
 	}
 	if list.GetContinue() != "" {
-		out += moreNotice(len(list.Items), list.GetRemainingItemCount())
+		out += moreNotice(len(list.Items), list.GetRemainingItemCount(), list.GetContinue())
 	}
 	return sanitize.Truncate(out, "get fewer objects, or one by name"), nil
 }
@@ -551,20 +554,31 @@ func (s *Server) logs(ctx context.Context, _ *mcp.CallToolRequest, in logsInput)
 	return text(out)
 }
 
-// tailKeeper keeps only the last max bytes written to it.
+// tailKeeper keeps only the last max bytes written to it. A command that is
+// given up may still write while its output is read.
 type tailKeeper struct {
+	mu    sync.Mutex
 	max   int
 	data  []byte
 	total int
 }
 
 func (t *tailKeeper) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	t.total += len(p)
 	t.data = append(t.data, p...)
 	if len(t.data) > t.max {
 		t.data = append(t.data[:0], t.data[len(t.data)-t.max:]...)
 	}
 	return len(p), nil
+}
+
+// kept returns a copy of what was kept, and how much was written.
+func (t *tailKeeper) kept() ([]byte, int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.data), t.total
 }
 
 // ---- theseus_top
@@ -665,12 +679,15 @@ func emptyPageNotice(what string, remaining *int64, hint string) string {
 	return fmt.Sprintf("No %s in the first part of the list, but %s that were not checked — the result is incomplete; %s.\n", what, more, hint)
 }
 
-func moreNotice(shown int, remaining *int64) string {
+// nextPage tells how to get the page after a token.
+func nextPage(token string) string { return "for the next page set continue=" + token + "; or " }
+
+func moreNotice(shown int, remaining *int64, token string) string {
 	more := "more exist"
 	if remaining != nil && *remaining > 0 {
 		more = fmt.Sprintf("%d more exist", *remaining)
 	}
-	return fmt.Sprintf("... (showing %d items, %s — the result is incomplete; narrow it with label_selector or field_selector, or raise limit up to %d)\n", shown, more, maxLimit)
+	return fmt.Sprintf("... (showing %d items, %s — the result is incomplete; %snarrow it with label_selector or field_selector, or raise limit up to %d)\n", shown, more, nextPage(token), maxLimit)
 }
 
 func inNamespace(r resolved, ns string) string {

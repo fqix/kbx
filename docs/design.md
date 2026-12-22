@@ -284,7 +284,7 @@ type SavedForward struct {
 
 - stdio 传输，`github.com/modelcontextprotocol/go-sdk`。
 - 每次工具调用都重新读取 `config.json` 中的策略。
-- 工具列表按策略过滤：只读模式下写工具不注册；变更白名单后需在客户端重连 MCP。
+- 工具列表按策略过滤，没有启用的工具不注册；变更后自动更新并通知客户端，不跟踪工具列表的客户端要重连。
 - 每次调用默认超时 15s，可通过参数调大，上限 60s。
 - ssh 用 `BatchMode=yes`，不会卡在交互提示上。
 - 实现要点（M2）：
@@ -294,7 +294,7 @@ type SavedForward struct {
   - 只读靠不注册写工具和写工具自己的检查，以及 RBAC。
   - 代码中的注释和字符串（报错、工具描述、进度提示）一律英文。
 
-### 8.2 工具（v1，全部只读）
+### 8.2 只读工具
 
 | 工具 | 说明 | 关键参数 / 限制 |
 |---|---|---|
@@ -311,10 +311,28 @@ type SavedForward struct {
 | `theseus_gpus` | GPU 页的内容：按资源和节点的申请量 / 可分配量（含 DRA 驱动发布、ResourceClaim 分到的 GPU）、占用 GPU 的 Pod、等待 GPU 的 Pod 及调度器原因；Prometheus 里有 DCGM exporter 指标时附上每张卡的利用率、显存、温度、功耗和每个 Pod 的用量 | 无参数；要列所有 namespace 的 Pod，所以按 nodes 和全部 namespace 的 pods 校验权限，限定了 namespace 的连接会被拒绝 |
 | `theseus_diagnose` | Pod 或工作负载为什么不健康、Service 和 Ingress 为什么通不到 Pod、PVC 为什么不绑定、CronJob 为什么没跑：读状态、事件、上次运行的日志、PVC 和节点，给出可能原因、依据和下一步（见 §10 一键诊断） | `resource`（默认 pods，也可以是 deployments、statefulsets、daemonsets、replicasets、jobs、cronjobs、services、ingresses、persistentvolumeclaims） `name`；按对象本身、events、pods、pods/log（PVC 不需要后两项）以及 services（Ingress）、jobs（CronJob）校验权限，其余用到的类型（endpointslices、storageclasses、persistentvolumes、ingressclasses、secrets 等）不允许读时跳过并注明；只读 |
 | `theseus_metrics`（M10） | Prometheus 里 Pod、namespace、节点或整个集群的 CPU、内存、网络历史，有 DCGM exporter 指标时还有 GPU 利用率和显存（namespace 没有，见 §10 GPU），每项给最新值和区间内最小、平均、最大；已经停止上报的，最新值后面注明是多久以前的（`internal/prom` 判断，GUI 的用量图表也这样显示） | `kind` `namespace` `name` `minutes`（默认 60，上限 7 天）；Prometheus 按连接设置或自动查找；Pod / namespace 按 pods 资源、节点 / 集群按 nodes 资源校验权限 |
+| `theseus_health` | 不知道该看哪里时先用它：节点、Pod（含 24 小时内还在反复重启的）、Deployment、StatefulSet、DaemonSet、Job、PVC、最近一小时的 Warning 事件（同一对象同一原因合并），查整个集群时还有正在触发的告警；只列出不健康的对象，原因用 `theseus_diagnose` 查（`internal/kube/health.go`） | `namespace`（空为整个集群） `limit`；至少要能读 pods，其余不允许读的类型跳过并注明；刚创建或刚删除不到一分钟的 Pod 不算 |
+| `theseus_query` | 任意 PromQL：当前值，或给 `minutes` 时每个序列的最新、最小、平均、最大（`points` 给逐点的值）；所有序列都相同的标签只写一次 | `query` `minutes`（上限 30 天） `step_secs` `points` `limit`（默认 50 个序列，上限 500）；指标涉及所有 namespace，所以按 nodes 和全部 namespace 的 pods 校验权限，限定了 namespace 的连接会被拒绝 |
+| `theseus_metric_names` | 按关键字找指标名（带类型和说明）；给 `metric` 时列出它的标签、取值和序列数 | `keyword` `metric` `label`；权限同 `theseus_query` |
+| `theseus_alerts` | Prometheus 的告警，按严重程度排序；没有任何告警规则时明确说明，不让人误以为一切正常 | `state`（默认 firing） `severity` `namespace`；权限同 `theseus_query`；不读 Alertmanager，所以看不到静默 |
+| `theseus_node_stats` | kubelet 的 stats/summary：CPU、内存、磁盘、inode、进程数、网络错误、PSI 压力，用得最多的 Pod，快满的 PVC | `node` `top`；权限同 `theseus_query`，另加 `nodes/proxy` |
+| `theseus_node_logs` | 节点上系统服务的日志（如 kubelet），或 `/var/log` 下的文件和目录 | `node` `query` `tail` `since`；**默认不启用**，要在设置里勾选；权限同 `theseus_node_stats`，另加 `pods/log`。查服务日志要 kubelet 打开 `enableSystemLogHandler` 和 `enableSystemLogQuery`（1.36 之前还要 `NodeLogQuery` 特性开关），没打开时 kubelet 会忽略参数返回目录页，这里识别出来并报错 |
+
+- `theseus_get` 的结果不完整时给出续页标记，用 `continue` 参数取下一页。
+- 提示词 `cluster-health-check`（参数 `connection`、`namespace`）：让 AI 依次用 `theseus_health` 和 `theseus_diagnose` 检查并汇报；在 Claude Code 里可以当命令用。随 `theseus_health` 一起启用。
+- `nodes/proxy` 的 get 权限很大（kubelet 也能用它在容器里执行命令），所以只访问固定的路径，节点名和日志路径都检查过；日志路径不能跳出 `/var/log`。
+- 上面 `theseus_health` 起的工具和分页参考了 [kubernetes-mcp-server](https://github.com/containers/kubernetes-mcp-server)（Apache-2.0）的功能，代码是自己写的。
 
 ### 8.2.1 写工具（M6）
 
-默认不开放；在「Settings → Tools」里勾选，并把全局模式改为 read_write 后才生效。只对非生产、未设只读的连接执行，按策略直接执行，不再二次确认；都支持 `dry_run`（服务端 dry-run，不落库）。
+默认不开放；在「Settings → Tools」里勾选，并把全局模式改为 read_write 后才生效。只对非生产、未设只读的连接执行；都支持 `dry_run`（服务端 dry-run，不落库）。
+
+每次修改默认都要用户确认（`internal/mcpserver/confirm.go`）：先自动 dry-run，把结果通过 MCP 的 elicitation 弹给用户，同意后才执行；新旧两种协议（2026-07-28 起改为多轮请求）都支持。
+
+- 客户端不能弹窗时拒绝执行（`THESEUS_NOT_CONFIRMED`），并把预览内容带给 AI 转述；不像 kubernetes-mcp-server 那样默认放行。
+- 一次确认只对这一次调用、这一组参数有效，30 分钟过期。弹窗里的控制字符和零宽字符会替换掉。
+- Claude Code（2.1.355 实测）只显示弹窗消息的前三行，每行超出终端宽度就截断，也不能展开。所以第一行写连接和操作，第二、三行（各 100 列，自己折行）写具体改动；放不下时第一行直接注明 `NOT ALL SHOWN`，长命令藏不住结尾。
+- 可以在「Settings → MCP access」关掉（`mcp.skip_confirm`）。AI 对话有自己的确认（`chatTools.write`），不重复问。
 
 | 工具 | 说明 | 关键参数 / 限制 |
 |---|---|---|
@@ -323,10 +341,16 @@ type SavedForward struct {
 | `theseus_rollout_restart` | 改 pod 模板注解 `kubectl.kubernetes.io/restartedAt`，仅 Deployment / StatefulSet / DaemonSet | `resource` `name` |
 | `theseus_rollout_undo` | 恢复某个历史版本的 Pod 模板，同 `kubectl rollout undo`，副本数不变；返回 Pod 模板的 diff。暂停的 Deployment 拒绝 | `resource`（默认 deployments） `name` `to_revision`（默认上一个版本） |
 | `theseus_delete` | 按名字删除一个对象，后台级联 | `resource` `name`；不支持选择器批量删除 |
+| `theseus_exec` | 在容器里执行命令，同 `kubectl exec`，返回输出和退出码；没有标准输入和终端 | `pod` `container` `command`（数组，不经过 shell）；另按 `pods/exec` 校验权限。命令能读到容器里的一切，包括挂载的 Secret，不受 Secret 打码限制 |
+| `theseus_run` | 用镜像创建一个 Pod，同 `kubectl run`；给 `port` 时常驻并建同名 Service，否则只运行一次 | `image` `name` `command` `env` `port`；同名对象已存在时拒绝，不会改动它 |
+| `theseus_helm_install` | 安装 Helm chart；dry-run 返回渲染出的清单，包括钩子会运行的内容（Secret 打码），第一行写明 chart 来自哪里；安装后不显示 notes（可能含机密） | `name` `chart` `repo` `version` `values` `create_namespace`；chart 只能来自仓库、`oci://` 或 `https://`，不读本机磁盘 |
+| `theseus_helm_uninstall` | 卸载 release；dry-run 列出会删除的对象 | `name` `keep_history` |
 
 - 只读判断在连接集群之前做：生产 / 只读连接直接返回 `THESEUS_READ_ONLY`，不会为了拒绝而建立隧道。
 - 连接限定了 namespace 时，不能写集群级资源（读时默认放行的 namespaces、nodes 等也不能写）。
 - 多文档 apply 中途被拒或失败时，已写入的对象会在错误里列出。
+- Helm 的两个工具调用本机的 `helm`，经本地代理（`internal/localproxy`，和界面共用）访问集群，helm 拿不到真实凭据。chart 里可以有任意资源，所以限定了 namespace 或禁止了某些资源的连接一律拒绝。
+- 设置里增减工具后，`theseus-mcp` 几秒内更新工具列表并通知客户端（`Server.FollowTools`），支持 `list_changed` 的客户端不用重连。
 
 GUI 写操作（M6）：对象页的 Edit（只把与打开时 YAML 的差异作为 JSON merge patch 发出，类似 `kubectl edit`，不会因 status 更新冲突，也保留隐藏的 managedFields / last-applied 注解；先 Preview 看 diff 再 Apply）、Scale、Restart、Delete，资源列表页的 Apply YAML。生产连接在 GUI 里同样只读。Secret 必须先显示值才能编辑，带打码值的 YAML 会被拒绝写回。
 
@@ -342,6 +366,7 @@ GUI 写操作（M6）：对象页的 Edit（只把与打开时 YAML 的差异作
 |---|---|
 | `THESEUS_POLICY_DENIED` | 连接 / namespace / 资源类型不在允许范围 |
 | `THESEUS_READ_ONLY` | 只读模式下请求写操作 |
+| `THESEUS_NOT_CONFIRMED` | 用户没有同意这次修改，或客户端不能询问用户 |
 | `THESEUS_SSH_FAILED` | ssh 会话失败（认证、主机密钥、网络），附 stderr 末尾 |
 | `THESEUS_CONNECT_COMMAND_FAILED` | 连接命令失败（§7.1），附输出末尾；提示 AI 不要重试 |
 | `THESEUS_KEYRING_ACCESS_FAILED` | 读不到系统密钥库 |

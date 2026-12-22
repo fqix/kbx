@@ -302,6 +302,11 @@ export interface MCPPolicy {
      * keyed by connection ID
      */
     "connections"?: { [_ in string]?: ConnPolicy } | null;
+
+    /**
+     * make changes without the user confirming each in the MCP client
+     */
+    "skip_confirm"?: boolean;
 }
 
 /**

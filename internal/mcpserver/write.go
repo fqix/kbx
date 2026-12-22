@@ -20,34 +20,57 @@ func registerWriteTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 		}}
 	}
 	const rules = " Works only on connections that are not read-only (READ-ONLY = no in theseus_list_connections) and within their namespace limits. " +
-		"Set dry_run to preview: the server validates the change and nothing is stored."
+		"Set dry_run to preview: the server validates the change and nothing is stored. The user may be asked to confirm the change."
 	if enabled["theseus_apply"] {
-		mcp.AddTool(srv, tool("theseus_apply", "Apply manifests",
+		addWriteTool(srv, s, tool("theseus_apply", "Apply manifests",
 			"Create or update objects from a YAML or JSON manifest (several documents allowed) with server-side apply, like `kubectl apply --server-side`. "+
 				"Returns what changed per object with a diff (Secret values masked). Objects without a namespace go to `namespace` or the connection's default."+rules,
-			true, true), s.apply)
+			true, true), func(in *applyInput) *bool { return &in.DryRun }, s.apply)
 	}
 	if enabled["theseus_scale"] {
-		mcp.AddTool(srv, tool("theseus_scale", "Scale",
+		addWriteTool(srv, s, tool("theseus_scale", "Scale",
 			"Set the replicas of a Deployment, StatefulSet, ReplicaSet or any resource with a scale subresource."+rules,
-			false, true), s.scale)
+			false, true), func(in *scaleInput) *bool { return &in.DryRun }, s.scale)
 	}
 	if enabled["theseus_rollout_restart"] {
-		mcp.AddTool(srv, tool("theseus_rollout_restart", "Rollout restart",
+		addWriteTool(srv, s, tool("theseus_rollout_restart", "Rollout restart",
 			"Restart the pods of a Deployment, StatefulSet or DaemonSet with a rolling update, like `kubectl rollout restart`."+rules,
-			false, false), s.restart)
+			false, false), func(in *objectInput) *bool { return &in.DryRun }, s.restart)
 	}
 	if enabled["theseus_rollout_undo"] {
-		mcp.AddTool(srv, tool("theseus_rollout_undo", "Rollout undo",
+		addWriteTool(srv, s, tool("theseus_rollout_undo", "Rollout undo",
 			"Put back the pod template of an earlier revision of a Deployment, StatefulSet or DaemonSet, like `kubectl rollout undo`; replicas stay as they are. "+
 				"Find the revision with theseus_rollout_history. Returns the change to the pod template as a diff. A paused Deployment is refused."+rules,
-			false, false), s.rolloutUndo) // not idempotent: undoing twice goes back and forth, and a rollback renumbers the revision
+			false, false), func(in *rolloutUndoInput) *bool { return &in.DryRun }, s.rolloutUndo) // not idempotent: undoing twice goes back and forth, and a rollback renumbers the revision
 
 	}
 	if enabled["theseus_delete"] {
-		mcp.AddTool(srv, tool("theseus_delete", "Delete",
+		addWriteTool(srv, s, tool("theseus_delete", "Delete",
 			"Delete one object by name; dependents (e.g. a Deployment's pods) are removed in the background."+rules,
-			true, true), s.delete)
+			true, true), func(in *objectInput) *bool { return &in.DryRun }, s.delete)
+	}
+	if enabled["theseus_exec"] {
+		addWriteTool(srv, s, tool("theseus_exec", "Run a command in a container",
+			"Run a command in a running container, like `kubectl exec`, and return its output and exit code. It gets no input and no terminal, and is given up after timeout_secs. "+
+				"Use the read tools where they can answer the question; a command can change anything the container may."+rules,
+			true, false), func(in *execInput) *bool { return &in.DryRun }, s.exec)
+	}
+	if enabled["theseus_run"] {
+		addWriteTool(srv, s, tool("theseus_run", "Run a pod",
+			"Create a pod from an image, like `kubectl run`, e.g. to test the network from inside the cluster. It runs once, or with `port` stays up behind a Service. "+
+				"Use theseus_apply for anything meant to last."+rules,
+			false, false), func(in *runInput) *bool { return &in.DryRun }, s.run)
+	}
+	const helmRules = " Needs the helm command on the user's computer. The user may be asked to confirm. Refused on connections that are read-only, limited to namespaces or denied some resources."
+	if enabled["theseus_helm_install"] {
+		addWriteTool(srv, s, tool("theseus_helm_install", "Install a Helm chart",
+			"Install a Helm chart as a new release. Set dry_run to see the rendered manifest (Secret values masked) first."+helmRules,
+			false, false), func(in *helmInstallInput) *bool { return &in.DryRun }, s.helmInstall)
+	}
+	if enabled["theseus_helm_uninstall"] {
+		addWriteTool(srv, s, tool("theseus_helm_uninstall", "Uninstall a Helm release",
+			"Uninstall a Helm release and delete its objects. Set dry_run to see which first. List releases with theseus_helm_releases."+helmRules,
+			true, false), func(in *helmUninstallInput) *bool { return &in.DryRun }, s.helmUninstall)
 	}
 }
 
@@ -119,7 +142,11 @@ func (s *Server) apply(ctx context.Context, _ *mcp.CallToolRequest, in applyInpu
 		}
 		return fail(err)
 	}
-	return text(renderChanges(changes))
+	out := renderChanges(changes)
+	if in.DryRun && in.ForceConflicts {
+		out = "Takes over fields that other managers own (force_conflicts)\n" + out
+	}
+	return text(out)
 }
 
 // ---- theseus_scale

@@ -13,15 +13,23 @@ import (
 var DefaultTools = []string{
 	"theseus_list_connections", "theseus_api_resources", "theseus_get", "theseus_describe",
 	"theseus_events", "theseus_logs", "theseus_top", "theseus_explain", "theseus_helm_releases", "theseus_metrics",
-	"theseus_rollout_history", "theseus_gpus", "theseus_diagnose",
+	"theseus_rollout_history", "theseus_gpus", "theseus_diagnose", "theseus_health", "theseus_query", "theseus_metric_names",
+	"theseus_alerts", "theseus_node_stats",
 }
+
+// OptionalTools only read, but more than an agent needs as a rule: the logs of
+// nodes can hold anything. They are not enabled by default.
+var OptionalTools = []string{"theseus_node_logs"}
 
 // WriteTools change the cluster. They are never enabled by default, and work
 // only on connections that are not read-only (see ConnectionReadOnly).
-var WriteTools = []string{"theseus_apply", "theseus_scale", "theseus_rollout_restart", "theseus_rollout_undo", "theseus_delete"}
+var WriteTools = []string{
+	"theseus_apply", "theseus_scale", "theseus_rollout_restart", "theseus_rollout_undo", "theseus_delete",
+	"theseus_exec", "theseus_run", "theseus_helm_install", "theseus_helm_uninstall",
+}
 
 // AllTools are all tools theseus-mcp knows.
-var AllTools = append(slices.Clone(DefaultTools), WriteTools...)
+var AllTools = slices.Concat(DefaultTools, OptionalTools, WriteTools)
 
 // DefaultClusterScoped are the cluster-scoped resources readable by default when namespaces are limited.
 var DefaultClusterScoped = []string{"namespaces", "nodes", "storageclasses", "ingressclasses", "customresourcedefinitions"}
@@ -168,6 +176,12 @@ func (p *Policy) CheckWrite(c *model.Connection, r Resource, namespace string) e
 		return denied("connection %s is limited to namespaces; writing cluster-scoped resource %s is not allowed", c.Name, r.Resource)
 	}
 	return p.CheckResource(c, r, namespace)
+}
+
+// Limited reports whether a connection may only access some namespaces or resources.
+func (p *Policy) Limited(c *model.Connection) bool {
+	cp := p.conn(c.ID)
+	return len(cp.Namespaces) > 0 || len(cp.DeniedResources) > 0
 }
 
 // ShowSecretValues reports whether Secret values may be returned (default no).

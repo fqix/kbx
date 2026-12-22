@@ -103,7 +103,7 @@ export function SettingsDialog(props: { section: SettingsSection; theme: Theme; 
               ) : section === "mcp" ? (
                 <AccessSection policy={policy} settings={settings.data} change={change} />
               ) : section === "tools" ? (
-                <ToolsSection policy={policy} allTools={settings.data.all_tools ?? []} writeTools={settings.data.write_tools ?? []} change={change} />
+                <ToolsSection policy={policy} allTools={settings.data.all_tools ?? []} writeTools={settings.data.write_tools ?? []} defaultTools={settings.data.default_tools ?? []} change={change} />
               ) : (
                 <AboutSection status={status.data} onChanged={() => {
                     void status.reload();
@@ -161,6 +161,15 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
             );
           })}
         </div>
+        {policy.mode === "read_write" && (
+          <Label className="mt-3 items-start font-normal">
+            <Switch checked={!policy.skip_confirm} onCheckedChange={(v) => change({ skip_confirm: !v })} />
+            <span>
+              {t("settings.access.confirm")}
+              <span className="block text-xs text-muted-foreground">{t("settings.access.confirmHint")}</span>
+            </span>
+          </Label>
+        )}
       </div>
 
       <ConnectionAccess
@@ -173,12 +182,12 @@ function AccessSection(props: { policy: MCPPolicy; settings: NonNullable<ReturnT
   );
 }
 
-function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools: string[]; change: (p: Partial<MCPPolicy>) => void }) {
+function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools: string[]; defaultTools: string[]; change: (p: Partial<MCPPolicy>) => void }) {
   const t = useT();
   const tools = props.policy.allowed_tools ?? null;
   const readTools = props.allTools.filter((tool) => !props.writeTools.includes(tool));
   const toggle = (tool: string, on: boolean) => {
-    const cur = tools ?? [...readTools];
+    const cur = tools ?? props.defaultTools;
     props.change({ allowed_tools: on ? [...cur, tool] : cur.filter((x) => x !== tool) });
   };
   const writeEnabled = (tools ?? []).some((tool) => props.writeTools.includes(tool));
@@ -188,7 +197,7 @@ function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools
       <div className="grid grid-cols-2 gap-2">
         {list.map((tool) => (
           <Label key={tool} className="rounded-md border px-3 py-2 font-mono text-xs font-normal">
-            <Checkbox disabled={tools === null} checked={tools === null ? readTools.includes(tool) : tools.includes(tool)} onCheckedChange={(v) => toggle(tool, v === true)} />
+            <Checkbox disabled={tools === null} checked={(tools ?? props.defaultTools).includes(tool)} onCheckedChange={(v) => toggle(tool, v === true)} />
             {tool}
           </Label>
         ))}
@@ -202,7 +211,7 @@ function ToolsSection(props: { policy: MCPPolicy; allTools: string[]; writeTools
         <p className="text-xs text-muted-foreground">{t("settings.tools.hint")}</p>
       </div>
       <Label className="font-normal">
-        <Switch checked={tools === null} onCheckedChange={(v) => props.change({ allowed_tools: v ? null : [...readTools] })} />
+        <Switch checked={tools === null} onCheckedChange={(v) => props.change({ allowed_tools: v ? null : [...props.defaultTools] })} />
         {t("settings.tools.defaultSet")}
       </Label>
       {group(t("settings.tools.read"), readTools)}
