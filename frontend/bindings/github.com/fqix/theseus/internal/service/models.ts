@@ -1572,7 +1572,7 @@ export interface WarningEvent {
     "name": string;
 
     /**
-     * to open the object, e.g. pod or replicaset.apps
+     * to open the object, e.g. pod or replicaset.apps; empty if it cannot be
      */
     "resource": string;
     "reason": string;

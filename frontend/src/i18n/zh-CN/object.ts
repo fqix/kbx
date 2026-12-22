@@ -63,6 +63,7 @@ export const object: Messages["object"] = {
       "job-failed": { title: "Job 失败了（{reason}）", hint: "看下面失败的 Pod 为什么失败。" },
       "stuck-terminating": { title: "Pod 卡在 Terminating", hint: "被 finalizer 或没有响应的节点卡住了，见依据。" },
       "evicted": { title: "Pod 被驱逐了", hint: "节点某种资源不足；控制器会在别处建新的 Pod。" },
+      "node-cordoned": { title: "有节点被 cordon，不接收新 Pod", hint: "通常是在维护；维护结束后对节点执行 uncordon。" },
       "untolerated-taint": { title: "节点有 Pod 不能容忍的污点", hint: "给 Pod 加上对应的 toleration，或者调度到没有这个污点的节点。" },
       "node-affinity": { title: "没有节点符合 Pod 的 nodeSelector 或亲和性", hint: "对照 spec.nodeSelector、spec.affinity 和节点的标签。" },
       "volume-zone": { title: "它的卷所在节点它用不了", hint: "绑定在某个可用区的卷只能在那里挂载，Pod 必须跑在那个可用区。" },

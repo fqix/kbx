@@ -113,6 +113,9 @@ func TestDiagnosePod(t *testing.T) {
 		{name: "config key missing", pod: diagPod("p", waiting("CreateContainerConfigError", `couldn't find key PASSWORD in Secret app/db`)), want: []string{"config-key-missing"}},
 		{name: "unschedulable", pod: diagPod("p", pending("0/3 nodes are available: 1 Insufficient cpu, 2 node(s) had untolerated taint {gpu: true}. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling.")),
 			want: []string{"insufficient-resources", "untolerated-taint"}, evidence: "requests cpu: 64"},
+		{name: "cordoned node", pod: diagPod("p", pending("0/2 nodes are available: 1 node(s) had untolerated taint {node-role.kubernetes.io/control-plane: }, 1 node(s) were unschedulable. preemption: 0/2 nodes are available: 2 Preemption is not helpful for scheduling.")),
+			extra: []runtime.Object{&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "gpu-1"}, Spec: corev1.NodeSpec{Unschedulable: true}}},
+			want:  []string{"node-cordoned", "untolerated-taint"}, evidence: "cordoned: gpu-1"},
 		{name: "affinity", pod: diagPod("p", func(p *corev1.Pod) {
 			pending("0/2 nodes are available: 2 node(s) didn't match Pod's node affinity/selector.")(p)
 			p.Spec.NodeSelector = map[string]string{"disk": "ssd"}

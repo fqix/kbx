@@ -1,13 +1,18 @@
 package service
 
 import (
+	"context"
+	"maps"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
 	authv1 "k8s.io/api/authorization/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 )
 
 func res(cpu, mem string) corev1.ResourceList {
@@ -141,5 +146,33 @@ func TestCanListByRules(t *testing.T) {
 		if got := canListByRules(rules, c.group, c.resource); got != c.want {
 			t.Errorf("%s/%s: %v, want %v", c.group, c.resource, got, c.want)
 		}
+	}
+}
+
+// Some controllers leave out the namespace of the object an event is about:
+// such an object cannot be opened, a cluster-scoped one can.
+func TestWarningsWithoutNamespace(t *testing.T) {
+	event := func(name string, o corev1.ObjectReference) *corev1.Event {
+		return &corev1.Event{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: name}, Type: corev1.EventTypeWarning, InvolvedObject: o}
+	}
+	kc := fake.NewClientset(
+		event("a", corev1.ObjectReference{APIVersion: "v1", Kind: "Endpoints", Name: "app"}),
+		event("b", corev1.ObjectReference{Kind: "Node", Name: "n1"}),
+		event("c", corev1.ObjectReference{APIVersion: "v1", Kind: "Pod", Namespace: "web", Name: "p"}),
+		event("d", corev1.ObjectReference{APIVersion: "example.com/v1", Kind: "Gone", Name: "g"}))
+	mapper := meta.NewDefaultRESTMapper(nil)
+	mapper.Add(corev1.SchemeGroupVersion.WithKind("Endpoints"), meta.RESTScopeNamespace)
+	mapper.Add(corev1.SchemeGroupVersion.WithKind("Pod"), meta.RESTScopeNamespace)
+	mapper.Add(corev1.SchemeGroupVersion.WithKind("Node"), meta.RESTScopeRoot)
+	ws, err := warnings(context.Background(), kc, mapper, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, w := range ws {
+		got[w.Kind] = w.Resource
+	}
+	if want := map[string]string{"Endpoints": "", "Node": "node", "Pod": "pod", "Gone": "gone.example.com"}; !maps.Equal(got, want) {
+		t.Errorf("resources %v, want %v", got, want)
 	}
 }

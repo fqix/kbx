@@ -314,6 +314,23 @@ func TestGenericTopology(t *testing.T) {
 	}
 }
 
+// Two objects are linked once: a static pod runs on the Node that owns it.
+func TestTopologyLinksOnce(t *testing.T) {
+	f := memFetch{
+		"nodes": objs(t, `{kind: Node, metadata: {name: n1}, status: {conditions: [{type: Ready, status: "True"}]}}`),
+		"pods":  objs(t, `{kind: Pod, metadata: {namespace: kube-system, name: etcd-n1, ownerReferences: [{apiVersion: v1, kind: Node, name: n1}]}, spec: {nodeName: n1, containers: [{name: c}]}}`),
+	}
+	for _, resource := range []string{"pods", "nodes"} {
+		g := newTopoGraph(f)
+		if err := g.generic(context.Background(), topoObject{&f[resource][0], resource}); err != nil {
+			t.Fatal(err)
+		}
+		if len(g.t.Edges) != 1 {
+			t.Errorf("from %s: %d links, want 1:\n%s", resource, len(g.t.Edges), describe(g.t))
+		}
+	}
+}
+
 // Owners can be cluster-scoped: the Node of a static pod, the GatewayClass of
 // Envoy Gateway's proxies. They are not looked for in the object's namespace.
 func TestTopologyClusterScopedOwner(t *testing.T) {

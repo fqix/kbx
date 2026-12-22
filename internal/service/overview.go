@@ -11,6 +11,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
@@ -72,7 +73,7 @@ type WarningEvent struct {
 	Namespace string `json:"namespace"`
 	Kind      string `json:"kind"`
 	Name      string `json:"name"`
-	Resource  string `json:"resource"` // to open the object, e.g. pod or replicaset.apps
+	Resource  string `json:"resource"` // to open the object, e.g. pod or replicaset.apps; empty if it cannot be
 	Reason    string `json:"reason"`
 	Message   string `json:"message"`
 	Count     int32  `json:"count"`
@@ -192,7 +193,7 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 		mu.Unlock()
 	})
 	run(func() {
-		ws, err := warnings(ctx, kc, namespace)
+		ws, err := warnings(ctx, kc, cl.Mapper, namespace)
 		if err != nil {
 			fail("events", err)
 			return
@@ -442,7 +443,7 @@ func jobStatus(j batchv1.Job) string {
 }
 
 // warnings returns the newest Warning events.
-func warnings(ctx context.Context, kc kubernetes.Interface, ns string) ([]WarningEvent, error) {
+func warnings(ctx context.Context, kc kubernetes.Interface, mapper meta.RESTMapper, ns string) ([]WarningEvent, error) {
 	list, err := kc.CoreV1().Events(ns).List(ctx, metav1.ListOptions{
 		FieldSelector: fields.OneTermEqualSelector("type", corev1.EventTypeWarning).String(),
 		Limit:         1000,
@@ -462,8 +463,16 @@ func warnings(ctx context.Context, kc kubernetes.Interface, ns string) ([]Warnin
 			count = e.Series.Count
 		}
 		o := e.InvolvedObject
+		resource := kube.KindResource(o.APIVersion, o.Kind)
+		if o.Namespace == "" {
+			// some controllers leave out the namespace; the object cannot be opened then
+			gvk := o.GroupVersionKind()
+			if m, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version); err == nil && m.Scope.Name() == meta.RESTScopeNameNamespace {
+				resource = ""
+			}
+		}
 		out = append(out, WarningEvent{
-			Namespace: o.Namespace, Kind: o.Kind, Name: o.Name, Resource: kube.KindResource(o.APIVersion, o.Kind),
+			Namespace: o.Namespace, Kind: o.Kind, Name: o.Name, Resource: resource,
 			Reason: e.Reason, Message: e.Message, Count: max(count, 1),
 			Age: duration.HumanDuration(time.Since(eventTime(e))),
 		})

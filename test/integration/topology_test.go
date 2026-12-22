@@ -191,8 +191,8 @@ func TestTopology(t *testing.T) {
 				n("Pod", pod)+" -> "+n("ConfigMap", "app-env")+" [env]",
 				n("Pod", pod)+" -> "+n("ServiceAccount", "default")+" []",
 				n("Deployment", "app")+" -> "+n("ReplicaSet", rs)+" []")
-			// owned by its Node, which is cluster-scoped
-			checkIn(t, conn.ID, "pods", etcd.Namespace, etcd.Name, "Node//"+etcd.Spec.NodeName+" -> Pod/"+etcd.Namespace+"/"+etcd.Name+" []")
+			// runs on the Node that owns it, which is cluster-scoped: one link
+			checkIn(t, conn.ID, "pods", etcd.Namespace, etcd.Name, "Pod/"+etcd.Namespace+"/"+etcd.Name+" -> Node//"+etcd.Spec.NodeName+" []")
 			if hasGateway {
 				check(t, conn.ID, "gateways.gateway.networking.k8s.io", "gw",
 					"GatewayClass//"+topoClass+" -> "+n("Gateway", "gw")+" []",

@@ -165,7 +165,8 @@ func (g *topoGraph) node(n TopologyNode) string {
 	return n.ID
 }
 
-// edge links two nodes; labels of the same link are joined.
+// edge links two nodes, once: labels of the same link are joined, and one the
+// other way around is left out (a static pod runs on the Node that owns it).
 func (g *topoGraph) edge(from, to, label string) {
 	k := [2]string{from, to}
 	if i, ok := g.edges[k]; ok {
@@ -173,6 +174,9 @@ func (g *topoGraph) edge(from, to, label string) {
 		if label != "" && !slices.Contains(strings.Split(e.Label, ", "), label) {
 			e.Label = strings.TrimPrefix(e.Label+", "+label, ", ")
 		}
+		return
+	}
+	if _, ok := g.edges[[2]string{to, from}]; ok {
 		return
 	}
 	g.edges[k] = len(g.t.Edges)

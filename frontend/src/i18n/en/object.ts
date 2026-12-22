@@ -61,6 +61,7 @@ export const object = {
       "job-failed": { title: "The Job failed ({reason})", hint: "The failed pods show why they failed." },
       "stuck-terminating": { title: "The pod is stuck terminating", hint: "A finalizer or an unresponsive node holds it; see the evidence." },
       "evicted": { title: "The pod was evicted", hint: "The node ran short of a resource; the controller starts a replacement elsewhere." },
+      "node-cordoned": { title: "Nodes are cordoned", hint: "Cordoned nodes take no new pods, for maintenance as a rule; uncordon them when it is over." },
       "untolerated-taint": { title: "Nodes have taints the pod does not tolerate", hint: "Add a toleration for the taint, or schedule on nodes without it." },
       "node-affinity": { title: "No node matches the pod's node selector or affinity", hint: "Compare spec.nodeSelector and spec.affinity with the labels of the nodes." },
       "volume-zone": { title: "Its volumes are on nodes it cannot use", hint: "A volume bound in one zone can only be mounted there; the pod must run in that zone." },
