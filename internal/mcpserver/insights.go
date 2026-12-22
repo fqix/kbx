@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"k8s.io/apimachinery/pkg/util/duration"
 
 	"github.com/fqix/theseus/internal/helm"
 	"github.com/fqix/theseus/internal/kube"
@@ -186,7 +187,15 @@ func (s *Server) metrics(ctx context.Context, _ *mcp.CallToolRequest, in metrics
 	if minutes == 0 {
 		minutes = 60
 	}
+	header := fmt.Sprintf("Metrics of %s over the last %s, from Prometheus at %s:\n", describeTarget(req), time.Duration(minutes)*time.Minute, res.Source)
+	return text(header + renderMetrics(res))
+}
+
+// renderMetrics is the table of a metrics result. The last value of a series
+// that has stopped comes with its age.
+func renderMetrics(res prom.Result) string {
 	var rows [][]string
+	note := ""
 	for _, sr := range res.Series {
 		f := seriesUnits[sr.Name]
 		if len(sr.Points) == 0 {
@@ -200,10 +209,14 @@ func (s *Server) metrics(ctx context.Context, _ *mcp.CallToolRequest, in metrics
 		for _, p := range sr.Points {
 			lo, hi, sum = math.Min(lo, p[1]), math.Max(hi, p[1]), sum+p[1]
 		}
-		rows = append(rows, []string{sr.Name, f(sr.Points[len(sr.Points)-1][1]), f(lo), f(sum / float64(len(sr.Points))), f(hi)})
+		latest := f(sr.Points[len(sr.Points)-1][1])
+		if sr.Stopped > 0 {
+			latest += " (" + duration.HumanDuration(time.Duration(sr.Stopped)*time.Second) + " ago)"
+			note = "\nA series with an age in LATEST has stopped: that is its last value, not the current one."
+		}
+		rows = append(rows, []string{sr.Name, latest, f(lo), f(sum / float64(len(sr.Points))), f(hi)})
 	}
-	header := fmt.Sprintf("Metrics of %s over the last %s, from Prometheus at %s:\n", describeTarget(req), time.Duration(minutes)*time.Minute, res.Source)
-	return text(header + renderTable([]string{"SERIES", "LATEST", "MIN", "AVG", "MAX"}, rows))
+	return renderTable([]string{"SERIES", "LATEST", "MIN", "AVG", "MAX"}, rows) + note
 }
 
 func describeTarget(r prom.Request) string {

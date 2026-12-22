@@ -102,6 +102,22 @@ type Request struct {
 type Series struct {
 	Name   string       `json:"name"`   // cpu (cores), memory (bytes), net_rx, net_tx (bytes/s), gpu_util (0 to 1), gpu_memory (bytes)
 	Points [][2]float64 `json:"points"` // [unix seconds, value]
+	// Stopped is the age of the last point in seconds when the series does not go
+	// on until now, e.g. as its exporter or pod is gone: the last value is not a
+	// current one then. 0 for a series that goes on or has no points.
+	Stopped int `json:"stopped,omitempty"`
+}
+
+// stopped is Series.Stopped for points up to end. A series that goes on has a
+// point within the last step; the minute more is for a late scrape.
+func stopped(points [][2]float64, end time.Time, step int) int {
+	if len(points) == 0 {
+		return 0
+	}
+	if age := int(end.Unix() - int64(points[len(points)-1][0])); age > step+60 {
+		return age
+	}
+	return 0
 }
 
 // Result is the history, or why there is none (Available false is
@@ -258,7 +274,7 @@ func Query(ctx context.Context, kc kubernetes.Interface, t Target, r Request) (R
 				}
 				return
 			}
-			res.Series = append(res.Series, Series{Name: n, Points: pts})
+			res.Series = append(res.Series, Series{Name: n, Points: pts, Stopped: stopped(pts, end, step)})
 		})
 	}
 	wg.Wait()

@@ -66,3 +66,28 @@ func TestPromRange(t *testing.T) {
 		t.Fatalf("points %v, query %q, %v", pts, gotQuery, err)
 	}
 }
+
+func TestStopped(t *testing.T) {
+	end := time.Unix(1_800_000_000, 0)
+	for name, c := range map[string]struct {
+		last time.Duration // age of the last point; 0 for no points
+		step int
+		want int
+	}{
+		"no points":                  {0, 15, 0},
+		"goes on":                    {5 * time.Second, 15, 0},
+		"one step and a late scrape": {75 * time.Second, 15, 0},
+		"stopped":                    {22 * time.Minute, 15, 1320},
+		"long range, goes on":        {41 * time.Minute, 2520, 0},
+		"long range, stopped":        {3 * time.Hour, 2520, 10800},
+	} {
+		var pts [][2]float64
+		if c.last > 0 {
+			at := float64(end.Add(-c.last).Unix())
+			pts = [][2]float64{{at - 15, 1}, {at, 2}}
+		}
+		if got := stopped(pts, end, c.step); got != c.want {
+			t.Errorf("%s: stopped = %d, want %d", name, got, c.want)
+		}
+	}
+}

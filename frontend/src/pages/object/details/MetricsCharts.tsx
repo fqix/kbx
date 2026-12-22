@@ -6,7 +6,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTo
 import { BrowseService, errorMessage, type MetricsRequest, type MetricsResult, type MetricSeries } from "@/api";
 import { dateLocale, useT } from "@/i18n";
 import { cn } from "@/utils";
-import { formatBytes, formatCores } from "@/utils/k8s";
+import { age, formatBytes, formatCores } from "@/utils/k8s";
 
 const RANGES = [
   { label: "1h", minutes: 60 },
@@ -105,7 +105,10 @@ function Chart(props: { title: string; lines: { s?: MetricSeries; color: string;
   const data = [...rows.values()].sort((a, b) => a.ts - b.ts);
   const last = props.lines.map((l) => {
     const pts = l.s?.points ?? [];
-    return pts.length ? pts[pts.length - 1][1] : undefined;
+    if (!pts.length) return "-";
+    const [ts, v] = pts[pts.length - 1];
+    // not a current value when the series has stopped
+    return l.s?.stopped ? t("details.metrics.stopped", { value: props.format(v), age: age(new Date(ts * 1000).toISOString()) }) : props.format(v);
   });
   return (
     <div>
@@ -114,7 +117,7 @@ function Chart(props: { title: string; lines: { s?: MetricSeries; color: string;
         {props.lines.map((l, i) => (
           <span key={l.label} className="flex items-center gap-1 text-muted-foreground">
             <span className="size-2 rounded-full" style={{ background: l.color }} />
-            {l.label} {last[i] !== undefined ? props.format(last[i]!) : "-"}
+            {l.label} {last[i]}
           </span>
         ))}
       </div>

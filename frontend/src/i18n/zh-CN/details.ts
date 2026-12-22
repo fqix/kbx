@@ -300,6 +300,7 @@ export const details: Messages["details"] = {
     received: "接收",
     sent: "发送",
     noData: "这段时间没有数据。",
+    stopped: "{value}（{age} 前）",
     gpuUtil: "GPU 利用率",
     gpuMemory: "GPU 显存",
     average: "平均",

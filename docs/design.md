@@ -310,7 +310,7 @@ type SavedForward struct {
 | `theseus_rollout_history` | Deployment / StatefulSet / DaemonSet 的历史版本，同 `kubectl rollout history`：版本号、时间、镜像、变更原因，标出当前版本；给 `revision` 时返回该版本的 Pod 模板，再给 `compare_to` 时返回两个版本之间的 diff | `resource`（默认 deployments） `name` `revision` `compare_to`；同时按工作负载和存历史的资源（replicasets 或 controllerrevisions）校验权限 |
 | `theseus_gpus` | GPU 页的内容：按资源和节点的申请量 / 可分配量（含 DRA 驱动发布、ResourceClaim 分到的 GPU）、占用 GPU 的 Pod、等待 GPU 的 Pod 及调度器原因；Prometheus 里有 DCGM exporter 指标时附上每张卡的利用率、显存、温度、功耗和每个 Pod 的用量 | 无参数；要列所有 namespace 的 Pod，所以按 nodes 和全部 namespace 的 pods 校验权限，限定了 namespace 的连接会被拒绝 |
 | `theseus_diagnose` | Pod 或工作负载为什么不健康、Service 和 Ingress 为什么通不到 Pod、PVC 为什么不绑定、CronJob 为什么没跑：读状态、事件、上次运行的日志、PVC 和节点，给出可能原因、依据和下一步（见 §10 一键诊断） | `resource`（默认 pods，也可以是 deployments、statefulsets、daemonsets、replicasets、jobs、cronjobs、services、ingresses、persistentvolumeclaims） `name`；按对象本身、events、pods、pods/log（PVC 不需要后两项）以及 services（Ingress）、jobs（CronJob）校验权限，其余用到的类型（endpointslices、storageclasses、persistentvolumes、ingressclasses、secrets 等）不允许读时跳过并注明；只读 |
-| `theseus_metrics`（M10） | Prometheus 里 Pod、namespace、节点或整个集群的 CPU、内存、网络历史，有 DCGM exporter 指标时还有 GPU 利用率和显存（namespace 没有，见 §10 GPU），每项给最新值和区间内最小、平均、最大 | `kind` `namespace` `name` `minutes`（默认 60，上限 7 天）；Prometheus 按连接设置或自动查找；Pod / namespace 按 pods 资源、节点 / 集群按 nodes 资源校验权限 |
+| `theseus_metrics`（M10） | Prometheus 里 Pod、namespace、节点或整个集群的 CPU、内存、网络历史，有 DCGM exporter 指标时还有 GPU 利用率和显存（namespace 没有，见 §10 GPU），每项给最新值和区间内最小、平均、最大；已经停止上报的，最新值后面注明是多久以前的（`internal/prom` 判断，GUI 的用量图表也这样显示） | `kind` `namespace` `name` `minutes`（默认 60，上限 7 天）；Prometheus 按连接设置或自动查找；Pod / namespace 按 pods 资源、节点 / 集群按 nodes 资源校验权限 |
 
 ### 8.2.1 写工具（M6）
 
