@@ -121,7 +121,7 @@ func TestDiagnosePod(t *testing.T) {
 			pending("0/1 nodes are available: 1 pod has unbound immediate PersistentVolumeClaims.")(p)
 			p.Spec.Volumes = []corev1.Volume{{Name: "d", VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: "data"}}}}
 		}), extra: []runtime.Object{&corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Namespace: "app", Name: "data"}, Status: corev1.PersistentVolumeClaimStatus{Phase: corev1.ClaimPending}}},
-			want: []string{"pvc-pending"}},
+			want: []string{"pvc-no-volume"}, evidence: "no free PersistentVolume"},
 		{name: "readiness", pod: diagPod("p", func(p *corev1.Pod) {
 			p.Status.ContainerStatuses[0].State = corev1.ContainerState{Running: &corev1.ContainerStateRunning{StartedAt: metav1.NewTime(diagNow.Add(-time.Hour))}}
 		}), events: [][3]string{{"Warning", "Unhealthy", "Readiness probe failed: HTTP probe failed with statuscode: 404"}}, want: []string{"readiness-failing"}},

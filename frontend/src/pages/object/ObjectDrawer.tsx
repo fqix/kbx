@@ -37,8 +37,10 @@ export const RESTARTABLE = ["Deployment", "StatefulSet", "DaemonSet"];
 const LOG_WORKLOADS: Record<string, string> = { Deployment: "apps", StatefulSet: "apps", DaemonSet: "apps", ReplicaSet: "apps", ReplicationController: "", Job: "batch" };
 /** Whether an object has logs. The group matters: Volcano has a Job of its own. */
 export const hasLogs = (kind: string, resource: string) => kind === "Pod" || LOG_WORKLOADS[kind] === groupOfResource(resource);
-/** Pods and the workloads the backend diagnoses (kube.DiagnoseKinds). */
-export const canDiagnose = (kind: string, resource: string) => hasLogs(kind, resource) && kind !== "ReplicationController";
+/** The API groups of the kinds the backend diagnoses besides those with logs (kube.CanDiagnose). */
+const DIAGNOSED: Record<string, string> = { CronJob: "batch", Service: "", Ingress: "networking.k8s.io", PersistentVolumeClaim: "" };
+export const canDiagnose = (kind: string, resource: string) =>
+  (hasLogs(kind, resource) && kind !== "ReplicationController") || DIAGNOSED[kind] === groupOfResource(resource);
 
 const WIDTH_KEY = "theseus.drawer.width";
 const MIN_WIDTH = 420;

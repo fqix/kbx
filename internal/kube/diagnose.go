@@ -19,6 +19,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -63,6 +65,9 @@ type DiagnoseOptions struct {
 	// MemoryPeak returns the highest memory use of a container over the last
 	// days (Prometheus), for an OOM finding; nil or false leaves it out.
 	MemoryPeak func(ctx context.Context, ns, pod, container string) (float64, bool)
+	// MayRead limits the types read besides the object, its pods, their logs
+	// and events; nil allows all.
+	MayRead func(group, resource string, namespaced bool) bool
 	// Now is the time to measure ages against; zero means now.
 	Now time.Time
 }
@@ -74,69 +79,176 @@ const (
 )
 
 // DiagnoseKinds are the kinds Diagnose takes.
-var DiagnoseKinds = []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job"}
+var DiagnoseKinds = []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "Service", "Ingress", "PersistentVolumeClaim"}
 
-// Diagnose diagnoses a pod, or a workload and its unhealthy pods (up to
-// three, the newest first).
+// CanDiagnose reports whether Diagnose takes a kind. The group matters:
+// Volcano has a Job and Knative a Service of their own.
+func CanDiagnose(gk schema.GroupKind) bool {
+	group := ""
+	switch gk.Kind {
+	case "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet":
+		group = "apps"
+	case "Job", "CronJob":
+		group = "batch"
+	case "Ingress":
+		group = "networking.k8s.io"
+	}
+	return gk.Group == group && slices.Contains(DiagnoseKinds, gk.Kind)
+}
+
+// Diagnose diagnoses an object and the unhealthy pods behind it (up to three,
+// the newest first): the pods of a workload, those a Service selects or an
+// Ingress leads to, and those of a CronJob's latest Jobs.
 func Diagnose(ctx context.Context, kc kubernetes.Interface, kind, ns, name string, o DiagnoseOptions) (Diagnosis, error) {
 	if o.Now.IsZero() {
 		o.Now = time.Now()
 	}
 	d := Diagnosis{Kind: kind, Namespace: ns, Name: name, Findings: []Finding{}, Pods: []PodDiagnosis{}}
-	g := &diagnoser{kc: kc, o: o, d: &d}
-	if kind == "Pod" {
-		p, err := kc.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
-		if err != nil {
-			return d, err
-		}
-		pd := g.pod(ctx, p)
-		d.Pods = append(d.Pods, pd)
-		d.Total = 1
-		d.Healthy = !hasProblem(pd.Findings)
-		if !d.Healthy {
-			d.Unhealthy = 1
-		}
-		return d, nil
-	}
-	selector, uid, err := g.workload(ctx, kind, ns, name)
-	if err != nil {
+	g := &diagnoser{kc: kc, o: o, d: &d, seen: map[types.UID]bool{}}
+	if err := g.object(ctx, kind, ns, name); err != nil {
 		return d, err
 	}
-	list, err := kc.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: selector})
-	if err != nil {
-		return d, fmt.Errorf("list pods: %w", err)
-	}
-	var unhealthy []*corev1.Pod
-	for i := range list.Items {
-		p := &list.Items[i]
-		if kind != "Deployment" && uid != "" && !ownedByUID(p.OwnerReferences, uid) {
-			continue // another workload's pods with the same labels
-		}
-		d.Total++
-		if !podHealthy(p) {
-			unhealthy = append(unhealthy, p)
-		}
-	}
-	d.Unhealthy = len(unhealthy)
-	slices.SortFunc(unhealthy, func(a, b *corev1.Pod) int { return b.CreationTimestamp.Compare(a.CreationTimestamp.Time) })
-	for i, p := range unhealthy {
+	slices.SortFunc(g.unhealthy, func(a, b *corev1.Pod) int { return b.CreationTimestamp.Compare(a.CreationTimestamp.Time) })
+	for i, p := range g.unhealthy {
 		if i == maxDiagnosedPods {
-			d.Notes = append(d.Notes, fmt.Sprintf("%d more unhealthy pods were not diagnosed", len(unhealthy)-maxDiagnosedPods))
+			g.note(fmt.Sprintf("%d more unhealthy pods were not diagnosed", len(g.unhealthy)-maxDiagnosedPods))
 			break
 		}
 		d.Pods = append(d.Pods, g.pod(ctx, p))
+	}
+	d.Unhealthy = len(g.unhealthy)
+	if kind == "Pod" && hasProblem(d.Pods[0].Findings) {
+		d.Unhealthy = 1 // a pod can look healthy and still have a problem, on its node for one
 	}
 	d.Healthy = d.Unhealthy == 0 && !hasProblem(d.Findings)
 	return d, nil
 }
 
-type diagnoser struct {
-	kc kubernetes.Interface
-	o  DiagnoseOptions
-	d  *Diagnosis
+// object adds the findings of an object itself and collects the pods behind it.
+func (g *diagnoser) object(ctx context.Context, kind, ns, name string) error {
+	switch kind {
+	case "Pod":
+		p, err := g.kc.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		g.d.Pods, g.d.Total = append(g.d.Pods, g.pod(ctx, p)), 1
+		return nil
+	case "Service":
+		svc, err := g.kc.CoreV1().Services(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		g.terminating(kind, svc)
+		return g.service(ctx, svc)
+	case "Ingress":
+		ing, err := g.kc.NetworkingV1().Ingresses(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		g.terminating(kind, ing)
+		return g.ingress(ctx, ing)
+	case "PersistentVolumeClaim":
+		pvc, err := g.kc.CoreV1().PersistentVolumeClaims(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		if pvc.DeletionTimestamp != nil {
+			var users []string
+			for _, p := range g.claimUsers(ctx, pvc) {
+				users = append(users, "pod "+p.Name+" uses it")
+			}
+			g.terminating(kind, pvc, limit(users, maxListed)...)
+		}
+		g.add(g.claim(ctx, pvc)...)
+		return nil
+	case "CronJob":
+		cj, err := g.kc.BatchV1().CronJobs(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		g.terminating(kind, cj)
+		return g.cronJob(ctx, cj)
+	}
+	selector, uid, err := g.workload(ctx, kind, ns, name)
+	if err != nil {
+		return err
+	}
+	_, err = g.pods(ctx, ns, selector, uid)
+	return err
 }
 
-func (g *diagnoser) note(n string) { g.d.Notes = append(g.d.Notes, n) }
+// terminating adds a finding for an object that was deleted but is still there.
+func (g *diagnoser) terminating(kind string, o metav1.Object, evidence ...string) {
+	ts := o.GetDeletionTimestamp()
+	if ts == nil || g.o.Now.Sub(ts.Time) < 30*time.Second {
+		return
+	}
+	g.add(finding("object-terminating", "error", "The "+kind+" is stuck being deleted", "it was deleted "+age(g.o.Now, ts.Time)+" ago and is still there",
+		"A finalizer holds it until its controller has cleaned up; a claim is held as long as a pod uses it.", map[string]string{"kind": kind},
+		append(finalizersEvidence(o.GetFinalizers()), evidence...)...))
+}
+
+// pods lists the pods of a selector, only those owned by uid unless it is "",
+// and counts them, keeping the unhealthy ones for a diagnosis.
+func (g *diagnoser) pods(ctx context.Context, ns, selector, uid string) ([]*corev1.Pod, error) {
+	list, err := g.kc.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return nil, fmt.Errorf("list pods: %w", err)
+	}
+	var out []*corev1.Pod
+	for i := range list.Items {
+		p := &list.Items[i]
+		if uid != "" && !ownedByUID(p.OwnerReferences, uid) {
+			continue // another workload's pods with the same labels
+		}
+		out = append(out, p)
+		if g.seen[p.UID] {
+			continue // behind two Services of an Ingress
+		}
+		g.seen[p.UID] = true
+		g.d.Total++
+		if !podHealthy(p) {
+			g.unhealthy = append(g.unhealthy, p)
+		}
+	}
+	return out, nil
+}
+
+type diagnoser struct {
+	kc        kubernetes.Interface
+	o         DiagnoseOptions
+	d         *Diagnosis
+	seen      map[types.UID]bool // pods counted already
+	unhealthy []*corev1.Pod
+}
+
+func (g *diagnoser) add(fs ...Finding) { g.d.Findings = append(g.d.Findings, fs...) }
+
+func (g *diagnoser) note(n string) {
+	if !slices.Contains(g.d.Notes, n) {
+		g.d.Notes = append(g.d.Notes, n)
+	}
+}
+
+// mayRead reports whether the caller lets the diagnosis read a type besides
+// the object and its pods, and notes it when not.
+func (g *diagnoser) mayRead(group, resource string, namespaced bool) bool {
+	if g.o.MayRead == nil || g.o.MayRead(group, resource, namespaced) {
+		return true
+	}
+	g.note(resource + ": not allowed to read them, so some causes cannot be seen")
+	return false
+}
+
+// unread notes a type the cluster did not let the diagnosis read.
+func (g *diagnoser) unread(resource string, err error) {
+	if apierrors.IsForbidden(err) {
+		g.note(resource + ": not allowed to read them, so some causes cannot be seen")
+	} else {
+		g.note(resource + ": " + err.Error())
+	}
+}
 
 func hasProblem(fs []Finding) bool {
 	return slices.ContainsFunc(fs, func(f Finding) bool { return f.Severity != "info" })
@@ -237,14 +349,8 @@ func (g *diagnoser) workload(ctx context.Context, kind, ns, name string) (select
 			return "", "", err
 		}
 		sel, objUID = w.Spec.Selector, string(w.UID)
-		for _, c := range w.Status.Conditions {
-			if c.Type == batchv1.JobFailed && c.Status == corev1.ConditionTrue {
-				hint := "The failed pods below show why they failed."
-				if c.Reason == "DeadlineExceeded" {
-					hint = "The Job ran longer than spec.activeDeadlineSeconds."
-				}
-				add(finding("job-failed", "error", "The Job failed", c.Message, hint, map[string]string{"reason": c.Reason}, c.Reason))
-			}
+		if f, ok := jobFailed(w); ok {
+			add(f)
 		}
 	default:
 		return "", "", fmt.Errorf("%s cannot be diagnosed; diagnose one of: %s", kind, strings.Join(DiagnoseKinds, ", "))
@@ -253,6 +359,20 @@ func (g *diagnoser) workload(ctx context.Context, kind, ns, name string) (select
 		g.failedCreate(ctx, ns, objUID)
 	}
 	return selectorString(sel), objUID, nil
+}
+
+// jobFailed explains a Job that failed.
+func jobFailed(j *batchv1.Job) (Finding, bool) {
+	for _, c := range j.Status.Conditions {
+		if c.Type == batchv1.JobFailed && c.Status == corev1.ConditionTrue {
+			hint := "The failed pods below show why they failed."
+			if c.Reason == "DeadlineExceeded" {
+				hint = "The Job ran longer than spec.activeDeadlineSeconds."
+			}
+			return finding("job-failed", "error", "The Job failed", c.Message, hint, map[string]string{"reason": c.Reason}, c.Reason), true
+		}
+	}
+	return Finding{}, false
 }
 
 // failedCreate adds the pods an owner could not create (quota, admission).
@@ -338,10 +458,8 @@ func (g *diagnoser) pod(ctx context.Context, p *corev1.Pod) PodDiagnosis {
 	pd := PodDiagnosis{Name: p.Name, Status: podPhaseReason(p), Node: p.Spec.NodeName, Findings: []Finding{}}
 	add := func(f Finding) { pd.Findings = append(pd.Findings, f) }
 	evs, err := g.events(ctx, p.Namespace, string(p.UID))
-	if apierrors.IsForbidden(err) {
-		g.note("events: not allowed to list them, so some causes cannot be seen")
-	} else if err != nil {
-		g.note("events: " + err.Error())
+	if err != nil {
+		g.unread("events", err)
 	}
 
 	if p.DeletionTimestamp != nil {
@@ -571,16 +689,8 @@ func (g *diagnoser) claims(ctx context.Context, p *corev1.Pod) []Finding {
 				"Create the claim, or fix spec.volumes.", map[string]string{"name": name}))
 		case err != nil:
 			continue
-		case pvc.Status.Phase != corev1.ClaimBound:
-			evs, _ := g.events(ctx, p.Namespace, string(pvc.UID))
-			sc := ""
-			if pvc.Spec.StorageClassName != nil {
-				sc = *pvc.Spec.StorageClassName
-			}
-			out = append(out, finding("pvc-pending", "error", "A PersistentVolumeClaim it mounts is not bound",
-				fmt.Sprintf("claim %s is %s (storage class %q)", name, pvc.Status.Phase, sc),
-				"Check that the storage class exists and its provisioner runs, or that a matching volume is there.",
-				map[string]string{"name": name}, limit(eventMessages(evs, corev1.EventTypeWarning), 3)...))
+		default:
+			out = append(out, g.claim(ctx, pvc)...)
 		}
 	}
 	return out
