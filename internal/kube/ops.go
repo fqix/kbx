@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -94,7 +95,8 @@ func Drain(ctx context.Context, cl *cluster.Clients, node string, d DrainOptions
 }
 
 // drainSkip says what to do with a pod: "" evicts it, "skip" leaves it, any
-// other text is why it needs a flag.
+// other text is why it needs a flag: every flag it needs, so that a drain is
+// not refused again for the next one.
 func drainSkip(p corev1.Pod, d DrainOptions) string {
 	if _, ok := p.Annotations[mirrorAnnotation]; ok {
 		return "skip"
@@ -106,15 +108,14 @@ func drainSkip(p corev1.Pod, d DrainOptions) string {
 	if ctrl != nil && ctrl.Kind == "DaemonSet" {
 		return "skip"
 	}
+	var needs []string
 	if ctrl == nil && !d.Force {
-		return "not managed by a controller; use force"
+		needs = append(needs, "not managed by a controller: use force")
 	}
-	for _, v := range p.Spec.Volumes {
-		if v.EmptyDir != nil && !d.DeleteEmptyDir {
-			return "has emptyDir data; allow deleting it"
-		}
+	if !d.DeleteEmptyDir && slices.ContainsFunc(p.Spec.Volumes, func(v corev1.Volume) bool { return v.EmptyDir != nil }) {
+		needs = append(needs, "has emptyDir data: allow deleting it")
 	}
-	return ""
+	return strings.Join(needs, "; ")
 }
 
 func evictPod(ctx context.Context, cl *cluster.Clients, p corev1.Pod, o WriteOptions, progress func(string)) error {
