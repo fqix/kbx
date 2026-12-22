@@ -97,27 +97,37 @@ func TestEditKeepsHiddenAnnotations(t *testing.T) {
 		GVK:        schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"},
 		Namespaced: true,
 	}
-	// the YAML the user was shown: the hidden annotation is not in it
-	const shown = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: ns\n  annotations:\n    note: x\ndata:\n  k: v\n"
-	for name, edit := range map[string]string{
-		"annotations block removed": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: ns\ndata:\n  k: v\n",
-		"annotations key left bare": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: ns\n  annotations:\ndata:\n  k: v\n",
+	// the YAML of the view and of the edit: the hidden annotation is not in it
+	manifest := func(annotations string) string {
+		return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: ns\n" + annotations + "data:\n  k: v\n"
+	}
+	const note = "  annotations:\n    note: x\n"
+	for name, c := range map[string]struct {
+		live        map[string]any
+		shown, edit string
+		want        map[string]any
+		action      string
+	}{
+		"block removed":  {map[string]any{hidden: "{}", "note": "x"}, note, "", map[string]any{hidden: "{}"}, "configured"},
+		"key left bare":  {map[string]any{hidden: "{}", "note": "x"}, note, "  annotations:\n", map[string]any{hidden: "{}"}, "configured"},
+		"bare key added": {map[string]any{hidden: "{}"}, "", "  annotations:\n", map[string]any{hidden: "{}"}, "unchanged"},
+		// not a string: sent as it is, for the API server to reject
+		"number": {map[string]any{hidden: "{}", "note": "x"}, note, "  annotations:\n    note: 5\n", map[string]any{hidden: "{}", "note": int64(5)}, "configured"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			live := &unstructured.Unstructured{Object: map[string]any{
 				"apiVersion": "v1",
 				"kind":       "ConfigMap",
-				"metadata": map[string]any{"name": "cm", "namespace": "ns",
-					"annotations": map[string]any{hidden: "{}", "note": "x"}},
-				"data": map[string]any{"k": "v"},
+				"metadata":   map[string]any{"name": "cm", "namespace": "ns", "annotations": c.live},
+				"data":       map[string]any{"k": "v"},
 			}}
 			cl := &cluster.Clients{Dynamic: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), live)}
-			original, err := DecodeObject(shown)
+			original, err := DecodeObject(manifest(c.shown))
 			if err != nil {
 				t.Fatal(err)
 			}
-			edited, err := DecodeObject(edit)
+			edited, err := DecodeObject(manifest(c.edit))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -125,15 +135,15 @@ func TestEditKeepsHiddenAnnotations(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if ch.Action != "configured" {
-				t.Errorf("action = %q, want configured", ch.Action)
+			if ch.Action != c.action {
+				t.Errorf("action = %q, want %s", ch.Action, c.action)
 			}
 			got, err := cl.Dynamic.Resource(res.GVR).Namespace("ns").Get(ctx, "cm", metav1.GetOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := map[string]string{hidden: "{}"}; !reflect.DeepEqual(got.GetAnnotations(), want) {
-				t.Errorf("annotations after the edit = %v, want %v", got.GetAnnotations(), want)
+			if ann, _, _ := unstructured.NestedMap(got.Object, "metadata", "annotations"); !reflect.DeepEqual(ann, c.want) {
+				t.Errorf("annotations after the edit = %v, want %v", ann, c.want)
 			}
 		})
 	}
