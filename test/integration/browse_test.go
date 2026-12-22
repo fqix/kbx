@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -51,6 +52,8 @@ func (e *eventSink) waitFor(t *testing.T, what string, match func(any) bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+const noNamespaceEvent = "theseus-it-no-namespace"
+
 func hostClient(t *testing.T) kubernetes.Interface {
 	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
 		&clientcmd.ClientConfigLoadingRules{ExplicitPath: env(t, "THESEUS_IT_HOST_KUBECONFIG")},
@@ -81,6 +84,17 @@ func TestBrowse(t *testing.T) {
 	defer b.ServiceShutdown()
 	kc := hostClient(t)
 	pod := dnsPod(t)
+
+	// some controllers leave out the namespace of the object an event is about
+	now := metav1.Now()
+	noNS, err := kc.CoreV1().Events("default").Create(context.Background(), &corev1.Event{ObjectMeta: metav1.ObjectMeta{GenerateName: "theseus-it-"}, Type: corev1.EventTypeWarning,
+		InvolvedObject: corev1.ObjectReference{APIVersion: "v1", Kind: "Endpoints", Name: noNamespaceEvent}, Reason: "Test", FirstTimestamp: now, LastTimestamp: now, Count: 1}, metav1.CreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = kc.CoreV1().Events("default").Delete(context.Background(), noNS.Name, metav1.DeleteOptions{})
+	})
 
 	for _, conn := range list {
 		t.Run(conn.Mode, func(t *testing.T) {
@@ -287,6 +301,9 @@ func testDetails(ctx context.Context, t *testing.T, b *service.BrowseService, co
 	nsov, err := b.Overview(ctx, connID, "kube-system")
 	if err != nil || nsov.Nodes != nil || nsov.CPU.Allocatable != 0 || nsov.CPU.Requests <= 0 || nsov.Workloads[0].Total == 0 || nsov.Workloads[0].Total > counts["Pod"] {
 		t.Fatalf("namespace overview: %+v %v", nsov, err)
+	}
+	if !slices.ContainsFunc(ov.Warnings, func(w service.WarningEvent) bool { return w.Name == noNamespaceEvent && w.Resource == "" }) {
+		t.Errorf("a warning about an object without its namespace: %+v", ov.Warnings)
 	}
 	// a warning event names a resource the details panel can open
 	for _, w := range ov.Warnings {

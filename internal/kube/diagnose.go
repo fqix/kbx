@@ -608,6 +608,9 @@ func (g *diagnoser) unschedulable(ctx context.Context, p *corev1.Pod, msg string
 		case strings.Contains(r, "volume node affinity conflict"):
 			out = append(out, finding("volume-zone", "warning", "Its volumes are on nodes it cannot use",
 				m[1]+" "+r, "A volume bound in one zone can only be mounted there; the pod must run in that zone.", nil))
+		case strings.Contains(r, "were unschedulable"):
+			out = append([]Finding{finding("node-cordoned", "warning", "Nodes are cordoned", m[1]+" "+r,
+				"Cordoned nodes take no new pods, for maintenance as a rule; uncordon them when it is over.", nil, g.cordoned(ctx)...)}, out...)
 		case strings.Contains(r, "Too many pods"):
 			insufficient["pods"] = true
 		}
@@ -650,6 +653,28 @@ func (g *diagnoser) unschedulable(ctx context.Context, p *corev1.Pod, msg string
 		out = append(out, finding("unschedulable", "error", "The pod cannot be scheduled", msg, "", nil))
 	}
 	return out
+}
+
+// cordoned names the nodes that take no new pods.
+func (g *diagnoser) cordoned(ctx context.Context) []string {
+	if !g.mayRead("", "nodes", false) {
+		return nil
+	}
+	l, err := g.kc.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		g.unread("nodes", err)
+		return nil
+	}
+	var names []string
+	for _, n := range l.Items {
+		if n.Spec.Unschedulable {
+			names = append(names, n.Name)
+		}
+	}
+	if len(names) == 0 {
+		return []string{"no node is cordoned any more; the scheduler has not tried the pod again since"}
+	}
+	return []string{"cordoned: " + listed(names)}
 }
 
 func nodeSelectorEvidence(p *corev1.Pod) []string {
