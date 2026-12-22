@@ -145,9 +145,9 @@ func TestTopology(t *testing.T) {
 		}
 		return s.String()
 	}
-	check := func(t *testing.T, connID, resource, name string, want ...string) {
+	checkIn := func(t *testing.T, connID, resource, ns, name string, want ...string) {
 		t.Helper()
-		tp, err := b.Topology(ctx, service.ObjectRef{ConnID: connID, Resource: resource, Namespace: topoNS, Name: name})
+		tp, err := b.Topology(ctx, service.ObjectRef{ConnID: connID, Resource: resource, Namespace: ns, Name: name})
 		if err != nil {
 			t.Fatalf("%s %s: %v", resource, name, err)
 		}
@@ -158,7 +158,16 @@ func TestTopology(t *testing.T) {
 			}
 		}
 	}
+	check := func(t *testing.T, connID, resource, name string, want ...string) {
+		t.Helper()
+		checkIn(t, connID, resource, topoNS, name, want...)
+	}
 	n := func(kind, name string) string { return kind + "/" + topoNS + "/" + name }
+	static, err := kc.CoreV1().Pods("kube-system").List(ctx, metav1.ListOptions{LabelSelector: "component=etcd"})
+	if err != nil || len(static.Items) == 0 {
+		t.Fatalf("no etcd pod: %v", err)
+	}
+	etcd := static.Items[0]
 	for _, conn := range list {
 		t.Run(conn.Mode, func(t *testing.T) {
 			check(t, conn.ID, "ingresses.networking.k8s.io", "site",
@@ -182,6 +191,8 @@ func TestTopology(t *testing.T) {
 				n("Pod", pod)+" -> "+n("ConfigMap", "app-env")+" [env]",
 				n("Pod", pod)+" -> "+n("ServiceAccount", "default")+" []",
 				n("Deployment", "app")+" -> "+n("ReplicaSet", rs)+" []")
+			// owned by its Node, which is cluster-scoped
+			checkIn(t, conn.ID, "pods", etcd.Namespace, etcd.Name, "Node//"+etcd.Spec.NodeName+" -> Pod/"+etcd.Namespace+"/"+etcd.Name+" []")
 			if hasGateway {
 				check(t, conn.ID, "gateways.gateway.networking.k8s.io", "gw",
 					"GatewayClass//"+topoClass+" -> "+n("Gateway", "gw")+" []",

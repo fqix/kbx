@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +20,9 @@ func (m memFetch) list(_ context.Context, resource, ns string) ([]unstructured.U
 	items, ok := m[resource]
 	if !ok {
 		return nil, false, nil
+	}
+	if ns != "" && slices.Contains([]string{"nodes", "persistentvolumes", "gatewayclasses." + gatewayGroup}, resource) {
+		return nil, false, fmt.Errorf("list %s: the server could not find the requested resource", resource) // as the API server answers
 	}
 	var out []unstructured.Unstructured
 	for _, o := range items {
@@ -41,10 +45,10 @@ var testAPIVersions = map[string]string{
 	"HorizontalPodAutoscaler": "autoscaling/v2", "StorageClass": "storage.k8s.io/v1",
 }
 
-func (memFetch) resourceFor(gvk schema.GroupVersionKind) (string, bool) {
+func (memFetch) resourceFor(gvk schema.GroupVersionKind) (resource string, namespaced, ok bool) {
 	r := map[string]string{"Deployment": "deployments.apps", "ReplicaSet": "replicasets.apps", "StatefulSet": "statefulsets.apps",
-		"Database": "databases.db.example.com"}[gvk.Kind]
-	return r, r != ""
+		"Database": "databases.db.example.com", "Node": "nodes", "GatewayClass": "gatewayclasses." + gatewayGroup}[gvk.Kind]
+	return r, gvk.Kind != "Node" && gvk.Kind != "GatewayClass", r != ""
 }
 
 func objs(t *testing.T, docs ...string) []unstructured.Unstructured {
@@ -307,5 +311,32 @@ func TestGenericTopology(t *testing.T) {
 	got = build("databases.db.example.com", f["databases.db.example.com"][0])
 	if !strings.Contains(got, "Database/web/shop -> Deployment/web/api []") {
 		t.Errorf("custom resource:\n%s", got)
+	}
+}
+
+// Owners can be cluster-scoped: the Node of a static pod, the GatewayClass of
+// Envoy Gateway's proxies. They are not looked for in the object's namespace.
+func TestTopologyClusterScopedOwner(t *testing.T) {
+	f := memFetch{
+		"nodes":                          objs(t, `{kind: Node, metadata: {name: n1}, status: {conditions: [{type: Ready, status: "True"}]}}`),
+		"gatewayclasses." + gatewayGroup: objs(t, `{kind: GatewayClass, metadata: {name: eg}}`),
+		"deployments.apps":               objs(t, `{kind: Deployment, metadata: {namespace: eg-system, name: proxy, ownerReferences: [{apiVersion: gateway.networking.k8s.io/v1, kind: GatewayClass, name: eg}]}, spec: {replicas: 0}}`),
+		"pods":                           objs(t, `{kind: Pod, metadata: {namespace: kube-system, name: etcd-n1, ownerReferences: [{apiVersion: v1, kind: Node, name: n1}]}, spec: {containers: [{name: c}]}}`),
+	}
+	for resource, want := range map[string][]string{
+		"pods":             {"Node//n1 -> Pod/kube-system/etcd-n1 []", "Node//n1 ok"},
+		"deployments.apps": {"GatewayClass//eg -> Deployment/eg-system/proxy []"},
+	} {
+		g := newTopoGraph(f)
+		if err := g.generic(context.Background(), topoObject{&f[resource][0], resource}); err != nil {
+			t.Errorf("%s: %v", resource, err)
+			continue
+		}
+		got := describe(g.t)
+		for _, w := range want {
+			if !strings.Contains(got, w) || strings.Contains(got, "missing") {
+				t.Errorf("%s: missing %q in\n%s", resource, w, got)
+			}
+		}
 	}
 }

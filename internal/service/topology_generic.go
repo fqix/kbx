@@ -253,7 +253,7 @@ func (g *topoGraph) links(ctx context.Context, o topoObject, down bool) ([]topoL
 			api, _, _ := unstructured.NestedString(ref, "apiVersion")
 			kind, _, _ := unstructured.NestedString(ref, "kind")
 			name, _, _ := unstructured.NestedString(ref, "name")
-			if res, ok := g.resourceFor(api, kind); ok {
+			if res, _, ok := g.resourceFor(api, kind); ok {
 				err = one(g.lookup(ctx, res, kind, ns, name, "scales"))
 			}
 		case "Ingress.networking.k8s.io":
@@ -294,8 +294,12 @@ func (g *topoGraph) links(ctx context.Context, o topoObject, down bool) ([]topoL
 
 	// up: its owners
 	for _, ref := range obj.GetOwnerReferences() {
-		if res, ok := g.resourceFor(ref.APIVersion, ref.Kind); ok {
-			if err = one(g.lookup(ctx, res, ref.Kind, ns, ref.Name, "")); err != nil {
+		if res, namespaced, ok := g.resourceFor(ref.APIVersion, ref.Kind); ok {
+			ownerNS := ns
+			if !namespaced { // such as the Node of a static pod
+				ownerNS = ""
+			}
+			if err = one(g.lookup(ctx, res, ref.Kind, ownerNS, ref.Name, "")); err != nil {
 				return nil, err
 			}
 		}
@@ -505,10 +509,10 @@ func cmpString(s, def string) string {
 }
 
 // resourceFor names the resource of a kind, as kube.Resolve takes it.
-func (g *topoGraph) resourceFor(apiVersion, kind string) (string, bool) {
+func (g *topoGraph) resourceFor(apiVersion, kind string) (resource string, namespaced, ok bool) {
 	gv, err := schema.ParseGroupVersion(apiVersion)
 	if err != nil || kind == "" {
-		return "", false
+		return "", false, false
 	}
 	return g.f.resourceFor(gv.WithKind(kind))
 }
