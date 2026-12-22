@@ -163,6 +163,9 @@ func TestGPUs(t *testing.T) {
 			}
 			holder := false
 			for _, p := range u.Pods {
+				if p.Name == "dcgm-exporter" { // the idle GPU 1 carries the exporter's own pod
+					t.Errorf("the exporter holds no GPU: %s", show(p))
+				}
 				if p.Namespace == gpuNS && p.Name == "holder" {
 					holder = p.GPUs == 1 && *p.Util == 0.4 && *p.MemoryUsed == 1<<30
 				}
@@ -193,6 +196,15 @@ func TestGPUs(t *testing.T) {
 			}
 			if v := last(pod, "gpu_memory"); v != 1<<30 {
 				t.Errorf("pod gpu_memory %v", v)
+			}
+			m, err := b.Metrics(ctx, service.MetricsRequest{ConnID: conn.ID, Kind: "pod", Namespace: gpuNS, Name: "dcgm-exporter", Minutes: 10})
+			if err != nil || !m.Available {
+				t.Errorf("metrics of the exporter: %+v %v", m, err)
+			}
+			for _, s := range m.Series {
+				if strings.HasPrefix(s.Name, "gpu_") && len(s.Points) > 0 {
+					t.Errorf("the exporter holds no GPU, but has %s: %s", s.Name, show(s.Points))
+				}
 			}
 			if v := last(nodeReq, "gpu_util"); v != 0.25 {
 				t.Errorf("node gpu_util %v", v)

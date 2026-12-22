@@ -14,9 +14,10 @@ import (
 
 func TestGPUQueries(t *testing.T) {
 	q, _ := Queries(Request{Kind: "pod", Namespace: "ml", Name: "train-0"})
-	// merged per GPU before the average: nodes may run exporters of different versions
-	want := `avg(max by (hostname, Hostname, gpu, UUID, GPU_I_ID) (DCGM_FI_DEV_GPU_UTIL_RATIO{exported_namespace="ml",exported_pod="train-0"} or DCGM_FI_DEV_GPU_UTIL_RATIO{namespace="ml",pod="train-0"})` +
-		` or max by (hostname, Hostname, gpu, UUID, GPU_I_ID) (DCGM_FI_DEV_GPU_UTIL{exported_namespace="ml",exported_pod="train-0"} or DCGM_FI_DEV_GPU_UTIL{namespace="ml",pod="train-0"}) * 0.01)`
+	// merged per GPU before the average: nodes may run exporters of different versions;
+	// a target's own labels are those of up: the exporter does not hold the idle GPUs
+	want := `avg(max by (hostname, Hostname, gpu, UUID, GPU_I_ID) (DCGM_FI_DEV_GPU_UTIL_RATIO{exported_namespace="ml",exported_pod="train-0"} or DCGM_FI_DEV_GPU_UTIL_RATIO{namespace="ml",pod="train-0"} unless on (job, instance, namespace, pod) up)` +
+		` or max by (hostname, Hostname, gpu, UUID, GPU_I_ID) (DCGM_FI_DEV_GPU_UTIL{exported_namespace="ml",exported_pod="train-0"} or DCGM_FI_DEV_GPU_UTIL{namespace="ml",pod="train-0"} unless on (job, instance, namespace, pod) up) * 0.01)`
 	if q["gpu_util"] != want {
 		t.Errorf("pod gpu_util:\n%s\nwant\n%s", q["gpu_util"], want)
 	}

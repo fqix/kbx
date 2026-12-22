@@ -27,8 +27,8 @@ import (
 // The exporter adds the namespace and pod that hold a GPU. When Prometheus
 // scrapes it with honor_labels off (the chart's default), they clash with the
 // exporter's own target labels and become exported_namespace and
-// exported_pod; a GPU that no pod holds carries the exporter's own namespace
-// and pod.
+// exported_pod; a GPU that no pod holds (or whose pod the exporter cannot
+// tell) carries the exporter's own namespace and pod, see notExporter.
 
 type dcgmField struct {
 	name, old string
@@ -43,10 +43,15 @@ var (
 	dcgmPower   = dcgmField{"DCGM_FI_DEV_BOARD_POWER_WATTS", "DCGM_FI_DEV_POWER_USAGE", 1}
 )
 
+// notExporter leaves out the series whose namespace and pod are the exporter's
+// own: those Prometheus gave its target, which up has too. It binds tighter
+// than or.
+const notExporter = " unless on (job, instance, namespace, pod) up"
+
 // gpuLabels tell GPUs and MIG instances apart.
 const gpuLabels = "hostname, Hostname, gpu, UUID, GPU_I_ID"
 
-// query reduces the series matching any of sels to one per GPU (keeping the
+// query reduces the series that any of sels finds to one per GPU (keeping the
 // labels in by as well), then aggregates them with agg ("" for none). The two
 // names are merged per GPU before that, as nodes may run exporters of
 // different versions.
@@ -54,10 +59,7 @@ func (f dcgmField) query(agg, by string, sels []string) string {
 	one := func(name string) string {
 		alts := make([]string, len(sels))
 		for i, s := range sels {
-			alts[i] = name
-			if s != "" {
-				alts[i] += "{" + s + "}"
-			}
+			alts[i] = name + s
 		}
 		return fmt.Sprintf("max by (%s) (%s)", by, strings.Join(alts, " or "))
 	}
@@ -71,25 +73,25 @@ func (f dcgmField) query(agg, by string, sels []string) string {
 	return q
 }
 
-// gpuSelectors returns the label matchers that find the GPUs of a request,
-// as alternatives; nil when GPUs are not shown for its kind. A namespace is
-// left out: the exporter's own one would hold every idle GPU.
+// gpuSelectors returns what to put after a metric to find the GPUs of a
+// request, as alternatives; nil when GPUs are not shown for its kind. A
+// namespace is left out: the exporter's own one would hold every idle GPU.
 func gpuSelectors(r Request) []string {
 	switch r.Kind {
 	case "cluster":
 		return []string{""}
 	case "node":
-		return []string{fmt.Sprintf(`hostname=%q`, r.Name), fmt.Sprintf(`Hostname=%q`, r.Name)}
+		return []string{fmt.Sprintf(`{hostname=%q}`, r.Name), fmt.Sprintf(`{Hostname=%q}`, r.Name)}
 	case "pod":
 		return []string{
-			fmt.Sprintf(`exported_namespace=%q,exported_pod=%q`, r.Namespace, r.Name),
-			fmt.Sprintf(`namespace=%q,pod=%q`, r.Namespace, r.Name),
+			fmt.Sprintf(`{exported_namespace=%q,exported_pod=%q}`, r.Namespace, r.Name),
+			fmt.Sprintf(`{namespace=%q,pod=%q}`, r.Namespace, r.Name) + notExporter,
 		}
 	case "pods":
 		re := podsRegexp(r.Pods)
 		return []string{
-			fmt.Sprintf(`exported_namespace=%q,exported_pod=~%q`, r.Namespace, re),
-			fmt.Sprintf(`namespace=%q,pod=~%q`, r.Namespace, re),
+			fmt.Sprintf(`{exported_namespace=%q,exported_pod=~%q}`, r.Namespace, re),
+			fmt.Sprintf(`{namespace=%q,pod=~%q}`, r.Namespace, re) + notExporter,
 		}
 	}
 	return nil
@@ -180,7 +182,8 @@ func GPUs(ctx context.Context, kc kubernetes.Interface, t Target) (GPUUsage, err
 	devBy := gpuLabels + ", modelName"
 	// the pod labels are moved back where honor_labels moved them away
 	podSel := func(name string) string {
-		return fmt.Sprintf(`label_replace(label_replace(%s, "namespace", "$1", "exported_namespace", "(.+)"), "pod", "$1", "exported_pod", "(.+)")`, name)
+		held := name + `{exported_pod!=""} or ` + name + notExporter
+		return fmt.Sprintf(`label_replace(label_replace(%s, "namespace", "$1", "exported_namespace", "(.+)"), "pod", "$1", "exported_pod", "(.+)")`, held)
 	}
 	podQuery := func(f dcgmField) string {
 		by := gpuLabels + ", namespace, pod"

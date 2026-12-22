@@ -197,3 +197,32 @@ func TestDiagnoseWorkloads(t *testing.T) {
 		t.Error("a ConfigMap was diagnosed")
 	}
 }
+
+// vLLM, like other Python programs, ends with a long traceback of a second
+// exception that only points at the first one, the cause.
+func TestPickLogLines(t *testing.T) {
+	cause := "ValueError: VLLM_PORT 'tcp://10.96.245.243:80' appears to be a URI."
+	log := []string{"INFO starting", "Traceback (most recent call last):", cause}
+	for range 60 {
+		log = append(log, `  File "/usr/lib/python3/vllm/engine/utils.py", line 1494, in wait_for_engine_startup`, "    ^^^^^^^")
+	}
+	log = append(log, "RuntimeError: Engine core initialization failed. See root cause above.")
+	pick := func(log []string) []string {
+		log = log[max(0, len(log)-logTail):] // as the API server cuts it
+		return pickLogLines(strings.NewReader(strings.Join(log, "\n")))
+	}
+	got := pick(log)
+	if !slices.Contains(got, "log: "+cause) || got[len(got)-1] != "log: "+log[len(log)-1] {
+		t.Errorf("the cause or the end is missing: %q", got)
+	}
+	// an old error does not hide how the log ends
+	if got := pick([]string{"connect failed, retrying", "connected", "missing setting DB_URL"}); !slices.Equal(got, []string{"log: connect failed, retrying", "log: missing setting DB_URL"}) {
+		t.Errorf("%q", got)
+	}
+	if got := pick([]string{"one", "two"}); !slices.Equal(got, []string{"log: one", "log: two"}) {
+		t.Errorf("no errors: %q", got)
+	}
+	if got := pick(nil); len(got) != 0 {
+		t.Errorf("empty log: %q", got)
+	}
+}
