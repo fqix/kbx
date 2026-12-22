@@ -1,7 +1,8 @@
 // Dialogs for the write actions on one object: scale, restart, delete, and
 // for nodes and CronJobs cordon, uncordon, trigger, suspend and resume. Drain
 // has its own dialog (DrainDialog).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { BrowseService, PluginService, errorMessage, newOpId, onPluginProgress, onProgress, type Change, type ObjectRef, type PluginAction } from "@/api";
 import { ChangeList, Field, Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,23 @@ export function ObjectActionDialog(props: { action: ObjectAction; objRef: Object
   const [error, setError] = useState("");
   const n = Number(replicas);
   const valid = action !== "scale" || (replicas.trim() !== "" && Number.isInteger(n) && n >= 0);
+  const replicasInput = useRef<HTMLInputElement>(null);
+
+  // Starts from the current number, selected so that typing replaces it. What
+  // is typed before it arrives stays, and the field stays empty if it cannot
+  // be read.
+  useEffect(() => {
+    if (action !== "scale") return;
+    BrowseService.Object(objRef).then(
+      (obj) => {
+        const input = replicasInput.current;
+        if (!input || input.value !== "") return;
+        flushSync(() => setReplicas(String(obj?.spec?.replicas ?? 1)));
+        input.select();
+      },
+      () => {},
+    );
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async () => {
     setBusy(true);
@@ -69,7 +87,7 @@ export function ObjectActionDialog(props: { action: ObjectAction; objRef: Object
         </DialogHeader>
         {action === "scale" && !result && (
           <Field label={t("object.dialog.replicas")}>
-            <Input autoFocus className="w-32" inputMode="numeric" value={replicas} onChange={(e) => setReplicas(e.target.value)} />
+            <Input ref={replicasInput} autoFocus className="w-32" inputMode="numeric" value={replicas} onChange={(e) => setReplicas(e.target.value)} />
           </Field>
         )}
         {error && <Notice kind="error">{error}</Notice>}

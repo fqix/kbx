@@ -182,6 +182,11 @@
   }
 }
 
+/* The example in an empty YAML editor keeps its indentation */
+.monaco-editor .editorPlaceholder {
+  white-space: pre;
+}
+
 /* React Flow in the topology tab: colors from the theme rather than the
    system's light or dark scheme */
 .topology .react-flow {
