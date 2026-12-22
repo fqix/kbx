@@ -291,6 +291,15 @@ func Edit(ctx context.Context, cl *cluster.Clients, r Resource, ns string, origi
 	ri := client(cl, r, ns)
 	name := original.GetName()
 	ch := Change{Kind: original.GetKind(), Namespace: ns, Name: name, Action: "unchanged", DryRun: o.DryRun}
+	// An edit that removes the annotations block, or leaves its key bare, clears
+	// the annotations the user was shown one by one: a null for the whole map
+	// would also drop the ones the view hides.
+	if shown, _, _ := unstructured.NestedMap(original.Object, "metadata", "annotations"); shown != nil {
+		if meta, ok := edited.Object["metadata"].(map[string]any); ok && meta["annotations"] == nil {
+			edited = edited.DeepCopy()
+			edited.Object["metadata"].(map[string]any)["annotations"] = map[string]any{}
+		}
+	}
 	patch := MergePatch(original.Object, edited.Object)
 	if len(patch) == 0 {
 		return ch, nil
