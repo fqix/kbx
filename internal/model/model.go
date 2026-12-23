@@ -50,6 +50,12 @@ type Connection struct {
 // the MCP and chat permissions say.
 func (c *Connection) ReadOnly() bool { return c.Production || c.Mode == ModeSSHKubectl }
 
+// EnvironmentSettings are what the user set on an environment, a group of connections.
+type EnvironmentSettings struct {
+	Color      string `json:"color,omitempty"`      // a name the GUI knows; empty for its default
+	Production bool   `json:"production,omitempty"` // every connection in it is a production connection
+}
+
 // SyncSource is the kubeconfig context a synced connection comes from.
 type SyncSource struct {
 	Path    string `json:"path"`

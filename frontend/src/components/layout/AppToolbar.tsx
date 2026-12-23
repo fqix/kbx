@@ -14,7 +14,7 @@ import {
   SquareTerminalIcon,
   SunIcon,
 } from "lucide-react";
-import type { ConnectionView, MCPStatus } from "@/api";
+import type { ConnectionView, Environment, MCPStatus } from "@/api";
 import { UpdateButton } from "@/components/common/Updates";
 import { AppTabBar } from "@/components/layout/AppTabBar";
 import { TOGGLE_SHORTCUT } from "@/components/layout/TerminalPanel";
@@ -37,6 +37,7 @@ export function AppToolbar(props: {
   tabs: Tab[];
   activeTabId: string | null;
   connections: ConnectionView[];
+  environments: Environment[];
   onActivateTab: (id: string) => void;
   onCloseTabs: (ids: string[], anchor?: string) => void;
   onOpenPalette: () => void;
@@ -112,6 +113,7 @@ export function AppToolbar(props: {
         tabs={props.tabs}
         activeId={props.activeTabId}
         connections={props.connections}
+        environments={props.environments}
         onActivate={props.onActivateTab}
         onClose={props.onCloseTabs}
       />

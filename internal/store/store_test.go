@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -49,6 +50,47 @@ func TestConfigRoundTrip(t *testing.T) {
 	for _, e := range entries {
 		if strings.Contains(e.Name(), ".tmp-") {
 			t.Fatalf("leftover temp file %s", e.Name())
+		}
+	}
+}
+
+// Every reader, theseus-mcp included, sees the connections of a production
+// environment as read-only, even if the file does not say so of each.
+func TestProductionEnvironmentConfig(t *testing.T) {
+	s := newStore(t)
+	data := `{"schema_version": 1, "connections": [{"id": "a", "env": "live"}, {"id": "b", "env": "dev"}, {"id": "c"}],
+		"environment_settings": {"live": {"production": true}, "dev": {"color": "green"}}}`
+	if err := os.WriteFile(filepath.Join(s.Dir(), configFile), []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{"a": true, "b": false, "c": false} {
+		if c, _ := cfg.Connection(id); c.ReadOnly() != want {
+			t.Errorf("connection %s: read-only = %v, want %v", id, c.ReadOnly(), want)
+		}
+	}
+	// the file says it of each connection, for versions that do not know the settings
+	b, _ := cfg.Connection("b")
+	b.Env = "live"
+	if err := s.SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := os.ReadFile(filepath.Join(s.Dir(), configFile))
+	var old struct {
+		Connections []struct {
+			ID         string
+			Production bool
+		}
+	}
+	if err := json.Unmarshal(saved, &old); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range old.Connections {
+		if want := c.ID != "c"; c.Production != want {
+			t.Errorf("saved connection %s: production = %v, want %v", c.ID, c.Production, want)
 		}
 	}
 }

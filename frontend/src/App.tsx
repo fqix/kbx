@@ -3,7 +3,7 @@
 // unified tab/action header, main view, and the side panel (AI chat, terminals, port forwards, transfers).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CpuIcon, BotIcon, FileInputIcon, FilePlusIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
-import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type PluginCommand, type ResourceType } from "@/api";
+import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type Environment, type PluginCommand, type ResourceType } from "@/api";
 import { Browser, System } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
@@ -36,6 +36,7 @@ import type { ConnStatus, Tab } from "@/types";
 import { cn } from "@/utils";
 import { resourceIcon } from "@/utils/resourceIcons";
 import { connLabel, isReadOnly } from "@/utils/connection";
+import { envOf, findEnv } from "@/utils/environment";
 import { loadWorkspace, saveWorkspace } from "@/utils/workspace";
 
 const isMac = System.IsMac();
@@ -47,7 +48,7 @@ const TERM_MAX_KEY = "theseus.terminal.maximized";
 
 type DialogState =
   | { kind: "connection"; conn?: ConnectionView; env?: string }
-  | { kind: "environment"; rename?: string }
+  | { kind: "environment"; env?: Environment }
   | { kind: "import" }
   | { kind: "updates" }
   | { kind: "settings"; section: SettingsSection }
@@ -332,7 +333,27 @@ export default function App() {
     }
   };
 
-  const envNames = [...(envs.data ?? []), ...conns.flatMap((c) => c.env || [])];
+  const orderEnvironments = async (names: string[]) => {
+    try {
+      await ConnectionService.OrderEnvironments(names);
+      void envs.reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const moveConnection = async (c: ConnectionView, env: string) => {
+    try {
+      await ConnectionService.MoveConnection(c.id, env);
+      const production = (name: string) => findEnv(envs.data ?? [], name)?.production;
+      if (production(env) && !c.production) setNotice(t("shell.environment.nowProduction", { name: connLabel(c), env }));
+      if (production(envOf(c)) && !production(env)) setNotice(t("shell.environment.staysProduction", { name: connLabel(c) }));
+      reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
   const onConnectionSaved = async (id: string) => {
     // a new connection must be in the list first, or its tab is dropped as one
     // that is gone; the dialog stays until then, so that nothing else is opened meanwhile
@@ -519,8 +540,10 @@ export default function App() {
             onSettings={() => openSettings("general")}
             onNewConnection={(env) => setDialog({ kind: "connection", env })}
             onNewEnvironment={() => setDialog({ kind: "environment" })}
-            onRenameEnvironment={(env) => setDialog({ kind: "environment", rename: env })}
+            onEditEnvironment={(env) => setDialog({ kind: "environment", env })}
             onDeleteEnvironment={(env) => void deleteEnvironment(env)}
+            onOrderEnvironments={(names) => void orderEnvironments(names)}
+            onMoveConnection={(c, env) => void moveConnection(c, env)}
             statuses={statuses}
             selectedId={selected?.id ?? null}
             onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
@@ -554,6 +577,7 @@ export default function App() {
               tabs={tabs}
               activeTabId={activeTab}
               connections={conns}
+              environments={envs.data ?? []}
               onActivateTab={setActiveTab}
               onCloseTabs={closeTabs}
               onOpenPalette={() => setPaletteOpen(true)}
@@ -646,11 +670,12 @@ export default function App() {
         </div>
 
         {dialog?.kind === "connection" && (
-          <ConnectionDialog initial={dialog.conn} env={dialog.env} envs={envNames} onClose={() => setDialog(null)} onSaved={onConnectionSaved} />
+          <ConnectionDialog initial={dialog.conn} env={dialog.env} envs={envs.data ?? []} onClose={() => setDialog(null)} onSaved={onConnectionSaved} />
         )}
         {dialog?.kind === "environment" && (
           <EnvironmentDialog
-            rename={dialog.rename}
+            env={dialog.env}
+            connections={conns}
             onClose={() => setDialog(null)}
             onSaved={() => {
               setDialog(null);
@@ -660,6 +685,7 @@ export default function App() {
         )}
         {dialog?.kind === "import" && (
           <ImportDialog
+            envs={envs.data ?? []}
             onClose={() => setDialog(null)}
             onImported={() => {
               setDialog(null);

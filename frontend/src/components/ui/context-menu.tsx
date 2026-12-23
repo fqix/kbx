@@ -1,4 +1,5 @@
 import * as React from "react";
+import { ChevronRightIcon } from "lucide-react";
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
 import { cn } from "@/utils";
 
@@ -42,4 +43,47 @@ function ContextMenuShortcut({ className, ...props }: React.ComponentProps<"span
   return <span className={cn("ml-auto pl-6 text-xs tracking-wide text-muted-foreground", className)} {...props} />;
 }
 
-export { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut };
+const ContextMenuSub = ContextMenuPrimitive.Sub;
+
+function ContextMenuSubTrigger({ className, children, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger>) {
+  return (
+    <ContextMenuPrimitive.SubTrigger
+      data-slot="context-menu-sub-trigger"
+      className={cn(
+        "relative flex cursor-default items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] outline-none select-none focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent [&_svg]:size-3.5 [&_svg]:text-muted-foreground",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <ChevronRightIcon className="ml-auto" />
+    </ContextMenuPrimitive.SubTrigger>
+  );
+}
+
+function ContextMenuSubContent({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
+  return (
+    <ContextMenuPrimitive.Portal>
+      <ContextMenuPrimitive.SubContent
+        data-slot="context-menu-sub-content"
+        className={cn(
+          "z-50 max-h-(--radix-context-menu-content-available-height) min-w-[9rem] overflow-y-auto rounded-lg border border-border/85 bg-popover/95 p-1 text-popover-foreground shadow-lg shadow-black/10 backdrop-blur-xl dark:shadow-black/40",
+          className,
+        )}
+        {...props}
+      />
+    </ContextMenuPrimitive.Portal>
+  );
+}
+
+export {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubTrigger,
+  ContextMenuSubContent,
+};

@@ -256,7 +256,10 @@ func TestImport(t *testing.T) {
 	if len(cands) != 2 || !cands[1].NameTaken || cands[0].Unsupported == "" || cands[1].Namespace != "app" {
 		t.Fatalf("unexpected candidates: %+v", cands)
 	}
-	names, err := svc.Import(path, []string{"dev"}, map[string]string{"dev": " Team dev ", "other": "x"})
+	if err := svc.SaveEnvironment("", environment("live", "", true)); err != nil {
+		t.Fatal(err)
+	}
+	names, err := svc.Import(path, []string{"dev"}, map[string]string{"dev": " Team dev ", "other": "x"}, " live ")
 	if err != nil || !reflect.DeepEqual(names, []string{"dev (2)"}) {
 		t.Fatalf("import should rename on conflict: %v %v", names, err)
 	}
@@ -267,7 +270,10 @@ func TestImport(t *testing.T) {
 	if list[0].Alias != "" || list[1].Alias != "Team dev" {
 		t.Fatalf("aliases: %q, %q", list[0].Alias, list[1].Alias)
 	}
-	if _, err := svc.Import(path, []string{"basic"}, nil); err == nil {
+	if c := list[1]; c.Env != "live" || !c.ReadOnly() {
+		t.Fatalf("imported into a production environment: env %q, read-only %v", c.Env, c.ReadOnly())
+	}
+	if _, err := svc.Import(path, []string{"basic"}, nil, ""); err == nil {
 		t.Fatal("importing an unsupported context should fail")
 	}
 }

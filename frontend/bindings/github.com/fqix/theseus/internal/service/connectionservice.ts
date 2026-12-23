@@ -26,13 +26,6 @@ export function ConvertKubeconfig(text: string, format: string): $CancellablePro
 }
 
 /**
- * CreateEnvironment adds an environment without connections.
- */
-export function CreateEnvironment(name: string): $CancellablePromise<void> {
-    return $Call.ByID(1177981788, name);
-}
-
-/**
  * Delete removes a connection, its secrets and its MCP settings.
  */
 export function Delete(id: string): $CancellablePromise<void> {
@@ -47,10 +40,10 @@ export function DeleteEnvironment(name: string): $CancellablePromise<void> {
 }
 
 /**
- * Environments returns the environments the user created, in that order;
- * connections may name others.
+ * Environments returns all environments in the sidebar's order, always with the
+ * default one.
  */
-export function Environments(): $CancellablePromise<string[] | null> {
+export function Environments(): $CancellablePromise<$models.Environment[] | null> {
     return $Call.ByID(1449393357);
 }
 
@@ -72,10 +65,11 @@ export function HostKubeconfig(id: string): $CancellablePromise<string> {
 
 /**
  * Import imports the chosen contexts as direct connections and returns their
- * names (made unique with a suffix if needed). aliases, by context, are optional.
+ * names (made unique with a suffix if needed). aliases, by context, are optional;
+ * env is the environment of all of them.
  */
-export function Import(path: string, contexts: string[] | null, aliases: { [_ in string]?: string } | null): $CancellablePromise<string[] | null> {
-    return $Call.ByID(2535533930, path, contexts, aliases);
+export function Import(path: string, contexts: string[] | null, aliases: { [_ in string]?: string } | null, env: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(2535533930, path, contexts, aliases, env);
 }
 
 /**
@@ -83,6 +77,22 @@ export function Import(path: string, contexts: string[] | null, aliases: { [_ in
  */
 export function List(): $CancellablePromise<$models.ConnectionView[] | null> {
     return $Call.ByID(929637691);
+}
+
+/**
+ * MoveConnection puts a connection in an environment. One that leaves a
+ * production environment stays a production connection until the user changes it.
+ */
+export function MoveConnection(id: string, env: string): $CancellablePromise<void> {
+    return $Call.ByID(1004513278, id, env);
+}
+
+/**
+ * OrderEnvironments puts the environments in the order of names; those it
+ * leaves out come last.
+ */
+export function OrderEnvironments(names: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(1073919483, names);
 }
 
 /**
@@ -110,13 +120,6 @@ export function ReadKubeconfig(text: string): $CancellablePromise<$models.Pasted
 }
 
 /**
- * RenameEnvironment renames an environment and moves its connections along.
- */
-export function RenameEnvironment(name: string, newName: string): $CancellablePromise<void> {
-    return $Call.ByID(2069235422, name, newName);
-}
-
-/**
  * SSHHosts lists the concrete Host aliases in ~/.ssh/config and the files it
  * includes; wildcard patterns are skipped.
  */
@@ -129,6 +132,16 @@ export function SSHHosts(): $CancellablePromise<string[] | null> {
  */
 export function Save($in: $models.SaveInput): $CancellablePromise<string> {
     return $Call.ByID(2355428174, $in);
+}
+
+/**
+ * SaveEnvironment creates an environment (empty name) or changes the one of
+ * that name; its connections move along when it is renamed. A production
+ * environment makes its connections production connections; when it stops being
+ * one, so do they.
+ */
+export function SaveEnvironment(name: string, env: $models.Environment): $CancellablePromise<void> {
+    return $Call.ByID(225796667, name, env);
 }
 
 /**

@@ -1,12 +1,13 @@
 // Workspace tabs rendered inline inside the unified top chrome.
 import { useEffect, useRef } from "react";
 import { CpuIcon, LayoutDashboardIcon, LayoutGridIcon, PackageIcon, ServerIcon, XIcon } from "lucide-react";
-import type { ConnectionView } from "@/api";
+import type { ConnectionView, Environment } from "@/api";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { t, useT } from "@/i18n";
 import type { Tab } from "@/types";
 import { cn } from "@/utils";
 import { connLabel } from "@/utils/connection";
+import { ENV_COLORS, envOf, findEnv } from "@/utils/environment";
 import { resourceIconOf } from "@/utils/resourceIcons";
 
 export function tabTitle(tab: Tab, conns: ConnectionView[]): string {
@@ -31,6 +32,7 @@ export function AppTabBar(props: {
   tabs: Tab[];
   activeId: string | null;
   connections: ConnectionView[];
+  environments: Environment[];
   onActivate: (id: string) => void;
   onClose: (ids: string[], anchor?: string) => void;
 }) {
@@ -70,6 +72,7 @@ export function AppTabBar(props: {
                   ? CpuIcon
                   : LayoutDashboardIcon;
         const conn = props.connections.find((c) => c.id === tab.connId);
+        const envColor = conn && ENV_COLORS[findEnv(props.environments, envOf(conn))?.color ?? ""];
         const others = ids((x) => x.id !== tab.id);
         const right = ids((_, i) => i > idx);
         const sameConn = ids((x) => x.connId === tab.connId);
@@ -88,8 +91,10 @@ export function AppTabBar(props: {
                     : "text-muted-foreground hover:bg-accent/65 hover:text-foreground",
                 )}
               >
-                {conn?.production && (
+                {conn?.production ? (
                   <span className="size-1.5 shrink-0 rounded-full bg-destructive" title={t("shell.sidebar.prod")} />
+                ) : (
+                  envColor && <span className={cn("size-1.5 shrink-0 rounded-full", envColor)} title={conn.env} />
                 )}
                 <Icon className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground/80")} />
                 <span className="min-w-0 flex-1 truncate" title={tabTitle(tab, props.connections)}>

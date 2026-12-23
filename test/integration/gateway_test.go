@@ -119,10 +119,10 @@ func TestGatewayAPI(t *testing.T) {
 	c, _ := secret.NewCipher(bytes.Repeat([]byte{9}, secret.KeySize))
 	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: t.TempDir(), Emit: (&eventSink{}).emit})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conns.Import(viewerKubeconfig(ctx, t, cfg), []string{gwViewer}, nil); err != nil {
+	if _, err := conns.Import(viewerKubeconfig(ctx, t, cfg), []string{gwViewer}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	ids := map[string]string{} // connection IDs by name

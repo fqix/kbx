@@ -56,6 +56,7 @@ export type {
   TopologyNode,
   ConnRef,
   ConnectionView,
+  Environment,
   MCPClient,
   MCPSettings,
   MCPStatus,

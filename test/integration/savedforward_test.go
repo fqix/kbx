@@ -35,7 +35,7 @@ func TestSavedForwards(t *testing.T) {
 	c, _ := secret.NewCipher(bytes.Repeat([]byte{9}, secret.KeySize))
 	core := service.NewCore(service.Options{Store: store.New(t.TempDir(), c), Home: os.Getenv("HOME")})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conns.Save(tunnelConnection(t)); err != nil {

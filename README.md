@@ -88,7 +88,7 @@ Or download a package from the [releases page](https://github.com/fqix/theseus/r
 
 1. Click **Import kubeconfig** and pick the contexts you want, or **New Connection** to paste a kubeconfig and, if needed, go through an SSH host, or use the `kubectl` on one.
 2. Expand the connection in the sidebar to browse the cluster. Press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd> to jump anywhere.
-3. Mark production clusters as **Production** in the connection's settings, so that nothing can change them from Theseus.
+3. Mark production clusters as **Production** in the connection's settings, or a whole environment by right-clicking it in the sidebar → **Edit**, so that nothing can change them from Theseus.
 
 ## Connect an AI agent
 
