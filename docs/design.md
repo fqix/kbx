@@ -362,8 +362,8 @@ Tekton、KubeVirt、Kiali（Istio）、Loki、Tempo 五组共 34 个工具，直
 只用工具本身，不用它的 server、登录和 kubeconfig 处理。适配层在 `internal/kmcp`：
 
 - **集群请求**：上游的处理函数用调用方给的客户端，我们给的客户端每个请求都先过 `guard.go`，再经本地代理（§8.2.1 Helm 同款）到集群。`guard` 按连接的策略检查资源、子资源和 namespace，给 Secret 打码（只认 JSON，认不出的格式直接报错），拒绝 exec、attach、portforward、proxy、console 和协议升级；标为只读的工具发出任何修改请求都会被拒绝。
-- **预演**：上游的写工具没有 dry-run。预演时 `guard` 给修改请求加 `dryRun=All`，和修改前的对象比较得出 diff；同一次调用里先后改同一个对象时，后一次和前一次预演的结果比较。只对已知会遵守 dryRun 的组（`tekton.dev`、`kubevirt.io`、`clone.kubevirt.io` 和核心组）的完整对象这样做。其他请求**不发出**，例如 `subresources.kubevirt.io`（暂停虚拟机）由聚合 API server 处理，可能忽略 dryRun 而真的执行；预演停在这里，确认框写明请求内容和「no dry run」。
-- **确认**：和其他写工具走同一套（`addWriteTool`）。确认框写改了什么，加上完整参数。
+- **预演**：上游的写工具没有 dry-run。预演时 `guard` 给修改请求加 `dryRun=All`，和修改前的对象比较得出 diff；同一次调用里先后改同一个对象时，后一次和前一次预演的结果比较。只对已知会遵守 dryRun 的组（`tekton.dev`、`kubevirt.io`、`clone.kubevirt.io` 和核心组）的完整对象这样做。其他请求**不发出**，例如 `subresources.kubevirt.io`（暂停虚拟机）由聚合 API server 处理，会忽略 dryRun 而真的执行（KubeVirt 1.10 实测，带 `dryRun=All` 请求暂停，虚拟机真的暂停了）；预演停在这里，确认框写明请求内容和「no dry run」。
+- **确认**：和其他写工具走同一套（`addWriteTool`）。确认框写改了什么，加上完整参数。Kiali 改配置时自己还有一道确认：没有 `confirmed` 参数，删除只返回预览；用户在 Theseus 里同意后由适配层加上。
 - **Loki、Tempo、Kiali** 有自己的 HTTP API，经 API server 的 service proxy 访问，不经过 `guard`。返回什么由后端决定，所以限定了 namespace 或禁止了某些资源的连接一律拒绝。按 `app.kubernetes.io/name` 标签找服务，也支持 Loki、Tempo operator 管理的实例；有多个时要指明（Kiali 用我们加的 `kialiNamespace` 参数）。
 - 这三组用本地代理的另一个 token（`ServiceToken`），只能访问 service proxy 路径，响应里的 `Location` 会去掉。上游的客户端会跟随重定向并重新带上 token，而 API server 不改写相对地址，否则集群里一个恶意服务可以把请求引到 Secret，绕过打码。
 - 本地代理在只读连接上额外放行 Loki 和 Tempo 的查询路径（只有 GET，见 `readonly.go`）。Kiali 的查询用 POST，所以生产连接和 ssh-kubectl 连接不能用。
@@ -686,7 +686,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | 集成环境里的观测组件 | `test/integration/run.sh` 第 2 步在 kind 里装 metrics-server（`--kubelet-insecure-tls`）和精简版 Prometheus（prometheus-community chart，只留 server），已装则跳过；helm 用临时的空仓库配置，不碰用户自己的。kind 上 cAdvisor 指标的节点名在 `instance` 标签 |
 | 老版本与多节点 | `TestOldCluster` 需要设置 `THESEUS_IT_OLD_KUBECONFIG` / `THESEUS_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
 | Pod 文件传输 | `internal/podfile` 单元测试覆盖路径穿越、链接逃逸、归档截断；`internal/service` 用本机的 sh 和 tar 代替容器，覆盖只读拒绝、冲突、续传、截断、取消、断开和退出；集成测试在 direct 和 ssh-tunnel 上对 BusyBox、GNU、没有 tar 和 distroless 的容器跑 |
-| 平台工具 | `internal/kmcp`、`internal/mcpserver` 单元测试用模拟的 API server 覆盖权限、打码、预演不落库、确认和后端发现；没有对真实的 Tekton、KubeVirt、Kiali、Loki、Tempo 跑过 |
+| 平台工具 | `internal/kmcp`、`internal/mcpserver` 单元测试用模拟的 API server 覆盖权限、打码、预演不落库、确认和后端发现。2026-12-23 在 Google Cloud Shell 的 kind 1.37 上对真实组件手工测过：Tekton、KubeVirt 1.10（软件模拟）、Istio 1.32 + Kiali 2.34、官方 chart 装的 Loki 3.6 和 Tempo 2.9；没测 Loki / Tempo operator 管理的实例和 SSH 连接 |
 | 插件 | `internal/plugin` 单元测试编译示例插件，走完整协议（面板、回调 kube.list、写动作只在确认期间可写、只读连接拒绝、权限外资源拒绝、命令、重启）；集成测试在 kind 上安装、批准、渲染、执行写动作、生产连接拒绝 |
 
 ---

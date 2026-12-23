@@ -77,6 +77,11 @@ var Tools = sync.OnceValue(func() []Tool {
 		}
 	}
 	adapt(tools)
+	for i := range tools {
+		if tools[i].original == "kiali_manage_istio_config" {
+			tools[i].Title = "Change Istio config" // the original is longer than what a question shows
+		}
+	}
 	return tools
 })
 
@@ -161,6 +166,8 @@ type Result struct {
 	// dry run; the tool was stopped there, and what it does afterwards is unknown.
 	Changes []kube.Change
 	Blind   string
+	Body    string         // of the request that was not sent
+	Args    map[string]any // the arguments that Blind does not tell
 }
 
 // Image is a picture a tool returned.
@@ -180,7 +187,10 @@ func (t *Tool) Run(ctx context.Context, c Cluster, args map[string]any, preview 
 		}
 		if t.Write && preview {
 			// Kiali makes the change itself, and has no dry run
-			return &Result{Blind: fmt.Sprintf("Kiali in %s makes this change in the cluster", kialiService.Namespace)}, nil
+			return kialiChange(kialiService, args), nil
+		}
+		if t.Write {
+			args["confirmed"] = true // the user has; else Kiali may only answer that it is ready to do it
 		}
 	}
 	g := &guard{c: c, mode: reading}
@@ -224,7 +234,7 @@ func (t *Tool) Run(ctx context.Context, c Cluster, args map[string]any, preview 
 	if err == nil && res != nil {
 		err = res.Error
 	}
-	out := &Result{Changes: g.changes, Blind: g.blind}
+	out := &Result{Changes: g.changes, Blind: g.blind, Body: g.body, Args: args}
 	if g.blind != "" {
 		return out, nil // the error is the guard's
 	}

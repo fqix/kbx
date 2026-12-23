@@ -96,10 +96,15 @@ func (p *platformCluster) config(t *testing.T, extra map[string]func(*http.Reque
 		lokiPath + "labels":                  answer(`{"status":"success","data":["app","namespace"]}`),
 		kialiPath + "status":                 answer(`{"status":{}}`),
 		kialiPath + "chat/mcp/list_clusters": echo("", ""),
-		kialiPath + "chat/mcp/manage_istio_config":                                               echo("", ""),
-		"/apis/tekton.dev/v1/namespaces/default/pipelines/build":                                 answer(`{"apiVersion":"tekton.dev/v1","kind":"Pipeline","metadata":{"name":"build","namespace":"default"}}`),
-		"/apis/tekton.dev/v1/namespaces/default/pipelineruns":                                    echo("build-x7k2p", ""),
-		"/apis/subresources.kubevirt.io/v1/namespaces/default/virtualmachineinstances/web/pause": echo("", ""),
+		kialiPath + "chat/mcp/manage_istio_config":               echo("", ""),
+		"/apis/tekton.dev/v1/namespaces/default/pipelines/build": answer(`{"apiVersion":"tekton.dev/v1","kind":"Pipeline","metadata":{"name":"build","namespace":"default"}}`),
+		"/apis/tekton.dev/v1/namespaces/default/pipelineruns":    echo("build-x7k2p", ""),
+		"/apis/subresources.kubevirt.io/v1/namespaces/default/virtualmachineinstances/web/pause": func(r *http.Request) (int, string) {
+			if !strings.Contains(r.Header.Get("Accept"), "*/*") { // as KubeVirt does
+				return http.StatusNotAcceptable, "406: Not Acceptable"
+			}
+			return echo("", "")(r)
+		},
 	}
 	for k, v := range extra {
 		answers[k] = v
@@ -159,13 +164,14 @@ func TestPlatformWrites(t *testing.T) {
 		"pause a VM": { // KubeVirt's own API server need not know dry runs
 			tool: "theseus_vm_lifecycle", args: map[string]any{"name": "web", "namespace": "default", "action": "pause"},
 			done:     []string{"PUT /apis/subresources.kubevirt.io/v1/namespaces/default/virtualmachineinstances/web/pause"},
-			question: []string{"virtualmachineinstances/web/pause {} (no dry run)", `"action":"pause"`},
+			question: []string{"PUT virtualmachineinstances/web/pause in default (no dry run)", `"action":"pause"`},
 		},
 		"change Istio": { // Kiali makes the change
-			tool:     "theseus_kiali_manage_istio_config",
-			args:     map[string]any{"action": "delete", "namespace": "shop", "group": "networking.istio.io", "version": "v1", "kind": "VirtualService", "object": "cart"},
-			done:     []string{"POST " + kialiPath + "chat/mcp/manage_istio_config"},
-			question: []string{"Kiali in istio-system makes this change in the cluster (no dry run)", `"object":"cart"`, `"action":"delete"`},
+			tool: "theseus_kiali_manage_istio_config",
+			args: map[string]any{"action": "delete", "namespace": "shop", "group": "networking.istio.io", "version": "v1", "kind": "VirtualService", "object": "cart"},
+			// without confirmed, Kiali only answers that its own preview is ready
+			done:     []string{"POST " + kialiPath + `chat/mcp/manage_istio_config  {"action":"delete","confirmed":true,`},
+			question: []string{"Theseus on dev: Change Istio config? delete VirtualService/cart in shop (networking.istio.io/v1), done by Kiali in istio-system (no dry run)"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -188,13 +194,13 @@ func TestPlatformWrites(t *testing.T) {
 			}
 			same("declined", p.take(), c.preview)
 			for _, w := range c.question {
-				if !strings.Contains(strings.ReplaceAll(questions[0], "\n", " "), w) {
+				if !strings.Contains(strings.ReplaceAll(questions[0], "\n", " "), w) || strings.Contains(questions[0], "managedFields") {
 					t.Errorf("the question does not say %q:\n%s", w, questions[0])
 				}
 			}
 
 			args["dry_run"] = true
-			if out, isErr := callText(t, client(t, s, "", nil), c.tool, args); isErr || !strings.Contains(out, "Arguments: ") {
+			if out, isErr := callText(t, client(t, s, "", nil), c.tool, args); isErr || !strings.Contains(out, "dry run") {
 				t.Errorf("dry run: got %q", out)
 			}
 			same("dry run", p.take(), c.preview)
@@ -351,6 +357,20 @@ func TestPlatformSeveralKialis(t *testing.T) {
 		}
 		if out, _ := callText(t, cs, "theseus_kiali_list_mesh_clusters", args); !strings.Contains(out, want) {
 			t.Errorf("%q: want %q, got %q", ns, want, out)
+		}
+	}
+}
+
+// Everything that Kiali is told is in the question, also what the tool does not know.
+func TestPlatformKialiQuestion(t *testing.T) {
+	p := &platformCluster{}
+	s := newPlatformServer(t, p.config(t, nil))
+	var questions []string
+	callText(t, client(t, s, "decline", &questions), "theseus_kiali_manage_istio_config", map[string]any{"connection": "dev", "action": "create",
+		"namespace": "shop", "group": "networking.istio.io", "version": "v1", "kind": "Gateway", "object": "g", "data": "{\"spec\":{}}", "meshCluster": "east", "extra": "x"})
+	for _, want := range []string{"create Gateway/g in shop", "on mesh cluster east", `{"spec":{}}`, `"extra":"x"`} {
+		if len(questions) != 1 || !strings.Contains(strings.ReplaceAll(questions[0], "\n", " "), want) {
+			t.Errorf("the question does not say %q: %q", want, questions)
 		}
 	}
 }

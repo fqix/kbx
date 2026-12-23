@@ -112,7 +112,7 @@ func (s *Server) platform(ctx context.Context, t *kmcp.Tool, in platformInput) (
 		return fail(err)
 	}
 	if in.dryRun {
-		return platformPreview(res, in.args)
+		return platformPreview(res, t.Platform == "kiali")
 	}
 	out, _, _ := text(sanitize.Truncate(res.Text, "narrow the query"))
 	for _, img := range res.Images {
@@ -122,9 +122,10 @@ func (s *Server) platform(ctx context.Context, t *kmcp.Tool, in platformInput) (
 }
 
 // platformPreview shows what a call would do. The arguments are a part of what
-// the user confirms: they say what a new object is made from.
-func platformPreview(res *kmcp.Result, args map[string]any) (*mcp.CallToolResult, any, error) {
-	given, err := json.Marshal(args)
+// the user confirms: they say what a new object is made from. showBody is for a
+// request that tells more than the arguments shown.
+func platformPreview(res *kmcp.Result, showBody bool) (*mcp.CallToolResult, any, error) {
+	given, err := json.Marshal(res.Args)
 	if err != nil {
 		return fail(err)
 	}
@@ -138,14 +139,19 @@ func platformPreview(res *kmcp.Result, args map[string]any) (*mcp.CallToolResult
 		summary = append(summary, changedLines(renderChanges([]kube.Change{ch}), true, false))
 	}
 	if res.Blind != "" {
-		fmt.Fprintf(&shown, "%s\nThere is no dry run for this, so its effect, and what follows it, cannot be shown.\n", res.Blind)
+		fmt.Fprintf(&shown, "%s\n%s\nThere is no dry run for this, so its effect, and what follows it, cannot be shown.\n", res.Blind, res.Body)
 		summary = append(summary, res.Blind+" (no dry run)")
+		if showBody && res.Body != "" {
+			summary = append(summary, res.Body)
+		}
 	}
 	if len(summary) == 0 {
 		shown.WriteString("Nothing would change: " + res.Text + "\n")
 		summary = append(summary, "nothing would change")
 	}
-	fmt.Fprintf(&shown, "Arguments: %s\n", given)
-	summary = append(summary, "arguments "+string(given))
+	if len(res.Args) > 0 {
+		fmt.Fprintf(&shown, "Arguments: %s\n", given)
+		summary = append(summary, "arguments "+string(given))
+	}
 	return textFor(shown.String(), strings.Join(summary, " | "))
 }

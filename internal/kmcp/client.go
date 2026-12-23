@@ -37,7 +37,6 @@ func newClient(c Cluster, g *guard) (*client, error) {
 		return nil, err
 	}
 	rc.QPS, rc.Burst = 50, 100
-	rc.ContentType, rc.AcceptContentTypes = "application/json", "application/json" // guard reads the answers
 	rc.Wrap(func(next http.RoundTripper) http.RoundTripper {
 		if g.next == nil { // KubeVirt's tools make more clients of the same config
 			g.next = next
@@ -52,13 +51,17 @@ func newClient(c Cluster, g *guard) (*client, error) {
 	if err != nil {
 		return nil, err
 	}
-	if out.Interface, err = kubernetes.NewForConfigAndClient(rc, hc); err != nil {
+	// guard reads the answers. rc itself accepts anything: KubeVirt's tools use
+	// it for subresources that answer with nothing or with a picture.
+	asJSON := rest.CopyConfig(rc)
+	asJSON.ContentType, asJSON.AcceptContentTypes = "application/json", "application/json"
+	if out.Interface, err = kubernetes.NewForConfigAndClient(asJSON, hc); err != nil {
 		return nil, err
 	}
 	if out.dynamic, err = dynamic.NewForConfigAndClient(rc, hc); err != nil {
 		return nil, err
 	}
-	out.metrics, err = metricsv1beta1.NewForConfigAndClient(rc, hc)
+	out.metrics, err = metricsv1beta1.NewForConfigAndClient(asJSON, hc)
 	return out, err
 }
 

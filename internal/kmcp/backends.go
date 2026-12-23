@@ -237,6 +237,23 @@ func findKiali(ctx context.Context, kc kubernetes.Interface, args map[string]any
 	return service{}, fmt.Errorf("the cluster has several Kiali; say which with %s: %s", kialiNamespace, strings.Join(in, ", "))
 }
 
+// kialiChange says what Kiali is asked to change.
+func kialiChange(s service, args map[string]any) *Result {
+	take := func(key string) string {
+		v, ok := args[key].(string)
+		if ok {
+			delete(args, key)
+		}
+		return v
+	}
+	what := fmt.Sprintf("%s %s/%s in %s (%s/%s)", take("action"), take("kind"), take("object"), take("namespace"), take("group"), take("version"))
+	if c := take("meshCluster"); c != "" {
+		what += " on mesh cluster " + c
+	}
+	what += fmt.Sprintf(", done by Kiali in %s", s.Namespace)
+	return &Result{Blind: what, Body: take("data"), Args: args}
+}
+
 // kialiConfig points the tools to a Kiali, after finding out where below its address it answers.
 func kialiConfig(ctx context.Context, c Cluster, rc *rest.Config, s service) (*config.Config, error) {
 	var err error

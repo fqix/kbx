@@ -36,7 +36,8 @@ type guard struct {
 	mode mode
 
 	changes []kube.Change
-	blind   string                                // the change without a dry run that ended a preview
+	blind   string                                // the change without a dry run that ended a preview,
+	body    string                                // and what it would have sent
 	stored  map[string]*unstructured.Unstructured // what the objects would be after the dry runs so far, by path
 }
 
@@ -212,11 +213,26 @@ func (g *guard) change(req *http.Request, r request) (*http.Response, error) {
 				name += "/" + r.sub
 			}
 			g.changes = append(g.changes, kube.Change{Kind: r.gvr.Resource, Namespace: r.namespace, Name: name, Action: "changed (" + req.Method + ")"})
+			if r.sub == "" { // what the tool shows as its result
+				obj, err := readObject(resp)
+				if err != nil {
+					return nil, err
+				}
+				unstructured.RemoveNestedField(obj.Object, "metadata", "managedFields")
+				return withObject(resp, obj)
+			}
 		}
 		return resp, err
 	}
 	if r.sub != "" || !slices.Contains(dryRunGroups, r.gvr.Group) {
-		g.blind = fmt.Sprintf("%s %s %s", req.Method, req.URL.Path, strings.TrimSpace(string(body)))
+		g.blind = fmt.Sprintf("%s %s/%s", req.Method, r.gvr.Resource, r.name)
+		if r.sub != "" {
+			g.blind += "/" + r.sub
+		}
+		if r.namespace != "" {
+			g.blind += " in " + r.namespace
+		}
+		g.body = strings.TrimSpace(string(body))
 		return nil, errBlind
 	}
 	req = req.Clone(req.Context())
