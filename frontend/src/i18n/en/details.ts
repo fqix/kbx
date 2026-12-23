@@ -300,6 +300,7 @@ export const details = {
     received: "received",
     sent: "sent",
     noData: "No data in this range.",
+    stopped: "{value} ({age} ago)",
     gpuUtil: "GPU utilization",
     gpuMemory: "GPU memory",
     average: "average",

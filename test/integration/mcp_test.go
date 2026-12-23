@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -160,6 +161,10 @@ func TestMCPTools(t *testing.T) {
 	}
 
 	for _, conn := range []string{"kind-direct", "kind-ssh", "kind-kubectl", "kind-kubectl-own"} {
+		badQuery := "unclosed left parenthesis"
+		if strings.HasPrefix(conn, "kind-kubectl") {
+			badQuery = "mistake in the query" // kubectl get --raw prints no answer of an error
+		}
 		t.Run(conn, func(t *testing.T) {
 			mustOK(t, cs, "theseus_api_resources", map[string]any{"connection": conn, "keyword": "deploy"}, "deployments", "apps/v1")
 			mustOK(t, cs, "theseus_get", map[string]any{"connection": conn, "resource": "po", "namespace": "kube-system"}, "NAME", "READY", "kube-apiserver")
@@ -185,8 +190,51 @@ func TestMCPTools(t *testing.T) {
 			mustOK(t, cs, "theseus_metrics", map[string]any{"connection": conn, "kind": "cluster"}, "the cluster")
 			mustErr(t, cs, "theseus_metrics", map[string]any{"connection": conn, "kind": "pod", "namespace": "kube-system", "name": "x\"}) or vector(1"}, "invalid name")
 			mustErr(t, cs, "theseus_get", map[string]any{"connection": conn, "resource": "nosuchthings"}, "unknown resource")
+
+			// the next page starts where the first one ended
+			page := func(cont string) (names []string, next string) {
+				args := map[string]any{"connection": conn, "resource": "pods", "namespace": "kube-system", "limit": 2}
+				if cont != "" {
+					args["continue"] = cont
+				}
+				out := mustOK(t, cs, "theseus_get", args, "for the next page set continue=")
+				lines := strings.Split(out, "\n")
+				for _, l := range lines[1:3] {
+					names = append(names, strings.Fields(l)[0])
+				}
+				_, next, _ = strings.Cut(out, "continue=")
+				next, _, _ = strings.Cut(next, ";")
+				return names, next
+			}
+			first, next := page("")
+			if second, _ := page(next); slices.ContainsFunc(second, func(n string) bool { return slices.Contains(first, n) }) {
+				t.Errorf("the second page %v repeats the first %v", second, first)
+			}
+
+			mustOK(t, cs, "theseus_health", map[string]any{"connection": conn}, "Health of the cluster", "Nodes", "Warning events", "Alerts:")
+			mustOK(t, cs, "theseus_health", map[string]any{"connection": conn, "namespace": "kube-system"}, "Health of namespace kube-system", "Pods")
+			mustOK(t, cs, "theseus_query", map[string]any{"connection": conn, "query": `sum by (job) (up{job="prometheus"})`}, "VALUE", `{job="prometheus"}`)
+			mustOK(t, cs, "theseus_query", map[string]any{"connection": conn, "query": "up", "minutes": 10}, "LATEST", "AVG")
+			mustErr(t, cs, "theseus_query", map[string]any{"connection": conn, "query": "sum("}, badQuery)
+			// for some seconds after a target came or went (TestGPUs) Prometheus has no types
+			waitLong(t, context.Background(), "the type of a metric", func() bool {
+				out := mustOK(t, cs, "theseus_metric_names", map[string]any{"connection": conn, "keyword": "working_set container"}, "container_memory_working_set_bytes")
+				return strings.Contains(out, "gauge")
+			})
+			mustOK(t, cs, "theseus_metric_names", map[string]any{"connection": conn, "metric": `up{job="prometheus"}`}, "series in the last hour", "instance")
+			mustOK(t, cs, "theseus_alerts", map[string]any{"connection": conn}, "Prometheus at monitoring/prometheus-server")
+			mustOK(t, cs, "theseus_node_stats", map[string]any{"connection": conn, "node": "k8s-control-plane"}, "root disk", "Pods that use the most memory", "kube-apiserver")
 		})
 	}
+
+	// node logs have to be enabled
+	t.Run("node logs", func(t *testing.T) {
+		nl := mcpSession(t, func(c *store.Config) { c.MCP.AllowedTools = policy.OptionalTools })
+		for _, conn := range []string{"kind-direct", "kind-kubectl"} {
+			mustOK(t, nl, "theseus_node_logs", map[string]any{"connection": conn, "node": "k8s-control-plane", "query": "/"}, "Directory /var/log/", "pods/")
+			mustOK(t, nl, "theseus_node_logs", map[string]any{"connection": conn, "node": "k8s-control-plane", "query": "/alternatives.log", "tail": 1}, "update-alternatives")
+		}
+	})
 
 	// kubectl over SSH stays read-only when writes are allowed
 	t.Run("kubectl refuses writes", func(t *testing.T) {
@@ -197,6 +245,10 @@ func TestMCPTools(t *testing.T) {
 	t.Run("limited", func(t *testing.T) {
 		mustOK(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "pods", "namespace": "kube-system"}, "kube-apiserver")
 		mustOK(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "nodes"}, "control-plane")
+		mustOK(t, cs, "theseus_health", map[string]any{"connection": "kind-limited", "namespace": "kube-system"}, "Health of namespace kube-system")
+		mustErr(t, cs, "theseus_health", map[string]any{"connection": "kind-limited"}, "THESEUS_POLICY_DENIED")
+		mustErr(t, cs, "theseus_query", map[string]any{"connection": "kind-limited", "query": "up"}, "THESEUS_POLICY_DENIED")
+		mustErr(t, cs, "theseus_node_stats", map[string]any{"connection": "kind-limited", "node": "k8s-control-plane"}, "THESEUS_POLICY_DENIED")
 		mustErr(t, cs, "theseus_helm_releases", map[string]any{"connection": "kind-limited", "namespace": "monitoring"}, "may not access namespace monitoring")
 		mustErr(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "pods"}, "THESEUS_POLICY_DENIED")
 		mustErr(t, cs, "theseus_get", map[string]any{"connection": "kind-limited", "resource": "pods", "all_namespaces": true}, "specify one of: kube-system")

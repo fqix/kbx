@@ -97,6 +97,7 @@ var ErrNoTable = errors.New("the server did not return a table")
 // ListOptions narrows a table request.
 type ListOptions struct {
 	Limit         int
+	Continue      string // the token of the page before
 	LabelSelector string
 	FieldSelector string
 	Columns       remote.TableColumns // what the caller reads besides the default columns
@@ -110,6 +111,9 @@ func FetchTable(ctx context.Context, cl *cluster.Clients, r Resource, ns, name s
 	if name == "" {
 		if opts.Limit > 0 {
 			req = req.Param("limit", fmt.Sprint(opts.Limit))
+		}
+		if opts.Continue != "" {
+			req = req.Param("continue", opts.Continue)
 		}
 		if opts.LabelSelector != "" {
 			req = req.Param("labelSelector", opts.LabelSelector)

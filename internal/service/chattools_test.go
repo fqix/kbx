@@ -18,6 +18,7 @@ import (
 
 	"github.com/fqix/theseus/internal/chat"
 	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/policy"
 	"github.com/fqix/theseus/internal/store"
 )
 
@@ -375,5 +376,25 @@ func TestChatEnds(t *testing.T) {
 	}
 	if rec, err := svc.Open("stops"); err != nil || !rec.Items[1].Stopped {
 		t.Errorf("saved: %+v, %v", rec, err)
+	}
+}
+
+// Execute mode adds the write tools, which the user confirms, and no read tool
+// that has to be chosen.
+func TestChatToolsInExecuteMode(t *testing.T) {
+	core, _ := newCore(t, nil)
+	if err := core.update(func(cfg *store.Config) error {
+		cfg.Connections = []model.Connection{{ID: "c1", Name: "a", Mode: model.ModeDirect}}
+		cfg.Chat.AllowedConnections, cfg.Chat.WritableConnections = []string{"c1"}, []string{"c1"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := chatConfigLoader{core, true}.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.MCP.AllowedTools; !slices.Equal(got, slices.Concat(policy.DefaultTools, policy.WriteTools)) {
+		t.Errorf("tools %v", got)
 	}
 }

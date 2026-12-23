@@ -1,78 +1,67 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/fqix/theseus/internal/remote"
+	"github.com/fqix/theseus/internal/helm"
+	"github.com/fqix/theseus/internal/localproxy"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // Helm changes (uninstall, rollback, upgrade, install) run the helm command
-// on this computer against the connection's local proxy (see localproxy.go),
+// on this computer against the connection's local proxy (see internal/localproxy),
 // so no credentials are written anywhere.
 // Charts and repositories are helm's own (helm repo add ...).
 
-const helmTimeout = 10 * time.Minute
-
 // runHelm runs helm; with a connection it gets a kubeconfig for it.
 func (s *BrowseService) runHelm(ctx context.Context, connID string, args ...string) (string, error) {
-	bin, err := findTool(s.core.opts.Home, "helm")
-	if err != nil {
-		return "", err
-	}
+	kubeconfig := ""
 	if connID != "" {
-		kc, err := s.toolKubeconfig(ctx, connID)
-		if err != nil {
+		var err error
+		if kubeconfig, err = s.toolKubeconfig(ctx, connID); err != nil {
 			return "", err
 		}
-		args = append(args, "--kubeconfig", kc)
 	}
-	ctx, cancel := context.WithTimeout(ctx, helmTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, args...)
-	remote.HideWindow(cmd)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err = cmd.Run()
-	out := strings.TrimSpace(stdout.String())
+	return helm.Run(ctx, s.core.opts.Home, kubeconfig, args...)
+}
+
+// toolKubeconfig returns a kubeconfig for local tools that points at the
+// connection's local proxy.
+func (s *BrowseService) toolKubeconfig(ctx context.Context, connID string) (string, error) {
+	lc := s.live(connID)
+	if _, err := s.clients(ctx, connID); err != nil { // fail here rather than on the tool's first request
+		return "", err
+	}
+	s.mu.Lock() // so that Disconnect stops the proxy, or comes first
+	defer s.mu.Unlock()
+	if lc.ctx.Err() != nil {
+		return "", errDisconnected
+	}
+	return s.proxy.Kubeconfig(connID)
+}
+
+// connection returns the settings of a connection, for the local proxy.
+func (s *BrowseService) connection(connID string) (*model.Connection, error) {
+	cfg, err := s.core.load()
 	if err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = out
-		}
-		return out, fmt.Errorf("helm %s: %s", args[0], firstLines(msg, 20))
+		return nil, err
 	}
-	if e := strings.TrimSpace(stderr.String()); e != "" && out == "" {
-		out = e // helm writes some results (warnings, notes) to stderr
+	c, ok := cfg.Connection(connID)
+	if !ok {
+		return nil, localproxy.ErrNoConnection
 	}
-	return out, nil
+	return c, nil
 }
-
-func firstLines(s string, n int) string {
-	lines := strings.Split(s, "\n")
-	if len(lines) > n {
-		lines = append(lines[:n], "…")
-	}
-	return strings.Join(lines, "\n")
-}
-
-// releaseName matches what Helm accepts as a release name (a DNS-1123 label,
-// at most 53 characters); names read from the cluster are checked before they
-// reach helm's command line, where one starting with "-" would be a flag.
-var releaseName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,51}[a-z0-9])?$`)
 
 // helmWrite refuses Helm changes on read-only connections and odd release names.
 func (s *BrowseService) helmWrite(connID, name string) error {
-	if !releaseName.MatchString(name) {
+	if !helm.ReleaseName.MatchString(name) {
 		return fmt.Errorf("invalid release name %q", name)
 	}
 	_, err := s.writeOptions(connID, false, false)

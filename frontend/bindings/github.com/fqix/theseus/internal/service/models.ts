@@ -15,6 +15,9 @@ import * as model$0 from "../model/models.js";
 import * as plugin$0 from "../plugin/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as policy$0 from "../policy/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as prom$0 from "../prom/models.js";
 
 /**
@@ -885,9 +888,19 @@ export interface MCPSettings {
     "all_tools": string[] | null;
 
     /**
-     * the subset of AllTools that changes clusters
+     * those of AllTools that change clusters, without the ones of Platforms
      */
     "write_tools": string[] | null;
+
+    /**
+     * the tools enabled while the policy names none; the other read tools have to be chosen
+     */
+    "default_tools": string[] | null;
+
+    /**
+     * groups of tools for platforms such as Tekton; they are in AllTools, but not in WriteTools
+     */
+    "platforms": policy$0.Platform[] | null;
 }
 
 /**

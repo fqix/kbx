@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -343,7 +344,7 @@ func TestMCPSettings(t *testing.T) {
 	if !reflect.DeepEqual(got.Policy.Connections[id].Namespaces, []string{"app", "web"}) || len(got.Policy.Connections) != 1 {
 		t.Fatalf("lists should be cleaned and stale entries dropped: %+v", got.Policy)
 	}
-	if len(got.Connections) != 1 || len(got.AllTools) != len(policy.AllTools) || len(got.WriteTools) != len(policy.WriteTools) {
+	if len(got.Connections) != 1 || len(got.AllTools) != len(policy.AllTools) || len(got.WriteTools) != len(policy.WriteTools) || !slices.Equal(got.DefaultTools, policy.DefaultTools) {
 		t.Fatalf("settings should list connections and tools: %+v", got)
 	}
 }

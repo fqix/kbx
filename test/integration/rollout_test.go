@@ -241,7 +241,7 @@ func TestMCPRollout(t *testing.T) {
 	defer cancel()
 	rolloutWorkloads(t, ctx, kc, ns)
 	cs := mcpSession(t, func(cfg *store.Config) {
-		cfg.MCP.Mode = model.MCPReadWrite
+		cfg.MCP.Mode, cfg.MCP.SkipConfirm = model.MCPReadWrite, true
 		cfg.MCP.AllowedTools = policy.AllTools
 	})
 	args := func(conn string, kv ...any) map[string]any {

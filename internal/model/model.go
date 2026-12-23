@@ -248,6 +248,7 @@ type MCPPolicy struct {
 	AllowedConnections []string              `json:"allowed_connections,omitempty"` // empty: none exposed
 	AllowedTools       []string              `json:"allowed_tools"`                 // nil (null): the default read-only tools; [] disables all
 	Connections        map[string]ConnPolicy `json:"connections,omitempty"`         // keyed by connection ID
+	SkipConfirm        bool                  `json:"skip_confirm,omitempty"`        // make changes without the user confirming each in the MCP client
 }
 
 // ConnPolicy holds the MCP limits for one connection.

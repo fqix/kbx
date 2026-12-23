@@ -103,6 +103,7 @@ export type {
   MCPPolicy,
   SSHTarget,
 } from "../../bindings/github.com/fqix/theseus/internal/model";
+export type { Platform } from "../../bindings/github.com/fqix/theseus/internal/policy";
 export type { Model as ChatModel } from "../../bindings/github.com/fqix/theseus/internal/chat";
 export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/theseus/internal/helm";
 export type { Series as MetricSeries, GPUDevice, GPUPodUsage } from "../../bindings/github.com/fqix/theseus/internal/prom";

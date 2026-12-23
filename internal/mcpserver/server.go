@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"slices"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +19,7 @@ import (
 
 	"github.com/fqix/theseus/internal/cluster"
 	"github.com/fqix/theseus/internal/conncmd"
+	"github.com/fqix/theseus/internal/localproxy"
 	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/policy"
 	"github.com/fqix/theseus/internal/remote"
@@ -32,6 +33,7 @@ const (
 	CodeConnectCommand  = "THESEUS_CONNECT_COMMAND_FAILED"
 	CodeKeyringAccess   = "THESEUS_KEYRING_ACCESS_FAILED"
 	CodeClusterError    = "THESEUS_CLUSTER_ERROR"
+	CodeNotConfirmed    = "THESEUS_NOT_CONFIRMED"
 	defaultTimeout      = 15 * time.Second
 	maxTimeout          = 60 * time.Second
 	sessionSetupTimeout = 120 * time.Second
@@ -50,6 +52,10 @@ type Options struct {
 	Secrets cluster.SecretGetter
 	Logger  *log.Logger
 	Client  policy.Client // who uses the tools; the zero value means MCP clients
+	Home    string        // where to look for helm besides PATH; default the user's home
+
+	// The caller has the user confirm each change itself, from a dry run.
+	ConfirmsWrites bool
 
 	// Set when the tools run inside the GUI, where ssh can ask the user.
 	Interactive bool
@@ -62,6 +68,10 @@ type Server struct {
 
 	mu      sync.Mutex
 	factory *cluster.Factory
+	proxy   localproxy.Manager // for helm
+
+	askedMu sync.Mutex
+	asked   map[string]asked // questions to the user, by token
 }
 
 // New creates a Server.
@@ -72,6 +82,9 @@ func New(opts Options) *Server {
 	if opts.Client == (policy.Client{}) {
 		opts.Client = policy.MCPClient
 	}
+	if opts.Home == "" {
+		opts.Home, _ = os.UserHomeDir()
+	}
 	s := &Server{opts: opts}
 	s.factory = cluster.NewFactory(&store.Config{}, cluster.Options{
 		Secrets:     opts.Secrets,
@@ -79,14 +92,21 @@ func New(opts Options) *Server {
 		LauncherEnv: opts.LauncherEnv,
 		Progress:    func(key, step string) { opts.Logger.Printf("%s: %s", key, step) },
 	})
+	s.proxy = localproxy.Manager{Connection: s.connection, Clients: s.clients}
 	return s
 }
 
 // Close closes all SSH tunnels.
-func (s *Server) Close() { s.factory.Close() }
+func (s *Server) Close() {
+	s.proxy.Close()
+	s.factory.Close()
+}
 
 // Disconnect closes the network connections of one connection; the next call that uses it opens them again.
-func (s *Server) Disconnect(connID string) { s.factory.Disconnect(connID)() }
+func (s *Server) Disconnect(connID string) {
+	s.proxy.Stop(connID)
+	s.factory.Disconnect(connID)()
+}
 
 // MCPServer builds the MCP server, registering the tools the current policy
 // enables.
@@ -95,28 +115,81 @@ func (s *Server) MCPServer(version string) (*mcp.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	enabled := map[string]bool{}
-	for _, t := range policy.NewFor(cfg.MCP, s.opts.Client).Tools() {
-		enabled[t] = true
-	}
-	instructions := "Read-only access to the Kubernetes clusters configured in Theseus. "
-	for _, t := range policy.WriteTools {
-		if enabled[t] {
-			instructions = "Access to the Kubernetes clusters configured in Theseus. Write tools are enabled, but only connections " +
-				"marked READ-ONLY = no in theseus_list_connections accept writes; preview a change with dry_run when the effect is not obvious. "
-			break
-		}
-	}
+	enabled := s.enabledTools(cfg)
 	srv := mcp.NewServer(&mcp.Implementation{Name: "theseus", Version: version}, &mcp.ServerOptions{
-		Instructions: instructions +
+		Instructions: "Access to the Kubernetes clusters configured in Theseus, read-only unless write tools are offered: they work only on connections " +
+			"marked READ-ONLY = no in theseus_list_connections; preview a change with dry_run when the effect is not obvious. " +
 			"Start with theseus_list_connections; pass its connection name to the other tools. " +
 			"Use theseus_api_resources to find resource names and theseus_explain for field meanings instead of guessing. " +
 			"Results are capped; when a result says it is incomplete, narrow the query.",
 	})
+	s.register(srv, enabled)
+	return srv, nil
+}
+
+func (s *Server) enabledTools(cfg *store.Config) map[string]bool {
+	enabled := map[string]bool{}
+	for _, t := range policy.NewFor(cfg.MCP, s.opts.Client).Tools() {
+		enabled[t] = true
+	}
+	return enabled
+}
+
+func (s *Server) register(srv *mcp.Server, enabled map[string]bool) {
 	registerTools(srv, s, enabled)
 	registerInsightTools(srv, s, enabled)
+	registerQueryTools(srv, s, enabled)
+	registerNodeTools(srv, s, enabled)
+	registerHealth(srv, s, enabled)
 	registerWriteTools(srv, s, enabled)
-	return srv, nil
+	registerPlatformTools(srv, s, enabled)
+}
+
+// FollowTools offers and withdraws tools as the user enables and disables them
+// in Theseus, until ctx is done. Clients are told that the list has changed;
+// one that does not follow that sees the change when it connects again.
+func (s *Server) FollowTools(ctx context.Context, srv *mcp.Server, every time.Duration) {
+	cfg, err := s.opts.Config.LoadConfig()
+	if err != nil {
+		cfg = &store.Config{}
+	}
+	offered := s.enabledTools(cfg)
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		cfg, err := s.opts.Config.LoadConfig()
+		if err != nil {
+			continue // calls report it
+		}
+		now := s.enabledTools(cfg)
+		added := map[string]bool{}
+		var gone []string
+		for t := range now {
+			if !offered[t] {
+				added[t] = true
+			}
+		}
+		for t := range offered {
+			if !now[t] {
+				gone = append(gone, t)
+			}
+		}
+		if len(added) > 0 {
+			s.register(srv, added)
+		}
+		if len(gone) > 0 {
+			srv.RemoveTools(gone...)
+			if offered["theseus_health"] && !now["theseus_health"] {
+				srv.RemovePrompts(healthPromptName)
+			}
+		}
+		offered = now
+	}
 }
 
 // call is the per-call context for a tool that targets one connection.
@@ -143,7 +216,7 @@ func (s *Server) begin(ctx context.Context, tool, connName string, timeoutSecs i
 		return nil, nil, err
 	}
 	// refuse writes to read-only connections before contacting the cluster
-	if slices.Contains(policy.WriteTools, tool) && pol.ConnectionReadOnly(conn) {
+	if policy.IsWrite(tool) && pol.ConnectionReadOnly(conn) {
 		return nil, nil, pol.CheckWrite(conn, policy.Resource{}, "")
 	}
 	s.mu.Lock()

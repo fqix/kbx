@@ -116,8 +116,11 @@ func NewChatService(c *Core, b *BrowseService) *ChatService {
 			Config:      chatConfigLoader{c, write},
 			Secrets:     c.secretGetter(),
 			Client:      chatClient,
+			Home:        c.opts.Home,
 			Interactive: true,
 			LauncherEnv: c.opts.LauncherEnv,
+			// chatTools.write asks
+			ConfirmsWrites: true,
 		})
 	}
 	s.plan, s.execute = tools(false), tools(true)
@@ -166,7 +169,7 @@ func (l chatConfigLoader) LoadConfig() (*store.Config, error) {
 	}
 	cfg.MCP = cfg.Chat.Policy(l.write)
 	if l.write && len(cfg.Chat.WritableConnections) > 0 {
-		cfg.MCP.AllowedTools = policy.AllTools
+		cfg.MCP.AllowedTools = slices.Concat(policy.DefaultTools, policy.WriteTools)
 	}
 	return cfg, nil
 }

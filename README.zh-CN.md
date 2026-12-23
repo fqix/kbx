@@ -41,7 +41,7 @@
 | **文件** | 在本机和容器之间上传、下载文件和文件夹，有进度和校验和，单个文件可以断点续传 |
 | **终端** | 容器 Shell（镜像里没有 shell 时，可以往运行中的 Pod 加一个调试容器）、节点上的 root Shell、端口转发（可以保存为常用，随连接自动启动），以及一个本地终端：其中的 `kubectl` 和 `helm` 已经能访问集群，磁盘上不落凭据 |
 | **Helm** | 从集群读取 values、清单、历史版本和 diff；调用本机的 `helm` 升级、回滚、卸载和安装 |
-| **MCP** | AI agent 可以查看对象、事件、日志、指标、Helm release 和工作负载的历史版本；经你允许还可以 apply、扩缩容、重启、回滚和删除 |
+| **MCP** | AI agent 可以做健康检查和诊断，查看对象、日志、事件、告警、节点状态和 Helm release，执行 PromQL；经你允许还可以 apply、扩缩容、回滚、删除、执行命令和安装 chart，每次都由你确认。还可以打开 Tekton、KubeVirt、Kiali（Istio）、Loki 和 Tempo 的工具 |
 | **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、重启后恢复打开的标签页、kubeconfig 文件自动同步、十二套配色主题、中英文界面、带签名的应用内更新 |
 
 | Pod 列表与详情 | 整个工作负载的日志 |
@@ -168,7 +168,7 @@ Theseus 还处于早期阶段，设置项和插件协议都可能变化。所有
 
 ## 致谢
 
-Theseus 的布局和思路来自数据库领域的 [DBX](https://github.com/t8y2/dbx)。它基于 [Wails](https://wails.io)、[client-go](https://github.com/kubernetes/client-go)、[React](https://react.dev)、[xterm.js](https://xtermjs.org)、[Monaco Editor](https://microsoft.github.io/monaco-editor/)、[Recharts](https://recharts.org) 和 [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) 构建。
+Theseus 的布局和思路来自数据库领域的 [DBX](https://github.com/t8y2/dbx)。它基于 [Wails](https://wails.io)、[client-go](https://github.com/kubernetes/client-go)、[React](https://react.dev)、[xterm.js](https://xtermjs.org)、[Monaco Editor](https://microsoft.github.io/monaco-editor/)、[Recharts](https://recharts.org) 和 [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) 构建。Tekton、KubeVirt、Kiali、Loki 和 Tempo 的 MCP 工具来自 [kubernetes-mcp-server](https://github.com/containers/kubernetes-mcp-server)。
 
 ## 许可证
 

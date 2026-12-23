@@ -30,7 +30,8 @@ Theseus is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP s
 Two binaries share `internal/*` and a data directory (`os.UserConfigDir()/theseus` or `THESEUS_DATA_DIR`: `config.json` + AES-GCM-encrypted `secrets.json`, master key in the system keyring). The GUI is the only writer; files are written atomically (temp file + rename) because `theseus-mcp` reads them concurrently. The GUI and `theseus-mcp` are separate processes that never talk to each other.
 
 - **`cmd/theseus`** (GUI): Wails services in `internal/service` (`ConnectionService`, `BrowseService`, `MCPService`, `AppService`, `PluginService`, `ChatService`, `AskpassService`, `UpdateService`, registered in `cmd/theseus/main.go`) are called from React through the generated bindings, re-exported with typed event subscriptions in `frontend/src/api/index.ts`. Streams (watch, logs, exec, progress) go to the frontend as Wails events.
-- **`cmd/theseus-mcp`** (stdio MCP, `internal/mcpserver`): re-reads the policy from `config.json` on every call; tools pass through `internal/policy` then `internal/sanitize` (truncation, Secret masking). Write tools are only registered when the policy allows them.
+- **`cmd/theseus-mcp`** (stdio MCP, `internal/mcpserver`): re-reads the policy from `config.json` on every call; tools pass through `internal/policy` then `internal/sanitize` (truncation, Secret masking). Write tools are only registered when the policy allows them, and each change is confirmed by the user through MCP elicitation (`confirm.go`) unless they turned that off; a new write tool goes through `addWriteTool` and needs a `dry_run` that shows the change.
+- Tools for Tekton, KubeVirt, Kiali, Loki and Tempo are those of `kubernetes-mcp-server`, compiled in (`internal/kmcp`, design doc §8.2.2) and off by default. Its handlers get a client whose every request passes `kmcp/guard.go` (policy, Secret masking, dry run for previews); never hand them another client.
 
 Cluster access (`internal/cluster`): `cluster.Factory` caches `rest.Config` and clients per connection, rebuilt when the connection's content hash changes. Connection modes:
 - `direct`: client-go straight to the API server. `Proxy` must always be set explicitly (nil makes client-go fall back to `HTTPS_PROXY`).
@@ -43,7 +44,7 @@ In the ssh modes, password/OTP/host-key prompts come back through `internal/askp
 
 Shared Kubernetes logic lives in `internal/kube` (resource resolution, server-side Table requests) and is used by both the GUI and MCP. Helm releases are decoded directly from the in-cluster release Secrets/ConfigMaps (no Helm SDK); Helm writes shell out to the local `helm` binary.
 
-The local auth proxy (`internal/service/localproxy.go`) serves a per-connection HTTPS reverse proxy on 127.0.0.1 with a random token, so the in-app terminal's `kubectl`/`helm` and the Helm actions (which run the local `helm`) reach any connection mode without real credentials on disk. On read-only connections it lets only reads through (`readonly.go`).
+The local auth proxy (`internal/localproxy`) serves a per-connection HTTPS reverse proxy on 127.0.0.1 with a random token, so the in-app terminal's `kubectl`/`helm` and the Helm actions of the GUI and of `theseus-mcp` (which run the local `helm`) reach any connection mode without real credentials on disk. On read-only connections it lets only reads through (`readonly.go`).
 
 Plugins (`internal/plugin`) are local processes that return UI blocks rendered by Theseus's own components; they reach the cluster only through Theseus callbacks, filtered by the permissions the user approved.
 

@@ -128,4 +128,11 @@ export interface Series {
      * [unix seconds, value]
      */
     "points": number[][] | null;
+
+    /**
+     * Stopped is the age of the last point in seconds when the series does not go
+     * on until now, e.g. as its exporter or pod is gone: the last value is not a
+     * current one then. 0 for a series that goes on or has no points.
+     */
+    "stopped"?: number;
 }

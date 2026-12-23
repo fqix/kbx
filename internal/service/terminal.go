@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/fqix/theseus/internal/kstream"
+	"github.com/fqix/theseus/internal/localproxy"
 )
 
 // EventTerm carries terminal output and its end: TermEvent.
@@ -233,7 +234,7 @@ func (s *BrowseService) checkWritable(connID string) error {
 		return fmt.Errorf("connection %s not found", connID)
 	}
 	if c.ReadOnly() {
-		return readOnlyError(c)
+		return localproxy.ReadOnlyError(c)
 	}
 	return nil
 }

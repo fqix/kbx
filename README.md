@@ -41,7 +41,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/the
 | **Files** | Upload and download files and folders between this computer and a container, with progress, checksums, and resuming of single files |
 | **Terminals** | A shell in a container, or in a debug container added to a running pod whose image has none, a root shell on a node, port forwards you can save and start with the connection, and a local terminal whose `kubectl` and `helm` already reach the cluster, with no credentials on disk |
 | **Helm** | Values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install with the `helm` on your computer |
-| **MCP** | Get, describe, events, logs, metrics, Helm releases and rollout history for AI agents; apply, scale, restart, roll back and delete if you allow them |
+| **MCP** | Health check, diagnosis, get, logs, events, PromQL, alerts, node statistics, Helm releases and more for AI agents; apply, scale, roll back, delete, run commands and install charts if you allow them, each confirmed by you. Optional tools for Tekton, KubeVirt, Kiali (Istio), Loki and Tempo |
 | **And** | Tray icon, command palette (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>), your tabs back after a restart, kubeconfig files kept in sync, twelve color themes, English and Simplified Chinese, signed in-app updates |
 
 | Pods and their details | Logs of a whole workload |
@@ -168,7 +168,7 @@ Bug reports, ideas and pull requests are welcome in the [issue tracker](https://
 
 ## Acknowledgements
 
-Theseus takes its layout and spirit from [DBX](https://github.com/t8y2/dbx), which does the same for databases. It is built on [Wails](https://wails.io), [client-go](https://github.com/kubernetes/client-go), [React](https://react.dev), [xterm.js](https://xtermjs.org), [Monaco Editor](https://microsoft.github.io/monaco-editor/), [Recharts](https://recharts.org) and the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk).
+Theseus takes its layout and spirit from [DBX](https://github.com/t8y2/dbx), which does the same for databases. It is built on [Wails](https://wails.io), [client-go](https://github.com/kubernetes/client-go), [React](https://react.dev), [xterm.js](https://xtermjs.org), [Monaco Editor](https://microsoft.github.io/monaco-editor/), [Recharts](https://recharts.org) and the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk). The MCP tools for Tekton, KubeVirt, Kiali, Loki and Tempo come from [kubernetes-mcp-server](https://github.com/containers/kubernetes-mcp-server).
 
 ## License
 

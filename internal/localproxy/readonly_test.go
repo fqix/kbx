@@ -1,4 +1,4 @@
-package service
+package localproxy
 
 import (
 	"net/http/httptest"
@@ -50,6 +50,17 @@ func TestReadOnlyViolation(t *testing.T) {
 		{"GET", "/api/v1/namespaces/monitoring/services/prom:9090/proxy/api/v1/admin/tsdb/snapshot", "", true},
 		{"GET", "/api/v1/namespaces/monitoring/services/prom:9090/proxy/../api/v1/query", "", true},
 		{"GET", "/api/v1/namespaces/default/pods/p/proxy/api/v1/query", "", true},
+		// queries of Loki and Tempo
+		{"GET", "/api/v1/namespaces/logs/services/loki:3100/proxy/loki/api/v1/query_range", "", false},
+		{"GET", "/api/v1/namespaces/logs/services/loki:3100/proxy/loki/api/v1/label/app/values", "", false},
+		{"GET", "/api/v1/namespaces/logs/services/loki:3100/proxy/loki/api/v1/label/../values", "", true},
+		{"POST", "/api/v1/namespaces/logs/services/loki:3100/proxy/loki/api/v1/push", "", true},
+		{"GET", "/api/v1/namespaces/logs/services/loki:3100/proxy/loki/api/v1/delete", "", true},
+		{"GET", "/api/v1/namespaces/obs/services/tempo:3200/proxy/api/v2/traces/abc123", "", false},
+		{"GET", "/api/v1/namespaces/obs/services/https:tempo-x-gateway:8080/proxy/api/traces/v1/dev/tempo/api/search", "", false},
+		{"GET", "/api/v1/namespaces/obs/services/tempo:3200/proxy/api/v2/search/tag/resource.service.name/values", "", false},
+		{"GET", "/api/v1/namespaces/obs/services/tempo:3200/proxy/status/config", "", true},
+		{"GET", "/api/v1/namespaces/obs/services/tempo:3200/proxy/api/search", "websocket", true},
 		// access reviews change nothing
 		{"POST", "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", "", false},
 		{"POST", "/apis/authorization.k8s.io/v1/subjectaccessreviews", "", true},

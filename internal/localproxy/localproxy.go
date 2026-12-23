@@ -1,6 +1,9 @@
-package service
+// Package localproxy lets local tools (helm, kubectl) use a connection of any
+// mode without its credentials.
+package localproxy
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -19,10 +22,11 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"k8s.io/client-go/rest"
@@ -30,6 +34,7 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
 	"github.com/fqix/theseus/internal/cluster"
+	"github.com/fqix/theseus/internal/model"
 )
 
 // Local tools (helm, the kubectl terminal) reach a connection through a proxy
@@ -40,43 +45,47 @@ import (
 // Requests go through the connection's own clients, so every connection mode
 // works; read-only connections are read-only here as everywhere.
 
-type localProxy struct {
+type proxy struct {
 	connID     string
 	srv        *http.Server
 	addr       string
 	token      string
+	service    string // a token for the services in the cluster only
 	caPEM      []byte
 	kubeconfig string // file path
 }
 
-// toolKubeconfig returns a kubeconfig for local tools that points at the
-// connection's local proxy, starting the proxy on first use.
-func (s *BrowseService) toolKubeconfig(ctx context.Context, connID string) (string, error) {
-	cfg, err := s.core.load()
+// Manager runs the proxies of a process.
+type Manager struct {
+	// Connection returns the current settings of a connection.
+	Connection func(connID string) (*model.Connection, error)
+	// Clients returns the clients of a connection, connecting it if needed.
+	Clients func(ctx context.Context, connID string) (*cluster.Clients, error)
+
+	mu              sync.Mutex
+	proxies         map[string]*proxy
+	dir             string // of the kubeconfigs
+	certPEM, keyPEM []byte // the proxies' certificate, made once per process
+}
+
+// Kubeconfig returns the path of a kubeconfig for local tools that points at
+// the connection's proxy, starting the proxy on first use. Get the clients of
+// the connection first, to fail before a tool's first request does.
+func (m *Manager) Kubeconfig(connID string) (string, error) {
+	c, err := m.Connection(connID)
 	if err != nil {
 		return "", err
 	}
-	c, ok := cfg.Connection(connID)
-	if !ok {
-		return "", fmt.Errorf("connection %s not found", connID)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p, ok := m.proxies[connID]; ok {
+		return p.kubeconfig, writeKubeconfig(p, c.Name, c.DefaultNamespace)
 	}
-	lc := s.live(connID)
-	if _, err := s.clients(ctx, connID); err != nil { // fail here rather than on the tool's first request
-		return "", err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if lc.ctx.Err() != nil {
-		return "", errDisconnected
-	}
-	if p, ok := s.proxies[connID]; ok {
-		return p.kubeconfig, writeToolKubeconfig(p, c.Name, c.DefaultNamespace)
-	}
-	tok := make([]byte, 32)
+	tok := make([]byte, 64) // two tokens
 	if _, err := rand.Read(tok); err != nil {
 		return "", err
 	}
-	certPEM, keyPEM, err := s.proxyCert()
+	certPEM, keyPEM, err := m.cert()
 	if err != nil {
 		return "", err
 	}
@@ -88,35 +97,50 @@ func (s *BrowseService) toolKubeconfig(ctx context.Context, connID string) (stri
 	if err != nil {
 		return "", fmt.Errorf("start the local proxy: %w", err)
 	}
-	dir, err := s.toolDir()
+	dir, err := m.toolDir()
 	if err != nil {
 		ln.Close()
 		return "", err
 	}
-	p := &localProxy{connID: connID, addr: ln.Addr().String(), token: hex.EncodeToString(tok), caPEM: certPEM, kubeconfig: filepath.Join(dir, safeFileName(connID)+".kubeconfig")}
-	p.srv = &http.Server{Handler: s.proxyHandler(p), ReadHeaderTimeout: 30 * time.Second}
+	p := &proxy{connID: connID, addr: ln.Addr().String(), token: hex.EncodeToString(tok[:32]), service: hex.EncodeToString(tok[32:]), caPEM: certPEM, kubeconfig: filepath.Join(dir, safeFileName(connID)+".kubeconfig")}
+	p.srv = &http.Server{Handler: m.handler(p), ReadHeaderTimeout: 30 * time.Second}
 	go func() { _ = p.srv.Serve(ln) }()
-	if err := writeToolKubeconfig(p, c.Name, c.DefaultNamespace); err != nil {
+	if err := writeKubeconfig(p, c.Name, c.DefaultNamespace); err != nil {
 		p.srv.Close()
 		return "", err
 	}
-	if s.proxies == nil {
-		s.proxies = map[string]*localProxy{}
+	if m.proxies == nil {
+		m.proxies = map[string]*proxy{}
 	}
-	s.proxies[connID] = p
+	m.proxies[connID] = p
 	return p.kubeconfig, nil
 }
 
-// toolDir is a private folder for the tool kubeconfigs of this Theseus process.
-func (s *BrowseService) toolDir() (string, error) {
-	if s.tmpDir != "" {
-		return s.tmpDir, nil
+// ServiceToken returns a second token of the connection's proxy, once
+// Kubeconfig has started it. It only reaches services, through the service
+// proxy of the API server, and never gets a redirect: a client that talks to a
+// service would follow one to the rest of the API, with the token.
+func (m *Manager) ServiceToken(connID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p, ok := m.proxies[connID]; ok {
+		return p.service
+	}
+	return ""
+}
+
+var serviceProxy = regexp.MustCompile(`^/api/v1/namespaces/[a-z0-9-]+/services/[a-z0-9.:-]+/proxy/`)
+
+// toolDir is a private folder for the kubeconfigs of this process.
+func (m *Manager) toolDir() (string, error) {
+	if m.dir != "" {
+		return m.dir, nil
 	}
 	dir, err := os.MkdirTemp("", "theseus-tools-")
 	if err != nil {
 		return "", err
 	}
-	s.tmpDir = dir
+	m.dir = dir
 	return dir, nil
 }
 
@@ -124,9 +148,9 @@ var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 func safeFileName(s string) string { return unsafeChars.ReplaceAllString(s, "_") }
 
-// writeToolKubeconfig writes (again: the name or namespace may have changed)
+// writeKubeconfig writes (again: the name or namespace may have changed)
 // the kubeconfig of a proxy, readable only by the user.
-func writeToolKubeconfig(p *localProxy, name, namespace string) error {
+func writeKubeconfig(p *proxy, name, namespace string) error {
 	ctxName := safeFileName(name)
 	if ctxName == "" {
 		ctxName = "theseus"
@@ -140,15 +164,18 @@ func writeToolKubeconfig(p *localProxy, name, namespace string) error {
 	if err != nil {
 		return err
 	}
+	if old, err := os.ReadFile(p.kubeconfig); err == nil && bytes.Equal(old, b) {
+		return nil // a tool may be reading it
+	}
 	return os.WriteFile(p.kubeconfig, b, 0o600)
 }
 
-// proxyCert returns this process's self-signed certificate for 127.0.0.1,
+// cert returns this process's self-signed certificate for 127.0.0.1,
 // making it on first use; it is its own CA, trusted only by the tool
 // kubeconfigs.
-func (s *BrowseService) proxyCert() (certPEM, keyPEM []byte, err error) {
-	if s.proxyCertPEM != nil {
-		return s.proxyCertPEM, s.proxyKeyPEM, nil
+func (m *Manager) cert() (certPEM, keyPEM []byte, err error) {
+	if m.certPEM != nil {
+		return m.certPEM, m.keyPEM, nil
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -177,37 +204,41 @@ func (s *BrowseService) proxyCert() (certPEM, keyPEM []byte, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	s.proxyCertPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	s.proxyKeyPEM = pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder})
-	return s.proxyCertPEM, s.proxyKeyPEM, nil
+	m.certPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	m.keyPEM = pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder})
+	return m.certPEM, m.keyPEM, nil
 }
 
-// proxyHandler checks the token and forwards to the connection.
-func (s *BrowseService) proxyHandler(p *localProxy) http.Handler {
+// handler checks the token and forwards to the connection.
+func (m *Manager) handler(p *proxy) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if subtle.ConstantTimeCompare([]byte(got), []byte(p.token)) != 1 {
+		toService := subtle.ConstantTimeCompare([]byte(got), []byte(p.service)) == 1
+		if !toService && subtle.ConstantTimeCompare([]byte(got), []byte(p.token)) != 1 {
 			writeProxyStatus(w, http.StatusUnauthorized, "Unauthorized", "Theseus local proxy: wrong or missing token")
 			return
 		}
 		r.Header.Del("Authorization")
-		cfg, err := s.core.load()
+		if toService && (!serviceProxy.MatchString(r.URL.Path) || slices.Contains(strings.Split(r.URL.Path, "/"), "..")) {
+			writeProxyStatus(w, http.StatusForbidden, "Forbidden", "Theseus local proxy: this token only reaches services")
+			return
+		}
+		c, err := m.Connection(p.connID)
+		if errors.Is(err, ErrNoConnection) {
+			writeProxyStatus(w, http.StatusNotFound, "TheseusUnknownContext", "the connection was deleted")
+			return
+		}
 		if err != nil {
 			writeProxyStatus(w, http.StatusBadGateway, "TheseusError", err.Error())
 			return
 		}
-		c, ok := cfg.Connection(p.connID)
-		if !ok {
-			writeProxyStatus(w, http.StatusNotFound, "TheseusUnknownContext", "the connection was deleted")
-			return
-		}
 		if c.ReadOnly() {
 			if reason := readOnlyViolation(r, r.URL.Path); reason != "" {
-				writeProxyStatus(w, http.StatusForbidden, "TheseusReadOnly", readOnlyError(c).Error()+" ("+reason+")")
+				writeProxyStatus(w, http.StatusForbidden, "TheseusReadOnly", ReadOnlyError(c).Error()+" ("+reason+")")
 				return
 			}
 		}
-		cl, err := s.clients(r.Context(), p.connID)
+		cl, err := m.Clients(r.Context(), p.connID)
 		if err != nil {
 			writeProxyStatus(w, http.StatusBadGateway, "TheseusError", err.Error())
 			return
@@ -228,6 +259,9 @@ func (s *BrowseService) proxyHandler(p *localProxy) http.Handler {
 			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 				writeProxyStatus(w, http.StatusBadGateway, "TheseusUpstreamError", err.Error())
 			},
+		}
+		if toService {
+			rp.ModifyResponse = func(resp *http.Response) error { resp.Header.Del("Location"); return nil }
 		}
 		rp.ServeHTTP(w, r)
 	})
@@ -260,14 +294,24 @@ func writeProxyStatus(w http.ResponseWriter, code int, reason, msg string) {
 	fmt.Fprintf(w, `{"kind":"Status","apiVersion":"v1","metadata":{},"status":"Failure","message":%q,"reason":%q,"code":%d}`, msg, reason, code)
 }
 
-// stopProxies stops the local proxies and removes their kubeconfigs.
-func (s *BrowseService) stopProxies() {
-	s.mu.Lock()
-	ps := s.proxies
-	s.proxies = nil
-	dir := s.tmpDir
-	s.tmpDir = ""
-	s.mu.Unlock()
+// Stop stops the proxy of a connection, if it has one.
+func (m *Manager) Stop(connID string) {
+	m.mu.Lock()
+	p := m.proxies[connID]
+	delete(m.proxies, connID)
+	m.mu.Unlock()
+	if p != nil {
+		_ = p.srv.Close()
+		_ = os.Remove(p.kubeconfig)
+	}
+}
+
+// Close stops the proxies and removes their kubeconfigs.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	ps, dir := m.proxies, m.dir
+	m.proxies, m.dir = nil, ""
+	m.mu.Unlock()
 	for _, p := range ps {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		_ = p.srv.Shutdown(ctx)
@@ -278,19 +322,5 @@ func (s *BrowseService) stopProxies() {
 	}
 }
 
-var errNoTool = errors.New("not found")
-
-// findTool finds a command line tool: on PATH, else where package managers
-// put it (a GUI app started from the Finder gets a minimal PATH).
-func findTool(home, name string) (string, error) {
-	if p, err := exec.LookPath(name); err == nil {
-		return p, nil
-	}
-	for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(home, ".local", "bin"), filepath.Join(home, "bin"), "/snap/bin", "/usr/bin"} {
-		p := filepath.Join(dir, name)
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return p, nil
-		}
-	}
-	return "", fmt.Errorf("%s: %w on PATH or in the usual folders; install it first", name, errNoTool)
-}
+// ErrNoConnection is what Manager.Connection returns for one that was deleted.
+var ErrNoConnection = errors.New("connection not found")

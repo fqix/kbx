@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -101,7 +100,7 @@ func (t *chatTools) handle(ctx context.Context, req *mcp.CallToolRequest, run fu
 	start := time.Now()
 	var res mcp.Result
 	var err error
-	if slices.Contains(policy.WriteTools, req.Params.Name) {
+	if policy.IsWrite(req.Params.Name) {
 		var asked time.Duration
 		res, asked, err = t.write(ctx, id, req, run)
 		start = start.Add(asked) // how long the user took is not the tool's doing

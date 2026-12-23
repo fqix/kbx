@@ -1,4 +1,4 @@
-// theseus-mcp is the MCP server for Theseus: it serves read-only Kubernetes tools over
+// theseus-mcp is the MCP server for Theseus: it serves Kubernetes tools, read-only by default, over
 // stdio, using the connections and permissions configured in Theseus.
 //
 // Environment:
@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -54,6 +55,7 @@ func run(logger *log.Logger) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go srv.FollowTools(ctx, ms, 3*time.Second)
 	logger.Printf("serving on stdio (version %s, data dir %s)", version, dir)
 	if err := ms.Run(ctx, &mcp.StdioTransport{}); err != nil && !errors.Is(err, context.Canceled) {
 		return err

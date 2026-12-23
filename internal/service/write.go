@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/fqix/theseus/internal/kube"
-	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/localproxy"
 	"github.com/fqix/theseus/internal/sanitize"
 )
 
@@ -28,17 +28,9 @@ func (s *BrowseService) writeOptions(connID string, dryRun, showSecrets bool) (k
 		return kube.WriteOptions{}, fmt.Errorf("connection %s not found", connID)
 	}
 	if c.ReadOnly() {
-		return kube.WriteOptions{}, readOnlyError(c)
+		return kube.WriteOptions{}, localproxy.ReadOnlyError(c)
 	}
 	return kube.WriteOptions{DryRun: dryRun, FieldManager: fieldManager, ShowSecrets: showSecrets}, nil
-}
-
-// readOnlyError says why a connection is read-only, and what to do about it.
-func readOnlyError(c *model.Connection) error {
-	if c.Mode == model.ModeSSHKubectl {
-		return fmt.Errorf("%s runs kubectl get on an SSH host, which is read-only; use another connection mode to change it from Theseus", c.Name)
-	}
-	return fmt.Errorf("%s is marked production, which is read-only; clear the mark in its settings to change it from Theseus", c.Name)
 }
 
 // Apply creates or updates the objects in a manifest (server-side apply).
