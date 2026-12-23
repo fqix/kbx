@@ -35,8 +35,17 @@ header.top .wrap { display: flex; align-items: center; height: 56px; gap: 20px; 
 nav { display: flex; gap: 18px; margin-left: auto; font-size: 14px; align-items: center; }
 nav a { text-decoration: none; color: var(--muted); white-space: nowrap; }
 nav a:hover { color: var(--fg); }
+nav details { position: relative; }
+nav summary { list-style: none; cursor: pointer; color: var(--muted); white-space: nowrap; }
+nav summary::-webkit-details-marker { display: none; }
+nav summary::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 2px 3px 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+nav summary:hover, nav details[open] summary { color: var(--fg); }
+nav details ul { position: absolute; right: 0; top: calc(100% + 10px); margin: 0; padding: 6px; list-style: none; min-width: 200px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 16px 40px -16px rgba(0,0,0,0.35); }
+nav details a { display: block; padding: 6px 10px; border-radius: 6px; }
+nav details a:hover { background: var(--subtle); }
 .lang { border: 1px solid var(--border); background: none; color: var(--fg); border-radius: 6px; font: 13px var(--font); padding: 3px 10px; cursor: pointer; }
-@media (max-width: 820px) { nav a.opt { display: none; } }
+@media (max-width: 900px) { nav a.opt { display: none; } }
+@media (max-width: 480px) { nav a.gh { display: none; } }
 
 .btn { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 8px; font-size: 14px; font-weight: 500; text-decoration: none; border: 1px solid var(--border); }
 .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
@@ -114,6 +123,18 @@ table.agents td:first-child { font-family: inherit; font-size: inherit; font-wei
 .gallery { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-bottom: 36px; }
 @media (max-width: 760px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
 
+/* architecture */
+.arch { display: grid; gap: 10px; margin-bottom: 16px; font-size: 14px; }
+.arch .zone { border: 1px dashed var(--border); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+.arch .zone > span { font: 500 12px var(--mono); color: var(--muted); }
+.arch .row { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.arch .box { border: 1px solid var(--border); border-radius: 8px; background: var(--card); padding: 12px 14px; }
+.arch .box.shared { background: var(--subtle); }
+.arch .box b { display: block; }
+.arch .box small { color: var(--muted); font-size: 13px; }
+.arch .down { text-align: center; color: var(--muted); font: 12.5px var(--mono); }
+.arch .api { justify-self: center; min-width: min(280px, 100%); text-align: center; }
+
 /* comparison */
 table.cmp { width: 100%; border-collapse: collapse; font-size: 14.5px; min-width: 640px; }
 table.cmp th, table.cmp td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -146,9 +167,22 @@ footer a { color: var(--muted); }
       <a class="opt" href="#remote" data-i18n="nav.remote">Remote clusters</a>
       <a class="opt" href="#mcp" data-i18n="nav.mcp">AI agents</a>
       <a class="opt" href="#features" data-i18n="nav.features">Features</a>
+      <a class="opt" href="#architecture" data-i18n="nav.arch">Architecture</a>
       <a class="opt" href="#compare" data-i18n="nav.compare">Compare</a>
       <a href="#install" data-i18n="nav.install">Install</a>
-      <a href="https://github.com/fqix/theseus">GitHub</a>
+      <details id="docs">
+        <summary data-i18n="nav.docs">Docs</summary>
+        <ul>
+          <li data-i18n="docs.start"><a href="https://github.com/fqix/theseus/blob/main/README.md#quick-start">Quick start</a></li>
+          <li data-i18n="docs.agent"><a href="https://github.com/fqix/theseus/blob/main/README.md#connect-an-ai-agent">Connect an AI agent</a></li>
+          <li data-i18n="docs.connect"><a href="https://github.com/fqix/theseus/blob/main/README.md#how-it-connects">How it connects</a></li>
+          <li data-i18n="docs.security"><a href="https://github.com/fqix/theseus/blob/main/README.md#security-model">Security model</a></li>
+          <li data-i18n="docs.plugins"><a href="https://github.com/fqix/theseus/blob/main/docs/plugins.md">Plugin guide (Chinese)</a></li>
+          <li data-i18n="docs.design"><a href="https://github.com/fqix/theseus/blob/main/docs/design.md">Design notes (Chinese)</a></li>
+          <li data-i18n="docs.releases"><a href="https://github.com/fqix/theseus/releases">Releases</a></li>
+        </ul>
+      </details>
+      <a class="gh" href="https://github.com/fqix/theseus">GitHub</a>
       <button class="lang" id="lang" type="button" aria-label="Language">中文</button>
     </nav>
   </div>
@@ -231,7 +265,7 @@ footer a { color: var(--muted); }
           <h3 data-i18n="mcp.ctl.t">You decide what it can do</h3>
           <ul>
             <li data-i18n="mcp.ctl.1">No connection is shared until you turn it on.</li>
-            <li data-i18n="mcp.ctl.2">Read-only by default; write tools are turned on one by one.</li>
+            <li data-i18n="mcp.ctl.2">Read-only by default; write tools are turned on one by one, and each change asks you first.</li>
             <li data-i18n="mcp.ctl.3">Secret values are masked by default.</li>
             <li data-i18n="mcp.ctl.4">Production connections are always read-only.</li>
           </ul>
@@ -245,15 +279,21 @@ footer a { color: var(--muted); }
         <div class="scroll-x">
           <table class="tools">
             <tr><th data-i18n="mcp.th.tool">Tool</th><th data-i18n="mcp.th.what">What it does</th></tr>
+            <tr><td>theseus_health</td><td data-i18n="mcp.t.health">What is wrong in a cluster or namespace, when you don't know where to look</td></tr>
             <tr><td>theseus_get / theseus_describe</td><td data-i18n="mcp.t.get">List objects, or read one with its events</td></tr>
             <tr><td>theseus_events / theseus_logs</td><td data-i18n="mcp.t.logs">Recent events and container logs</td></tr>
             <tr><td>theseus_top / theseus_metrics</td><td data-i18n="mcp.t.metrics">Current usage, and history from Prometheus</td></tr>
             <tr><td>theseus_diagnose</td><td data-i18n="mcp.t.diagnose">Why a pod or workload is unhealthy, a Service or Ingress reaches no pod, or a claim is not bound, with the evidence</td></tr>
+            <tr><td>theseus_query / theseus_metric_names / theseus_alerts</td><td data-i18n="mcp.t.query">Any PromQL query, and the alerts of Prometheus' own rules</td></tr>
+            <tr><td>theseus_node_stats / theseus_node_logs</td><td data-i18n="mcp.t.node">Disk, inodes and pressure of a node, and the logs of its services</td></tr>
             <tr><td>theseus_gpus</td><td data-i18n="mcp.t.gpus">GPUs by node, the pods that hold or wait for them, and their utilization</td></tr>
             <tr><td>theseus_helm_releases / theseus_rollout_history</td><td data-i18n="mcp.t.helm">Helm releases and workload revisions, with their history</td></tr>
             <tr><td>theseus_api_resources / theseus_explain</td><td data-i18n="mcp.t.explain">Find resource types and field docs</td></tr>
             <tr><td>theseus_apply / theseus_scale<span class="pill" data-i18n="mcp.write">write</span></td><td data-i18n="mcp.t.apply">Apply manifests with a diff, change replicas</td></tr>
             <tr><td>theseus_rollout_restart / theseus_rollout_undo / theseus_delete<span class="pill" data-i18n="mcp.write2">write</span></td><td data-i18n="mcp.t.restart">Restart or roll back a workload, delete one object</td></tr>
+            <tr><td>theseus_exec / theseus_run<span class="pill" data-i18n="mcp.write3">write</span></td><td data-i18n="mcp.t.exec">Run a command in a container, or a new pod</td></tr>
+            <tr><td>theseus_helm_install / theseus_helm_uninstall<span class="pill" data-i18n="mcp.write4">write</span></td><td data-i18n="mcp.t.helmw">Install a Helm chart, or uninstall a release</td></tr>
+            <tr><td>Tekton / KubeVirt / Kiali / Loki / Tempo<span class="pill" data-i18n="mcp.opt">optional</span></td><td data-i18n="mcp.t.platform">Pipelines, virtual machines, Istio traffic and config, logs and traces; turn on the platforms you use</td></tr>
           </table>
         </div>
       </div>
@@ -380,6 +420,54 @@ footer a { color: var(--muted); }
   </div>
 </section>
 
+<section id="architecture">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="kicker" data-i18n="arch.kicker">Architecture</div>
+      <h2 data-i18n="arch.title">Two programs that share their code, not each other's access.</h2>
+      <p data-i18n="arch.lead">The desktop app and <code>theseus-mcp</code> are separate processes that never talk to each other. Both reach clusters in the same three ways, with no Theseus server or account involved.</p>
+    </div>
+    <div class="arch">
+      <div class="zone">
+        <span data-i18n="arch.local">Your computer</span>
+        <div class="row">
+          <div class="box"><b data-i18n="arch.app">Desktop app</b><small data-i18n="arch.app.d">React UI and Go services: lists, terminals, Helm, AI chat, plugins</small></div>
+          <div class="box"><b>theseus-mcp</b><small data-i18n="arch.mcp.d">Started by your AI agent over stdio; reads its permissions again on every call</small></div>
+        </div>
+        <div class="row">
+          <div class="box shared"><b data-i18n="arch.shared">Shared Go packages</b><small data-i18n="arch.shared.d">Cluster access, resource logic, Helm and Prometheus</small></div>
+          <div class="box shared"><b data-i18n="arch.data">Data directory</b><small data-i18n="arch.data.d">Connections and permissions, with credentials encrypted by a key in the system keyring; only the app writes it</small></div>
+        </div>
+      </div>
+      <div class="down">↓ direct · ssh-tunnel · ssh-kubectl ↓</div>
+      <div class="box api"><b>Kubernetes API server</b></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3 data-i18n="arch.c1.t">One client, three transports</h3>
+        <ul>
+          <li data-i18n="arch.c1.1"><code>direct</code> and <code>ssh-tunnel</code> speak TLS all the way to the API server.</li>
+          <li data-i18n="arch.c1.2"><code>ssh-kubectl</code> turns each read into a <code>kubectl get</code> on the host.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="arch.c2.t">A local proxy for your tools</h3>
+        <ul>
+          <li data-i18n="arch.c2.1"><code>kubectl</code> and <code>helm</code> in Theseus terminals talk to a proxy on <code>127.0.0.1</code>.</li>
+          <li data-i18n="arch.c2.2">They get a random token, never the real credentials.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="arch.c3.t">Plugins run on their own</h3>
+        <ul>
+          <li data-i18n="arch.c3.1">Each plugin is a local process, written in any language.</li>
+          <li data-i18n="arch.c3.2">Through Theseus it reaches only what you approved.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="compare">
   <div class="wrap">
     <div class="sec-head">
@@ -459,6 +547,18 @@ footer a { color: var(--muted); }
   </div>
 </footer>
 
+<script>
+// The docs menu closes on a choice, a click elsewhere and Escape.
+(function () {
+  var docs = document.getElementById("docs");
+  document.addEventListener("click", function (e) {
+    if (!docs.contains(e.target) || e.target.closest("a")) docs.open = false;
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && docs.open) { docs.open = false; docs.querySelector("summary").focus(); }
+  });
+})();
+</script>
 <script src="i18n.js"></script>
 </body>
 </html>
