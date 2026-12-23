@@ -304,7 +304,7 @@ type SavedForward struct {
 | `theseus_get` | 列表或单个对象 | `resource` `namespace` `name` `label_selector` `field_selector` `output=table\|yaml`；默认 100 条，上限 1000 |
 | `theseus_describe` | 对象（净化后 YAML）+ 相关事件 | — |
 | `theseus_events` | 事件 | `namespace` `involved_object` `type` `since`；默认 100 条 |
-| `theseus_logs` | 容器日志 | `pod` `container` `previous` `since`；`tail` 默认 200，上限 2000；不支持 follow |
+| `theseus_logs` | 容器日志；给 `grep` 时搜索整个日志（或 `since` 以来的部分），返回最后匹配的行，并写明读了多少行、匹配多少行 | `pod` `container` `previous` `since` `grep`（RE2 正则，边读边过滤）；`tail` 默认 200，上限 2000，有 `grep` 时只数匹配的行；前面还有日志、放不下 64 KiB 或搜索超时都会注明；kubelet 只给当前的日志文件，轮转出去的搜不到；不支持 follow |
 | `theseus_top` | 节点 / Pod 资源用量 | 需要 metrics-server，没有时明确报错 |
 | `theseus_explain` | 字段说明（OpenAPI v3） | `resource` `field_path` |
 | `theseus_helm_releases`（M10） | Helm release 列表；指定 `name` 时给历史版本和安装的对象 | 读的是 Helm 存在 Secret 里的记录，所以连接必须允许读 secrets（含 namespace 限制）；values 和 notes 可能含机密，只在连接开了「显示 Secret 值」时给出 |

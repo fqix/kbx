@@ -1,10 +1,13 @@
 package mcpserver
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -63,6 +66,7 @@ func registerTools(srv *mcp.Server, s *Server, enabled map[string]bool) {
 	if enabled["theseus_logs"] {
 		mcp.AddTool(srv, tool("theseus_logs", "Container logs",
 			"Get the last lines of a container's log (tail default 200, max 2000; no follow). Set previous for the last terminated container. "+
+				"To find something in a long log, set grep: it searches the whole current log file, or what since selects, and returns the last matching lines. "+
 				"Name the container for multi-container pods."),
 			s.logs)
 	}
@@ -493,13 +497,19 @@ type logsInput struct {
 	Container   string `json:"container,omitempty" jsonschema:"container name; required for multi-container pods"`
 	Previous    bool   `json:"previous,omitempty" jsonschema:"logs of the previous, terminated container instance"`
 	Since       string `json:"since,omitempty" jsonschema:"only lines newer than this, e.g. 10m"`
-	Tail        int    `json:"tail,omitempty" jsonschema:"number of last lines, default 200, max 2000"`
+	Grep        string `json:"grep,omitempty" jsonschema:"only lines that match this regular expression (RE2), e.g. (?i)error|timeout"`
+	Tail        int    `json:"tail,omitempty" jsonschema:"number of last lines, or of last matching lines with grep; default 200, max 2000"`
 	TimeoutSecs int    `json:"timeout_secs,omitempty" jsonschema:"request timeout in seconds, default 15, max 60"`
 }
 
 const (
 	defaultTail = 200
 	maxTail     = 2000
+
+	// Container runtimes store a long line in pieces, of 16 KiB or, by CRI-O, 8 KiB,
+	// and the kubelet counts those for tailLines. This is how many more of them than
+	// lines there can be in a response.
+	linePieces = sanitize.MaxResponseBytes / (8 << 10)
 )
 
 func (s *Server) logs(ctx context.Context, _ *mcp.CallToolRequest, in logsInput) (*mcp.CallToolResult, any, error) {
@@ -516,11 +526,21 @@ func (s *Server) logs(ctx context.Context, _ *mcp.CallToolRequest, in logsInput)
 			return fail(err)
 		}
 	}
-	tail := int64(defaultTail)
+	tail := defaultTail
 	if in.Tail > 0 {
-		tail = int64(min(in.Tail, maxTail))
+		tail = min(in.Tail, maxTail)
 	}
-	opts := &corev1.PodLogOptions{Container: in.Container, Previous: in.Previous, TailLines: &tail}
+	opts := &corev1.PodLogOptions{Container: in.Container, Previous: in.Previous}
+	var grep *regexp.Regexp
+	if in.Grep != "" {
+		var err error
+		if grep, err = regexp.Compile(in.Grep); err != nil {
+			return fail(fmt.Errorf("invalid grep: %w", err))
+		}
+	} else {
+		more := int64(tail) + 1 + linePieces // one more line tells whether there are earlier ones
+		opts.TailLines = &more
+	}
 	if in.Since != "" {
 		d, err := time.ParseDuration(in.Since)
 		if err != nil {
@@ -530,28 +550,95 @@ func (s *Server) logs(ctx context.Context, _ *mcp.CallToolRequest, in logsInput)
 		opts.SinceSeconds = &secs
 	}
 	// No server-side LimitBytes: it counts from the start of the tail window and
-	// would cut off the newest lines. Keep the newest bytes while streaming instead.
+	// would cut off the newest lines. Keep the newest lines while streaming instead.
 	stream, err := c.cl.Kube.CoreV1().Pods(ns).GetLogs(in.Pod, opts).Stream(c.ctx)
 	if err != nil {
 		return fail(err)
 	}
 	defer stream.Close()
-	buf := &tailKeeper{max: sanitize.MaxResponseBytes}
-	if _, err := io.Copy(buf, stream); err != nil {
+	l, err := readLog(stream, grep, tail)
+	if err != nil && (grep == nil || l.total == 0 || !errors.Is(err, context.DeadlineExceeded)) {
 		return fail(err)
 	}
-	if buf.total == 0 {
-		return text("(no log lines)")
-	}
-	out := string(buf.data)
-	if buf.total > len(buf.data) {
-		if i := strings.IndexByte(out, '\n'); i >= 0 {
-			out = out[i+1:] // drop the partial first line
+	return text(l.render(grep != nil, tail, err != nil))
+}
+
+// logLines are the last lines of a log, or the last that match a pattern.
+type logLines struct {
+	lines   []string
+	size    int // of lines, with their line breaks
+	total   int // lines read
+	matched int
+	long    int // lines longer than sanitize.MaxResponseBytes, which are cut there
+}
+
+// readLog reads a log to its end and keeps the last tail lines that match grep,
+// as far as they fit into a response. What it read before an error is returned too.
+func readLog(r io.Reader, grep *regexp.Regexp, tail int) (*logLines, error) {
+	l := &logLines{}
+	br := bufio.NewReaderSize(r, sanitize.MaxResponseBytes)
+	for {
+		line, err := br.ReadSlice('\n')
+		if len(line) > 0 {
+			l.total++
+			if err == bufio.ErrBufferFull {
+				l.long++
+			}
+			if grep == nil || grep.Match(bytes.TrimSuffix(line, []byte("\n"))) {
+				l.add(string(bytes.TrimSuffix(line, []byte("\n"))), tail)
+			}
 		}
-		out = fmt.Sprintf("... (earlier output truncated: showing the last %d KiB of %d KiB — the result is incomplete; lower tail or use since)\n",
-			len(out)/1024, buf.total/1024) + out
+		for err == bufio.ErrBufferFull { // the rest of a long line
+			_, err = br.ReadSlice('\n')
+		}
+		if err == io.EOF {
+			return l, nil
+		}
+		if err != nil {
+			return l, err
+		}
 	}
-	return text(out)
+}
+
+func (l *logLines) add(line string, tail int) {
+	l.matched++
+	l.lines, l.size = append(l.lines, line), l.size+len(line)+1
+	for len(l.lines) > tail || l.size > sanitize.MaxResponseBytes && len(l.lines) > 1 {
+		l.size -= len(l.lines[0]) + 1
+		l.lines = l.lines[1:]
+	}
+}
+
+// render puts what is missing from the lines before them.
+func (l *logLines) render(grep bool, tail int, timedOut bool) string {
+	if l.total == 0 {
+		return "(no log lines)"
+	}
+	var notes []string
+	switch {
+	case grep && l.matched == 0:
+		notes = append(notes, fmt.Sprintf("none of %d lines matches", l.total))
+	case grep:
+		notes = append(notes, fmt.Sprintf("%d of %d lines match", l.matched, l.total))
+	}
+	if n := len(l.lines); n < min(l.matched, tail) {
+		notes = append(notes, fmt.Sprintf("only the last %d are shown, more do not fit into %d KiB — the result is incomplete; lower tail or use a narrower grep", n, sanitize.MaxResponseBytes/1024))
+	} else if n < l.matched && grep {
+		notes = append(notes, fmt.Sprintf("only the last %d are shown; raise tail (max %d) or use a narrower grep", n, maxTail))
+	} else if n < l.matched {
+		notes = append(notes, fmt.Sprintf("only the last %d lines are shown, there are earlier ones; raise tail (max %d) or search all of them with grep", n, maxTail))
+	}
+	if l.long > 0 {
+		notes = append(notes, fmt.Sprintf("lines longer than %d KiB: %d, read only up to there", sanitize.MaxResponseBytes/1024, l.long))
+	}
+	if timedOut {
+		notes = append(notes, "the time ran out before the newest lines were searched — the result is incomplete; raise timeout_secs (max 60) or use since")
+	}
+	out := strings.Join(l.lines, "\n")
+	if len(notes) == 0 {
+		return out
+	}
+	return strings.TrimSuffix("... ("+strings.Join(notes, "; ")+")\n"+out, "\n")
 }
 
 // tailKeeper keeps only the last max bytes written to it. A command that is
