@@ -34,13 +34,25 @@ var ErrSecretNotFound = errors.New("secret not found")
 
 // Config is the content of config.json.
 type Config struct {
-	SchemaVersion int                  `json:"schema_version"`
-	Connections   []model.Connection   `json:"connections"`
-	Environments  []string             `json:"environments,omitempty"` // created by the user, so kept while no connection is in them
-	MCP           model.MCPPolicy      `json:"mcp"`
-	App           model.AppSettings    `json:"app"`
-	Chat          model.ChatSettings   `json:"chat"`
-	PortForwards  []model.SavedForward `json:"port_forwards,omitempty"`
+	SchemaVersion int                                  `json:"schema_version"`
+	Connections   []model.Connection                   `json:"connections"`
+	Environments  []string                             `json:"environments,omitempty"`         // in the sidebar's order; kept while no connection is in them
+	EnvSettings   map[string]model.EnvironmentSettings `json:"environment_settings,omitempty"` // by name; apart from Environments, whose format older versions read
+	MCP           model.MCPPolicy                      `json:"mcp"`
+	App           model.AppSettings                    `json:"app"`
+	Chat          model.ChatSettings                   `json:"chat"`
+	PortForwards  []model.SavedForward                 `json:"port_forwards,omitempty"`
+}
+
+// markProduction marks the connections of production environments as production.
+// The mark is on each connection because everything that refuses changes looks
+// there, versions of theseus-mcp that do not know environment settings included.
+func (c *Config) markProduction() {
+	for i := range c.Connections {
+		if c.EnvSettings[c.Connections[i].Env].Production {
+			c.Connections[i].Production = true
+		}
+	}
 }
 
 // ForgetConnection removes a deleted connection from the MCP and AI chat
@@ -108,12 +120,14 @@ func (s *Store) LoadConfig() (*Config, error) {
 	if cfg.SchemaVersion > SchemaVersion {
 		return nil, fmt.Errorf("config version %d is newer than the supported %d; upgrade Theseus", cfg.SchemaVersion, SchemaVersion)
 	}
+	cfg.markProduction()
 	return &cfg, nil
 }
 
 // SaveConfig writes the config atomically.
 func (s *Store) SaveConfig(cfg *Config) error {
 	cfg.SchemaVersion = SchemaVersion
+	cfg.markProduction()
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)

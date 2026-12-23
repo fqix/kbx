@@ -3,10 +3,11 @@
 // in the footer.
 import { useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon, LoaderCircleIcon, PlugZapIcon } from "lucide-react";
-import { ConnectionService, errorMessage, type Connection, type ConnectionView, type PastedContext, type TestResult } from "@/api";
-import { Field, Notice, SuggestInput } from "@/components/common";
+import { ConnectionService, errorMessage, type Connection, type ConnectionView, type Environment, type PastedContext, type TestResult } from "@/api";
+import { Field, Notice } from "@/components/common";
 import { YamlEditor } from "@/components/common/YamlEditor";
 import { CommandFields, DraftTest, HostFields, RoutePicker, useModeOptions } from "@/components/dialogs/ConnectionTarget";
+import { EnvironmentField } from "@/components/dialogs/EnvironmentField";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -19,6 +20,7 @@ import { useProgressOp } from "@/hooks";
 import { useT } from "@/i18n";
 import type { Mode } from "@/types";
 import { connLabel } from "@/utils/connection";
+import { isProductionEnv } from "@/utils/environment";
 
 interface Secrets {
   token: string;
@@ -53,7 +55,7 @@ function pick(contexts: PastedContext[], chosen: string): PastedContext | undefi
 }
 
 /** Without initial it creates a connection, in the environment env. */
-export function ConnectionDialog(props: { initial?: ConnectionView; env?: string; envs: string[]; onClose: () => void; onSaved: (id: string) => Promise<void> }) {
+export function ConnectionDialog(props: { initial?: ConnectionView; env?: string; envs: Environment[]; onClose: () => void; onSaved: (id: string) => Promise<void> }) {
   const t = useT();
   const creating = !props.initial;
   const [view] = useState(() => props.initial ?? blank(props.env));
@@ -81,6 +83,7 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
   const set = (patch: Partial<Connection>) => setConn((c) => normalize({ ...c, ...patch }));
   const mode = conn.mode as Mode;
   const remote = mode === "ssh-kubectl";
+  const productionEnv = isProductionEnv(props.envs, conn.env ?? ""); // its connections are all production
   const onHost = hostText !== null && kubeconfig === hostText;
   const hostConfig = remote && (onHost || !kubeconfig?.trim()); // without one of its own, kubectl uses the one on the SSH host
   const edit = (text: string) => {
@@ -277,10 +280,11 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
           <HostFields conn={conn} set={setHost} hostConfig={hostConfig} />
           <CommandFields conn={conn} set={set} />
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <Field label={t("connection.dialog.name")}>
               <Input value={conn.name} onChange={(e) => set({ name: e.target.value })} />
             </Field>
+            <EnvironmentField value={conn.env ?? ""} envs={props.envs} onChange={(env) => set({ env })} />
             <Field label={t("connection.dialog.defaultNamespace")}>
               <Input value={conn.default_namespace ?? ""} placeholder="default" onChange={(e) => set({ default_namespace: e.target.value })} />
             </Field>
@@ -291,17 +295,13 @@ export function ConnectionDialog(props: { initial?: ConnectionView; env?: string
           </Button>
           {more && (
             <>
-              <div className="grid grid-cols-2 gap-4">
-                <Field label={t("connection.dialog.alias")} hint={t("connection.dialog.aliasHint")}>
-                  <Input value={conn.alias ?? ""} onChange={(e) => set({ alias: e.target.value })} />
-                </Field>
-                <Field label={t("connection.dialog.environment")} hint={t("connection.dialog.environmentHint")}>
-                  <SuggestInput id="envs" value={conn.env ?? ""} options={[...new Set([...props.envs, "dev", "test", "staging", "prod"])]} onChange={(v) => set({ env: v })} />
-                </Field>
-              </div>
+              <Field label={t("connection.dialog.alias")} hint={t("connection.dialog.aliasHint")}>
+                <Input value={conn.alias ?? ""} onChange={(e) => set({ alias: e.target.value })} />
+              </Field>
               <Label className="font-normal">
-                <Switch checked={!!conn.production} onCheckedChange={(v) => set({ production: v })} />
+                <Switch checked={conn.production || productionEnv} disabled={productionEnv} onCheckedChange={(v) => set({ production: v })} />
                 {t("connection.dialog.production")}
+                {productionEnv && <span className="text-xs text-muted-foreground">{t("connection.dialog.productionEnv", { env: conn.env?.trim() ?? "" })}</span>}
               </Label>
               <Field label={t("connection.dialog.note")} hint={t("connection.dialog.noteHint")}>
                 <Input value={conn.note ?? ""} onChange={(e) => set({ note: e.target.value })} />

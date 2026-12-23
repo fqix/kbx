@@ -52,6 +52,7 @@ export type {
     DebugRequest,
     Diagnosis,
     DrainRequest,
+    Environment,
     EventView,
     ExecRequest,
     ExtraColumns,

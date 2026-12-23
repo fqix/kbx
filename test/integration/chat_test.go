@@ -83,7 +83,7 @@ func TestChat(t *testing.T) {
 		}
 	}})
 	conns := service.NewConnectionService(core)
-	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil); err != nil {
+	if _, err := conns.Import(env(t, "THESEUS_IT_HOST_KUBECONFIG"), []string{env(t, "THESEUS_IT_HOST_CONTEXT")}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := conns.List()

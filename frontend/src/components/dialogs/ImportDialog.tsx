@@ -1,8 +1,9 @@
 // Imports kubeconfig contexts as direct connections.
 import { useState } from "react";
 import { FileIcon } from "lucide-react";
-import { ConnectionService, errorMessage, type CandidateView } from "@/api";
+import { ConnectionService, errorMessage, type CandidateView, type Environment } from "@/api";
 import { Notice } from "@/components/common";
+import { EnvironmentField } from "@/components/dialogs/EnvironmentField";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,12 +12,13 @@ import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n";
 import { AUTH_LABELS, type AuthType } from "@/types";
 
-export function ImportDialog(props: { onClose: () => void; onImported: (names: string[]) => void }) {
+export function ImportDialog(props: { envs: Environment[]; onClose: () => void; onImported: (names: string[]) => void }) {
   const t = useT();
   const [path, setPath] = useState("");
   const [cands, setCands] = useState<CandidateView[]>([]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [aliases, setAliases] = useState<Record<string, string>>({}); // by context
+  const [env, setEnv] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -47,7 +49,7 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
     setBusy(true);
     setError("");
     try {
-      props.onImported((await ConnectionService.Import(path, [...picked], aliases)) ?? []);
+      props.onImported((await ConnectionService.Import(path, [...picked], aliases, env)) ?? []);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -115,6 +117,7 @@ export function ImportDialog(props: { onClose: () => void; onImported: (names: s
             </table>
           </div>
         )}
+        {cands.length > 0 && <EnvironmentField value={env} envs={props.envs} hint={t("connection.import.environmentHint")} onChange={setEnv} />}
         {error && <Notice kind="error">{error}</Notice>}
         <DialogFooter>
           <Button variant="outline" onClick={props.onClose}>

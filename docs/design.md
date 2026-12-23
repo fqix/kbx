@@ -112,7 +112,7 @@ $THESEUS_DATA_DIR/
 ```go
 type Connection struct {
     ID, Name, Note string
-    Env            string // dev / test / staging / prod，仅用于分组展示
+    Env            string // 所在环境（侧栏分组），如 dev / test / staging / prod
     Production     bool   // 生产标记：每条路径都只读
     Mode           string // direct | ssh-tunnel | ssh-kubectl
     DefaultNamespace string
@@ -122,6 +122,13 @@ type Connection struct {
     Kubectl *KubectlTarget // Mode=ssh-kubectl 且没有 Cluster 时：用主机上的 kubeconfig
 
     ConnectCommand, DisconnectCommand string // 在本机执行的 shell 命令，§7.1
+}
+
+// 环境的设置，存在 config.json 顶层的 environment_settings（按名称）；
+// 顺序在 environments（名称列表，旧版本也读得懂）
+type EnvironmentSettings struct {
+    Color      string
+    Production bool // 其中的连接全部是生产连接
 }
 
 // SSH 主机上的 kubectl 访问哪个集群
@@ -523,7 +530,8 @@ namespace / 资源类型命中限制 ──▶ DENIED
   - 保存：逐个 Pod 写入完整日志，不受上限限制；读不到的写一行说明，全部读不到才算失败。
 - 按权限隐藏：ResourceTypes 发一次 SelfSubjectRulesReview（连接的默认 namespace，没有就用 default；ClusterRoleBinding 的规则在任何 namespace 都生效），本地匹配每个类型的 list 权限；没权限的类型在侧栏折叠，可展开。Helm 的 Releases 读的是存 release 记录的 Secret，所以不能 list Secret 时这一项也随之隐藏，Charts 不受影响。审查失败或结果不完整（某些授权器列不出规则）时视为有权限。逐个类型发 SelfSubjectAccessReview 会被 client-go 默认 5 QPS 限流，85 个类型要十几秒，所以不用。
 - 侧栏菜单对齐 Lens（`frontend/src/utils/sidebarMenu.ts`）：连接展开后依次为 Cluster（概览页）、Nodes、Workloads（Overview / Pods / Deployments / Daemon Sets / Stateful Sets / Replica Sets / Replication Controllers / Jobs / Cron Jobs）、Config（末尾是 Mutating Webhook Configurations / Validating Webhook Configurations 和二级分组 Admission Policies：Validating Admission Policies / Validating Admission Policy Bindings / Mutating Admission Policies / Mutating Admission Policy Bindings，同 Lens；都是内置的 `admissionregistration.k8s.io`，Kyverno、Gatekeeper 等策略引擎的 CRD 不收进来，仍在 Custom Resources）、Network（Services / Endpoints / Ingresses / Ingress Classes / Network Policies，之后是二级分组 Gateway API：Gateway Classes / Gateways / Listener Sets / HTTP Routes / GRPC Routes / TLS Routes / TCP Routes / UDP Routes / Reference Grants / Backend TLS Policies，默认折叠，按 `name.group` 匹配，集群装了哪个 CRD 就显示哪个，一个都没有时整个分组不显示，v1 / v1beta1 / v1alpha2 都按服务端的首选版本打开）、Storage、Dynamic Resources（Resource Claims / Resource Claim Templates / Device Classes / Resource Slices / Device Taint Rules，集群没有 `resource.k8s.io` 时整组不显示）、Namespaces、Events、Helm（Charts / Releases）、Access Control、Custom Resources（Definitions，其余 CRD 按 API group 分子目录）；顺序和显示名固定，连接没有的类型不显示。Lens 菜单里没有的内置类型（EndpointSlices、CSI、APIServices、VolumeAttachments、FlowSchemas 等）不在侧栏出现，只能从命令面板打开。内置 API group 用明确清单判断，`gateway.networking.k8s.io`、`snapshot.storage.k8s.io` 这类 `*.k8s.io` 的 CRD 归入 Custom Resources；其中已列在固定条目里的（Gateway API、Vertical Pod Autoscalers）不再在 Custom Resources 的子目录重复出现，`gateway.networking.x-k8s.io` 的 X* 资源和各实现自己的 CRD（如 `gateway.envoyproxy.io`）仍在 Custom Resources。
-- 环境：连接的 `env` 字段决定它在侧栏的分组；`config.json` 顶层的 `environments` 另存用户新建的环境，没有连接时也显示；没设环境的连接归在 `default` 下，这个名字保留，不能新建、重命名或删除。侧栏空白处右键新建环境；环境上右键可在其中新建连接、重命名（其中的连接一起改）、删除（仅限没有连接的环境）。
+- 环境：连接的 `env` 字段决定它在侧栏的分组；`config.json` 顶层的 `environments` 另存用户新建的环境，没有连接时也显示；没设环境的连接归在 `default` 下，这个名字保留，不能新建、编辑或删除，没有连接时不显示。`environments` 的顺序就是侧栏的顺序，不在其中的环境按连接的先后排在后面。侧栏空白处右键新建环境；环境上右键可在其中新建连接、编辑（名称、颜色、生产标记；改名时其中的连接一起改）、上移、下移、删除（仅限没有连接的环境），也可以拖动标题调整顺序。连接可以拖到别的环境，或用右键的「移到环境」；最后一个连接移走后，环境仍保留。新建和编辑连接时，环境就在名称旁边；导入 kubeconfig 时可为这次导入的所有 context 选一个环境（kubeconfig 同步新建的连接仍在 `default`）。两处都可选已有环境或直接填新名称，选到生产环境时提示会只读。拖动用 pointer 事件实现，不依赖各平台 WebView 对 HTML 拖放的支持。颜色显示为侧栏环境名前和非生产连接标签页上的圆点。
+- 生产环境：环境标为生产后，其中的连接全部是生产连接，新建和移入的也一样，不能单独关闭。`store` 在读和写 `config.json` 时把标记补到每个连接的 `production` 上，所以各处的只读检查不用改，不认识 `environment_settings` 的旧版 `theseus-mcp` 也照样只读。取消环境的标记会一并取消其中连接的标记，对话框先列出哪些连接会变成可写；把连接移出生产环境不会取消它的标记，要在连接设置里关。标为生产时，已经打开的终端和端口转发不会中断，和单独标记连接时一样。
 - 别名：连接可以另设 `alias`，导入 kubeconfig 时可逐个填写，之后在编辑对话框里改；侧栏、标签页、命令面板等界面位置优先显示别名，连接页和 MCP / AI 对话权限列表同时显示原名称，侧栏搜索两者都匹配。`name` 不变，`theseus-mcp`、AI 对话的工具和本地终端的 context 仍用它；kubeconfig 同步不改别名。
 - 连接 / 关闭连接（侧栏右键菜单和连接页，`BrowseService.Disconnect`）：连接即加载资源类型。关闭时取消该连接的 watch、日志和终端，停掉端口转发和本地代理，等 Node Shell 的 Pod 删除（最多 5 秒）后关闭全部 TCP 连接和它的隧道，AI 对话持有的连接一并关闭；前端关闭它的资源标签页和终端，保留连接页和 Create resource 编辑器。之后再使用会自动重新连接。独立进程 `theseus-mcp` 不受影响。
 - 系统托盘（`cmd/theseus/tray*.go`）：菜单只有 Open Theseus 和 Quit Theseus；macOS 点图标弹菜单，Windows / Linux 左键直接打开窗口、右键弹菜单。关闭窗口（含 Cmd+W）只是隐藏到托盘，端口转发、终端和 kubeconfig 同步继续运行；真正退出用托盘的 Quit 或 Cmd+Q。macOS 点 Dock 图标也能重新打开，全屏时先退出全屏再隐藏。隐藏期间 ssh 要密码、OTP 时自动把窗口显示出来。Linux 桌面没有托盘服务（D-Bus 上没有 `org.kde.StatusNotifierWatcher`，例如没装扩展的 GNOME）时，关窗仍直接退出，否则窗口找不回来。Windows / Linux 上按数据目录只运行一个实例，再次启动会显示已有窗口，版本不同（刚用包管理器升级过）时提示先退出旧版；开发版不限制。Windows 的安装和卸载程序发现 Theseus 还在运行时，会要求先从托盘退出。
@@ -560,7 +568,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 | 页面 | 内容 |
 |---|---|
-| 连接 | 按环境分组，生产红色标识；新建和编辑用同一个面板：上面是 kubeconfig 文本框（YAML / JSON 可切换，有多个 context 时可选；已存的 token、私钥显示为 `<stored>`，不改就保持原值；没改过的文本不重新解析），下面是访问方式、连接命令、名称和 namespace，其余收在「更多设置」里；`ssh-kubectl` 的 kubeconfig 可选，留空时填主机上的 context。集群、TLS、代理（`proxy-url`，支持 SOCKS5）和凭据都在 kubeconfig 里改/ 导入 kubeconfig / 测试连接（逐步进度） |
+| 连接 | 按环境分组，生产红色标识；新建和编辑用同一个面板：上面是 kubeconfig 文本框（YAML / JSON 可切换，有多个 context 时可选；已存的 token、私钥显示为 `<stored>`，不改就保持原值；没改过的文本不重新解析），下面是访问方式、连接命令、名称、环境和 namespace，其余收在「更多设置」里；`ssh-kubectl` 的 kubeconfig 可选，留空时填主机上的 context。集群、TLS、代理（`proxy-url`，支持 SOCKS5）和凭据都在 kubeconfig 里改/ 导入 kubeconfig / 测试连接（逐步进度） |
 | SSH 主机 | 从 `~/.ssh/config` 列出 Host 别名供选择 |
 | 资源浏览 | namespace + 资源类型树（discovery，含 CRD）；服务端 Table，label 过滤，watch 刷新 |
 | 详情 | 右侧抽屉：按 kind 的 Overview 与关联对象、YAML（已净化，查看 Secret 明文需二次确认）、事件、日志（follow / previous / 容器切换；工作负载为全部 Pod 的日志） |

@@ -92,5 +92,5 @@ func ReadOnlyError(c *model.Connection) error {
 	if c.Mode == model.ModeSSHKubectl {
 		return fmt.Errorf("%s runs kubectl get on an SSH host, which is read-only; use another connection mode to change it from Theseus", c.Name)
 	}
-	return fmt.Errorf("%s is marked production, which is read-only; clear the mark in its settings to change it from Theseus", c.Name)
+	return fmt.Errorf("%s is marked production, which is read-only; clear the mark in its settings, or in its environment, to change it from Theseus", c.Name)
 }

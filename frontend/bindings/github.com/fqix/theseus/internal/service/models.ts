@@ -682,6 +682,23 @@ export interface DrainRequest {
 }
 
 /**
+ * Environment is an environment as the user edits it.
+ */
+export interface Environment {
+    "name": string;
+
+    /**
+     * a name the GUI knows; empty for its default
+     */
+    "color"?: string;
+
+    /**
+     * every connection in it is a production connection
+     */
+    "production"?: boolean;
+}
+
+/**
  * EventView is one event of an object.
  */
 export interface EventView {

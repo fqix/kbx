@@ -4,11 +4,14 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { System } from "@wailsio/runtime";
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   BotIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
   FileDownIcon,
+  FolderInputIcon,
   FolderPlusIcon,
   LoaderCircleIcon,
   MoonIcon,
@@ -26,22 +29,32 @@ import {
   UnplugIcon,
   XIcon,
 } from "lucide-react";
-import type { ConnectionView, ResourceType } from "@/api";
+import type { ConnectionView, Environment, ResourceType } from "@/api";
 import { ModeIcon, StatusDot } from "@/components/common";
 import { Logo } from "@/components/common/Logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
+import { useDrag, type Dragging } from "@/hooks/drag";
 import { useT, type MessageKey } from "@/i18n";
 import type { ConnStatus, Tab } from "@/types";
 import { cn, groupBy } from "@/utils";
 import { connLabel } from "@/utils/connection";
+import { DEFAULT_ENV, envDot, envOf, findEnv, reorder } from "@/utils/environment";
 import { inMenu, MENU_TYPES, SIDEBAR_MENU, typeKey, type MenuLeaf } from "@/utils/sidebarMenu";
 
 const isMac = System.IsMac();
-const DEFAULT_ENV = "default"; // reserved group for connections without an environment (see environments.go)
 const WIDTH_KEY = "theseus.sidebar.width";
 const MIN_WIDTH = 216;
 const MAX_WIDTH = 380;
@@ -64,6 +77,19 @@ const MENU_LABELS: Record<string, MessageKey> = {
   Definitions: "shell.menu.definitions",
 };
 
+/** What can be dragged in the tree: a connection to another environment, or an environment to another place. */
+type DragItem = { conn: ConnectionView } | { env: string };
+
+/** The environment group under a dragged item, and whether the pointer is in its lower half. */
+function dropTarget(d: Dragging<DragItem>): { env: string; after: boolean } | null {
+  const group = document.elementFromPoint(d.x, d.y)?.closest<HTMLElement>("[data-env]");
+  if (!group) return null;
+  const env = group.dataset.env!;
+  if (env === ("conn" in d.item ? envOf(d.item.conn) : d.item.env)) return null; // where it already is
+  const r = group.getBoundingClientRect();
+  return { env, after: d.y > r.top + r.height / 2 };
+}
+
 /** Resource types of a connection as loaded for the tree. */
 export interface TypesState {
   loading: boolean;
@@ -74,7 +100,7 @@ export interface TypesState {
 export function AppSidebar(props: {
   open: boolean; // hidden rather than unmounted when false, to keep the tree as it is
   connections: ConnectionView[];
-  environments: string[]; // created by the user; shown even without connections
+  environments: Environment[]; // all of them, in order
   activeTab: Tab | null;
   dark: boolean;
   onToggleTheme: () => void;
@@ -82,8 +108,10 @@ export function AppSidebar(props: {
   onSettings: () => void;
   onNewConnection: (env?: string) => void;
   onNewEnvironment: () => void;
-  onRenameEnvironment: (env: string) => void;
+  onEditEnvironment: (env: Environment) => void;
   onDeleteEnvironment: (env: string) => void;
+  onOrderEnvironments: (names: string[]) => void;
+  onMoveConnection: (c: ConnectionView, env: string) => void;
   statuses: Record<string, ConnStatus>;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -156,10 +184,20 @@ export function AppSidebar(props: {
     const items = props.connections.filter(
       (c) => !q || [c.name, c.alias, c.env, c.note, c.ssh?.host, c.cluster?.server].some((s) => s?.toLowerCase().includes(q)),
     );
-    const used = groupBy(items, (c) => c.env || DEFAULT_ENV);
-    const empty = q ? [] : props.environments.filter((e) => !used.some(([env]) => env === e));
-    return [...used, ...empty.map((e): [string, ConnectionView[]] => [e, []])];
+    const used = new Map(groupBy(items, envOf));
+    const names = new Set([...props.environments.map((e) => e.name), ...used.keys()]); // a connection may be loaded before its environment
+    return [...names].filter((n) => used.has(n) || (!q && n !== DEFAULT_ENV)).map((n): [string, ConnectionView[]] => [n, used.get(n) ?? []]);
   }, [props.connections, props.environments, query]);
+
+  const envNames = props.environments.map((e) => e.name);
+  const moveEnv = (env: string, target: string, after: boolean) => props.onOrderEnvironments(reorder(envNames, env, target, after));
+  const { dragging, start: startDrag } = useDrag<DragItem>((d) => {
+    const to = dropTarget(d);
+    if (!to) return;
+    if ("conn" in d.item) props.onMoveConnection(d.item.conn, to.env);
+    else moveEnv(d.item.env, to.env, to.after);
+  });
+  const over = dragging && dropTarget(dragging);
 
   const toggle = (env: string) =>
     setCollapsed((s) => {
@@ -282,23 +320,46 @@ export function AppSidebar(props: {
                 {query ? t("shell.sidebar.noMatches") : t("shell.sidebar.noConnections")}
               </p>
             )}
-            {groups.map(([env, items]) => {
+            {groups.map(([env, items], i) => {
               const open = !collapsed.has(env);
+              const settings = findEnv(props.environments, env);
+              const above = groups[i - 1]?.[0];
+              const below = groups[i + 1]?.[0];
+              const target = over?.env === env ? over : null;
               return (
-                <div key={env} className="space-y-0.5">
+                <div
+                  key={env}
+                  data-env={env}
+                  className={cn(
+                    "relative space-y-0.5 rounded-lg",
+                    target && dragging && "conn" in dragging.item && "bg-primary/8 ring-1 ring-primary/45",
+                    dragging && "env" in dragging.item && dragging.item.env === env && "opacity-50",
+                  )}
+                >
+                  {target && dragging && "env" in dragging.item && (
+                    <div className={cn("pointer-events-none absolute inset-x-1 h-0.5 rounded-full bg-primary", target.after ? "-bottom-1" : "-top-1")} />
+                  )}
                   <ContextMenu>
                     <ContextMenuTrigger asChild>
-                      <div className="group flex h-6.5 items-center gap-1 rounded-md px-1.5 text-muted-foreground/90 transition-colors hover:bg-sidebar-accent/60 hover:text-foreground">
+                      <div
+                        onPointerDown={(e) => startDrag(e, { env })}
+                        className="group flex h-6.5 items-center gap-1 rounded-md px-1.5 text-muted-foreground/90 transition-colors hover:bg-sidebar-accent/60 hover:text-foreground"
+                      >
                         <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => toggle(env)}>
                           {open ? <ChevronDownIcon className="size-3 shrink-0 opacity-70" /> : <ChevronRightIcon className="size-3 shrink-0 opacity-70" />}
                           <span
                             className={cn(
                               "size-1.5 shrink-0 rounded-full",
-                              env === DEFAULT_ENV ? "bg-muted-foreground/45" : "bg-primary/75",
+                              envDot(settings, env),
                             )}
                           />
                           <span className="truncate text-[11px] font-semibold tracking-wide uppercase">{env}</span>
                           <span className="ml-0.5 text-[10px] font-normal text-muted-foreground/70 tabular-nums">{items.length}</span>
+                          {settings?.production && (
+                            <Badge variant="destructive" className="px-1 py-0 text-[10px] leading-4">
+                              {t("shell.sidebar.prod")}
+                            </Badge>
+                          )}
                         </button>
                         <button
                           type="button"
@@ -314,11 +375,19 @@ export function AppSidebar(props: {
                       <ContextMenuItem onSelect={() => props.onNewConnection(env === DEFAULT_ENV ? "" : env)}>
                         <PlusIcon /> {t("shell.environment.newConnection")}
                       </ContextMenuItem>
+                      {settings && env !== DEFAULT_ENV && (
+                        <ContextMenuItem onSelect={() => props.onEditEnvironment(settings)}>
+                          <PencilIcon /> {t("shell.environment.edit")}
+                        </ContextMenuItem>
+                      )}
+                      <ContextMenuItem disabled={!above} onSelect={() => moveEnv(env, above, false)}>
+                        <ArrowUpIcon /> {t("shell.environment.moveUp")}
+                      </ContextMenuItem>
+                      <ContextMenuItem disabled={!below} onSelect={() => moveEnv(env, below, true)}>
+                        <ArrowDownIcon /> {t("shell.environment.moveDown")}
+                      </ContextMenuItem>
                       {env !== DEFAULT_ENV && (
                         <>
-                          <ContextMenuItem onSelect={() => props.onRenameEnvironment(env)}>
-                            <PencilIcon /> {t("shell.environment.rename")}
-                          </ContextMenuItem>
                           <ContextMenuSeparator />
                           <ContextMenuItem
                             variant="destructive"
@@ -352,6 +421,7 @@ export function AppSidebar(props: {
                                       ? "bg-sidebar-accent/85 font-medium text-foreground"
                                       : "text-sidebar-foreground/90 hover:bg-sidebar-accent/65 hover:text-foreground",
                                 )}
+                                onPointerDown={(e) => startDrag(e, { conn: c })}
                                 onClick={() => props.onSelect(c.id)}
                                 onDoubleClick={() => toggleConn(c)}
                               >
@@ -398,6 +468,22 @@ export function AppSidebar(props: {
                               <ContextMenuItem onSelect={() => props.onEdit(c)}>
                                 <PencilIcon /> {t("common.edit")}
                               </ContextMenuItem>
+                              {envNames.length > 1 && (
+                                <ContextMenuSub>
+                                  <ContextMenuSubTrigger>
+                                    <FolderInputIcon /> {t("shell.environment.moveTo")}
+                                  </ContextMenuSubTrigger>
+                                  <ContextMenuSubContent>
+                                    {envNames
+                                      .filter((e) => e !== env)
+                                      .map((e) => (
+                                        <ContextMenuItem key={e} onSelect={() => props.onMoveConnection(c, e)}>
+                                          {e}
+                                        </ContextMenuItem>
+                                      ))}
+                                  </ContextMenuSubContent>
+                                </ContextMenuSub>
+                              )}
                               <ContextMenuItem onSelect={() => props.onExpand(c)}>
                                 <RefreshCwIcon /> {t("shell.sidebar.reloadTypes")}
                               </ContextMenuItem>
@@ -467,6 +553,15 @@ export function AppSidebar(props: {
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+
+      {dragging && (
+        <div
+          className="pointer-events-none fixed z-50 max-w-48 truncate rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-lg"
+          style={{ left: dragging.x + 12, top: dragging.y + 8 }}
+        >
+          {"conn" in dragging.item ? connLabel(dragging.item.conn) : dragging.item.env}
+        </div>
+      )}
 
       {/* Bottom utility dock */}
       <div className="flex shrink-0 items-center gap-1 border-t border-sidebar-border/75 px-2.5 py-1.5">
