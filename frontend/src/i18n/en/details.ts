@@ -244,7 +244,8 @@ export const details = {
     binary: "binary, {n} bytes",
     chars: "{n} chars",
     immutable: "Immutable",
-    masked: "Values are masked; the YAML tab can show them.",
+    masked: "Values are masked until you show them. Copying does not show them.",
+    base64: "not text; as Base64",
   },
   hpa: {
     average: "{value} avg",

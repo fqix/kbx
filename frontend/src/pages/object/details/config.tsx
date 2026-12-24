@@ -1,8 +1,15 @@
 // Details of configuration and policy objects: ConfigMaps and Secrets (values
-// stay masked), autoscalers, quotas, limit ranges, disruption budgets and
+// stay masked until shown), autoscalers, quotas, limit ranges, disruption budgets and
 // priority classes.
-import { useState, type ReactNode } from "react";
-import { CopyButton } from "@/components/common/Copy";
+import { useRef, useState, type ReactNode } from "react";
+import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon } from "lucide-react";
+import { BrowseService, errorMessage, type SecretValue } from "@/api";
+import { Notice } from "@/components/common";
+import { CopyButton, useCopy } from "@/components/common/Copy";
+import { HighlightedText, languageOf } from "@/components/common/HighlightedText";
+import { ShowSecretsDialog } from "@/components/dialogs/ShowSecretsDialog";
+import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/ui/tooltip";
 import { dateLocale, t, useT } from "@/i18n";
 import { kindResource } from "@/utils/k8s";
 import { labelSelectorText } from "./network";
@@ -30,6 +37,16 @@ export function ConfigMapDetails({ obj }: DetailProps) {
   );
 }
 
+/** A value in full, with colors if its key says that it is YAML, JSON or TOML. */
+function ValueText({ name, value }: { name: string; value: string }) {
+  const language = languageOf(name);
+  return (
+    <pre className="selectable max-h-80 overflow-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap [font-variant-ligatures:none]">
+      {language ? <HighlightedText text={value} language={language} /> : value}
+    </pre>
+  );
+}
+
 function DataValue({ name, value }: { name: string; value: string }) {
   const t = useT();
   const [open, setOpen] = useState(value.length <= 400);
@@ -45,13 +62,68 @@ function DataValue({ name, value }: { name: string; value: string }) {
           </button>
         )}
       </div>
-      {open && <pre className="selectable max-h-80 overflow-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap [font-variant-ligatures:none]">{value}</pre>}
+      {open && <ValueText name={name} value={value} />}
     </div>
   );
 }
 
-export function SecretDetails({ obj }: DetailProps) {
+/** A value of a Secret: masked until the user shows it. Copying does not put it on screen. */
+function SecretEntry(props: { name: string; masked: string; load: () => Promise<SecretValue>; confirm: (then: () => void) => void }) {
   const t = useT();
+  const { name } = props;
+  const [value, setValue] = useState<SecretValue | null>(null); // while shown
+  const [error, setError] = useState("");
+  const [last, copy] = useCopy();
+  const run = (use: (v: SecretValue) => void) =>
+    props
+      .load()
+      .then((v) => {
+        setError("");
+        use(v);
+      })
+      .catch((e) => setError(errorMessage(e)));
+  const latest = useRef(0); // a value that arrives after the user has hidden it stays hidden
+  const show = () => {
+    const id = ++latest.current;
+    void run((v) => id === latest.current && setValue(v));
+  };
+  const hide = () => {
+    latest.current++;
+    setValue(null);
+  };
+  return (
+    <div className="min-w-0">
+      <div className="mb-1 flex items-center gap-1 text-sm">
+        <span className="mr-1 font-medium">{name}</span>
+        <Tip label={t(value ? "common.hide" : "common.show")}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="size-6 [&_svg]:size-3.5"
+            aria-label={`${t(value ? "common.hide" : "common.show")} ${name}`}
+            onClick={() => (value ? hide() : props.confirm(show))}
+          >
+            {value ? <EyeOffIcon /> : <EyeIcon />}
+          </Button>
+        </Tip>
+        <Tip label={t(last ? "common.copied" : "common.copy")}>
+          <Button variant="ghost" size="icon-sm" className="size-6 [&_svg]:size-3.5" aria-label={last ? t("common.copied") : t("common.copyValue", { value: name })} onClick={() => void run((v) => copy(v.text))}>
+            {last ? <CheckIcon className="text-success" /> : <CopyIcon />}
+          </Button>
+        </Tip>
+        {!value && <Mono className="text-muted-foreground">{props.masked}</Mono>}
+        {value?.binary && <span className="text-xs text-muted-foreground">{t("details.config.base64")}</span>}
+      </div>
+      {error && <Notice kind="error">{error}</Notice>}
+      {value && <ValueText name={name} value={value.text} />}
+    </div>
+  );
+}
+
+export function SecretDetails({ obj, connId }: DetailProps) {
+  const t = useT();
+  const [confirmed, setConfirmed] = useState(false); // asked once while the details are open
+  const [asking, setAsking] = useState<(() => void) | null>(null); // what to do once confirmed
   const data: Record<string, string> = obj.data ?? {};
   const keys = Object.keys(data);
   return (
@@ -68,10 +140,30 @@ export function SecretDetails({ obj }: DetailProps) {
         {keys.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("common.noData")}</p>
         ) : (
-          <Rows rows={keys.map((k) => [k, <Mono className="text-muted-foreground">{data[k]}</Mono>])} />
+          <div className="flex flex-col gap-2">
+            {keys.map((k) => (
+              <SecretEntry
+                key={`${k} ${obj.metadata?.resourceVersion}`} // masked again once the Secret has changed
+                name={k}
+                masked={data[k]}
+                load={() => BrowseService.SecretValue({ conn_id: connId, resource: "secrets", namespace: obj.metadata?.namespace ?? "", name: obj.metadata?.name ?? "" }, k)}
+                confirm={(then) => (confirmed ? then() : setAsking(() => then))}
+              />
+            ))}
+          </div>
         )}
         <p className="mt-2 text-xs text-muted-foreground">{t("details.config.masked")}</p>
       </Section>
+      {asking && (
+        <ShowSecretsDialog
+          onClose={() => setAsking(null)}
+          onConfirm={() => {
+            setConfirmed(true);
+            setAsking(null);
+            asking();
+          }}
+        />
+      )}
     </>
   );
 }

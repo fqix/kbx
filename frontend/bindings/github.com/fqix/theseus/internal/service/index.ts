@@ -98,6 +98,7 @@ export type {
     Revision,
     SaveInput,
     SavedForward,
+    SecretValue,
     SecretsStatus,
     StatusCount,
     SyncResult,

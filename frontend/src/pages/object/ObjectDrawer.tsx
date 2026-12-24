@@ -11,11 +11,11 @@ import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PortForwardDialog } from "@/components/dialogs/PortForwardDialog";
 import { DebugDialog } from "@/components/dialogs/DebugDialog";
+import { ShowSecretsDialog } from "@/components/dialogs/ShowSecretsDialog";
 import { TransferDialog } from "@/components/dialogs/TransferDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -584,27 +584,13 @@ function YamlView({ objRef, kind, readOnly, version }: { objRef: ObjectRef; kind
       )}
       <YamlEditor className="flex-1 border-t" value={yaml} connId={objRef.conn_id} />
       {confirming && (
-        <Dialog open onOpenChange={(o) => !o && setConfirming(false)}>
-          <DialogContent showClose={false}>
-            <DialogHeader>
-              <DialogTitle>{t("object.yaml.showSecretsTitle")}</DialogTitle>
-              <DialogDescription>{t("object.yaml.showSecretsDesc")}</DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setConfirming(false)}>
-                {t("common.cancel")}
-              </Button>
-              <Button
-                onClick={() => {
-                  setConfirming(false);
-                  setShowSecrets(true);
-                }}
-              >
-                {t("object.yaml.showValues")}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ShowSecretsDialog
+          onClose={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            setShowSecrets(true);
+          }}
+        />
       )}
     </div>
   );

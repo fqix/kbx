@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -31,6 +33,44 @@ func (s *BrowseService) Object(ctx context.Context, ref ObjectRef) (map[string]a
 	}
 	sanitize.Object(obj, false)
 	return obj.Object, nil
+}
+
+// SecretValue is one value of a Secret.
+type SecretValue struct {
+	Text   string `json:"text"`   // Base64 if it is binary
+	Binary bool   `json:"binary"` // no text
+}
+
+// SecretValue returns a value of a Secret unmasked, for the user who asked to
+// see or copy it.
+func (s *BrowseService) SecretValue(ctx context.Context, ref ObjectRef, key string) (SecretValue, error) {
+	_, _, ri, err := s.object(ctx, ref)
+	if err != nil {
+		return SecretValue{}, err
+	}
+	obj, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
+	if err != nil {
+		return SecretValue{}, err
+	}
+	return secretValue(obj, key)
+}
+
+func secretValue(obj *unstructured.Unstructured, key string) (SecretValue, error) {
+	if !sanitize.IsSecret(obj.GetAPIVersion(), obj.GetKind()) {
+		return SecretValue{}, fmt.Errorf("%s %s is not a Secret", obj.GetKind(), obj.GetName())
+	}
+	enc, ok, err := unstructured.NestedString(obj.Object, "data", key)
+	if err != nil || !ok {
+		return SecretValue{}, fmt.Errorf("Secret %s has no key %q any more", obj.GetName(), key)
+	}
+	b, err := base64.StdEncoding.DecodeString(enc)
+	if err != nil {
+		return SecretValue{}, fmt.Errorf("decode %q: %w", key, err)
+	}
+	if !utf8.Valid(b) {
+		return SecretValue{Text: enc, Binary: true}, nil
+	}
+	return SecretValue{Text: string(b)}, nil
 }
 
 // RelatedGroup is a list of objects related to the one in the details panel,
