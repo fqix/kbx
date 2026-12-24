@@ -13,6 +13,7 @@ import {
   FileDownIcon,
   FolderInputIcon,
   FolderPlusIcon,
+  HeartPulseIcon,
   LoaderCircleIcon,
   MoonIcon,
   PanelLeftCloseIcon,
@@ -71,6 +72,7 @@ const MENU_LABELS: Record<string, MessageKey> = {
   "Dynamic Resources": "shell.menu.dynamicResources",
   Charts: "shell.menu.charts",
   Releases: "shell.menu.releases",
+  Health: "shell.menu.health",
   "Access Control": "shell.menu.accessControl",
   "Admission Policies": "shell.menu.admissionPolicies",
   "Custom Resources": "shell.menu.customResources",
@@ -127,6 +129,8 @@ export function AppSidebar(props: {
   onDisconnect: (c: ConnectionView) => void;
   onOpenResource: (c: ConnectionView, rt: ResourceType) => void;
   onOpenOverview: (c: ConnectionView) => void;
+  onOpenHealth: (c: ConnectionView) => void;
+  onOpenEnvironmentHealth: (env: string) => void;
   onOpenHelm: (c: ConnectionView, view: "releases" | "charts") => void;
   onOpenTerminal: (c: ConnectionView) => void;
 }) {
@@ -361,6 +365,16 @@ export function AppSidebar(props: {
                             </Badge>
                           )}
                         </button>
+                        {items.length > 0 && (
+                          <button
+                            type="button"
+                            title={t("shell.environment.health")}
+                            onClick={() => props.onOpenEnvironmentHealth(env)}
+                            className="rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-sidebar-accent"
+                          >
+                            <HeartPulseIcon className="size-3" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           title={t("shell.environment.newConnection")}
@@ -374,6 +388,9 @@ export function AppSidebar(props: {
                     <ContextMenuContent>
                       <ContextMenuItem onSelect={() => props.onNewConnection(env === DEFAULT_ENV ? "" : env)}>
                         <PlusIcon /> {t("shell.environment.newConnection")}
+                      </ContextMenuItem>
+                      <ContextMenuItem disabled={items.length === 0} onSelect={() => props.onOpenEnvironmentHealth(env)}>
+                        <HeartPulseIcon /> {t("shell.environment.health")}
                       </ContextMenuItem>
                       {settings && env !== DEFAULT_ENV && (
                         <ContextMenuItem onSelect={() => props.onEditEnvironment(settings)}>
@@ -515,6 +532,7 @@ export function AppSidebar(props: {
                                   onToggle={(k) => toggleCat(`${c.id}/${k}`)}
                                   onOpenResource={(rt) => props.onOpenResource(c, rt)}
                                   onOpenOverview={() => props.onOpenOverview(c)}
+                                  onOpenHealth={() => props.onOpenHealth(c)}
                                   onOpenHelm={(view) => props.onOpenHelm(c, view)}
                                 />
                               )}
@@ -610,6 +628,7 @@ function ConnectionMenu(props: {
   onToggle: (key: string) => void;
   onOpenResource: (rt: ResourceType) => void;
   onOpenOverview: () => void;
+  onOpenHealth: () => void;
   onOpenHelm: (view: "releases" | "charts") => void;
 }) {
   const t = useT();
@@ -625,6 +644,7 @@ function ConnectionMenu(props: {
   const action = (l: MenuLeaf): (() => void) | null => {
     if ("page" in l) {
       if (l.page === "overview") return props.onOpenOverview;
+      if (l.page === "health") return props.onOpenHealth;
       // Helm's release records are Secrets: without them there is only an error to show
       if (l.view === "releases" && !byKey.has("secrets")) return null;
       return () => props.onOpenHelm(l.view);
@@ -638,6 +658,7 @@ function ConnectionMenu(props: {
     if ("page" in l) {
       // two entries open the overview page; only the top-level one (with an icon) is marked
       if (l.page === "overview") return tab.kind === "overview" && "icon" in l;
+      if (l.page === "health") return tab.kind === "health";
       return tab.kind === "helm" && (tab.view ?? "releases") === l.view;
     }
     const rt = byKey.get(l.type);

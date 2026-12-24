@@ -41,6 +41,7 @@ export const shell: Messages["shell"] = {
   environment: {
     create: "新建环境…",
     newConnection: "在此环境中新建连接",
+    health: "健康检查",
     edit: "编辑…",
     moveUp: "上移",
     moveDown: "下移",
@@ -73,6 +74,7 @@ export const shell: Messages["shell"] = {
     cluster: "集群",
     workloads: "工作负载",
     overview: "概览",
+    health: "健康检查",
     config: "配置",
     network: "网络",
     storage: "存储",
@@ -87,6 +89,7 @@ export const shell: Messages["shell"] = {
   tabs: {
     overview: "概览 · {conn}",
     gpu: "GPU · {conn}",
+    health: "健康检查 · {name}",
     helm: "Helm · {conn}",
     helmCharts: "Helm Charts · {conn}",
     closeTab: "关闭标签页",

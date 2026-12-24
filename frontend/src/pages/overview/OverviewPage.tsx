@@ -170,6 +170,38 @@ export function Card(props: { title: string; children: ReactNode; aside?: ReactN
   );
 }
 
+export function TableCard(props: { title: string; note?: string; head: string[]; rows: ReactNode[][] }) {
+  return (
+    <Card title={props.title} className="p-0 [&>div:first-child]:px-4 [&>div:first-child]:pt-4">
+      <div className="overflow-x-auto">
+        <table className="w-full text-[13px]">
+          <thead className="bg-muted/35 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            <tr>
+              {props.head.map((h) => (
+                <th key={h} className="px-3 py-2 font-semibold whitespace-nowrap first:pl-4">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {props.rows.map((r, i) => (
+              <tr key={i} className="border-t border-border/55 align-top transition-colors hover:bg-primary/[0.04] dark:hover:bg-white/[0.03]">
+                {r.map((c, j) => (
+                  <td key={j} className="px-3 py-2 tabular-nums first:pl-4">
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {props.note && <p className="px-4 pt-2 pb-3 text-xs text-muted-foreground">{props.note}</p>}
+    </Card>
+  );
+}
+
 // a row of its own above CPU and memory while three cards do not fit
 const NODES_SPAN = "@3xl:col-span-2 @min-[69rem]:col-span-1";
 

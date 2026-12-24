@@ -39,6 +39,7 @@ export const shell = {
   environment: {
     create: "New environment…",
     newConnection: "New connection here",
+    health: "Check health",
     edit: "Edit…",
     moveUp: "Move up",
     moveDown: "Move down",
@@ -72,6 +73,7 @@ export const shell = {
     cluster: "Cluster",
     workloads: "Workloads",
     overview: "Overview",
+    health: "Health",
     config: "Config",
     network: "Network",
     storage: "Storage",
@@ -86,6 +88,7 @@ export const shell = {
   tabs: {
     overview: "Overview · {conn}",
     gpu: "GPU · {conn}",
+    health: "Health · {name}",
     helm: "Helm · {conn}",
     helmCharts: "Helm Charts · {conn}",
     closeTab: "Close tab",

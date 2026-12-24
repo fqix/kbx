@@ -769,6 +769,82 @@ export type GPUUsage = prom$0.GPUUsage;
 export type GPUView = kube$0.GPUView;
 
 /**
+ * Health is what is wrong in a cluster, or in one namespace.
+ */
+export interface Health {
+    "namespace": string;
+
+    /**
+     * objects that are not healthy and firing alerts; events only hint at them
+     */
+    "problems": number;
+    "checks": HealthCheck[] | null;
+
+    /**
+     * nil for one namespace: alerts are about the cluster
+     */
+    "alerts": HealthAlerts | null;
+}
+
+/**
+ * HealthAlert is a firing alert.
+ */
+export interface HealthAlert {
+    "name": string;
+    "severity": string;
+    "namespace": string;
+    "summary": string;
+    "age": string;
+}
+
+/**
+ * HealthAlerts are the alerts that fire in the cluster's Prometheus.
+ */
+export interface HealthAlerts {
+    /**
+     * why they could not be read
+     */
+    "error"?: string;
+
+    /**
+     * alert rules; with none, no alert means nothing
+     */
+    "rules": number;
+
+    /**
+     * firing alerts that are problems, so not Watchdog, which always fires
+     */
+    "found": number;
+
+    /**
+     * the most severe first
+     */
+    "firing": HealthAlert[] | null;
+}
+
+/**
+ * HealthCheck is one part of a health check, with at most maxHealthProblems problems.
+ */
+export interface HealthCheck {
+    /**
+     * Nodes, Pods, ...
+     */
+    "kind": string;
+    "total": number;
+    "problems": kube$0.HealthProblem[] | null;
+
+    /**
+     * why the check is incomplete or was left out
+     */
+    "note"?: string;
+
+    /**
+     * all problems
+     */
+    "found": number;
+}
+
+/**
  * HelmChart is a chart version in a repository.
  */
 export interface HelmChart {

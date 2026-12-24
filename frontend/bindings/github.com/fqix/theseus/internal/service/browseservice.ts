@@ -176,6 +176,14 @@ export function GPUs(connID: string): $CancellablePromise<$models.GPUView> {
 }
 
 /**
+ * Health looks for what is wrong in the cluster, or in one namespace when
+ * namespace is set, like the theseus_health tool. It only reads.
+ */
+export function Health(connID: string, $namespace: string): $CancellablePromise<$models.Health> {
+    return $Call.ByID(573868643, connID, $namespace);
+}
+
+/**
  * HelmDiff compares two revisions of a release: their values, then their
  * manifests (Secret values masked), as unified diffs.
  */

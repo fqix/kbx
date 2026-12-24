@@ -9,6 +9,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 )
@@ -31,6 +32,7 @@ func TestHealth(t *testing.T) {
 	}
 	one := int32(1)
 	zero := int32(0)
+	class, onUse := "local", storagev1.VolumeBindingWaitForFirstConsumer
 	kc := fake.NewClientset(
 		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "good"}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}, {Type: corev1.NodeDiskPressure, Status: corev1.ConditionFalse}}}},
 		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "bad"}, Spec: corev1.NodeSpec{Unschedulable: true}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionUnknown, Message: "stopped posting"}, {Type: corev1.NodeDiskPressure, Status: corev1.ConditionTrue}}}},
@@ -47,6 +49,8 @@ func TestHealth(t *testing.T) {
 		&appsv1.DaemonSet{ObjectMeta: meta("agent", time.Hour), Status: appsv1.DaemonSetStatus{DesiredNumberScheduled: 2, NumberReady: 1}},
 		&batchv1.Job{ObjectMeta: meta("load", time.Hour), Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, Reason: "BackoffLimitExceeded", Message: "too many"}}}},
 		&corev1.PersistentVolumeClaim{ObjectMeta: meta("data", time.Hour), Status: corev1.PersistentVolumeClaimStatus{Phase: corev1.ClaimPending}},
+		&corev1.PersistentVolumeClaim{ObjectMeta: meta("unused", time.Hour), Spec: corev1.PersistentVolumeClaimSpec{StorageClassName: &class}, Status: corev1.PersistentVolumeClaimStatus{Phase: corev1.ClaimPending}},
+		&storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: class}, VolumeBindingMode: &onUse},
 		event("e1", "BackOff", 3, time.Minute), event("e2", "BackOff", 4, time.Minute), event("e3", "Failed", 1, time.Minute), event("e4", "Old", 50, 2*time.Hour),
 	)
 	render := func(checks []HealthCheck) string {
@@ -54,7 +58,7 @@ func TestHealth(t *testing.T) {
 		for _, c := range checks {
 			b.WriteString(c.Kind + ":")
 			for _, p := range c.Problems {
-				b.WriteString(" " + p.Name + "=" + p.Reason)
+				b.WriteString(" " + p.Resource + "/" + p.Name + "=" + p.Reason)
 			}
 			if c.Note != "" {
 				b.WriteString(" (" + c.Note + ")")
@@ -64,13 +68,14 @@ func TestHealth(t *testing.T) {
 		return b.String()
 	}
 	got := render(Health(context.Background(), kc, "", nil, now))
-	want := `Nodes: bad=NotReady bad=DiskPressure bad=Cordoned
-Pods: crashing=CrashLoopBackOff restarting=Restarting unready=NotReady unschedulable=Unschedulable
-Deployments: short=NotAvailable
+	want := `Nodes: node/bad=NotReady node/bad=DiskPressure node/bad=Cordoned
+Pods: pod/crashing=CrashLoopBackOff pod/restarting=Restarting pod/unready=NotReady pod/unschedulable=Unschedulable
+Deployments: deployment.apps/short=NotAvailable
 StatefulSets:
-DaemonSets: agent=NotReady
-Jobs: load=Failed
-PersistentVolumeClaims: data=Pending
+DaemonSets: daemonset.apps/agent=NotReady
+Jobs: job.batch/load=Failed
+PersistentVolumeClaims: persistentvolumeclaim/data=Pending
+Certificates:
 Warning events: pod/p=BackOff pod/p=Failed
 `
 	if got != want {

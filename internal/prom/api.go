@@ -225,6 +225,32 @@ type Alert struct {
 	ActiveAt    time.Time         `json:"activeAt"`
 }
 
+// Summary is what the alert says of itself, in the annotation it uses for that.
+func (a Alert) Summary() string {
+	for _, k := range []string{"summary", "message", "description"} {
+		if v := a.Annotations[k]; v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// SortAlerts puts the most severe alerts first, and of those the newest.
+func SortAlerts(alerts []Alert) {
+	rank := func(a Alert) int {
+		if i := slices.Index([]string{"critical", "error", "warning", "info", "none"}, strings.ToLower(a.Labels["severity"])); i >= 0 {
+			return i
+		}
+		return 2 // unknown: between error and info
+	}
+	slices.SortStableFunc(alerts, func(a, b Alert) int {
+		if ra, rb := rank(a), rank(b); ra != rb {
+			return ra - rb
+		}
+		return b.ActiveAt.Compare(a.ActiveAt)
+	})
+}
+
 // Alerts returns the pending and firing alerts, and how many alert rules
 // Prometheus has: without any, no alerts does not mean that all is well.
 func Alerts(ctx context.Context, kc kubernetes.Interface, t Target) ([]Alert, int, error) {

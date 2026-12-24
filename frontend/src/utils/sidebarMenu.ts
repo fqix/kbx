@@ -7,6 +7,7 @@ import {
   CpuIcon,
   DatabaseIcon,
   Grid2x2Icon,
+  HeartPulseIcon,
   LayoutDashboardIcon,
   NetworkIcon,
   PackageIcon,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 
 /** A clickable entry: a page of Theseus or a resource type, keyed like the backend's categories (name, or name.group). */
-export type MenuLeaf = { label: string } & ({ page: "overview" } | { page: "helm"; view: "releases" | "charts" } | { type: string });
+export type MenuLeaf = { label: string } & ({ page: "overview" } | { page: "health" } | { page: "helm"; view: "releases" | "charts" } | { type: string });
 
 /** A group inside a top-level group, such as Network's Gateway API. */
 export type MenuSub = { label: string; items: MenuLeaf[] };
@@ -30,6 +31,7 @@ const t = (type: string, label: string): MenuLeaf => ({ type, label });
 
 export const SIDEBAR_MENU: MenuTop[] = [
   { label: "Cluster", page: "overview", icon: LayoutDashboardIcon },
+  { label: "Health", page: "health", icon: HeartPulseIcon },
   { ...t("nodes", "Nodes"), icon: ServerIcon },
   {
     label: "Workloads",

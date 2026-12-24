@@ -11,6 +11,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/duration"
@@ -26,30 +27,42 @@ const (
 // HealthCheck is one part of a health check: what was looked at and what is
 // wrong with it.
 type HealthCheck struct {
-	Kind     string // Nodes, Pods, ...
-	Total    int
-	Problems []HealthProblem
-	Note     string // why the check is incomplete or was left out
+	Kind     string          `json:"kind"` // Nodes, Pods, ...
+	Total    int             `json:"total"`
+	Problems []HealthProblem `json:"problems"`
+	Note     string          `json:"note,omitempty"` // why the check is incomplete or was left out
 }
 
 // HealthProblem is an object that is not healthy.
 type HealthProblem struct {
-	Namespace, Name, Reason, Detail string
-	Count                           int // of events; 0 elsewhere
+	Kind      string `json:"kind"`
+	Resource  string `json:"resource"` // names the kind for ResolveResource, e.g. pod or deployment.apps
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	Reason    string `json:"reason"`
+	Detail    string `json:"detail"`
+	Count     int    `json:"count,omitempty"` // of events
 }
 
+// The kinds of checks that are not about one kind of object.
+const (
+	HealthEvents       = "Warning events"
+	HealthCertificates = "Certificates"
+)
+
 // Health looks for what is wrong in the cluster, or in one namespace: nodes,
-// pods, workloads, claims and the Warning events of the last hour. It only
-// lists; Diagnose explains one of the objects. mayRead limits the types read;
+// pods, workloads, claims, TLS certificates and the Warning events of the last
+// hour. It only lists; Diagnose explains one of the objects. mayRead limits the types read;
 // nil allows all.
 func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead func(group, resource string, namespaced bool) bool, now time.Time) []HealthCheck {
 	type check struct {
-		kind, group, resource string
-		namespaced            bool
-		run                   func() (total int, ps []HealthProblem, more bool, err error)
+		kind, object    string // object is the kind of what it checks, empty where the problems say it themselves
+		group, resource string
+		namespaced      bool
+		run             func() (total int, ps []HealthProblem, more bool, err error)
 	}
 	checks := []check{
-		{"Pods", "", "pods", true, func() (int, []HealthProblem, bool, error) {
+		{"Pods", "Pod", "", "pods", true, func() (int, []HealthProblem, bool, error) {
 			items, more, err := ListPods(ctx, kc, ns, healthMaxItems)
 			var ps []HealthProblem
 			for i := range items {
@@ -59,7 +72,7 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 			}
 			return len(items), ps, more, err
 		}},
-		{"Deployments", "apps", "deployments", true, func() (int, []HealthProblem, bool, error) {
+		{"Deployments", "Deployment", "apps", "deployments", true, func() (int, []HealthProblem, bool, error) {
 			items, more, err := ListAll(ctx, healthMaxItems, func(o metav1.ListOptions) ([]appsv1.Deployment, string, error) {
 				l, err := kc.AppsV1().Deployments(ns).List(ctx, o)
 				if err != nil {
@@ -75,7 +88,7 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 			}
 			return len(items), ps, more, err
 		}},
-		{"StatefulSets", "apps", "statefulsets", true, func() (int, []HealthProblem, bool, error) {
+		{"StatefulSets", "StatefulSet", "apps", "statefulsets", true, func() (int, []HealthProblem, bool, error) {
 			items, more, err := ListAll(ctx, healthMaxItems, func(o metav1.ListOptions) ([]appsv1.StatefulSet, string, error) {
 				l, err := kc.AppsV1().StatefulSets(ns).List(ctx, o)
 				if err != nil {
@@ -91,7 +104,7 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 			}
 			return len(items), ps, more, err
 		}},
-		{"DaemonSets", "apps", "daemonsets", true, func() (int, []HealthProblem, bool, error) {
+		{"DaemonSets", "DaemonSet", "apps", "daemonsets", true, func() (int, []HealthProblem, bool, error) {
 			items, more, err := ListAll(ctx, healthMaxItems, func(o metav1.ListOptions) ([]appsv1.DaemonSet, string, error) {
 				l, err := kc.AppsV1().DaemonSets(ns).List(ctx, o)
 				if err != nil {
@@ -107,7 +120,7 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 			}
 			return len(items), ps, more, err
 		}},
-		{"Jobs", "batch", "jobs", true, func() (int, []HealthProblem, bool, error) {
+		{"Jobs", "Job", "batch", "jobs", true, func() (int, []HealthProblem, bool, error) {
 			items, more, err := ListAll(ctx, healthMaxItems, func(o metav1.ListOptions) ([]batchv1.Job, string, error) {
 				l, err := kc.BatchV1().Jobs(ns).List(ctx, o)
 				if err != nil {
@@ -123,7 +136,7 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 			}
 			return len(items), ps, more, err
 		}},
-		{"PersistentVolumeClaims", "", "persistentvolumeclaims", true, func() (int, []HealthProblem, bool, error) {
+		{"PersistentVolumeClaims", "PersistentVolumeClaim", "", "persistentvolumeclaims", true, func() (int, []HealthProblem, bool, error) {
 			items, more, err := ListAll(ctx, healthMaxItems, func(o metav1.ListOptions) ([]corev1.PersistentVolumeClaim, string, error) {
 				l, err := kc.CoreV1().PersistentVolumeClaims(ns).List(ctx, o)
 				if err != nil {
@@ -132,14 +145,32 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 				return l.Items, l.Continue, nil
 			})
 			var ps []HealthProblem
-			for _, c := range items {
+			var classes map[string]storagev1.StorageClass
+			for i, c := range items {
+				if c.Status.Phase == corev1.ClaimPending && classes == nil {
+					classes = map[string]storagev1.StorageClass{}
+					if mayRead == nil || mayRead("storage.k8s.io", "storageclasses", false) {
+						if l, err := kc.StorageV1().StorageClasses().List(ctx, metav1.ListOptions{}); err == nil {
+							for _, sc := range l.Items {
+								classes[sc.Name] = sc
+							}
+						}
+					}
+				}
+				class, _ := claimClass(&items[i])
+				if sc, ok := classes[class]; ok && c.Status.Phase == corev1.ClaimPending && waitsForPod(&items[i], &sc) {
+					continue // nothing is wrong; a pod that uses it and is not scheduled is listed itself
+				}
 				if c.Status.Phase != corev1.ClaimBound {
 					ps = append(ps, HealthProblem{Namespace: c.Namespace, Name: c.Name, Reason: string(c.Status.Phase), Detail: "for " + duration.HumanDuration(now.Sub(c.CreationTimestamp.Time))})
 				}
 			}
 			return len(items), ps, more, err
 		}},
-		{"Warning events", "", "events", true, func() (int, []HealthProblem, bool, error) {
+		{HealthCertificates, "Secret", "", "secrets", true, func() (int, []HealthProblem, bool, error) {
+			return certificates(ctx, kc, ns, mayRead == nil || mayRead("networking.k8s.io", "ingresses", true), now)
+		}},
+		{HealthEvents, "", "", "events", true, func() (int, []HealthProblem, bool, error) {
 			items, more, err := ListAll(ctx, healthMaxItems, func(o metav1.ListOptions) ([]corev1.Event, string, error) {
 				o.FieldSelector = "type=" + corev1.EventTypeWarning
 				l, err := kc.CoreV1().Events(ns).List(ctx, o)
@@ -157,7 +188,7 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 		}},
 	}
 	if ns == "" {
-		checks = append([]check{{"Nodes", "", "nodes", false, func() (int, []HealthProblem, bool, error) {
+		checks = append([]check{{"Nodes", "Node", "", "nodes", false, func() (int, []HealthProblem, bool, error) {
 			items, more, err := ListNodes(ctx, kc, healthMaxItems)
 			var ps []HealthProblem
 			for _, n := range items {
@@ -178,6 +209,11 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 		}
 		wg.Go(func() {
 			total, ps, more, err := c.run()
+			if c.object != "" {
+				for i := range ps {
+					ps[i].Kind, ps[i].Resource = c.object, KindResource(c.group+"/v1", c.object)
+				}
+			}
 			out[i].Total, out[i].Problems = total, ps
 			switch {
 			case apierrors.IsForbidden(err):
@@ -284,7 +320,7 @@ func groupEvents(evs []corev1.Event, now time.Time) []HealthProblem {
 		k := [4]string{o.Namespace, o.Kind, o.Name, e.Reason}
 		g := groups[k]
 		if g == nil {
-			g = &HealthProblem{Namespace: o.Namespace, Name: strings.ToLower(o.Kind) + "/" + o.Name, Reason: e.Reason, Detail: e.Message}
+			g = &HealthProblem{Kind: o.Kind, Resource: KindResource(o.APIVersion, o.Kind), Namespace: o.Namespace, Name: o.Name, Reason: e.Reason, Detail: e.Message}
 			groups[k] = g
 		}
 		n := int(e.Count)
@@ -301,7 +337,7 @@ func groupEvents(evs []corev1.Event, now time.Time) []HealthProblem {
 		if a.Count != b.Count {
 			return b.Count - a.Count
 		}
-		return strings.Compare(a.Namespace+a.Name+a.Reason, b.Namespace+b.Name+b.Reason)
+		return strings.Compare(a.Namespace+a.Kind+a.Name+a.Reason, b.Namespace+b.Kind+b.Name+b.Reason)
 	})
 	return out
 }

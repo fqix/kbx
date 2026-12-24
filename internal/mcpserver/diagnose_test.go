@@ -26,3 +26,16 @@ func TestRenderDiagnosis(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderHealth(t *testing.T) {
+	out := renderHealth([]kube.HealthCheck{
+		{Kind: "Pods", Total: 3},
+		{Kind: kube.HealthCertificates, Total: 2, Problems: []kube.HealthProblem{{Kind: "Secret", Namespace: "app", Name: "tls", Reason: "Expired", Detail: "expired 3d ago"}}},
+		{Kind: kube.HealthEvents, Total: 7, Problems: []kube.HealthProblem{{Kind: "Pod", Namespace: "app", Name: "web", Reason: "BackOff", Count: 7}}},
+	}, "", 20)
+	for _, want := range []string{"Certificates", "app/tls", "expired 3d ago", "app/pod/web"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+}

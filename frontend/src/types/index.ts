@@ -44,4 +44,6 @@ export type Tab =
   | { id: string; kind: "list"; connId: string; resource: string; title: string; namespaced: boolean; namespaces?: string[] /* chosen; [] is all */ }
   | { id: string; kind: "overview"; connId: string }
   | { id: string; kind: "gpu"; connId: string }
+  | { id: string; kind: "health"; connId: string }
+  | { id: string; kind: "environment"; connId: ""; env: string } // of an environment, not of one connection
   | { id: string; kind: "helm"; connId: string; view: "releases" | "charts" };

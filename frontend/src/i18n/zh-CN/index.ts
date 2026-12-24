@@ -10,7 +10,8 @@ import { object } from "./object";
 import { details } from "./details";
 import { overview } from "./overview";
 import { gpu } from "./gpu";
+import { health } from "./health";
 import { helm } from "./helm";
 import { chat } from "./chat";
 
-export const zhCN: Messages = { common, shell, welcome, connection, settings, resource, object, details, overview, gpu, helm, chat };
+export const zhCN: Messages = { common, shell, welcome, connection, settings, resource, object, details, overview, gpu, health, helm, chat };

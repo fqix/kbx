@@ -215,6 +215,27 @@ export interface GPUView {
 }
 
 /**
+ * HealthProblem is an object that is not healthy.
+ */
+export interface HealthProblem {
+    "kind": string;
+
+    /**
+     * names the kind for ResolveResource, e.g. pod or deployment.apps
+     */
+    "resource": string;
+    "namespace": string;
+    "name": string;
+    "reason": string;
+    "detail": string;
+
+    /**
+     * of events
+     */
+    "count"?: number;
+}
+
+/**
  * PodDiagnosis is what was found on one pod.
  */
 export interface PodDiagnosis {

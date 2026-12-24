@@ -2,7 +2,7 @@
 // rail on the left, and a floating inset workspace card on the right hosting the
 // unified tab/action header, main view, and the side panel (AI chat, terminals, port forwards, transfers).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CpuIcon, BotIcon, FileInputIcon, FilePlusIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
+import { CpuIcon, BotIcon, FileInputIcon, FilePlusIcon, HeartPulseIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
 import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type Environment, type PluginCommand, type ResourceType } from "@/api";
 import { Browser, System } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
@@ -27,6 +27,8 @@ import { useLoad, useProgressOp, useTheme } from "@/hooks";
 import { useI18n, useT, type LangSetting } from "@/i18n";
 import { THEMES } from "@/styles/themes";
 import { ConnectionPage } from "@/pages/connection/ConnectionPage";
+import { EnvironmentHealthPage } from "@/pages/health/EnvironmentHealthPage";
+import { HealthPage } from "@/pages/health/HealthPage";
 import { GPUPage } from "@/pages/gpu/GPUPage";
 import { HelmPage } from "@/pages/helm/HelmPage";
 import { OverviewPage } from "@/pages/overview/OverviewPage";
@@ -146,9 +148,17 @@ export default function App() {
     if (!list.data) return;
     const ids = new Set(list.data.map((c) => c.id));
     if (selectedId && !ids.has(selectedId)) setSelectedId(null);
-    setTabs((ts) => (ts.some((t) => !ids.has(t.connId)) ? ts.filter((t) => ids.has(t.connId)) : ts));
+    const kept = (t: Tab) => t.kind === "environment" || ids.has(t.connId);
+    setTabs((ts) => (ts.every(kept) ? ts : ts.filter(kept)));
     setTerms((ts) => (ts.some((t) => !ids.has(t.connId)) ? ts.filter((t) => ids.has(t.connId)) : ts));
   }, [list.data, selectedId]);
+  // and those of environments that are gone
+  useEffect(() => {
+    if (!envs.data) return;
+    const names = new Set(envs.data.map((e) => e.name));
+    const kept = (t: Tab) => t.kind !== "environment" || names.has(t.env);
+    setTabs((ts) => (ts.every(kept) ? ts : ts.filter(kept)));
+  }, [envs.data]);
   useEffect(() => {
     if (activeTerm && !terms.some((t) => t.id === activeTerm)) setActiveTerm(terms.length ? terms[terms.length - 1].id : null);
   }, [terms, activeTerm]);
@@ -159,7 +169,7 @@ export default function App() {
   const openTab = (t: Tab) => {
     setTabs((ts) => (ts.some((x) => x.id === t.id) ? ts : [...ts, t]));
     setActiveTab(t.id);
-    setSelectedId(t.connId);
+    if (t.connId) setSelectedId(t.connId);
   };
   // closeTabs closes the given tabs. If the active one goes, the anchor (the tab
   // the action came from) takes over when it stays open, else its neighbour.
@@ -177,24 +187,27 @@ export default function App() {
   };
 
   const disconnects = useRef<Record<string, number>>({}); // per connection; results from before one are dropped
-  const loadTypes = async (c: ConnectionView) => {
+  // returns why it failed, "" when it worked, null when the user disconnected meanwhile
+  const loadTypes = async (c: ConnectionView): Promise<string | null> => {
     const before = disconnects.current[c.id];
     const stale = () => disconnects.current[c.id] !== before;
     setTypes((s) => ({ ...s, [c.id]: { loading: true } }));
     try {
       const items = (await BrowseService.ResourceTypes(c.id)) ?? [];
-      if (stale()) return;
+      if (stale()) return null;
       setTypes((s) => ({ ...s, [c.id]: { loading: false, items } }));
       setStatuses((s) => (s[c.id]?.state === "testing" ? s : { ...s, [c.id]: { state: "ok", result: s[c.id]?.result } }));
+      return "";
     } catch (e) {
-      if (stale()) return;
+      if (stale()) return null;
       setTypes((s) => ({ ...s, [c.id]: { loading: false, error: errorMessage(e) } }));
       setStatuses((s) => ({ ...s, [c.id]: { state: "error", result: { ok: false, error: errorMessage(e), seconds: 0 } } }));
+      return errorMessage(e);
     }
   };
 
   // what keeps a connection in use: loaded types, pages that read the cluster, and shells
-  const usesCluster = (t: Tab) => t.kind !== "connection" && !dormant.has(t.id);
+  const usesCluster = (t: Tab) => t.kind !== "connection" && t.kind !== "environment" && !dormant.has(t.id);
   const isShell = (t: TerminalEntry) => t.kind !== "create"; // an editor only holds text, which may be unsaved
   // port forwards too: saved ones can be started from a connection's page, with no other tab open
   const connected = new Set([
@@ -242,6 +255,8 @@ export default function App() {
   const openResource = (c: ConnectionView, rt: ResourceType) => openList(c, rt.resource, rt.name, rt.namespaced);
   const openOverview = (c: ConnectionView) => openTab({ id: `overview:${c.id}`, kind: "overview", connId: c.id });
   const openGPUs = (c: ConnectionView) => openTab({ id: `gpu:${c.id}`, kind: "gpu", connId: c.id });
+  const openHealth = (c: ConnectionView) => openTab({ id: `health:${c.id}`, kind: "health", connId: c.id });
+  const openEnvironmentHealth = (env: string) => openTab({ id: `environment:${env}`, kind: "environment", connId: "", env });
   const openHelm = (c: ConnectionView, view: "releases" | "charts" = "releases") =>
     openTab({ id: view === "charts" ? `helm:${c.id}:charts` : `helm:${c.id}`, kind: "helm", connId: c.id, view });
   // terminals in the panel; a pod or node already open is shown again, not opened
@@ -469,6 +484,7 @@ export default function App() {
       out.push(
         { id: `conn:${c.id}`, label: connLabel(c), group: t("shell.commands.groups.connection"), icon: <ServerIcon />, run: () => openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id }) },
         { id: `ov:${c.id}`, label: t("shell.menu.overview"), hint: connLabel(c), group: t("shell.commands.groups.overview"), icon: <LayoutDashboardIcon />, run: () => openOverview(c) },
+        { id: `health:${c.id}`, label: t("shell.menu.health"), hint: connLabel(c), group: t("shell.commands.groups.overview"), icon: <HeartPulseIcon />, run: () => openHealth(c) },
         { id: `gpu:${c.id}`, label: "GPU", hint: connLabel(c), group: t("shell.commands.groups.overview"), icon: <CpuIcon />, run: () => openGPUs(c) },
         { id: `helm:${c.id}`, label: "Helm", hint: connLabel(c), group: t("shell.commands.groups.helm"), icon: <PackageIcon />, run: () => openHelm(c) },
         { id: `term:${c.id}`, label: t("shell.sidebar.openTerminal"), hint: connLabel(c), group: t("shell.commands.groups.terminal"), icon: <SquareTerminalIcon />, run: () => openTerminal(c) },
@@ -484,6 +500,17 @@ export default function App() {
   }, [conns, types, dark, theme, pluginCommands, selected, lang, langSetting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderTab = (t: Tab) => {
+    if (t.kind === "environment")
+      return (
+        <EnvironmentHealthPage
+          key={t.id}
+          env={t.env}
+          connections={conns.filter((c) => envOf(c) === t.env)}
+          connected={connected}
+          onConnect={loadTypes}
+          onOpen={openHealth}
+        />
+      );
     const c = connById(t.connId);
     if (!c) return null;
     switch (t.kind) {
@@ -518,6 +545,8 @@ export default function App() {
         );
       case "overview":
         return <OverviewPage key={t.id} conn={c} onOpenList={(resource, title) => openList(c, resource, title, resource !== "nodes")} onOpenGPUs={() => openGPUs(c)} />;
+      case "health":
+        return <HealthPage key={t.id} conn={c} />;
       case "gpu":
         return <GPUPage key={t.id} conn={c} />;
       case "helm":
@@ -559,6 +588,8 @@ export default function App() {
             onDisconnect={(c) => void disconnect(c)}
             onOpenResource={openResource}
             onOpenOverview={openOverview}
+            onOpenHealth={openHealth}
+            onOpenEnvironmentHealth={openEnvironmentHealth}
             onOpenHelm={openHelm}
             onOpenTerminal={openTerminal}
           />
