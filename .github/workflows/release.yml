@@ -134,7 +134,7 @@ jobs:
       - name: sign and upload theseus-update.json
         run: |
           if [ -z "$THESEUS_UPDATE_SIGNING_KEY" ]; then
-            echo "::warning::THESEUS_UPDATE_SIGNING_KEY is not set: no update manifest, installed apps will not see this release"
+            echo "::warning::THESEUS_UPDATE_SIGNING_KEY is not set: no update manifest and no plugin list, installed apps will not see this release"
             exit 0
           fi
           VERSION=${GITHUB_REF_NAME#v}
@@ -146,3 +146,12 @@ jobs:
           go run ./scripts/update-manifest manifest -version "$VERSION" -dir rel -notes notes.md \
             -url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" -out theseus-update.json
           gh release upload "$GITHUB_REF_NAME" theseus-update.json
+      # what Settings → Plugins of this version offers to install
+      - name: sign and upload theseus-plugins.json
+        run: |
+          [ -n "$THESEUS_UPDATE_SIGNING_KEY" ] || exit 0
+          VERSION=${GITHUB_REF_NAME#v}
+          gh release download "$GITHUB_REF_NAME" -D plugin-archives -p "theseus-plugin-*"
+          go run ./scripts/update-manifest plugins -version "$VERSION" -dir plugin-archives \
+            -url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" theseus-plugins.json theseus-plugins.json.sig

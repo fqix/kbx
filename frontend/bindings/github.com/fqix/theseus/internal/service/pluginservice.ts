@@ -51,6 +51,15 @@ export function InstallFolder(dir: string): $CancellablePromise<string> {
 }
 
 /**
+ * InstallOfficial downloads a plugin released with this version of Theseus and
+ * installs it, replacing an installed version. Like any other it is off until
+ * its permissions are approved; a new version that asks for the same stays on.
+ */
+export function InstallOfficial(name: string): $CancellablePromise<void> {
+    return $Call.ByID(960605626, name);
+}
+
+/**
  * List returns the installed plugins.
  */
 export function List(): $CancellablePromise<$models.PluginView[] | null> {
@@ -62,6 +71,14 @@ export function List(): $CancellablePromise<$models.PluginView[] | null> {
  */
 export function Logs(name: string): $CancellablePromise<string[] | null> {
     return $Call.ByID(36708063, name);
+}
+
+/**
+ * Official lists the plugins released with this version of Theseus for this
+ * platform. Development builds have none.
+ */
+export function Official(): $CancellablePromise<$models.OfficialPlugin[] | null> {
+    return $Call.ByID(3026772989);
 }
 
 /**

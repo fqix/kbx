@@ -1,6 +1,6 @@
 # Theseus 插件系统
 
-> 状态：已实现（M10，2026-12-18）。范围：方案 A，只做 GUI；插件不能扩展 theseus-mcp，只能从本地文件夹安装。2026-12-24 加上页面。示例见 `examples/plugins/deployment-info`，正式的插件在 `plugins/`（目前有 `plugins/argocd`，随发版提供各平台的安装包）。
+> 状态：已实现（M10，2026-12-18）。范围：方案 A，只做 GUI；插件不能扩展 theseus-mcp。2026-12-24 加上页面和官方插件列表。示例见 `examples/plugins/deployment-info`，正式的插件在 `plugins/`（目前有 `plugins/argocd`，随 Theseus 一起发版）。
 
 ## 1. 能做什么
 
@@ -28,10 +28,20 @@
 
 - 位置：`~/.theseus/plugins/<名字>/`，里面放 `theseus-plugin.json` 和可执行文件。
 - 设置 → Plugins：
+  - 「官方插件」：随当前版本的 Theseus 发布的插件，点「安装」下载、校验并安装，装好后同样要批准；已安装的版本不同时显示「更新」。开发版没有这一栏。见 3.1。
   - 「从文件夹安装」：复制整个文件夹（不跟随符号链接），装好后处于停用状态。
   - 「Review and approve」：列出可读、可写的资源、页面、面板、动作、命令，批准后启用。
   - 可开关、删除，查看插件最近 200 行 stderr 输出。
-- 从发布页下载的插件包（`theseus-plugin-<名字>_<版本>_<系统>_<架构>`）解压后，选里面的文件夹安装。
+- 不能联网时，可以从发布页下载插件包（`theseus-plugin-<名字>_<版本>_<系统>_<架构>.zip`），解压后选里面的文件夹安装。
+
+### 3.1 官方插件列表
+
+- 每次发版，`release.yml` 用 `scripts/update-manifest plugins` 生成 `theseus-plugins.json`（插件的名称、版本、说明，各平台安装包的地址和 SHA-256）和它的签名 `theseus-plugins.json.sig`，与应用内更新用同一把密钥。
+- Theseus 只读自己版本的那份（`releases/download/v<版本>/`），所以列出的插件一定和它兼容，不需要另外声明最低版本；代价是插件的修复要跟着 Theseus 发版。
+- 对整份列表签名，并核对它写明的 Theseus 版本：只签安装包的话，旧版插件可以冒充新版。安装时再核对安装包的 SHA-256、插件名和版本；解压时拒绝文件夹以外的路径、链接和过大的内容。
+- 打开设置里的插件页时才联网，不自动更新。新版本申请的权限不变时保持启用，变了要重新批准。
+- 改了 `plugins/` 下的插件，要同时提高它清单里的 `version`，否则用户看不到更新。
+- 新增官方插件：放进 `plugins/<名字>`，在 `.goreleaser.yaml` 里照 `plugin-argocd` 加一组 build 和 archive。
 
 ## 4. 清单 `theseus-plugin.json`
 
@@ -114,4 +124,4 @@ JSON-RPC 2.0，走插件的 stdin / stdout，每行一条消息。stdout 只能�
 ## 6. 与草案相比的变化
 
 - 草案里「写之前 Theseus 弹确认框给出 diff」改成了：写动作执行前确认一次，结束后在对话框里列出 Theseus 代插件做的每个改动（ChangeList）。原因是一个动作可能写多次，逐次打断不现实。
-- 不支持插件扩展 theseus-mcp，不支持从 URL 安装（按你的选择）。
+- 不支持插件扩展 theseus-mcp，不支持从任意 URL 安装（按你的选择）；能联网安装的只有签名列表里的官方插件。

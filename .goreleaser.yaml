@@ -30,7 +30,7 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-  # holds the folder to install in Theseus
+  # holds the folder to install in Theseus, which lists it (theseus-plugins.json); a zip everywhere, as Theseus unpacks it
   - id: plugin-argocd
     ids: [plugin-argocd]
     name_template: "theseus-plugin-argocd_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
@@ -38,10 +38,7 @@ archives:
     files:
       - src: plugins/argocd/theseus-plugin.json
         strip_parent: true
-    formats: [tar.gz]
-    format_overrides:
-      - goos: windows
-        formats: [zip]
+    formats: [zip]
 
 checksum:
   name_template: checksums.txt

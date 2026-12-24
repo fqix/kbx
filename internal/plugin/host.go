@@ -25,6 +25,7 @@ const (
 	idleTimeout    = 5 * time.Minute
 	defaultTimeout = 30 * time.Second
 	maxTimeout     = 300 * time.Second
+	stopTimeout    = 5 * time.Second
 	logLines       = 200
 )
 
@@ -57,6 +58,7 @@ type Host struct {
 type proc struct {
 	cmd      *exec.Cmd
 	conn     *conn
+	exited   chan struct{} // closed when the process has ended
 	lastUsed time.Time
 	// connections of the calls in progress (the plugin may read only those) and of
 	// the confirmed write actions in progress (the only ones it may write to)
@@ -114,7 +116,6 @@ func (h *Host) Install(src string) (Manifest, error) {
 	if abs, _ := filepath.Abs(src); abs == dst {
 		return m, nil // already in place
 	}
-	h.Stop(m.Name)
 	tmp, err := os.MkdirTemp(h.dir, "."+m.Name+"-")
 	if err != nil {
 		return Manifest{}, err
@@ -123,6 +124,10 @@ func (h *Host) Install(src string) (Manifest, error) {
 		os.RemoveAll(tmp)
 		return Manifest{}, fmt.Errorf("copy the plugin: %w", err)
 	}
+	// an open page must not start the old version again before the new one is in place
+	h.startMu.Lock()
+	defer h.startMu.Unlock()
+	h.Stop(m.Name)
 	if err := os.RemoveAll(dst); err != nil {
 		os.RemoveAll(tmp)
 		return Manifest{}, err
@@ -150,7 +155,8 @@ func (h *Host) Logs(name string) []string {
 	return append([]string(nil), h.logs[name]...)
 }
 
-// Stop stops a plugin's process if it runs.
+// Stop stops a plugin's process if it runs, and waits for its end: Windows does
+// not delete the file of a running program.
 func (h *Host) Stop(name string) {
 	h.mu.Lock()
 	p := h.procs[name]
@@ -158,6 +164,10 @@ func (h *Host) Stop(name string) {
 	h.mu.Unlock()
 	if p != nil && p.cmd.Process != nil {
 		_ = p.cmd.Process.Kill()
+		select {
+		case <-p.exited:
+		case <-time.After(stopTimeout): // a process it started may keep its output open
+		}
 	}
 }
 
@@ -250,12 +260,13 @@ func (h *Host) start(m Manifest) (*proc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start plugin %s: %w", m.Name, err)
 	}
-	p := &proc{cmd: cmd, lastUsed: time.Now(), calling: map[string]int{}, writing: map[string]int{}}
+	p := &proc{cmd: cmd, exited: make(chan struct{}), lastUsed: time.Now(), calling: map[string]int{}, writing: map[string]int{}}
 	p.conn = newConn(stdout, stdin, h.handler(m, p))
 	go h.collectLogs(m.Name, stderr)
 	go func() {
 		<-p.conn.closed
 		_ = cmd.Wait()
+		close(p.exited)
 	}()
 	var init struct{}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)

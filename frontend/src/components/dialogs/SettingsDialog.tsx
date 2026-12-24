@@ -1,7 +1,7 @@
 // Settings dialog with a sidebar of sections: General (Theseus's own settings),
 // AI chat, MCP (the theseus-mcp permissions) and About (DBX settings layout).
 import { useEffect, useRef, useState } from "react";
-import { BotIcon, ChevronDownIcon, FolderOpenIcon, InfoIcon, BotMessageSquareIcon, PlusIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
+import { BotIcon, ChevronDownIcon, DownloadIcon, FolderOpenIcon, InfoIcon, LoaderCircleIcon, BotMessageSquareIcon, PlusIcon, PuzzleIcon, RefreshCwIcon, SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from "lucide-react";
 import { AppService, MCPService, PluginService, errorMessage, type PluginView, type MCPPolicy, type MCPStatus, type Platform, type SyncResult } from "@/api";
 import { Notice } from "@/components/common";
 import { MCPClientSetup } from "@/components/common/MCPClientSetup";
@@ -462,10 +462,12 @@ function ThemeChip({ theme }: { theme: Theme }) {
   );
 }
 
-/** Installed plugins: install from a folder, approve their permissions, turn them on or off, remove. */
+/** Installed plugins, and those released with Theseus: install, approve their permissions, turn them on or off, remove. */
 function PluginsSection({ onChanged }: { onChanged: () => void }) {
   const t = useT();
   const plugins = useLoad(() => PluginService.List());
+  const official = useLoad(() => PluginService.Official());
+  const [installing, setInstalling] = useState(""); // name of the one being downloaded
   const [error, setError] = useState("");
   const [approving, setApproving] = useState<PluginView | null>(null);
   const [logs, setLogs] = useState<{ name: string; lines: string[] } | null>(null);
@@ -474,19 +476,30 @@ function PluginsSection({ onChanged }: { onChanged: () => void }) {
     try {
       await f();
       await plugins.reload();
+      void official.reload(); // says which versions are installed
       onChanged();
     } catch (e) {
       setError(errorMessage(e));
     }
   };
+  const askApproval = async (name: string) => {
+    const list = (await PluginService.List()) ?? [];
+    const p = list.find((x) => x.name === name);
+    if (p?.needs_approval) setApproving(p);
+  };
   const install = () =>
     act(async () => {
       const name = await PluginService.Install();
-      if (!name) return;
-      const list = (await PluginService.List()) ?? [];
-      const p = list.find((x) => x.name === name);
-      if (p?.needs_approval) setApproving(p);
+      if (name) await askApproval(name);
     });
+  const installOfficial = async (name: string) => {
+    setInstalling(name);
+    await act(async () => {
+      await PluginService.InstallOfficial(name);
+      await askApproval(name);
+    });
+    setInstalling("");
+  };
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -533,6 +546,30 @@ function PluginsSection({ onChanged }: { onChanged: () => void }) {
           )}
         </div>
       ))}
+      {(official.error || (official.data ?? []).length > 0) && (
+        <div className="flex flex-col gap-2">
+          <h4 className="text-sm font-semibold">{t("settings.plugins.official")}</h4>
+          {official.error && <Notice kind="warning">{t("settings.plugins.officialError", { error: official.error })}</Notice>}
+          {(official.data ?? []).map((p) => (
+            <div key={p.name} className="rounded-lg border p-3">
+              <div className="flex items-center gap-2">
+                <span className="font-medium">{p.name}</span>
+                <span className="text-xs text-muted-foreground">{p.version}</span>
+                <div className="flex-1" />
+                {p.installed === p.version ? (
+                  <span className="text-xs text-muted-foreground">{t("settings.plugins.installed")}</span>
+                ) : (
+                  <Button size="xs" disabled={installing !== ""} onClick={() => void installOfficial(p.name)}>
+                    {installing === p.name ? <LoaderCircleIcon className="animate-spin" /> : <DownloadIcon />}
+                    {p.installed ? t("settings.plugins.updateTo", { version: p.version }) : t("settings.plugins.installOfficial")}
+                  </Button>
+                )}
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">{p.description}</p>
+            </div>
+          ))}
+        </div>
+      )}
       {approving && (
         <Dialog open onOpenChange={(o) => !o && setApproving(null)}>
           <DialogContent>

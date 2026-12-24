@@ -34,6 +34,12 @@ const ManifestName = "theseus-update.json"
 // published (non-draft, non-prerelease) GitHub release.
 const DefaultURL = "https://github.com/fqix/theseus/releases/latest/download/" + ManifestName
 
+// versionRE matches the versions releases are tagged with.
+var versionRE = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
+
+// IsRelease reports whether a version is that of a release, not of a development build.
+func IsRelease(version string) bool { return versionRE.MatchString(version) }
+
 // SignatureAlgo and DigestAlgo name the algorithms in the manifest, as the
 // Wails updater expects them: an ed25519 signature over the SHA-256 digest.
 const (
