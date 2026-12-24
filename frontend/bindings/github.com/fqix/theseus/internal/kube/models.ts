@@ -18,6 +18,25 @@ export interface Change {
 }
 
 /**
+ * DeviceTaint is a taint of a DRA device.
+ */
+export interface DeviceTaint {
+    "key": string;
+    "value": string;
+    "effect": string;
+
+    /**
+     * the DeviceTaintRule that sets it, "" for the driver
+     */
+    "rule": string;
+
+    /**
+     * "" if unknown
+     */
+    "age": string;
+}
+
+/**
  * Diagnosis says why a pod, or the pods of a workload, are not healthy: what
  * the API shows of it (status, events, the last run's logs, its node) read
  * against the usual causes. It only reads, so it works on every connection.
@@ -128,9 +147,14 @@ export interface GPUNodeResource {
     "physical": number;
 
     /**
-     * not in Allocatable
+     * of device plugins; not in Allocatable
      */
     "unhealthy": number;
+
+    /**
+     * of DRA drivers; in Allocatable, see GPUTotal
+     */
+    "unavailable": number;
     "dra"?: boolean;
 }
 
@@ -177,6 +201,11 @@ export interface GPUTotal {
     "free": number;
 
     /**
+     * DRA devices of Allocatable that are neither allocated nor free, as a taint keeps pods away
+     */
+    "unavailable": number;
+
+    /**
      * on some node the number counts shares, not cards
      */
     "shared": boolean;
@@ -206,6 +235,13 @@ export interface GPUView {
      * not scheduled yet, the oldest first
      */
     "waiting": GPUPod[] | null;
+
+    /**
+     * Tainted are the DRA GPUs with taints, at most maxTaintedDevices, those
+     * that keep pods away first; TaintedTotal counts all.
+     */
+    "tainted": TaintedDevice[] | null;
+    "tainted_total": number;
     "errors"?: string[] | null;
 
     /**
@@ -246,6 +282,14 @@ export interface PodDiagnosis {
 }
 
 /**
+ * PodRef names a pod.
+ */
+export interface PodRef {
+    "namespace": string;
+    "name": string;
+}
+
+/**
  * Revision is one entry of a workload's rollout history, as `kubectl rollout
  * history` shows it: a ReplicaSet of a Deployment, or a ControllerRevision of a
  * StatefulSet or DaemonSet.
@@ -279,6 +323,46 @@ export interface Revision {
      * Deployments only: its ready pods
      */
     "ready"?: number | null;
+}
+
+/**
+ * TaintedDevice is a DRA device with taints.
+ */
+export interface TaintedDevice {
+    "driver": string;
+    "pool": string;
+    "device": string;
+
+    /**
+     * the ResourceSlice it is in
+     */
+    "slice": string;
+
+    /**
+     * as in GPUTotal
+     */
+    "resource": string;
+
+    /**
+     * "" for one reached from several nodes
+     */
+    "node": string;
+    "taints": DeviceTaint[] | null;
+
+    /**
+     * some taint keeps new pods away
+     */
+    "blocked": boolean;
+
+    /**
+     * a claim has it
+     */
+    "allocated": boolean;
+
+    /**
+     * that use it
+     */
+    "pods": PodRef[] | null;
 }
 
 /**

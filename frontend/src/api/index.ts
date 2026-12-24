@@ -111,7 +111,7 @@ export type { Platform } from "../../bindings/github.com/fqix/theseus/internal/p
 export type { Model as ChatModel } from "../../bindings/github.com/fqix/theseus/internal/chat";
 export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/theseus/internal/helm";
 export type { Series as MetricSeries, GPUDevice, GPUPodUsage } from "../../bindings/github.com/fqix/theseus/internal/prom";
-export type { GPUPod, HealthProblem, Finding, PodDiagnosis } from "../../bindings/github.com/fqix/theseus/internal/kube";
+export type { GPUNodeResource, GPUPod, HealthProblem, Finding, PodDiagnosis, TaintedDevice } from "../../bindings/github.com/fqix/theseus/internal/kube";
 
 import { TheseusAskpass, TheseusChanged, TheseusChat, TheseusConnections, TheseusForwards, TheseusLog, TheseusPluginProgress, TheseusProgress, TheseusTerm, TheseusTransfers, TheseusUpdate } from "../../bindings/events";
 import type { AskpassEvent, ChatEvent, LogEvent, TermEvent, UpdateStatus } from "../../bindings/github.com/fqix/theseus/internal/service";

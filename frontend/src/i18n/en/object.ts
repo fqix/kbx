@@ -66,6 +66,8 @@ export const object = {
       "node-affinity": { title: "No node matches the pod's node selector or affinity", hint: "Compare spec.nodeSelector and spec.affinity with the labels of the nodes." },
       "volume-zone": { title: "Its volumes are on nodes it cannot use", hint: "A volume bound in one zone can only be mounted there; the pod must run in that zone." },
       "insufficient-resources": { title: "No node has enough {resources}", hint: "Lower the requests, or add capacity: no node has enough left for them." },
+      "devices-unavailable": { title: "No node has the devices its ResourceClaims ask for", hint: "The devices are in use, are not of the kind asked for, or are tainted; wait for pods that hold them to finish, repair tainted ones, or add nodes." },
+      "device-unhealthy": { title: "A device that container {container} uses is reported unhealthy", hint: "Kubernetes leaves the pod on it. Keep new pods off the device (its driver may taint it; a DeviceTaintRule or cordoning the node does too), then delete the pod so that its controller makes another." },
       "gang-not-ready": { title: "Its pod group cannot start together", hint: "Every pod of the group must fit at the same time; look at the group's other pods and the queue." },
       "unschedulable": { title: "The pod cannot be scheduled", hint: "" },
       "pvc-missing": { title: "PersistentVolumeClaim {name} does not exist", hint: "Create the claim, or fix spec.volumes." },

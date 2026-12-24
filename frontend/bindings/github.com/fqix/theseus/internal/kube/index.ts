@@ -3,6 +3,7 @@
 
 export type {
     Change,
+    DeviceTaint,
     Diagnosis,
     Finding,
     GPUAmount,
@@ -13,6 +14,8 @@ export type {
     GPUView,
     HealthProblem,
     PodDiagnosis,
+    PodRef,
     Revision,
+    TaintedDevice,
     TypeRef
 } from "./models.js";

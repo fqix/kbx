@@ -20,6 +20,7 @@ export const health = {
   events: "Warning events",
   eventsTotal: "seen {count} times in the last hour",
   certificates: "Certificates",
+  devices: "DRA devices",
   alerts: "Alerts",
   kind: "Kind",
   count: "Count",
@@ -28,7 +29,7 @@ export const health = {
   since: "Since",
   diagnose: "Diagnose",
   about:
-    "Certificates are those in TLS Secrets: listed when they end within 30 days and a third of their life is left. Pods count when they are not ready, or restarted 5 times and the last within a day. Warning events are those of the last hour and do not count as problems.",
+    "Certificates are those in TLS Secrets: listed when they end within 30 days and a third of their life is left. Pods count when they are not ready, or restarted 5 times and the last within a day, or when a device they use is reported unhealthy. DRA devices are listed when a taint keeps new pods away from them. Warning events are those of the last hour and do not count as problems.",
   environment: "Health of {env}",
   noConnections: "This environment has no connections.",
   notConnected: "Not connected. Checking connects to it, which may ask you to log in.",

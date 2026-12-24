@@ -68,6 +68,8 @@ export const object: Messages["object"] = {
       "node-affinity": { title: "没有节点符合 Pod 的 nodeSelector 或亲和性", hint: "对照 spec.nodeSelector、spec.affinity 和节点的标签。" },
       "volume-zone": { title: "它的卷所在节点它用不了", hint: "绑定在某个可用区的卷只能在那里挂载，Pod 必须跑在那个可用区。" },
       "insufficient-resources": { title: "没有节点有足够的 {resources}", hint: "降低 requests，或者扩容：没有哪个节点剩余的资源够它用。" },
+      "devices-unavailable": { title: "没有节点有它的 ResourceClaim 需要的设备", hint: "设备正在使用、类型不符，或者带有污点；可以等占用设备的 Pod 结束、修好带污点的设备，或者增加节点。" },
+      "device-unhealthy": { title: "容器 {container} 使用的设备被报告为不健康", hint: "Kubernetes 不会把 Pod 移走。先让新 Pod 避开这个设备（驱动可能已加污点，也可以用 DeviceTaintRule 或 cordon 节点），再删除 Pod，让控制器重建。" },
       "gang-not-ready": { title: "Pod 组凑不齐，无法一起启动", hint: "组里所有 Pod 必须同时调度得下；看看组里其他 Pod 和队列。" },
       "unschedulable": { title: "Pod 调度不上", hint: "" },
       "pvc-missing": { title: "PersistentVolumeClaim {name} 不存在", hint: "创建这个 PVC，或者改 spec.volumes。" },

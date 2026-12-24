@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fqix/theseus/internal/kube"
 	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/policy"
+	"github.com/fqix/theseus/internal/prom"
 )
 
 func TestGPUs(t *testing.T) {
@@ -52,8 +54,8 @@ func TestGPUs(t *testing.T) {
 	out, isErr := callText(t, cs, "theseus_gpus", map[string]any{"connection": "dev"})
 	out = regexp.MustCompile(` +`).ReplaceAllString(out, " ") // columns are padded
 	for _, want := range []string{
-		"nvidia.com/gpu 1 2 1 no\n",
-		"n1 Ready A100 nvidia.com/gpu 1 2 0\n",
+		"nvidia.com/gpu 1 2 0 1 no\n",
+		"n1 Ready A100 nvidia.com/gpu 1 2 0 0\n",
 		"ml train-0 n1 nvidia.com/gpu=1 Running ",
 		" 80% -\n", // no memory of the pod
 		"ml train-1 nvidia.com/gpu=4 ",
@@ -70,5 +72,22 @@ func TestGPUs(t *testing.T) {
 	cfg.MCP.Connections = map[string]model.ConnPolicy{"c1": {Namespaces: []string{"ml"}}}
 	if out, isErr := callText(t, connect(t, cfg), "theseus_gpus", map[string]any{"connection": "dev"}); !isErr || !strings.Contains(out, policy.CodeDenied) {
 		t.Errorf("a connection limited to namespaces: (%v) %s", isErr, out)
+	}
+}
+
+func TestRenderTaintedGPUs(t *testing.T) {
+	v := kube.GPUView{Resources: []kube.GPUTotal{{Name: "gpu.nvidia.com", Allocatable: 2, Unavailable: 1, Free: 1, DRA: true}}, TaintedTotal: 70}
+	for range 60 {
+		v.Tainted = append(v.Tainted, kube.TaintedDevice{Node: "a", Device: "gpu-3", Resource: "gpu.nvidia.com", Allocated: true, Pods: []kube.PodRef{{Namespace: "ml", Name: "train-0"}},
+			Taints: []kube.DeviceTaint{{Key: "gpu.nvidia.com/xid", Value: "79", Effect: "NoSchedule", Age: "3h"}, {Key: "fan", Effect: "NoExecute", Rule: "repair"}}})
+	}
+	out := regexp.MustCompile(` +`).ReplaceAllString(renderGPUs(v, prom.GPUUsage{}), " ")
+	for _, want := range []string{
+		"gpu.nvidia.com (DRA) 0 2 1 1 no\n", "DRA GPUs with taints (70)", "... (20 more)\n",
+		"a gpu-3 gpu.nvidia.com gpu.nvidia.com/xid=79:NoSchedule for 3h, fan:NoExecute by rule repair yes ml/train-0\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in\n%s", want, out)
+		}
 	}
 }

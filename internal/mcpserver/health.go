@@ -23,7 +23,7 @@ func registerHealth(srv *mcp.Server, s *Server, enabled map[string]bool) {
 	}
 	mcp.AddTool(srv, &mcp.Tool{Name: "theseus_health", Title: "Health check", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		Description: "Find what is wrong in a cluster, or in one namespace, without knowing where to look: nodes, pods (also those that keep restarting), Deployments, StatefulSets, DaemonSets, Jobs, PersistentVolumeClaims, " +
-			"TLS certificates that have expired or soon will, the Warning events of the last hour and, for the whole cluster, firing alerts. It lists the objects that are not healthy; use theseus_diagnose to find out why."}, s.health)
+			"DRA devices that a taint takes out of use, TLS certificates that have expired or soon will, the Warning events of the last hour and, for the whole cluster, firing alerts. It lists the objects that are not healthy; use theseus_diagnose to find out why."}, s.health)
 	srv.AddPrompt(&mcp.Prompt{Name: healthPromptName, Title: "Cluster health check",
 		Description: "Check the health of a cluster or a namespace, find the causes of what is wrong and suggest fixes",
 		Arguments: []*mcp.PromptArgument{

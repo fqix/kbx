@@ -4,14 +4,14 @@
 // open in the details drawer.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { LoaderCircleIcon, RefreshCwIcon } from "lucide-react";
-import { BrowseService, errorMessage, type ConnectionView, type GPUDevice, type GPUPod, type GPUPodUsage, type GPUUsage, type GPUView } from "@/api";
+import { BrowseService, errorMessage, type ConnectionView, type GPUDevice, type GPUNodeResource, type GPUPod, type GPUPodUsage, type GPUUsage, type GPUView, type TaintedDevice } from "@/api";
 import { Notice } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { ObjectDrawer } from "@/pages/object/ObjectDrawer";
-import { Status } from "@/pages/object/details/parts";
+import { Status, TaintEffect } from "@/pages/object/details/parts";
 import { Card, TableCard } from "@/pages/overview/OverviewPage";
 import { cn } from "@/utils";
 import { formatBytes, type ObjectTarget } from "@/utils/k8s";
@@ -60,9 +60,10 @@ export function GPUPage({ conn }: { conn: ConnectionView }) {
   const nodes = view?.nodes ?? [];
   const pods = view?.pods ?? [];
   const waiting = view?.waiting ?? [];
-  const link = (target: ObjectTarget) => (
+  const tainted = view?.tainted ?? [];
+  const link = (target: ObjectTarget, text = target.name) => (
     <button data-keeps-drawer className="min-w-40 text-left font-medium wrap-anywhere text-primary hover:underline" onClick={() => setDrawer([target])}>
-      {target.name}
+      {text}
     </button>
   );
   const podLink = (p: GPUPod) => link({ resource: "pods", kind: "Pod", namespace: p.namespace, name: p.name });
@@ -160,13 +161,41 @@ export function GPUPage({ conn }: { conn: ConnectionView }) {
                             {r.dra && <DRABadge />}
                             {r.shared && <SharedBadge />}
                             {r.unhealthy > 0 && <Badge variant="destructive">{t("gpu.unhealthy", { count: r.unhealthy })}</Badge>}
+                            {r.unavailable > 0 && (
+                              <Tip label={t("gpu.unavailableTip")}>
+                                <span>
+                                  <Badge variant="destructive">{t("gpu.unavailable", { count: r.unavailable })}</Badge>
+                                </span>
+                              </Tip>
+                            )}
                             {r.physical > 0 && <span className="text-xs whitespace-nowrap text-muted-foreground">{t("gpu.physical", { count: r.physical })}</span>}
                           </span>,
                           r.requested,
                           r.allocatable,
-                          <span className={n.ready && !n.unschedulable && r.allocatable > r.requested ? "text-success" : "text-muted-foreground"}>{Math.max(0, r.allocatable - r.requested)}</span>,
+                          <span className={n.ready && !n.unschedulable && free(r) > 0 ? "text-success" : "text-muted-foreground"}>{free(r)}</span>,
                         ]),
                       )}
+                    />
+                  )}
+                  {tainted.length > 0 && (
+                    <TableCard
+                      title={t("gpu.tainted.title", { count: view.tainted_total })}
+                      note={t("gpu.tainted.note") + (view.tainted_total > tainted.length ? " " + t("health.more", { shown: tainted.length, count: view.tainted_total }) : "")}
+                      head={[t("gpu.tainted.device"), "Node", t("gpu.columns.resource"), t("gpu.tainted.taints"), t("common.status"), "Pod"]}
+                      rows={tainted.map((d) => [
+                        link({ resource: "resourceslices.resource.k8s.io", kind: "ResourceSlice", namespace: "", name: d.slice }, d.device),
+                        d.node ? nodeLink(d.node) : "-",
+                        <div className="min-w-32 font-mono text-xs wrap-anywhere">{d.resource}</div>,
+                        <Taints device={d} rule={(name) => link({ resource: "devicetaintrules.resource.k8s.io", kind: "DeviceTaintRule", namespace: "", name })} />,
+                        <span className={cn("whitespace-nowrap", d.blocked ? "text-destructive" : "text-muted-foreground")}>{t(d.allocated ? "gpu.tainted.inUse" : d.blocked ? "gpu.tainted.unavailable" : "gpu.tainted.usable")}</span>,
+                        (d.pods ?? []).length === 0 ? "-" : (
+                          <div className="flex flex-col">
+                            {(d.pods ?? []).map((p) => (
+                              <span key={`${p.namespace}/${p.name}`}>{link({ resource: "pods", kind: "Pod", namespace: p.namespace, name: p.name })}</span>
+                            ))}
+                          </div>
+                        ),
+                      ])}
                     />
                   )}
                   {pods.length === 0 ? (
@@ -201,6 +230,33 @@ export function GPUPage({ conn }: { conn: ConnectionView }) {
         </div>
         <ObjectDrawer conn={conn} stack={drawer} version={version} onNavigate={setDrawer} />
       </div>
+    </div>
+  );
+}
+
+/** What a node has left of a resource; a tainted device that is not allocated is not free. */
+const free = (r: GPUNodeResource) => Math.max(0, r.allocatable - r.requested - r.unavailable);
+
+/** A device's taints, a line each, with the rule that sets it if it is not the driver. */
+function Taints({ device, rule }: { device: TaintedDevice; rule: (name: string) => ReactNode }) {
+  const t = useT();
+  return (
+    <div className="flex min-w-[210px] flex-col gap-1">
+      {(device.taints ?? []).map((x, i) => (
+        <div key={i} className="selectable flex flex-wrap items-center gap-x-1.5 text-xs">
+          <span className="font-mono wrap-anywhere">
+            {x.key}
+            {x.value && `=${x.value}`}
+          </span>
+          <TaintEffect effect={x.effect} />
+          {x.age && <span className="whitespace-nowrap text-muted-foreground">{t("gpu.tainted.since", { age: x.age })}</span>}
+          {x.rule && (
+            <span className="flex items-center gap-1 text-muted-foreground">
+              {t("gpu.tainted.rule")} {rule(x.rule)}
+            </span>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
