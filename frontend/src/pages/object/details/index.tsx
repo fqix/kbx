@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { LoaderCircleIcon } from "lucide-react";
 import { BrowseService, PluginService, errorMessage, type ObjectRef, type PluginPanel, type RelatedGroup } from "@/api";
+import { Copyable } from "@/components/common/Copy";
 import { PluginBlocks } from "@/components/common/PluginBlocks";
 import { Notice } from "@/components/common";
 import { useT } from "@/i18n";
@@ -14,7 +15,7 @@ import { CRDDetails, NamespaceDetails, NodeDetails, PVCDetails, PVDetails, Stora
 import { DeviceClassDetails, DeviceTaintRuleDetails, ResourceClaimDetails, ResourceClaimTemplateDetails, ResourceSliceDetails } from "./dra";
 import { EndpointSliceDetails, EndpointsDetails, IngressClassDetails, IngressDetails, NetworkPolicyDetails, ServiceDetails } from "./network";
 import { MetricsCharts } from "./MetricsCharts";
-import { Annotations, Conditions, KeyValues, list, Mono, RefLink, Rows, Section, ValueTree, type DetailProps, type K8sObject, type OpenFn } from "./parts";
+import { Annotations, Conditions, KeyValues, list, Mono, ObjectLink, RefLink, Rows, Section, ValueTree, type DetailProps, type K8sObject, type OpenFn } from "./parts";
 import { CronJobDetails, DaemonSetDetails, DeploymentDetails, JobDetails, PodDetails, ReplicaSetDetails, StatefulSetDetails } from "./workloads";
 
 // Details by group/kind; a kind not listed (custom resources, mostly) gets the
@@ -142,6 +143,14 @@ function Metadata({ obj, onOpen }: DetailProps) {
     <Section title={t("object.details.metadata")}>
       <Rows
         rows={[
+          [
+            t("common.namespace"),
+            md.namespace && (
+              <Copyable value={md.namespace}>
+                <ObjectLink target={{ resource: "namespaces", kind: "Namespace", namespace: "", name: md.namespace }} onOpen={onOpen} />
+              </Copyable>
+            ),
+          ],
           [t("object.details.created"), timeWithAge(md.creationTimestamp)],
           [t("object.details.deleting"), md.deletionTimestamp && <span className="text-warning">{t("object.details.since", { time: timeWithAge(md.deletionTimestamp) })}</span>],
           [
