@@ -281,7 +281,7 @@ footer a { color: var(--muted); }
             <tr><th data-i18n="mcp.th.tool">Tool</th><th data-i18n="mcp.th.what">What it does</th></tr>
             <tr><td>theseus_health</td><td data-i18n="mcp.t.health">What is wrong in a cluster or namespace, when you don't know where to look</td></tr>
             <tr><td>theseus_get / theseus_describe</td><td data-i18n="mcp.t.get">List objects, or read one with its events</td></tr>
-            <tr><td>theseus_events / theseus_logs</td><td data-i18n="mcp.t.logs">Recent events and container logs</td></tr>
+            <tr><td>theseus_events / theseus_logs</td><td data-i18n="mcp.t.logs">Recent events, and container logs with a search</td></tr>
             <tr><td>theseus_top / theseus_metrics</td><td data-i18n="mcp.t.metrics">Current usage, and history from Prometheus</td></tr>
             <tr><td>theseus_diagnose</td><td data-i18n="mcp.t.diagnose">Why a pod or workload is unhealthy, a Service or Ingress reaches no pod, or a claim is not bound, with the evidence</td></tr>
             <tr><td>theseus_query / theseus_metric_names / theseus_alerts</td><td data-i18n="mcp.t.query">Any PromQL query, and the alerts of Prometheus' own rules</td></tr>
@@ -306,7 +306,7 @@ footer a { color: var(--muted); }
   <div class="wrap">
     <div class="sec-head">
       <div class="kicker" data-i18n="safety.kicker">Safety</div>
-      <h2 data-i18n="safety.title">Mark a connection as production, and every path refuses changes.</h2>
+      <h2 data-i18n="safety.title">Mark a cluster or a whole environment as production, and every path refuses changes.</h2>
     </div>
     <div class="layers">
       <div class="layer"><div class="n">01</div><h3 data-i18n="safety.1.t">The app</h3><p data-i18n="safety.1.p">Edits, deletes, drains, shells, debug containers, file transfers and port forwards are off.</p></div>
@@ -325,6 +325,10 @@ footer a { color: var(--muted); }
     </div>
     <div class="gallery">
       <figure class="shot">
+        <img src="img/health.png" width="1800" height="1130" loading="lazy" data-i18n-alt="shot.health.alt" alt="Health check of a namespace: checks with their number of problems, then the pods, Deployment, claim and certificate that have one">
+        <figcaption data-i18n="shot.health.cap">What is wrong in a cluster, on one page: open it, or have it diagnosed.</figcaption>
+      </figure>
+      <figure class="shot">
         <img src="img/pods-drawer.png" width="1800" height="1130" loading="lazy" data-i18n-alt="shot.pods.alt" alt="Pod list with a details drawer showing status, usage, node and conditions">
         <figcaption data-i18n="shot.pods.cap">Live lists, and a details drawer for every kind.</figcaption>
       </figure>
@@ -340,6 +344,10 @@ footer a { color: var(--muted); }
         <img src="img/debug.png" width="1800" height="1130" loading="lazy" data-i18n-alt="shot.debug.alt" alt="A debug container's terminal under the pod list, showing the processes of the pod's own container">
         <figcaption data-i18n="shot.debug.cap">Debug a running pod whose image has no shell.</figcaption>
       </figure>
+      <figure class="shot">
+        <img src="img/argocd.png" width="1800" height="1130" loading="lazy" data-i18n-alt="shot.argocd.alt" alt="Argo CD plugin page: counts of applications out of sync, unhealthy or failed, and a table with the sync, health and destination of each">
+        <figcaption data-i18n="shot.argocd.cap">Argo CD applications in the sidebar, with the official plugin.</figcaption>
+      </figure>
     </div>
     <div class="grid">
       <div class="card">
@@ -349,7 +357,15 @@ footer a { color: var(--muted); }
           <li data-i18n="feat.browse.2">Sorting, label filters, several namespaces at once, batch delete.</li>
           <li data-i18n="feat.browse.3">Details for each kind, related objects, YAML and events; Secrets stay masked until you ask.</li>
           <li data-i18n="feat.browse.4">A topology graph for any object: traffic through a Gateway or an Ingress down to its pods, and what owns, selects or uses the rest.</li>
-          <li data-i18n="feat.browse.5">Diagnose a failing pod or workload in one click: the likely cause, its evidence and what to check next, ready to hand to the AI chat.</li>
+          <li data-i18n="feat.browse.5">Diagnose a failing Pod, workload, Service, Ingress or claim in one click: the likely cause, its evidence and what to check next, ready to hand to the AI chat.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="feat.health.t">Health check</h3>
+        <ul>
+          <li data-i18n="feat.health.1">What is not healthy in a cluster or namespace: Nodes, Pods, workloads, Jobs, claims and DRA devices, with the reason.</li>
+          <li data-i18n="feat.health.2">Certificates about to expire, alerts firing in Prometheus, and the warnings of the last hour.</li>
+          <li data-i18n="feat.health.3">All clusters of an environment side by side.</li>
         </ul>
       </div>
       <div class="card">
@@ -388,6 +404,7 @@ footer a { color: var(--muted); }
         <ul>
           <li data-i18n="feat.gpu.1">Requested and free GPUs on each Node, the Pods that hold them, and those that wait, with the scheduler's reason.</li>
           <li data-i18n="feat.gpu.2">NVIDIA (MIG included), AMD, Intel and Ascend, cards shared with HAMi, Volcano, time-slicing or MPS, and GPUs allocated through DRA.</li>
+          <li data-i18n="feat.gpu.3">GPUs that are unhealthy or tainted, and the real utilization and memory from NVIDIA's DCGM exporter.</li>
         </ul>
       </div>
       <div class="card">
@@ -405,11 +422,26 @@ footer a { color: var(--muted); }
         </ul>
       </div>
       <div class="card">
+        <h3 data-i18n="feat.envs.t">Many clusters</h3>
+        <ul>
+          <li data-i18n="feat.envs.1">Group clusters into environments, each with its place in the sidebar and its color.</li>
+          <li data-i18n="feat.envs.2">Mark an environment as production, and every cluster in it is read-only.</li>
+          <li data-i18n="feat.envs.3">Double-click a cluster to have only its resources in the sidebar.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 data-i18n="feat.plugins.t">Plugins</h3>
+        <ul>
+          <li data-i18n="feat.plugins.1">The Argo CD plugin shows the sync and health of your applications, and syncs them or rolls them back. Install it from the settings.</li>
+          <li data-i18n="feat.plugins.2">Write your own, in any language, to add pages, panels, actions and commands for your resources. <a href="https://github.com/fqix/theseus/blob/main/docs/plugins.md">Plugin guide (Chinese)</a></li>
+          <li data-i18n="feat.plugins.3">Through Theseus, a plugin reaches the cluster only within the permissions you approve. It runs on your computer as you, so install only plugins you trust.</li>
+        </ul>
+      </div>
+      <div class="card">
         <h3 data-i18n="feat.more.t">Make it yours</h3>
         <ul>
           <li data-i18n="feat.more.1">Command palette (<code>⌘K</code> / <code>Ctrl+K</code>), and kubeconfig files kept in sync.</li>
           <li data-i18n="feat.more.2">Ten color themes in light and dark pairs: warm Clay by default, and Dracula, One Dark Pro, GitHub and more.</li>
-          <li data-i18n="feat.more.3">Plugins add panels, actions and commands for your own resources, with only the permissions you approve. <a href="https://github.com/fqix/theseus/blob/main/docs/plugins.md">Plugin guide</a></li>
         </ul>
       </div>
     </div>
