@@ -17,9 +17,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go vet
-        run: go vet ./internal/... ./cmd/theseus-mcp
+        run: go vet ./internal/... ./plugins/... ./cmd/theseus-mcp
       - name: go test
-        run: go test -race ./internal/...
+        run: go test -race ./internal/... ./plugins/...
 
   # theseus-mcp ships for every platform, so it must build without cgo
   cross:

@@ -21,6 +21,7 @@ import {
   PlugIcon,
   PlugZapIcon,
   PlusIcon,
+  PuzzleIcon,
   RefreshCwIcon,
   SearchIcon,
   SettingsIcon,
@@ -30,7 +31,7 @@ import {
   UnplugIcon,
   XIcon,
 } from "lucide-react";
-import type { ConnectionView, Environment, ResourceType } from "@/api";
+import type { ConnectionView, Environment, PluginPage, ResourceType } from "@/api";
 import { ModeIcon, StatusDot } from "@/components/common";
 import { Logo } from "@/components/common/Logo";
 import { Badge } from "@/components/ui/badge";
@@ -131,6 +132,8 @@ export function AppSidebar(props: {
   onOpenOverview: (c: ConnectionView) => void;
   onOpenHealth: (c: ConnectionView) => void;
   onOpenEnvironmentHealth: (env: string) => void;
+  pluginPages: PluginPage[];
+  onOpenPluginPage: (c: ConnectionView, p: PluginPage) => void;
   onOpenHelm: (c: ConnectionView, view: "releases" | "charts") => void;
   onOpenTerminal: (c: ConnectionView) => void;
 }) {
@@ -533,6 +536,8 @@ export function AppSidebar(props: {
                                   onOpenResource={(rt) => props.onOpenResource(c, rt)}
                                   onOpenOverview={() => props.onOpenOverview(c)}
                                   onOpenHealth={() => props.onOpenHealth(c)}
+                                  pluginPages={props.pluginPages}
+                                  onOpenPluginPage={(p) => props.onOpenPluginPage(c, p)}
                                   onOpenHelm={(view) => props.onOpenHelm(c, view)}
                                 />
                               )}
@@ -629,6 +634,8 @@ function ConnectionMenu(props: {
   onOpenResource: (rt: ResourceType) => void;
   onOpenOverview: () => void;
   onOpenHealth: () => void;
+  pluginPages: PluginPage[];
+  onOpenPluginPage: (p: PluginPage) => void;
   onOpenHelm: (view: "releases" | "charts") => void;
 }) {
   const t = useT();
@@ -769,6 +776,25 @@ function ConnectionMenu(props: {
         if (leaves.length === 0 && crds.length === 0) return null;
         return group(m.label, header, [...leaves, ...crds], 0);
       })}
+      {/* pages of plugins, for what this connection has */}
+      {props.pluginPages
+        .filter((p) => props.items.some((rt) => rt.name === p.resource && rt.group === p.group))
+        .map((p) => {
+          const tab = props.activeTab;
+          const active = tab?.kind === "plugin" && tab.connId === props.connId && tab.plugin === p.plugin && tab.page === p.id;
+          return (
+            <button
+              key={`plugin/${p.plugin}/${p.id}`}
+              type="button"
+              className={cn(rowBase, active ? "bg-primary/12 font-medium text-primary" : "text-sidebar-foreground/85 hover:bg-sidebar-accent/65 hover:text-foreground")}
+              onClick={() => props.onOpenPluginPage(p)}
+              title={t("shell.pluginPage.from", { name: p.plugin })}
+            >
+              <PuzzleIcon className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
+              <span className="truncate">{p.title}</span>
+            </button>
+          );
+        })}
     </div>
   );
 }

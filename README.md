@@ -153,7 +153,7 @@ Kubernetes RBAC remains the final guard: these limits only cover what goes throu
 
 ## Plugins
 
-Plugins add details panels, actions and commands for your own resources. A plugin is a local program that talks JSON-RPC, may only use the permissions you approve, and can be written in any language. Start with the [example plugin](examples/plugins/deployment-info) and the [plugin guide](docs/plugins.md) (Chinese).
+Plugins add pages, details panels, actions and commands for your own resources. The [Argo CD plugin](plugins/argocd) shows the sync and health of your applications and can sync them. A plugin is a local program that talks JSON-RPC, may only use the permissions you approve, and can be written in any language. Start with the [example plugin](examples/plugins/deployment-info) and the [plugin guide](docs/plugins.md) (Chinese).
 
 > [!WARNING]
 > Plugins are not sandboxed: they run on your computer as you. Install only plugins you trust.

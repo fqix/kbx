@@ -6,5 +6,6 @@ export type {
     CommandContribution,
     Contributes,
     DetailsContribution,
+    PageContribution,
     Permissions
 } from "./models.js";

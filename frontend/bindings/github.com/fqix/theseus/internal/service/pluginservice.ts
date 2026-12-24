@@ -65,6 +65,13 @@ export function Logs(name: string): $CancellablePromise<string[] | null> {
 }
 
 /**
+ * Pages lists the plugins' pages.
+ */
+export function Pages(): $CancellablePromise<$models.PluginPage[] | null> {
+    return $Call.ByID(1987088868);
+}
+
+/**
  * Panels renders the plugin panels for an object.
  */
 export function Panels(ref: $models.ObjectRef): $CancellablePromise<$models.PluginPanel[] | null> {
@@ -76,6 +83,13 @@ export function Panels(ref: $models.ObjectRef): $CancellablePromise<$models.Plug
  */
 export function Remove(name: string): $CancellablePromise<void> {
     return $Call.ByID(1873954260, name);
+}
+
+/**
+ * RenderPage renders a plugin's page for a connection, as blocks.
+ */
+export function RenderPage(name: string, id: string, connID: string): $CancellablePromise<({ [_ in string]?: any } | null)[] | null> {
+    return $Call.ByID(1412983871, name, id, connID);
 }
 
 /**

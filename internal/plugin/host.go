@@ -33,7 +33,8 @@ const (
 type API interface {
 	Resolve(ctx context.Context, connID, resource string) (group, name string, err error)
 	Get(ctx context.Context, connID, resource, namespace, name string) (map[string]any, error)
-	List(ctx context.Context, connID, resource, namespace, labelSelector string) ([]map[string]any, error)
+	// fields limits the objects to these dotted paths; none gives them whole
+	List(ctx context.Context, connID, resource, namespace, labelSelector string, fields []string) ([]map[string]any, error)
 	Patch(ctx context.Context, connID, resource, namespace, name string, patch map[string]any, fieldManager string) (kube.Change, error)
 	Apply(ctx context.Context, connID, manifest, namespace, fieldManager string) ([]kube.Change, error)
 	Delete(ctx context.Context, connID, resource, namespace, name, fieldManager string) (kube.Change, error)
@@ -341,6 +342,7 @@ func (h *Host) handler(m Manifest, p *proc) Handler {
 			Namespace     string         `json:"namespace"`
 			Name          string         `json:"name"`
 			LabelSelector string         `json:"label_selector"`
+			Fields        []string       `json:"fields"`
 			Patch         map[string]any `json:"patch"`
 			Manifest      string         `json:"manifest"`
 			Text          string         `json:"text"`
@@ -381,7 +383,7 @@ func (h *Host) handler(m Manifest, p *proc) Handler {
 			if err := check(false); err != nil {
 				return nil, err
 			}
-			return h.api.List(ctx, in.Connection, in.Resource, in.Namespace, in.LabelSelector)
+			return h.api.List(ctx, in.Connection, in.Resource, in.Namespace, in.LabelSelector, in.Fields)
 		case "kube.patch":
 			if err := check(true); err != nil {
 				return nil, err

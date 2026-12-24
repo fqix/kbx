@@ -36,7 +36,7 @@ func (f *fakeAPI) Get(context.Context, string, string, string, string) (map[stri
 	return map[string]any{}, nil
 }
 
-func (f *fakeAPI) List(_ context.Context, _, _, ns, sel string) ([]map[string]any, error) {
+func (f *fakeAPI) List(_ context.Context, _, _, ns, sel string, _ []string) ([]map[string]any, error) {
 	return []map[string]any{{"metadata": map[string]any{"name": "web-1", "namespace": ns, "labels": sel}, "status": map[string]any{"phase": "Running"}, "spec": map[string]any{"nodeName": "n1"}}}, nil
 }
 

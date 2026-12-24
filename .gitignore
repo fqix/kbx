@@ -8,3 +8,6 @@
 .idea/
 .vscode/
 /bin/
+
+# plugins built next to their manifest
+/plugins/argocd/argocd

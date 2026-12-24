@@ -541,6 +541,7 @@ function PluginsSection({ onChanged }: { onChanged: () => void }) {
               <p className="text-muted-foreground">{approving.description}</p>
               <PermList title={t("settings.plugins.mayRead")} items={approving.permissions?.read} />
               <PermList title={t("settings.plugins.mayChange")} items={approving.permissions?.write} />
+              <PermList title={t("settings.plugins.pages")} items={(approving.contributes?.pages ?? []).map((p) => p.title)} />
               <PermList title={t("settings.plugins.panels")} items={(approving.contributes?.details ?? []).map((d) => (d.group ? `${d.group}/` : "") + d.kind)} />
               <PermList title={t("settings.plugins.actions")} items={(approving.contributes?.actions ?? []).map((a) => (a.write ? t("settings.plugins.changesCluster", { title: a.title }) : a.title))} />
               <PermList title={t("settings.plugins.commands")} items={(approving.contributes?.commands ?? []).map((c) => c.title)} />

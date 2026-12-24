@@ -85,7 +85,13 @@ export const shell = {
     customResources: "Custom Resources",
     definitions: "Definitions",
   },
+  pluginPage: {
+    search: "Search…",
+    all: "{column}: all",
+    from: "plugin {name}",
+  },
   tabs: {
+    plugin: "{title} · {conn}",
     overview: "Overview · {conn}",
     gpu: "GPU · {conn}",
     health: "Health · {name}",

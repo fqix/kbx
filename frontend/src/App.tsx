@@ -3,7 +3,7 @@
 // unified tab/action header, main view, and the side panel (AI chat, terminals, port forwards, transfers).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CpuIcon, BotIcon, FileInputIcon, FilePlusIcon, HeartPulseIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
-import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type Environment, type PluginCommand, type ResourceType } from "@/api";
+import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type Environment, type PluginCommand, type PluginPage as PluginPageInfo, type ResourceType } from "@/api";
 import { Browser, System } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
@@ -32,6 +32,7 @@ import { HealthPage } from "@/pages/health/HealthPage";
 import { GPUPage } from "@/pages/gpu/GPUPage";
 import { HelmPage } from "@/pages/helm/HelmPage";
 import { OverviewPage } from "@/pages/overview/OverviewPage";
+import { PluginPage } from "@/pages/plugin/PluginPage";
 import { ResourceListPage } from "@/pages/resource/ResourceListPage";
 import { WelcomePage } from "@/pages/welcome/WelcomePage";
 import type { ConnStatus, Tab } from "@/types";
@@ -65,6 +66,7 @@ export default function App() {
   const envs = useLoad(() => ConnectionService.Environments());
   const secrets = useLoad(() => ConnectionService.Secrets());
   const mcp = useLoad(() => MCPService.Status());
+  const pluginPages = useLoad(() => PluginService.Pages());
   // the tabs of the last session come back; until one is shown it does not count as using its cluster
   const [restored] = useState(loadWorkspace);
   const [dormant, setDormant] = useState(() => new Set(restored.tabs.map((t) => t.id).filter((id) => id !== restored.active)));
@@ -141,7 +143,8 @@ export default function App() {
     void list.reload();
     void envs.reload();
     void mcp.reload();
-  }, [list, envs, mcp]);
+    void pluginPages.reload();
+  }, [list, envs, mcp, pluginPages]);
 
   // drop selection and tabs of connections that are gone
   useEffect(() => {
@@ -257,6 +260,8 @@ export default function App() {
   const openGPUs = (c: ConnectionView) => openTab({ id: `gpu:${c.id}`, kind: "gpu", connId: c.id });
   const openHealth = (c: ConnectionView) => openTab({ id: `health:${c.id}`, kind: "health", connId: c.id });
   const openEnvironmentHealth = (env: string) => openTab({ id: `environment:${env}`, kind: "environment", connId: "", env });
+  const openPluginPage = (c: ConnectionView, p: PluginPageInfo) =>
+    openTab({ id: `plugin:${c.id}:${p.plugin}:${p.id}`, kind: "plugin", connId: c.id, plugin: p.plugin, page: p.id, title: p.title });
   const openHelm = (c: ConnectionView, view: "releases" | "charts" = "releases") =>
     openTab({ id: view === "charts" ? `helm:${c.id}:charts` : `helm:${c.id}`, kind: "helm", connId: c.id, view });
   // terminals in the panel; a pod or node already open is shown again, not opened
@@ -547,6 +552,8 @@ export default function App() {
         return <OverviewPage key={t.id} conn={c} onOpenList={(resource, title) => openList(c, resource, title, resource !== "nodes")} onOpenGPUs={() => openGPUs(c)} />;
       case "health":
         return <HealthPage key={t.id} conn={c} />;
+      case "plugin":
+        return <PluginPage key={t.id} conn={c} plugin={t.plugin} page={t.page} title={t.title} />;
       case "gpu":
         return <GPUPage key={t.id} conn={c} />;
       case "helm":
@@ -590,6 +597,8 @@ export default function App() {
             onOpenOverview={openOverview}
             onOpenHealth={openHealth}
             onOpenEnvironmentHealth={openEnvironmentHealth}
+            pluginPages={pluginPages.data ?? []}
+            onOpenPluginPage={openPluginPage}
             onOpenHelm={openHelm}
             onOpenTerminal={openTerminal}
           />

@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/fqix/theseus/internal/kube"
@@ -274,6 +277,59 @@ func (s *PluginService) Panels(ctx context.Context, ref ObjectRef) ([]PluginPane
 	return out, nil
 }
 
+// PluginPage is a page a plugin adds to the sidebar of the connections that
+// have the resource it is about.
+type PluginPage struct {
+	Plugin   string `json:"plugin"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Group    string `json:"group"`
+	Resource string `json:"resource"` // plural name
+}
+
+// Pages lists the plugins' pages.
+func (s *PluginService) Pages() ([]PluginPage, error) {
+	ms, err := s.active()
+	if err != nil {
+		return nil, err
+	}
+	out := []PluginPage{}
+	for _, m := range ms {
+		for _, p := range m.Contributes.Pages {
+			group, resource := plugin.SplitResource(p.Resource)
+			out = append(out, PluginPage{Plugin: m.Name, ID: p.ID, Title: p.Title, Group: group, Resource: resource})
+		}
+	}
+	return out, nil
+}
+
+// RenderPage renders a plugin's page for a connection, as blocks.
+func (s *PluginService) RenderPage(ctx context.Context, name, id, connID string) ([]map[string]any, error) {
+	ms, err := s.active()
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range ms {
+		if m.Name != name {
+			continue
+		}
+		if !slices.ContainsFunc(m.Contributes.Pages, func(p plugin.PageContribution) bool { return p.ID == id }) {
+			return nil, fmt.Errorf("plugin %s has no page %s", name, id)
+		}
+		var res struct {
+			Blocks []map[string]any `json:"blocks"`
+		}
+		if err := s.host.Call(ctx, m, "page.render", map[string]any{"id": id, "connection": connID}, &res, connID, false); err != nil {
+			return nil, err
+		}
+		if res.Blocks == nil {
+			res.Blocks = []map[string]any{}
+		}
+		return res.Blocks, nil
+	}
+	return nil, fmt.Errorf("plugin %s is not enabled", name)
+}
+
 // PluginAction is an action a plugin offers on objects of a kind.
 type PluginAction struct {
 	Plugin string `json:"plugin"`
@@ -455,7 +511,7 @@ func (a *pluginAPI) Get(ctx context.Context, connID, resource, namespace, name s
 	return a.s.browse.Object(ctx, ObjectRef{ConnID: connID, Resource: resource, Namespace: namespace, Name: name})
 }
 
-func (a *pluginAPI) List(ctx context.Context, connID, resource, namespace, labelSelector string) ([]map[string]any, error) {
+func (a *pluginAPI) List(ctx context.Context, connID, resource, namespace, labelSelector string, fields []string) ([]map[string]any, error) {
 	_, _, ri, err := a.s.browse.object(ctx, ObjectRef{ConnID: connID, Resource: resource, Namespace: namespace}) // "" is all namespaces
 	if err != nil {
 		return nil, err
@@ -467,9 +523,26 @@ func (a *pluginAPI) List(ctx context.Context, connID, resource, namespace, label
 	out := make([]map[string]any, 0, len(list.Items))
 	for i := range list.Items {
 		sanitize.Object(&list.Items[i], false)
-		out = append(out, list.Items[i].Object)
+		out = append(out, onlyFields(list.Items[i].Object, fields))
 	}
 	return out, nil
+}
+
+// onlyFields returns the parts of an object at dotted paths, such as
+// status.sync.status, or all of it without any. A list of large objects would
+// not fit in a message to the plugin.
+func onlyFields(obj map[string]any, fields []string) map[string]any {
+	if len(fields) == 0 {
+		return obj
+	}
+	out := map[string]any{}
+	for _, f := range fields {
+		path := strings.Split(f, ".")
+		if v, ok, _ := unstructured.NestedFieldNoCopy(obj, path...); ok {
+			_ = unstructured.SetNestedField(out, runtime.DeepCopyJSONValue(v), path...) // fails only below a field that is there whole already
+		}
+	}
+	return out
 }
 
 func (a *pluginAPI) Patch(ctx context.Context, connID, resource, namespace, name string, patch map[string]any, fieldManager string) (Change, error) {

@@ -8,7 +8,7 @@ export interface Workspace {
   active: string | null;
 }
 
-const KINDS = new Set(["connection", "list", "overview", "gpu", "health", "environment", "helm"]);
+const KINDS = new Set(["connection", "list", "overview", "gpu", "health", "environment", "plugin", "helm"]);
 
 /** The tabs saved last time; anything malformed is dropped. */
 export function loadWorkspace(): Workspace {
@@ -20,6 +20,7 @@ export function loadWorkspace(): Workspace {
       if (!x || typeof x.id !== "string" || typeof x.connId !== "string" || !KINDS.has(x.kind as string)) return false;
       if (x.kind === "list") return typeof x.resource === "string" && typeof x.title === "string" && typeof x.namespaced === "boolean";
       if (x.kind === "environment") return typeof x.env === "string";
+      if (x.kind === "plugin") return typeof x.plugin === "string" && typeof x.page === "string" && typeof x.title === "string";
       if (x.kind === "helm") return x.view === "releases" || x.view === "charts";
       return true;
     });

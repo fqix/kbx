@@ -11,7 +11,7 @@ Theseus is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP s
 | Dev with hot reload | `wails3 dev` (uses `build/config.yml` → `scripts/dev.sh`; builds `bin/Theseus` without the `production` tag) |
 | Build the GUI | `scripts/build-gui.sh [version] [out]` → `dist/theseus` |
 | Regenerate frontend bindings | `wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/theseus` |
-| Go unit tests (as CI) | `go vet ./internal/... ./cmd/theseus-mcp && go test -race ./internal/...` |
+| Go unit tests (as CI) | `go vet ./internal/... ./plugins/... ./cmd/theseus-mcp && go test -race ./internal/... ./plugins/...` |
 | Single Go test | `go test ./internal/policy -run TestName -v` |
 | Frontend type check | `cd frontend && npm run typecheck` |
 | Integration tests | `test/integration/run.sh [kind-cluster]` (default cluster `k8s`, i.e. context `kind-k8s`; needs podman + kind) |
@@ -46,7 +46,7 @@ Shared Kubernetes logic lives in `internal/kube` (resource resolution, server-si
 
 The local auth proxy (`internal/localproxy`) serves a per-connection HTTPS reverse proxy on 127.0.0.1 with a random token, so the in-app terminal's `kubectl`/`helm` and the Helm actions of the GUI and of `theseus-mcp` (which run the local `helm`) reach any connection mode without real credentials on disk. On read-only connections it lets only reads through (`readonly.go`).
 
-Plugins (`internal/plugin`) are local processes that return UI blocks rendered by Theseus's own components; they reach the cluster only through Theseus callbacks, filtered by the permissions the user approved.
+Plugins (`internal/plugin`; those we ship are in `plugins/`) are local processes that return UI blocks for pages and details panels, rendered by Theseus's own components; they reach the cluster only through Theseus callbacks, filtered by the permissions the user approved.
 
 The AI chat (`internal/chat`, `ChatService`, design doc §10.1) answers through a model API or an agent CLI found on the computer. It runs `internal/mcpserver`'s tools inside the GUI with its own permissions (`chat` in `config.json`); every write goes through `chatTools.write`, which refuses it in plan mode and has the user confirm a dry run in execute mode. Agent CLIs get them over a token-protected MCP endpoint on 127.0.0.1 with their built-in tools switched off and keep no session: Theseus's own encrypted transcript (`chathistory.go`) is the only record and is retold to the model when needed. Chats run concurrently; plan and execute mode use separate tool servers.
 

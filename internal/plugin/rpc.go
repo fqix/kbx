@@ -11,7 +11,7 @@ import (
 )
 
 // JSON-RPC 2.0, one message per line, in both directions: Theseus calls the
-// plugin (details.render, action.run, command.run) and the plugin calls Theseus
+// plugin (details.render, page.render, action.run, command.run) and the plugin calls Theseus
 // back (kube.get, kube.list, kube.patch, kube.apply, kube.delete, ui.progress)
 // while it answers.
 
