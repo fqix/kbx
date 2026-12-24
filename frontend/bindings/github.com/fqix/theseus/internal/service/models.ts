@@ -1374,6 +1374,21 @@ export interface SaveInput {
 export type SavedForward = model$0.SavedForward;
 
 /**
+ * SecretValue is one value of a Secret.
+ */
+export interface SecretValue {
+    /**
+     * Base64 if it is binary
+     */
+    "text": string;
+
+    /**
+     * no text
+     */
+    "binary": boolean;
+}
+
+/**
  * SecretsStatus tells the frontend whether theseus-held credentials can be used.
  */
 export interface SecretsStatus {

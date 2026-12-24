@@ -55,6 +55,7 @@ export type {
   TableView,
   Diagnosis,
   ConnRef,
+  SecretValue,
   ConnectionView,
   Environment,
   MCPClient,

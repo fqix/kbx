@@ -45,6 +45,52 @@ export function setYamlSchema(uri: string, schema: object | null) {
   void yaml.update({ schemas: [...schemas.values()] });
 }
 
+// Monaco has no TOML. The token names are those of its YAML.
+monaco.languages.register({ id: "toml" });
+monaco.languages.setMonarchTokensProvider("toml", {
+  tokenPostfix: ".toml",
+  escapes: /\\./,
+  tokenizer: {
+    root: [
+      // [table] and [[array of tables]], alone on their line, unlike an array in an array
+      [/^\s*\[\[?\s*(?:[\w-]+|"[^"]*"|'[^']*')(?:\s*\.\s*(?:[\w-]+|"[^"]*"|'[^']*'))*\s*\]\]?(?=\s*(?:#|$))/, "type"],
+      // a key, in parts joined by dots, up to its =
+      [/(?:[\w-]+|"(?:[^"\\]|\\.)*"|'[^']*')(?:\s*\.\s*(?:[\w-]+|"(?:[^"\\]|\\.)*"|'[^']*'))*(?=\s*=)/, "type"],
+      { include: "value" },
+    ],
+    value: [
+      [/#.*$/, "comment"],
+      [/"""/, "string", "@multiBasic"],
+      [/'''/, "string", "@multiLiteral"],
+      // up to the end of the line if unterminated
+      [/"(?:[^"\\]|\\.)*(?:"|$)/, "string"],
+      [/'[^']*(?:'|$)/, "string"],
+      [/(?:true|false)\b/, "keyword"],
+      [/\d{4}-\d\d-\d\d(?:[Tt ]\d\d:\d\d:\d\d(?:\.\d+)?(?:[Zz]|[+-]\d\d:\d\d)?)?/, "number"],
+      [/\d\d:\d\d:\d\d(?:\.\d+)?/, "number"],
+      [/[+-]?(?:0x[\da-fA-F_]+|0o[0-7_]+|0b[01_]+|(?:inf|nan)\b|\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?\d[\d_]*)?)/, "number"],
+      // anything else as a whole: trying the key rule at each of its characters would take seconds for a long one
+      [/[\w.-]+/, ""],
+    ],
+    multiBasic: [
+      [/[^"\\]+|@escapes/, "string"],
+      [/"""/, "string", "@pop"],
+      [/["\\]/, "string"],
+    ],
+    multiLiteral: [
+      [/[^']+/, "string"],
+      [/'''/, "string", "@pop"],
+      [/'/, "string"],
+    ],
+  },
+});
+
+/** The tokens of each line of a text, without an editor. */
+export async function tokensOf(text: string, language: "yaml" | "toml"): Promise<monaco.Token[][]> {
+  await monaco.editor.colorize("", language, {}); // loads the language, which tokenize does not wait for
+  return monaco.editor.tokenize(text, language);
+}
+
 // A CSS color (oklch, a variable's value…) as #rrggbb, which Monaco themes need.
 // Semi-transparent colors (e.g. dark borders) composite over backdrop first.
 function hex(css: string, backdrop?: string): string {

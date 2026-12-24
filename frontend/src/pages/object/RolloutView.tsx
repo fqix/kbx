@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { EyeIcon, RefreshCwIcon, Undo2Icon } from "lucide-react";
 import { BrowseService, errorMessage, type Change, type ObjectRef, type Revision } from "@/api";
 import { ChangeList, DiffView, Notice } from "@/components/common";
+import { YamlEditor } from "@/components/common/YamlEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -94,7 +95,7 @@ export function RolloutView(props: { objRef: ObjectRef; kind: string; readOnly: 
       </Section>
       {shown && (
         <Section title={t("object.rollout.template", { revision: shown.revision })}>
-          <pre className="selectable max-h-96 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-xs">{shown.yaml}</pre>
+          <YamlEditor className="h-96 rounded-lg border border-border/85" value={shown.yaml} />
         </Section>
       )}
       {/* a rollback renumbers revisions: start the comparison afresh */}

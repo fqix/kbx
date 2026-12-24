@@ -244,7 +244,8 @@ export const details: Messages["details"] = {
     binary: "二进制，{n} 字节",
     chars: "{n} 个字符",
     immutable: "不可变",
-    masked: "值已打码；可在 YAML 标签页中查看。",
+    masked: "值默认打码，点击后才显示；复制时不会显示出来。",
+    base64: "不是文本，按 Base64 显示",
   },
   hpa: {
     average: "平均 {value}",

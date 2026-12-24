@@ -479,6 +479,14 @@ export function Scale(ref: $models.ObjectRef, replicas: number, dryRun: boolean)
 }
 
 /**
+ * SecretValue returns a value of a Secret unmasked, for the user who asked to
+ * see or copy it.
+ */
+export function SecretValue(ref: $models.ObjectRef, key: string): $CancellablePromise<$models.SecretValue> {
+    return $Call.ByID(1925488922, ref, key);
+}
+
+/**
  * StartDebug adds an ephemeral container to a running pod and waits until it
  * runs; StartExec then opens shells in the container whose name it returns. The
  * container ends on StopStream with the given ID, on Disconnect and on
