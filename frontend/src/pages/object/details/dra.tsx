@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import { timeWithAge } from "@/utils/k8s";
-import { MiniTable, Mono, ObjectLink, Rows, Section, Status, ValueTree, type DetailProps, type K8sObject, type OpenFn } from "./parts";
+import { MiniTable, Mono, ObjectLink, Rows, Section, Status, TaintEffect, ValueTree, type DetailProps, type K8sObject, type OpenFn } from "./parts";
 
 /** The CEL expressions of device selectors, a line each. */
 function Selectors({ selectors }: { selectors: K8sObject[] | undefined }) {
@@ -96,6 +96,32 @@ export function ResourceClaimDetails({ obj, onOpen }: DetailProps) {
           />
         </Section>
       )}
+      {(st.devices ?? []).length > 0 && (
+        <Section title={t("details.dra.deviceStatus")}>
+          <div className="flex flex-col gap-3">
+            {(st.devices as K8sObject[]).map((d) => (
+              <div key={`${d.driver}/${d.pool}/${d.device}/${d.shareID ?? ""}`}>
+                <Mono>
+                  {d.driver}/{d.pool}/{d.device}
+                </Mono>
+                {(d.conditions ?? []).length > 0 && (
+                  <MiniTable
+                    head={[t("details.dra.condition"), t("details.shared.status"), t("common.reason"), t("common.message")]}
+                    rows={(d.conditions as K8sObject[]).map((c) => [
+                      c.type,
+                      <span title={c.lastTransitionTime && timeWithAge(c.lastTransitionTime)}>{c.status}</span>,
+                      c.reason,
+                      <span className="wrap-anywhere">{c.message}</span>,
+                    ])}
+                  />
+                )}
+                {d.networkData && <ValueTree value={d.networkData} />}
+                {d.data && <ValueTree value={d.data} />}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
     </>
   );
 }
@@ -141,6 +167,8 @@ export function ResourceSliceDetails({ obj, onOpen }: DetailProps) {
   const t = useT();
   const spec = obj.spec ?? {};
   const devices: K8sObject[] = spec.devices ?? [];
+  const taintsOf = (d: K8sObject): K8sObject[] => d.taints ?? d.basic?.taints ?? [];
+  const tainted = devices.some((d) => taintsOf(d).length > 0);
   const where = spec.nodeName ? (
     <ObjectLink target={{ resource: "nodes", kind: "Node", namespace: "", name: spec.nodeName }} onOpen={onOpen} />
   ) : spec.allNodes ? (
@@ -163,7 +191,7 @@ export function ResourceSliceDetails({ obj, onOpen }: DetailProps) {
       </Section>
       <Section title={t("details.dra.deviceCount", { count: devices.length })}>
         <MiniTable
-          head={[t("details.dra.device"), t("details.dra.attributes"), t("details.dra.capacity")]}
+          head={[t("details.dra.device"), ...(tainted ? [t("details.dra.taints")] : []), t("details.dra.attributes"), t("details.dra.capacity")]}
           rows={devices.map((d) => {
             const attrs: Record<string, K8sObject> = d.attributes ?? d.basic?.attributes ?? {};
             const capacity: Record<string, K8sObject> = d.capacity ?? d.basic?.capacity ?? {};
@@ -172,6 +200,21 @@ export function ResourceSliceDetails({ obj, onOpen }: DetailProps) {
                 <Mono>{d.name}</Mono>
                 {d.nodeName && <span className="block text-xs text-muted-foreground">{d.nodeName}</span>}
               </span>,
+              ...(tainted
+                ? [
+                    <div className="flex flex-col gap-1">
+                      {taintsOf(d).map((x) => (
+                        <span key={`${x.key}/${x.effect}`} title={x.timeAdded && timeWithAge(x.timeAdded)}>
+                          <Mono className="break-all">
+                            {x.key}
+                            {x.value && `=${x.value}`}
+                          </Mono>{" "}
+                          <TaintEffect effect={x.effect} />
+                        </span>
+                      ))}
+                    </div>,
+                  ]
+                : []),
               <div className="flex flex-col">
                 {Object.entries(attrs).map(([k, a]) => (
                   <Mono key={k} className="break-all">
@@ -189,7 +232,39 @@ export function ResourceSliceDetails({ obj, onOpen }: DetailProps) {
             ];
           })}
         />
+        {tainted && <p className="mt-2 text-xs text-muted-foreground">{t("details.dra.driverTaints")}</p>}
       </Section>
     </>
+  );
+}
+
+/** A rule with which an admin taints devices. */
+export function DeviceTaintRuleDetails({ obj }: DetailProps) {
+  const t = useT();
+  const sel = obj.spec?.deviceSelector;
+  const taint = obj.spec?.taint ?? {};
+  const named = ["driver", "pool", "device"].filter((k) => sel?.[k]);
+  return (
+    <Section title="DeviceTaintRule">
+      <Rows
+        rows={[
+          [
+            t("details.dra.selects"),
+            !sel ? t("details.dra.selectsNone") : named.length === 0 ? t("details.dra.selectsAll") : <span className="flex flex-col">{named.map((k) => <Mono key={k} className="break-all">{`${k}=${sel[k]}`}</Mono>)}</span>,
+          ],
+          [
+            t("details.dra.taints"),
+            <span>
+              <Mono className="break-all">
+                {taint.key}
+                {taint.value && `=${taint.value}`}
+              </Mono>{" "}
+              <TaintEffect effect={taint.effect ?? ""} />
+            </span>,
+          ],
+          [t("details.dra.taintedAt"), taint.timeAdded && timeWithAge(taint.timeAdded)],
+        ]}
+      />
+    </Section>
   );
 }

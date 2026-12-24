@@ -107,6 +107,7 @@ export function Containers(props: { containers: K8sObject[] | undefined; statuse
                 [t("details.shared.ports"), list((c.ports ?? []).map((p: K8sObject) => `${p.name ? p.name + ": " : ""}${p.containerPort}/${p.protocol ?? "TCP"}`))],
                 ["Requests", quantities(c.resources?.requests)],
                 ["Limits", quantities(c.resources?.limits)],
+                [t("details.container.devices"), s?.allocatedResourcesStatus?.length > 0 && <Devices status={s!.allocatedResourcesStatus} />],
                 [t("details.shared.usage"), props.usage?.[c.name] && usageText(props.usage[c.name]!)],
                 [t("details.container.liveness"), probe(c.livenessProbe)],
                 [t("details.container.readiness"), probe(c.readinessProbe)],
@@ -118,6 +119,25 @@ export function Containers(props: { containers: K8sObject[] | undefined; statuse
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** The health of a container's devices as the kubelet reports it; Unknown is also what it says of drivers that do not report any. */
+function Devices({ status }: { status: K8sObject[] }) {
+  return (
+    <div className="flex flex-col gap-1">
+      {status.flatMap((r) =>
+        ((r.resources ?? []) as K8sObject[]).map((d) => (
+          <div key={`${r.name}/${d.resourceID}`}>
+            <Mono className="break-all">
+              {r.name} {d.resourceID}
+            </Mono>{" "}
+            <span className={cn("text-xs font-medium", d.health === "Unhealthy" ? TONE_TEXT.error : d.health === "Healthy" ? TONE_TEXT.success : TONE_TEXT.muted)}>{d.health}</span>
+            {d.message && <span className="block text-xs wrap-anywhere text-muted-foreground">{d.message}</span>}
+          </div>
+        )),
+      )}
     </div>
   );
 }

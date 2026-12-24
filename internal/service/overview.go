@@ -177,7 +177,7 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 		mu.Unlock()
 	})
 	run(func() {
-		d, more, err := kube.ListDRA(ctx, kc, namespace, maxOverviewItems)
+		d, more, err := kube.ListDRA(ctx, kc, namespace, maxOverviewItems, true)
 		if apierrors.IsForbidden(err) { // many may not read DRA: the GPUs of device plugins are still right
 			return
 		}
@@ -187,6 +187,9 @@ func (s *BrowseService) Overview(ctx context.Context, connID, namespace string) 
 		}
 		if more {
 			truncated()
+		}
+		if d != nil && len(d.Slices) > 0 && d.RulesErr != nil && !apierrors.IsForbidden(d.RulesErr) {
+			fail("device taint rules", d.RulesErr)
 		}
 		mu.Lock()
 		dra = d

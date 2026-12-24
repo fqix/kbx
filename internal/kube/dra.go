@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
@@ -22,7 +24,8 @@ import (
 // not a whole GPU (gpu.nvidia.com/mig-1g.5gb), as device plugins name MIG
 // slices. Devices that consume shared counters are partitions of one card
 // (a whole GPU and its MIG slices may both be offered), so they are marked
-// shared: their numbers overlap.
+// shared: their numbers overlap. Devices with a taint that keeps new pods away
+// are unavailable while no claim has them (see taints.go).
 
 // draGPUDrivers are the DRA drivers of GPUs: NVIDIA's k8s-dra-driver-gpu,
 // AMD's k8s-gpu-dra-driver and Intel's intel-resource-drivers-for-kubernetes.
@@ -34,23 +37,58 @@ type DRA struct {
 	Claims    []resourcev1.ResourceClaim
 	Templates []resourcev1.ResourceClaimTemplate
 	Classes   []resourcev1.DeviceClass
+	Rules     []resourcev1.DeviceTaintRule
+	// RulesErr says why the rules could not be read: the devices they make
+	// unavailable then count as available.
+	RulesErr error
 }
 
-// ListDRA lists up to max objects of each DRA kind. With a namespace it lists
-// only the claims and templates there. It returns nil when the cluster does
-// not serve resource.k8s.io/v1.
-func ListDRA(ctx context.Context, kc kubernetes.Interface, ns string, max int) (*DRA, bool, error) {
-	r := kc.ResourceV1()
-	d := &DRA{}
-	var more [4]bool
-	var err error
-	d.Claims, more[0], err = ListAll(ctx, max, func(o metav1.ListOptions) ([]resourcev1.ResourceClaim, string, error) {
-		l, err := r.ResourceClaims(ns).List(ctx, o)
+func listClaims(ctx context.Context, kc kubernetes.Interface, ns string, max int) ([]resourcev1.ResourceClaim, bool, error) {
+	return ListAll(ctx, max, func(o metav1.ListOptions) ([]resourcev1.ResourceClaim, string, error) {
+		l, err := kc.ResourceV1().ResourceClaims(ns).List(ctx, o)
 		if err != nil {
 			return nil, "", err
 		}
 		return l.Items, l.Continue, nil
 	})
+}
+
+func listSlices(ctx context.Context, kc kubernetes.Interface, max int) ([]resourcev1.ResourceSlice, bool, error) {
+	return ListAll(ctx, max, func(o metav1.ListOptions) ([]resourcev1.ResourceSlice, string, error) {
+		l, err := kc.ResourceV1().ResourceSlices().List(ctx, o)
+		if err != nil {
+			return nil, "", err
+		}
+		return l.Items, l.Continue, nil
+	})
+}
+
+// listTaintRules lists the rules with which admins taint devices, none where
+// resource.k8s.io/v1 does not have them yet (before Kubernetes 1.37).
+func listTaintRules(ctx context.Context, kc kubernetes.Interface, max int) ([]resourcev1.DeviceTaintRule, bool, error) {
+	rules, more, err := ListAll(ctx, max, func(o metav1.ListOptions) ([]resourcev1.DeviceTaintRule, string, error) {
+		l, err := kc.ResourceV1().DeviceTaintRules().List(ctx, o)
+		if err != nil {
+			return nil, "", err
+		}
+		return l.Items, l.Continue, nil
+	})
+	if apierrors.IsNotFound(err) {
+		return nil, false, nil
+	}
+	return rules, more, err
+}
+
+// ListDRA lists up to max objects of each DRA kind. With a namespace it lists
+// only the claims and templates there. It returns nil when the cluster does
+// not serve resource.k8s.io/v1. Without withRules it leaves the
+// DeviceTaintRules out.
+func ListDRA(ctx context.Context, kc kubernetes.Interface, ns string, max int, withRules bool) (*DRA, bool, error) {
+	r := kc.ResourceV1()
+	d := &DRA{}
+	var more [5]bool
+	var err error
+	d.Claims, more[0], err = listClaims(ctx, kc, ns, max)
 	if apierrors.IsNotFound(err) {
 		return nil, false, nil
 	}
@@ -68,13 +106,7 @@ func ListDRA(ctx context.Context, kc kubernetes.Interface, ns string, max int) (
 		return nil, false, fmt.Errorf("list resourceclaimtemplates: %w", err)
 	}
 	if ns == "" {
-		d.Slices, more[2], err = ListAll(ctx, max, func(o metav1.ListOptions) ([]resourcev1.ResourceSlice, string, error) {
-			l, err := r.ResourceSlices().List(ctx, o)
-			if err != nil {
-				return nil, "", err
-			}
-			return l.Items, l.Continue, nil
-		})
+		d.Slices, more[2], err = listSlices(ctx, kc, max)
 		if err != nil {
 			return nil, false, fmt.Errorf("list resourceslices: %w", err)
 		}
@@ -88,17 +120,51 @@ func ListDRA(ctx context.Context, kc kubernetes.Interface, ns string, max int) (
 		if err != nil {
 			return nil, false, fmt.Errorf("list deviceclasses: %w", err)
 		}
+		if withRules {
+			d.Rules, more[4], d.RulesErr = listTaintRules(ctx, kc, max)
+		}
 	}
-	return d, more[0] || more[1] || more[2] || more[3], nil
+	return d, more[0] || more[1] || more[2] || more[3] || more[4], nil
 }
 
 // draDevice is a GPU device a ResourceSlice publishes.
 type draDevice struct {
 	node, resource, model string
 	shared                bool
+	blocked               bool // tainted, so that new pods do not get it
 }
 
 type draKey struct{ driver, pool, device string }
+
+// eachDevice calls fn for the devices of all drivers. A pool may be in the
+// middle of an update: only its newest slices count.
+func (d *DRA) eachDevice(fn func(s *resourcev1.ResourceSlice, dev *resourcev1.Device)) {
+	latest := map[[2]string]int64{}
+	for _, s := range d.Slices {
+		k := [2]string{s.Spec.Driver, s.Spec.Pool.Name}
+		latest[k] = max(latest[k], s.Spec.Pool.Generation)
+	}
+	for i := range d.Slices {
+		s := &d.Slices[i]
+		if s.Spec.Pool.Generation < latest[[2]string{s.Spec.Driver, s.Spec.Pool.Name}] {
+			continue
+		}
+		for j := range s.Spec.Devices {
+			fn(s, &s.Spec.Devices[j])
+		}
+	}
+}
+
+// draNode is the node of a device, "" for one reached from several nodes.
+func draNode(s *resourcev1.ResourceSlice, dev *resourcev1.Device) string {
+	switch {
+	case dev.NodeName != nil:
+		return *dev.NodeName
+	case s.Spec.NodeName != nil:
+		return *s.Spec.NodeName
+	}
+	return ""
+}
 
 // draIndex finds the GPU devices of the slices and how classes map to drivers.
 type draIndex struct {
@@ -117,31 +183,19 @@ func newDRAIndex(d *DRA) *draIndex {
 	if d == nil {
 		return x
 	}
-	// a pool may be in the middle of an update: only its newest slices count
-	latest := map[[2]string]int64{}
-	for _, s := range d.Slices {
-		k := [2]string{s.Spec.Driver, s.Spec.Pool.Name}
-		latest[k] = max(latest[k], s.Spec.Pool.Generation)
-	}
-	for _, s := range d.Slices {
-		if !draGPUDrivers[s.Spec.Driver] || s.Spec.Pool.Generation < latest[[2]string{s.Spec.Driver, s.Spec.Pool.Name}] {
-			continue
+	d.eachDevice(func(s *resourcev1.ResourceSlice, dev *resourcev1.Device) {
+		if !draGPUDrivers[s.Spec.Driver] {
+			return
 		}
-		for _, dev := range s.Spec.Devices {
-			node := ""
-			if dev.NodeName != nil {
-				node = *dev.NodeName
-			} else if s.Spec.NodeName != nil {
-				node = *s.Spec.NodeName
-			}
-			x.devices[draKey{s.Spec.Driver, s.Spec.Pool.Name, dev.Name}] = draDevice{
-				node:     node, // "" for devices reached from several nodes
-				resource: draResource(s.Spec.Driver, dev),
-				model:    cmp.Or(draAttr(s.Spec.Driver, dev, "productName"), draAttr(s.Spec.Driver, dev, "model")),
-				shared:   len(dev.ConsumesCounters) > 0,
-			}
+		k := draKey{s.Spec.Driver, s.Spec.Pool.Name, dev.Name}
+		x.devices[k] = draDevice{
+			node:     draNode(s, dev),
+			resource: draResource(s.Spec.Driver, *dev),
+			model:    cmp.Or(draAttr(s.Spec.Driver, *dev, "productName"), draAttr(s.Spec.Driver, *dev, "model")),
+			shared:   len(dev.ConsumesCounters) > 0,
+			blocked:  slices.ContainsFunc(d.taints(k, dev, time.Now()), DeviceTaint.blocks),
 		}
-	}
+	})
 	for _, c := range d.Classes {
 		for _, sel := range c.Spec.Selectors {
 			if sel.CEL != nil {
@@ -193,6 +247,7 @@ func draAttr(driver string, dev resourcev1.Device, name string) string {
 // draOffer is what a node offers of one DRA resource, and how much of it is allocated.
 type draOffer struct {
 	count, requested int64
+	unavailable      int64 // tainted and not allocated
 	shared           bool
 	model            string
 }
@@ -230,6 +285,11 @@ func (x *draIndex) offered() map[string]map[string]*draOffer {
 			}
 			seen[k] = true
 			get(dev).requested++
+		}
+	}
+	for k, dev := range x.devices {
+		if dev.blocked && !seen[k] {
+			get(dev).unavailable++
 		}
 	}
 	return out

@@ -5,7 +5,7 @@ import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
-import { kindResource, statusTone, timeWithAge, type ObjectTarget } from "@/utils/k8s";
+import { kindResource, statusTone, TONE_TEXT, timeWithAge, type ObjectTarget } from "@/utils/k8s";
 
 export type K8sObject = Record<string, any>;
 
@@ -195,6 +195,12 @@ function ConditionStatus({ type, status }: { type: string; status: string }) {
 }
 
 /** A small table of strings. */
+/** The effect of a device taint: None only informs, the others keep pods away. */
+export function TaintEffect({ effect }: { effect: string }) {
+  const blocks = effect === "NoSchedule" || effect === "NoExecute";
+  return <span className={cn("text-xs font-medium", blocks ? TONE_TEXT.error : TONE_TEXT.muted)}>{effect}</span>;
+}
+
 export function MiniTable(props: { head: string[]; rows: ReactNode[][]; className?: string }) {
   if (props.rows.length === 0) return null;
   return (

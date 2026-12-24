@@ -19,6 +19,9 @@ import (
 // maxGPUObjects caps the nodes and the pods listed, as the GUI does.
 const maxGPUObjects = 20000
 
+// maxTaintedRows caps the tainted GPUs listed.
+const maxTaintedRows = 50
+
 type gpusInput struct {
 	Connection  string `json:"connection" jsonschema:"connection name from theseus_list_connections"`
 	TimeoutSecs int    `json:"timeout_secs,omitempty" jsonschema:"request timeout in seconds, default 15, max 60"`
@@ -37,24 +40,26 @@ func (s *Server) gpus(ctx context.Context, _ *mcp.CallToolRequest, in gpusInput)
 	if err := c.pol.CheckResource(c.conn, policy.Resource{Resource: "pods", Namespaced: true}, ""); err != nil {
 		return fail(err)
 	}
-	// DRA is read only where the policy lets every kind of it be read
-	var draDenied error
-	for _, r := range []policy.Resource{
-		{Resource: "resourceclaims", Group: "resource.k8s.io", Namespaced: true},
-		{Resource: "resourceclaimtemplates", Group: "resource.k8s.io", Namespaced: true},
-		{Resource: "resourceslices", Group: "resource.k8s.io"},
-		{Resource: "deviceclasses", Group: "resource.k8s.io"},
-	} {
-		if err := c.pol.CheckResource(c.conn, r, ""); err != nil && draDenied == nil {
+	// DRA is read only where the policy lets every kind of it be read, except
+	// for the taint rules, without which only the numbers can be off
+	var draDenied, rulesDenied error
+	v, err := kube.GPUs(c.ctx, c.cl.Kube, maxGPUObjects, func(group, resource string, namespaced bool) bool {
+		err := c.pol.CheckResource(c.conn, policy.Resource{Group: group, Resource: resource, Namespaced: namespaced}, "")
+		if err != nil && resource == "devicetaintrules" {
+			rulesDenied = err
+		} else if err != nil {
 			draDenied = err
 		}
-	}
-	v, err := kube.GPUs(c.ctx, c.cl.Kube, maxGPUObjects, draDenied == nil)
+		return err == nil
+	})
 	if err != nil {
 		return fail(mapError(err))
 	}
 	if draDenied != nil {
 		v.Errors = append(v.Errors, "dynamic resource allocation (GPUs of ResourceClaims are left out): "+draDenied.Error())
+	}
+	if rulesDenied != nil && v.HasDRA() {
+		v.Errors = append(v.Errors, "device taint rules (GPUs they make unavailable may count as free): "+rulesDenied.Error())
 	}
 	usage := prom.GPUUsage{}
 	if t, err := prom.Find(c.ctx, c.cl.Kube); err != nil {
@@ -80,9 +85,9 @@ func renderGPUs(v kube.GPUView, u prom.GPUUsage) string {
 	b.WriteString("GPUs that pods request, by resource (not utilization; free counts only ready, schedulable nodes):\n")
 	var rows [][]string
 	for _, r := range v.Resources {
-		rows = append(rows, []string{draName(r.Name, r.DRA), itoa(r.Requested), itoa(r.Allocatable), itoa(r.Free), yesNo(r.Shared)})
+		rows = append(rows, []string{draName(r.Name, r.DRA), itoa(r.Requested), itoa(r.Allocatable), itoa(r.Unavailable), itoa(r.Free), yesNo(r.Shared)})
 	}
-	b.WriteString(renderTable([]string{"RESOURCE", "REQUESTED", "ALLOCATABLE", "FREE", "SHARED"}, rows))
+	b.WriteString(renderTable([]string{"RESOURCE", "REQUESTED", "ALLOCATABLE", "UNAVAILABLE", "FREE", "SHARED"}, rows))
 
 	if len(v.Nodes) > 0 {
 		b.WriteString("\nNodes:\n")
@@ -104,10 +109,28 @@ func renderGPUs(v kube.GPUView, u prom.GPUUsage) string {
 					}
 					name += ")"
 				}
-				rows = append(rows, []string{n.Name, state, dash(n.Model), name, itoa(r.Requested), itoa(r.Allocatable), itoa(r.Unhealthy)})
+				rows = append(rows, []string{n.Name, state, dash(n.Model), name, itoa(r.Requested), itoa(r.Allocatable), itoa(r.Unhealthy), itoa(r.Unavailable)})
 			}
 		}
-		b.WriteString(renderTable([]string{"NODE", "STATUS", "MODEL", "RESOURCE", "REQUESTED", "ALLOCATABLE", "UNHEALTHY"}, rows))
+		b.WriteString(renderTable([]string{"NODE", "STATUS", "MODEL", "RESOURCE", "REQUESTED", "ALLOCATABLE", "UNHEALTHY", "UNAVAILABLE"}, rows))
+	}
+	if len(v.Tainted) > 0 {
+		fmt.Fprintf(&b, "\nDRA GPUs with taints (%d). NoSchedule and NoExecute keep new pods away unless their claims tolerate them, None only informs:\n", v.TaintedTotal)
+		rows = nil
+		for _, d := range v.Tainted[:min(len(v.Tainted), maxTaintedRows)] {
+			var taints, pods []string
+			for _, t := range d.Taints {
+				taints = append(taints, t.String())
+			}
+			for _, p := range d.Pods {
+				pods = append(pods, p.Namespace+"/"+p.Name)
+			}
+			rows = append(rows, []string{dash(d.Node), d.Device, d.Resource, strings.Join(taints, ", "), yesNo(d.Allocated), dash(strings.Join(pods, ","))})
+		}
+		b.WriteString(renderTable([]string{"NODE", "DEVICE", "RESOURCE", "TAINTS", "ALLOCATED", "PODS"}, rows))
+		if n := v.TaintedTotal - len(rows); n > 0 {
+			fmt.Fprintf(&b, "... (%d more)\n", n)
+		}
 	}
 
 	podUsage := map[[2]string]prom.GPUPodUsage{}

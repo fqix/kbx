@@ -604,6 +604,7 @@ const requestedGPUs = (n: GPUNode | undefined) => (n?.resources ?? []).reduce((s
 
 /** GPUs requested of those a node offers, a line for each resource. */
 function GPUCell({ node }: { node?: GPUNode }) {
+  const t = useT();
   const resources = node?.resources ?? [];
   return (
     <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
@@ -611,6 +612,7 @@ function GPUCell({ node }: { node?: GPUNode }) {
       {resources.map((r) => (
         <div key={r.name} title={r.name}>
           {r.requested} / {r.allocatable}
+          {r.unavailable > 0 && <span className="text-xs text-destructive"> {t("gpu.unavailable", { count: r.unavailable })}</span>}
           {(resources.length > 1 || r.name !== "nvidia.com/gpu") && <span className="text-xs text-muted-foreground"> {r.name.slice(r.name.indexOf("/") + 1)}</span>}
         </div>
       ))}

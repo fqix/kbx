@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	resourcev1 "k8s.io/api/resource/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -48,11 +50,12 @@ type HealthProblem struct {
 const (
 	HealthEvents       = "Warning events"
 	HealthCertificates = "Certificates"
+	HealthDevices      = "Devices" // of DRA drivers; left out where there are none
 )
 
 // Health looks for what is wrong in the cluster, or in one namespace: nodes,
-// pods, workloads, claims, TLS certificates and the Warning events of the last
-// hour. It only lists; Diagnose explains one of the objects. mayRead limits the types read;
+// devices, pods, workloads, claims, TLS certificates and the Warning events of
+// the last hour. It only lists; Diagnose explains one of the objects. mayRead limits the types read;
 // nil allows all.
 func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead func(group, resource string, namespaced bool) bool, now time.Time) []HealthCheck {
 	type check struct {
@@ -197,6 +200,8 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 				}
 			}
 			return len(items), ps, more, err
+		}}, {HealthDevices, "ResourceSlice", "resource.k8s.io", "resourceslices", false, func() (int, []HealthProblem, bool, error) {
+			return devices(ctx, kc, mayRead, now)
 		}}}, checks...)
 	}
 	out := make([]HealthCheck, len(checks))
@@ -216,7 +221,7 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 			}
 			out[i].Total, out[i].Problems = total, ps
 			switch {
-			case apierrors.IsForbidden(err):
+			case apierrors.IsForbidden(err) && total == 0:
 				out[i].Note = "not allowed to read them"
 			case err != nil:
 				out[i].Note = err.Error()
@@ -226,7 +231,36 @@ func Health(ctx context.Context, kc kubernetes.Interface, ns string, mayRead fun
 		})
 	}
 	wg.Wait()
-	return out
+	return slices.DeleteFunc(out, func(h HealthCheck) bool { return h.Kind == HealthDevices && h.Total == 0 && h.Note == "" })
+}
+
+// devices finds the DRA devices that a taint takes out of use.
+func devices(ctx context.Context, kc kubernetes.Interface, mayRead func(group, resource string, namespaced bool) bool, now time.Time) (int, []HealthProblem, bool, error) {
+	d := &DRA{}
+	var more [3]bool
+	var err error
+	d.Slices, more[0], err = listSlices(ctx, kc, healthMaxItems)
+	if apierrors.IsNotFound(err) || err == nil && len(d.Slices) == 0 {
+		return 0, nil, false, nil
+	}
+	if err != nil {
+		return 0, nil, false, err
+	}
+	total := 0
+	d.eachDevice(func(*resourcev1.ResourceSlice, *resourcev1.Device) { total++ })
+	const group = "resource.k8s.io"
+	if mayRead == nil || mayRead(group, "devicetaintrules", false) {
+		if d.Rules, more[1], err = listTaintRules(ctx, kc, healthMaxItems); err != nil {
+			err = fmt.Errorf("device taint rules: %w", err)
+		}
+	} else {
+		err = errors.New("device taint rules: not allowed to read them")
+	}
+	all := func(string) bool { return true }
+	if len(d.tainted(now, all)) > 0 && (mayRead == nil || mayRead(group, "resourceclaims", true)) {
+		d.Claims, more[2], _ = listClaims(ctx, kc, "", healthMaxItems) // only to name the pods that use them
+	}
+	return total, deviceProblems(d.tainted(now, all)), more[0] || more[1] || more[2], err
 }
 
 func replicasOr1(n *int32) int32 {
@@ -258,6 +292,13 @@ func podProblem(p *corev1.Pod, now time.Time) (reason, detail string) {
 			}
 		}
 		return reason, "for " + duration.HumanDuration(now.Sub(since))
+	}
+	if ds := unhealthyDevices(p); len(ds) > 0 {
+		detail = "container " + ds[0][0] + ": " + ds[0][1]
+		if len(ds) > 1 {
+			detail += fmt.Sprintf(" and %d more", len(ds)-1)
+		}
+		return "UnhealthyDevice", detail
 	}
 	for _, cs := range p.Status.ContainerStatuses {
 		if t := cs.LastTerminationState.Terminated; t != nil && cs.RestartCount >= healthRestarts && now.Sub(t.FinishedAt.Time) < 24*time.Hour {

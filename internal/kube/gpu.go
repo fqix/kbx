@@ -24,8 +24,17 @@ type GPUView struct {
 	Nodes     []GPUNode  `json:"nodes"`
 	Pods      []GPUPod   `json:"pods"`    // on a node and not finished, by node
 	Waiting   []GPUPod   `json:"waiting"` // not scheduled yet, the oldest first
-	Errors    []string   `json:"errors,omitempty"`
-	Truncated bool       `json:"truncated,omitempty"` // some list was cut short
+	// Tainted are the DRA GPUs with taints, at most maxTaintedDevices, those
+	// that keep pods away first; TaintedTotal counts all.
+	Tainted      []TaintedDevice `json:"tainted"`
+	TaintedTotal int             `json:"tainted_total"`
+	Errors       []string        `json:"errors,omitempty"`
+	Truncated    bool            `json:"truncated,omitempty"` // some list was cut short
+}
+
+// HasDRA reports whether there are GPUs of DRA drivers.
+func (v GPUView) HasDRA() bool {
+	return slices.ContainsFunc(v.Resources, func(r GPUTotal) bool { return r.DRA })
 }
 
 // GPUTotal sums one resource over the nodes.
@@ -34,6 +43,7 @@ type GPUTotal struct {
 	Allocatable int64  `json:"allocatable"`
 	Requested   int64  `json:"requested"`
 	Free        int64  `json:"free"`          // only on nodes that are ready and not cordoned
+	Unavailable int64  `json:"unavailable"`   // DRA devices of Allocatable that are neither allocated nor free, as a taint keeps pods away
 	Shared      bool   `json:"shared"`        // on some node the number counts shares, not cards
 	DRA         bool   `json:"dra,omitempty"` // devices of a DRA driver
 }
@@ -52,9 +62,10 @@ type GPUNodeResource struct {
 	Name        string `json:"name"`
 	Allocatable int64  `json:"allocatable"`
 	Requested   int64  `json:"requested"`
-	Shared      bool   `json:"shared"`    // each card is offered several times (HAMi, time-slicing, MPS)
-	Physical    int64  `json:"physical"`  // the cards behind shared ones; 0 if unknown
-	Unhealthy   int64  `json:"unhealthy"` // not in Allocatable
+	Shared      bool   `json:"shared"`      // each card is offered several times (HAMi, time-slicing, MPS)
+	Physical    int64  `json:"physical"`    // the cards behind shared ones; 0 if unknown
+	Unhealthy   int64  `json:"unhealthy"`   // of device plugins; not in Allocatable
+	Unavailable int64  `json:"unavailable"` // of DRA drivers; in Allocatable, see GPUTotal
 	DRA         bool   `json:"dra,omitempty"`
 }
 
@@ -135,9 +146,10 @@ func isGPUPart(name corev1.ResourceName, vendors map[string]bool) bool {
 }
 
 // GPUs returns the GPUs of the cluster and the pods that hold or wait for
-// them, listing up to max nodes, pods and objects of each DRA kind; withDRA
-// false leaves DRA out.
-func GPUs(ctx context.Context, kc kubernetes.Interface, max int, withDRA bool) (GPUView, error) {
+// them, listing up to max nodes, pods and objects of each DRA kind. mayRead
+// limits the DRA kinds read, nil allows all: DRA is left out unless all but
+// the DeviceTaintRules may be read.
+func GPUs(ctx context.Context, kc kubernetes.Interface, max int, mayRead func(group, resource string, namespaced bool) bool) (GPUView, error) {
 	nodes, moreNodes, nodesErr := ListNodes(ctx, kc, max)
 	pods, morePods, err := ListPods(ctx, kc, "", max)
 	if err != nil {
@@ -146,8 +158,8 @@ func GPUs(ctx context.Context, kc kubernetes.Interface, max int, withDRA bool) (
 	var dra *DRA
 	var moreDRA bool
 	var draErr error
-	if withDRA {
-		dra, moreDRA, draErr = ListDRA(ctx, kc, "", max)
+	if withDRA, withRules := draReadable(mayRead); withDRA {
+		dra, moreDRA, draErr = ListDRA(ctx, kc, "", max, withRules)
 	}
 	v := BuildGPUView(nodes, pods, dra)
 	v.Truncated = moreNodes || morePods || moreDRA
@@ -156,6 +168,9 @@ func GPUs(ctx context.Context, kc kubernetes.Interface, max int, withDRA bool) (
 	}
 	if draErr != nil {
 		v.Errors = append(v.Errors, fmt.Sprintf("dynamic resource allocation: %v", draErr))
+	}
+	if dra != nil && dra.RulesErr != nil && v.HasDRA() {
+		v.Errors = append(v.Errors, fmt.Sprintf("device taint rules, so GPUs they make unavailable may count as free: %v", dra.RulesErr))
 	}
 	return v, nil
 }
@@ -167,7 +182,7 @@ func NodeGPUs(ctx context.Context, kc kubernetes.Interface, max int) ([]GPUNode,
 	if err != nil {
 		return nil, fmt.Errorf("list nodes: %w", err)
 	}
-	dra, _, _ := ListDRA(ctx, kc, "", max) // a column of the list: DRA is left out if it cannot be read
+	dra, _, _ := ListDRA(ctx, kc, "", max, true) // a column of the list: DRA is left out if it cannot be read
 	if len(BuildGPUView(nodes, nil, dra).Nodes) == 0 {
 		return []GPUNode{}, nil
 	}
@@ -182,8 +197,13 @@ func NodeGPUs(ctx context.Context, kc kubernetes.Interface, max int) ([]GPUNode,
 // objects (nil without any). Without nodes (they may not be listed, or the
 // pods are of one namespace) it has only what is requested.
 func BuildGPUView(nodes []corev1.Node, pods []corev1.Pod, dra *DRA) GPUView {
-	v := GPUView{Resources: []GPUTotal{}, Nodes: []GPUNode{}, Pods: []GPUPod{}, Waiting: []GPUPod{}}
+	v := GPUView{Resources: []GPUTotal{}, Nodes: []GPUNode{}, Pods: []GPUPod{}, Waiting: []GPUPod{}, Tainted: []TaintedDevice{}}
 	x := newDRAIndex(dra)
+	if dra != nil {
+		v.Tainted = append(v.Tainted, dra.tainted(time.Now(), func(driver string) bool { return draGPUDrivers[driver] })...)
+		v.TaintedTotal = len(v.Tainted)
+		v.Tainted = v.Tainted[:min(len(v.Tainted), maxTaintedDevices)]
+	}
 	offered := x.offered()
 	// without the slices the devices allocated are unknown: count what pods hold
 	podsCountDRA := len(x.devices) == 0
@@ -250,17 +270,19 @@ func BuildGPUView(nodes []corev1.Node, pods []corev1.Pod, dra *DRA) GPUView {
 		for _, r := range gn.Resources {
 			t := total(r.Name)
 			t.Allocatable += r.Allocatable
+			t.Unavailable += r.Unavailable
 			t.Shared = t.Shared || r.Shared
 			t.DRA = t.DRA || r.DRA
 			if gn.Ready && !gn.Unschedulable {
-				t.Free += max(0, r.Allocatable-r.Requested)
+				t.Free += max(0, r.Allocatable-r.Requested-r.Unavailable)
 			}
 		}
 	}
 	for name, o := range offered[""] { // devices reached from several nodes
 		t := total(name)
 		t.Allocatable += o.count
-		t.Free += max(0, o.count-o.requested)
+		t.Unavailable += o.unavailable
+		t.Free += max(0, o.count-o.requested-o.unavailable)
 		t.Shared, t.DRA = t.Shared || o.shared, true
 	}
 	slices.SortFunc(v.Nodes, func(a, b GPUNode) int { return strings.Compare(a.Name, b.Name) })
@@ -310,7 +332,7 @@ func gpuNode(n corev1.Node, requested map[string]int64, dra map[string]*draOffer
 		gn.Resources = append(gn.Resources, r)
 	}
 	for name, o := range dra {
-		gn.Resources = append(gn.Resources, GPUNodeResource{Name: name, Allocatable: o.count, Requested: o.requested, Shared: o.shared, DRA: true})
+		gn.Resources = append(gn.Resources, GPUNodeResource{Name: name, Allocatable: o.count, Requested: o.requested, Unavailable: o.unavailable, Shared: o.shared, DRA: true})
 		gn.Model = cmp.Or(gn.Model, o.model)
 	}
 	slices.SortFunc(gn.Resources, func(a, b GPUNodeResource) int { return strings.Compare(a.Name, b.Name) })

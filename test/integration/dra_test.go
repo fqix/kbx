@@ -5,12 +5,14 @@ package integration
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/fqix/theseus/internal/secret"
@@ -24,11 +26,12 @@ const (
 	draName   = "theseus-it-dra"
 )
 
-// TestDRAGPUs publishes two GPUs that do not exist in a ResourceSlice of the
+// TestDRAGPUs publishes four GPUs that do not exist in a ResourceSlice of the
 // node, as NVIDIA's DRA driver would, and has the scheduler allocate one of
 // them to a pod's claim: no driver runs, so the pod stays ContainerCreating,
 // but it is scheduled and the claim allocated. Another pod asks for more than
-// there are and waits.
+// there are and waits. The driver taints one GPU and a rule another: they are
+// not free.
 func TestDRAGPUs(t *testing.T) {
 	kc := hostClient(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
@@ -45,6 +48,7 @@ func TestDRAGPUs(t *testing.T) {
 		_ = kc.CoreV1().Namespaces().Delete(ctx, draNS, metav1.DeleteOptions{})
 		_ = kc.ResourceV1().ResourceSlices().Delete(ctx, draName, metav1.DeleteOptions{})
 		_ = kc.ResourceV1().DeviceClasses().Delete(ctx, draName, metav1.DeleteOptions{})
+		_ = kc.ResourceV1().DeviceTaintRules().Delete(ctx, draName, metav1.DeleteOptions{})
 	}
 	t.Cleanup(func() { // and wait, so that the claims do not show in the tests that follow
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -70,6 +74,22 @@ func TestDRAGPUs(t *testing.T) {
 			"type": {StringValue: str("gpu")}, "productName": {StringValue: str("Fake-DRA-GPU")}, "uuid": {StringValue: str(uuid)},
 		}}
 	}
+	failed := gpu("gpu-2", "GPU-it-2")
+	failed.Taints = []resourcev1.DeviceTaint{{Key: "gpu.nvidia.com/xid", Value: "79", Effect: resourcev1.DeviceTaintEffectNoSchedule}}
+	// an admin takes another one out of use, where the cluster has the rules (Kubernetes 1.37)
+	rules := true
+	if _, err := kc.ResourceV1().DeviceTaintRules().Create(ctx, &resourcev1.DeviceTaintRule{ObjectMeta: metav1.ObjectMeta{Name: draName},
+		Spec: resourcev1.DeviceTaintRuleSpec{DeviceSelector: &resourcev1.DeviceTaintSelector{Driver: str(draDriver), Device: str("gpu-3")},
+			Taint: resourcev1.DeviceTaint{Key: "maintenance", Effect: resourcev1.DeviceTaintEffectNoExecute}},
+	}, metav1.CreateOptions{}); apierrors.IsNotFound(err) {
+		rules = false
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	want := service.GPUTotal{Name: draDriver, Allocatable: 4, Requested: 1, Free: 1, Unavailable: 2, DRA: true}
+	if !rules {
+		want.Free, want.Unavailable = 2, 1
+	}
 	if _, err := kc.ResourceV1().DeviceClasses().Create(ctx, &resourcev1.DeviceClass{ObjectMeta: metav1.ObjectMeta{Name: draName},
 		Spec: resourcev1.DeviceClassSpec{Selectors: []resourcev1.DeviceSelector{{CEL: &resourcev1.CELDeviceSelector{Expression: `device.driver == "` + draDriver + `"`}}}},
 	}, metav1.CreateOptions{}); err != nil {
@@ -77,7 +97,7 @@ func TestDRAGPUs(t *testing.T) {
 	}
 	if _, err := kc.ResourceV1().ResourceSlices().Create(ctx, &resourcev1.ResourceSlice{ObjectMeta: metav1.ObjectMeta{Name: draName},
 		Spec: resourcev1.ResourceSliceSpec{Driver: draDriver, NodeName: &node, Pool: resourcev1.ResourcePool{Name: node, ResourceSliceCount: 1},
-			Devices: []resourcev1.Device{gpu("gpu-0", "GPU-it-0"), gpu("gpu-1", "GPU-it-1")}},
+			Devices: []resourcev1.Device{failed, gpu("gpu-0", "GPU-it-0"), gpu("gpu-1", "GPU-it-1"), gpu("gpu-3", "GPU-it-3")}},
 	}, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +159,31 @@ func TestDRAGPUs(t *testing.T) {
 					total = &v.Resources[i]
 				}
 			}
-			if total == nil || *total != (service.GPUTotal{Name: draDriver, Allocatable: 2, Requested: 1, Free: 1, DRA: true}) {
-				t.Fatalf("totals: %+v", v.Resources)
+			if total == nil || *total != want {
+				t.Fatalf("totals: %+v, want %+v", v.Resources, want)
+			}
+			if v.TaintedTotal != int(want.Unavailable) || v.Tainted[0].Device != "gpu-2" || !v.Tainted[0].Blocked || v.Tainted[0].Allocated || v.Tainted[0].Taints[0].Age == "" {
+				t.Errorf("tainted: %+v", v.Tainted)
+			}
+			if rules && (v.Tainted[1].Device != "gpu-3" || v.Tainted[1].Taints[0].Rule != draName) {
+				t.Errorf("tainted by the rule: %+v", v.Tainted)
+			}
+			h, err := b.Health(ctx, conn.ID, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			devices := 0
+			for _, c := range h.Checks {
+				if c.Kind == "Devices" && c.Total == 4 && c.Note == "" {
+					devices = c.Found
+				}
+			}
+			if devices != int(want.Unavailable) {
+				t.Errorf("health: %+v", h.Checks)
+			}
+			d, err := b.Diagnose(ctx, service.ObjectRef{ConnID: conn.ID, Resource: "pods", Namespace: draNS, Name: "five"})
+			if err != nil || len(d.Pods) != 1 || d.Pods[0].Findings[0].Code != "devices-unavailable" || !strings.Contains(strings.Join(d.Pods[0].Findings[0].Evidence, " "), "gpu-2 on "+node) {
+				t.Errorf("diagnosis: %+v %v", d, err)
 			}
 			found := false
 			for _, n := range v.Nodes {
@@ -163,7 +206,7 @@ func TestDRAGPUs(t *testing.T) {
 			if !held || !waiting {
 				t.Errorf("pods %+v, waiting %+v", v.Pods, v.Waiting)
 			}
-			if ov, err := b.Overview(ctx, conn.ID, ""); err != nil || !hasDRATotal(ov.GPUs) {
+			if ov, err := b.Overview(ctx, conn.ID, ""); err != nil || !slices.Contains(ov.GPUs, want) {
 				t.Errorf("overview: %+v %v", ov.GPUs, err)
 			}
 
@@ -199,15 +242,9 @@ func TestDRAGPUs(t *testing.T) {
 			if !strings.Contains(out, draDriver+" (DRA)=5") {
 				t.Errorf("the waiting pod's request:\n%s", out)
 			}
+			if !strings.Contains(out, "gpu.nvidia.com/xid=79:NoSchedule") || rules != strings.Contains(out, "maintenance:NoExecute by rule "+draName) {
+				t.Errorf("the taints:\n%s", out)
+			}
 		})
 	}
-}
-
-func hasDRATotal(totals []service.GPUTotal) bool {
-	for _, t := range totals {
-		if t.Name == draDriver && t.DRA && t.Allocatable == 2 && t.Requested == 1 {
-			return true
-		}
-	}
-	return false
 }

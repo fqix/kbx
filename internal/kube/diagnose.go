@@ -2,6 +2,7 @@ package kube
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -208,7 +209,7 @@ func (g *diagnoser) pods(ctx context.Context, ns, selector, uid string) ([]*core
 		}
 		g.seen[p.UID] = true
 		g.d.Total++
-		if !podHealthy(p) {
+		if !podHealthy(p) || len(unhealthyDevices(p)) > 0 {
 			g.unhealthy = append(g.unhealthy, p)
 		}
 	}
@@ -503,6 +504,21 @@ func (g *diagnoser) pod(ctx context.Context, p *corev1.Pod) PodDiagnosis {
 		}
 	}
 
+	// a ready pod may be on a device that has failed: nothing moves it away
+	byContainer := map[string][]string{}
+	for _, d := range unhealthyDevices(p) {
+		byContainer[d[0]] = append(byContainer[d[0]], d[1])
+	}
+	for _, cs := range p.Status.ContainerStatuses {
+		if ds := byContainer[cs.Name]; len(ds) > 0 {
+			f := finding("device-unhealthy", "error", "A device it uses is reported unhealthy", "Kubernetes leaves the pod on it",
+				"Keep new pods off the device (its driver may taint it; a DeviceTaintRule or cordoning the node does too), then delete the pod so that its controller makes another.",
+				map[string]string{"container": cs.Name}, limit(ds, maxListed)...)
+			f.Container = cs.Name
+			add(f)
+		}
+	}
+
 	// running, but not ready: the readiness probe
 	if p.Status.Phase == corev1.PodRunning && !podHealthy(p) && !hasProblem(pd.Findings) {
 		if msgs := probeFailures(evs, "Readiness"); len(msgs) > 0 {
@@ -613,7 +629,13 @@ func (g *diagnoser) unschedulable(ctx context.Context, p *corev1.Pod, msg string
 				"Cordoned nodes take no new pods, for maintenance as a rule; uncordon them when it is over.", nil, g.cordoned(ctx)...)}, out...)
 		case strings.Contains(r, "Too many pods"):
 			insufficient["pods"] = true
+		case strings.Contains(r, "cannot allocate all claims"):
+			seen["devices"] = true
 		}
+	}
+	if seen["devices"] {
+		out = append([]Finding{finding("devices-unavailable", "error", "No node has the devices its ResourceClaims ask for", main,
+			"The devices are in use, are not of the kind asked for, or are tainted; wait for pods that hold them to finish, repair tainted ones, or add nodes.", nil, g.devicesFree(ctx)...)}, out...)
 	}
 	if len(insufficient) > 0 {
 		var names []string
@@ -688,7 +710,8 @@ func nodeSelectorEvidence(p *corev1.Pod) []string {
 
 // gpuFree sums the free GPUs by resource on ready, schedulable nodes.
 func (g *diagnoser) gpuFree(ctx context.Context) string {
-	v, err := GPUs(ctx, g.kc, 20000, false) // a pod pending for extended resources does not wait on DRA
+	// a pod pending for extended resources does not wait on DRA
+	v, err := GPUs(ctx, g.kc, 20000, func(string, string, bool) bool { return false })
 	if err != nil {
 		return ""
 	}
@@ -697,6 +720,34 @@ func (g *diagnoser) gpuFree(ctx context.Context) string {
 		parts = append(parts, fmt.Sprintf("%s %d of %d", r.Name, r.Free, r.Allocatable))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// devicesFree says how many GPUs of DRA drivers are left, and which are tainted.
+func (g *diagnoser) devicesFree(ctx context.Context) []string {
+	withDRA, withRules := draReadable(g.mayRead)
+	if !withDRA {
+		return nil
+	}
+	v, err := GPUs(ctx, g.kc, 20000, func(_, resource string, _ bool) bool { return withRules || resource != "devicetaintrules" })
+	if err != nil {
+		g.unread("pods", err)
+		return nil
+	}
+	var ev, tainted []string
+	for _, r := range v.Resources {
+		if r.DRA {
+			ev = append(ev, fmt.Sprintf("free on ready nodes: %s %d of %d", r.Name, r.Free, r.Allocatable))
+		}
+	}
+	for _, t := range v.Tainted {
+		if t.Blocked && !t.Allocated {
+			tainted = append(tainted, fmt.Sprintf("%s on %s (%s)", t.Device, cmp.Or(t.Node, "several nodes"), t.Taints[slices.IndexFunc(t.Taints, DeviceTaint.blocks)]))
+		}
+	}
+	if len(tainted) > 0 {
+		ev = append(ev, "tainted: "+listed(tainted))
+	}
+	return ev
 }
 
 // claims finds the pod's claims that are not bound, and why.
