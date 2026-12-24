@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/store"
 )
@@ -128,6 +130,48 @@ func TestFactoryDirect(t *testing.T) {
 	}
 	if _, err := f.Get("nope"); err == nil {
 		t.Fatal("a missing connection should be an error")
+	}
+}
+
+// Teleport filters lists of namespaced objects by the user's roles. It decodes
+// kinds it does not know as unstructured and cannot send those as protobuf.
+func TestDRAWithoutProtobuf(t *testing.T) {
+	accepts := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		accept := r.Header.Get("Accept")
+		accepts[r.URL.Path] = accept
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/api/v1/pods":
+			fmt.Fprint(w, `{"kind":"PodList","apiVersion":"v1","items":[]}`)
+		case strings.Contains(accept, "protobuf"):
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","code":500,"message":"object *unstructured.Unstructured does not implement the protobuf marshalling interface and cannot be encoded to a protobuf message"}`)
+		default:
+			fmt.Fprint(w, `{"kind":"ResourceClaimList","apiVersion":"resource.k8s.io/v1","items":[{"metadata":{"name":"gpu","namespace":"ml"}}]}`)
+		}
+	}))
+	defer srv.Close()
+	f := NewFactory(&store.Config{Connections: []model.Connection{{ID: "c1", Name: "x", Mode: model.ModeDirect, Cluster: &model.ClusterAccess{
+		Server: srv.URL, Auth: model.AuthConfig{Type: model.AuthToken, TokenRef: "t1"},
+	}}}}, Options{Secrets: memSecrets{"t1": []byte("tok")}})
+	defer f.Close()
+	cl, err := f.Get("c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := cl.Kube.ResourceV1().ResourceClaims("").List(t.Context(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatalf("list resourceclaims: %v", err)
+	}
+	if len(claims.Items) != 1 || claims.Items[0].Name != "gpu" {
+		t.Fatalf("claims: %+v", claims.Items)
+	}
+	if _, err := cl.Kube.CoreV1().Pods("").List(t.Context(), metav1.ListOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if a := accepts["/api/v1/pods"]; !strings.Contains(a, "protobuf") {
+		t.Fatalf("other kinds should still be read as protobuf, got Accept %q", a)
 	}
 }
 
