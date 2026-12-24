@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { BrowseService, errorMessage, newOpId, onChanged, type ConnectionView, type GPUNode, type ObjectRef, type TableView, type UsageList } from "@/api";
 import { Notice } from "@/components/common";
+import { useCopy } from "@/components/common/Copy";
 import { ApplyDialog } from "@/components/dialogs/ApplyDialog";
 import { BatchDeleteDialog } from "@/components/dialogs/BatchDeleteDialog";
 import { ObjectActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
@@ -104,6 +105,7 @@ export function ResourceListPage(props: {
   const [drawer, setDrawer] = useState<ObjectTarget[]>([]);
   const [listVersion, setListVersion] = useState(0); // bumped on each change, to refresh the drawer
   const [sort, setSort] = useState<Sort | null>(null);
+  const [copied, copy] = useCopy();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [action, setAction] = useState<{ action: ObjectAction; ref: ObjectRef } | null>(null);
   const [batchDelete, setBatchDelete] = useState(false);
@@ -488,9 +490,14 @@ export function ResourceListPage(props: {
                         <ContextMenuItem onSelect={() => setDrawer([target(r, "events")])}>
                           <ListIcon /> {t("resource.list.events")}
                         </ContextMenuItem>
-                        <ContextMenuItem onSelect={() => void navigator.clipboard.writeText(r.name)}>
+                        <ContextMenuItem onSelect={() => copy(r.name)}>
                           <CopyIcon /> {t("resource.list.copyName")}
                         </ContextMenuItem>
+                        {r.namespace && (
+                          <ContextMenuItem onSelect={() => copy(`${r.namespace}/${r.name}`)}>
+                            <CopyIcon /> {t("resource.list.copyFullName")}
+                          </ContextMenuItem>
+                        )}
                         <ContextMenuSeparator />
                         {SCALABLE.includes(kind) && (
                           <ContextMenuItem disabled={readOnly} onSelect={() => setAction({ action: "scale", ref: objRef(r) })}>
@@ -520,6 +527,9 @@ export function ResourceListPage(props: {
                 : t("resource.list.items", { count: rows.length })
               : ""}
             {table?.more && <span className="ml-2 text-warning">{t("resource.list.more")}</span>}
+            <span role="status" className="ml-auto min-w-0 truncate pl-2 text-success">
+              {copied && t("resource.list.copied", { value: copied })}
+            </span>
           </div>
         </div>
         <ObjectDrawer conn={conn} stack={drawer} version={listVersion} onNavigate={setDrawer} />

@@ -1,10 +1,11 @@
 // Details of workloads: pods and their controllers.
 import type { ReactNode } from "react";
+import { Copyable } from "@/components/common/Copy";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/utils";
 import { t, tx, useT } from "@/i18n";
 import { age, statusTone, TONE_TEXT, timeWithAge } from "@/utils/k8s";
-import { Conditions, KeyValues, list, MiniTable, Mono, ObjectLink, quantities, Rows, Section, Status, type DetailProps, type K8sObject, type OpenFn } from "./parts";
+import { Addresses, Conditions, KeyValues, list, MiniTable, Mono, ObjectLink, quantities, Rows, Section, Status, type DetailProps, type K8sObject, type OpenFn } from "./parts";
 import { sumUsage, useContainerUsage, usageText, type UsageMap } from "./usage";
 
 /** A pod's status the way kubectl get shows it: the phase, or the reason a container is stuck. */
@@ -33,9 +34,16 @@ export function PodDetails({ obj, onOpen, connId }: DetailProps) {
           rows={[
             [t("details.shared.status"), <Status value={podStatus(obj)} />],
             [t("details.shared.usage"), live && usageText(sumUsage(live))],
-            [t("details.shared.node"), spec.nodeName && <ObjectLink target={{ resource: "nodes", kind: "Node", namespace: "", name: spec.nodeName }} onOpen={onOpen} />],
-            ["Pod IP", <Mono>{list((st.podIPs ?? []).map((p: K8sObject) => p.ip)) || st.podIP}</Mono>],
-            ["Host IP", st.hostIP && <Mono>{st.hostIP}</Mono>],
+            [
+              t("details.shared.node"),
+              spec.nodeName && (
+                <Copyable value={spec.nodeName}>
+                  <ObjectLink target={{ resource: "nodes", kind: "Node", namespace: "", name: spec.nodeName }} onOpen={onOpen} />
+                </Copyable>
+              ),
+            ],
+            ["Pod IP", <Addresses values={st.podIPs?.map((p: K8sObject) => p.ip) ?? [st.podIP]} />],
+            ["Host IP", st.hostIP && <Addresses values={[st.hostIP]} />],
             ["QoS class", st.qosClass],
             [t("details.shared.started"), timeWithAge(st.startTime)],
             [
@@ -98,7 +106,7 @@ export function Containers(props: { containers: K8sObject[] | undefined; statuse
             </div>
             <Rows
               rows={[
-                [t("details.shared.image"), <Mono className="break-all">{c.image}</Mono>],
+                [t("details.shared.image"), c.image && <Mono className="break-all"><Copyable value={c.image} /></Mono>],
                 [t("details.container.debugTarget"), c.targetContainerName],
                 [t("details.container.imageID"), s?.imageID && <Mono className="break-all text-muted-foreground">{s.imageID}</Mono>],
                 [t("details.container.lastState"), s?.lastState?.terminated && lastState(s.lastState.terminated)],

@@ -11,6 +11,7 @@ export const common = {
   reload: "Reload",
   copy: "Copy",
   copied: "Copied",
+  copyValue: "Copy {value}",
   remove: "Remove",
   apply: "Apply",
   applied: "Applied.",

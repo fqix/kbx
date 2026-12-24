@@ -1,7 +1,15 @@
 // Details of Services and Ingresses.
 import type { ReactNode } from "react";
+import { Copyable } from "@/components/common/Copy";
 import { t, useT } from "@/i18n";
-import { KeyValues, list, MiniTable, Mono, ObjectLink, Rows, Section, type DetailProps, type K8sObject } from "./parts";
+import { Addresses, KeyValues, list, MiniTable, Mono, ObjectLink, Rows, Section, type DetailProps, type K8sObject } from "./parts";
+
+/** Where pods reach a port of a Service. Without a cluster IP the name stands for the pods, so their port counts, which is not known here if it is named. */
+function clusterAddress(svc: K8sObject, port: K8sObject): string {
+  const host = `${svc.metadata?.name}.${svc.metadata?.namespace}.svc`;
+  const number = svc.spec.clusterIP === "None" ? (port.targetPort ?? port.port) : port.port;
+  return typeof number === "number" ? `${host}:${number}` : host;
+}
 
 export function ServiceDetails({ obj }: DetailProps) {
   const t = useT();
@@ -13,11 +21,11 @@ export function ServiceDetails({ obj }: DetailProps) {
         <Rows
           rows={[
             [t("details.shared.type"), spec.type ?? "ClusterIP"],
-            ["Cluster IP", <Mono>{list(spec.clusterIPs) || spec.clusterIP}</Mono>],
+            ["Cluster IP", spec.clusterIP === "None" ? <Mono>None</Mono> : <Addresses values={spec.clusterIPs ?? [spec.clusterIP]} />],
             [t("details.service.ipFamilies"), spec.ipFamilies && `${list(spec.ipFamilies)} (${spec.ipFamilyPolicy ?? "SingleStack"})`],
             [t("details.service.externalName"), spec.externalName && <Mono>{spec.externalName}</Mono>],
-            [t("details.service.externalIPs"), <Mono>{list(spec.externalIPs)}</Mono>],
-            [t("details.service.loadBalancer"), <Mono>{list(ingress.map((i) => i.ip ?? i.hostname))}</Mono>],
+            [t("details.service.externalIPs"), <Addresses values={spec.externalIPs} />],
+            [t("details.service.loadBalancer"), <Addresses values={ingress.map((i) => i.ip ?? i.hostname)} />],
             [t("details.shared.selector"), <KeyValues map={spec.selector} empty={t("details.service.noSelector")} />],
             [t("details.service.sessionAffinity"), spec.sessionAffinity !== "None" ? spec.sessionAffinity : ""],
             [
@@ -30,8 +38,8 @@ export function ServiceDetails({ obj }: DetailProps) {
       {spec.ports?.length > 0 && (
         <Section title={t("details.shared.ports")}>
           <MiniTable
-            head={[t("details.shared.name"), t("details.service.port"), t("details.shared.target"), t("details.service.nodePort"), t("details.service.protocol")]}
-            rows={(spec.ports as K8sObject[]).map((p) => [p.name ?? "", p.port, p.targetPort ?? p.port, p.nodePort ?? "", p.protocol ?? "TCP"])}
+            head={[t("details.shared.name"), t("details.service.port"), t("details.shared.target"), t("details.service.nodePort"), t("details.service.protocol"), t("details.service.clusterAddress")]}
+            rows={(spec.ports as K8sObject[]).map((p) => [p.name ?? "", p.port, p.targetPort ?? p.port, p.nodePort ?? "", p.protocol ?? "TCP", <Mono className="break-all"><Copyable value={clusterAddress(obj, p)} /></Mono>])}
           />
         </Section>
       )}
@@ -59,7 +67,7 @@ export function IngressDetails({ obj, onOpen }: DetailProps) {
   const rows: ReactNode[][] = [];
   for (const r of (spec.rules ?? []) as K8sObject[]) {
     for (const p of (r.http?.paths ?? []) as K8sObject[]) {
-      rows.push([r.host ?? "*", <Mono>{p.path ?? "/"}</Mono>, p.pathType ?? "", backend(p.backend)]);
+      rows.push([r.host ? <Copyable value={r.host} /> : "*", <Mono>{p.path ?? "/"}</Mono>, p.pathType ?? "", backend(p.backend)]);
     }
   }
   return (
@@ -68,7 +76,7 @@ export function IngressDetails({ obj, onOpen }: DetailProps) {
         <Rows
           rows={[
             [t("details.ingress.class"), spec.ingressClassName ?? obj.metadata?.annotations?.["kubernetes.io/ingress.class"]],
-            [t("details.shared.address"), <Mono>{list(lb.map((i) => i.ip ?? i.hostname))}</Mono>],
+            [t("details.shared.address"), <Addresses values={lb.map((i) => i.ip ?? i.hostname)} />],
             [t("details.ingress.defaultBackend"), backend(spec.defaultBackend)],
             [
               "TLS",
@@ -197,8 +205,8 @@ export function EndpointsDetails({ obj, onOpen }: DetailProps) {
           <MiniTable
             head={[t("details.shared.address"), t("details.shared.ready"), t("details.shared.target")]}
             rows={[
-              ...((s.addresses ?? []) as K8sObject[]).map((a) => [<Mono>{a.ip}</Mono>, <span className="text-success">{t("common.yes")}</span>, targetLink({ ...a.targetRef, nodeName: a.nodeName }, onOpen)]),
-              ...((s.notReadyAddresses ?? []) as K8sObject[]).map((a) => [<Mono>{a.ip}</Mono>, <span className="text-warning">{t("common.no")}</span>, targetLink({ ...a.targetRef, nodeName: a.nodeName }, onOpen)]),
+              ...((s.addresses ?? []) as K8sObject[]).map((a) => [<Addresses values={[a.ip]} />, <span className="text-success">{t("common.yes")}</span>, targetLink({ ...a.targetRef, nodeName: a.nodeName }, onOpen)]),
+              ...((s.notReadyAddresses ?? []) as K8sObject[]).map((a) => [<Addresses values={[a.ip]} />, <span className="text-warning">{t("common.no")}</span>, targetLink({ ...a.targetRef, nodeName: a.nodeName }, onOpen)]),
             ]}
           />
         </Section>
@@ -226,7 +234,7 @@ export function EndpointSliceDetails({ obj, onOpen }: DetailProps) {
         <MiniTable
           head={[t("details.shared.addresses"), t("details.shared.ready"), t("details.shared.target"), t("details.endpoints.zone")]}
           rows={eps.map((e) => [
-            <Mono>{list(e.addresses)}</Mono>,
+            <Addresses values={e.addresses} />,
             e.conditions?.ready === false ? <span className="text-warning">{t("common.no")}</span> : <span className="text-success">{t("common.yes")}</span>,
             targetLink({ ...e.targetRef, nodeName: e.nodeName }, onOpen),
             e.zone ?? "",

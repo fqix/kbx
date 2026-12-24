@@ -1,4 +1,5 @@
 // Details of nodes, namespaces and storage.
+import { Copyable } from "@/components/common/Copy";
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n";
 import { useNodeUsage, usageText } from "./usage";
@@ -35,7 +36,16 @@ export function NodeDetails({ obj, connId }: DetailProps) {
             ],
             [t("details.shared.usage"), live && usageText(live, usage?.allocatable?.[name])],
             [t("details.node.roles"), list(roles)],
-            [t("details.shared.addresses"), <Mono>{list((st.addresses ?? []).map((a: K8sObject) => `${a.type}: ${a.address}`))}</Mono>],
+            [
+              t("details.shared.addresses"),
+              <Mono className="flex flex-wrap gap-x-3">
+                {(st.addresses ?? []).map((a: K8sObject) => (
+                  <Copyable key={`${a.type} ${a.address}`} value={a.address}>
+                    {a.type}: {a.address}
+                  </Copyable>
+                ))}
+              </Mono>,
+            ],
             [t("details.node.os"), list([info.osImage, info.operatingSystem && `${info.operatingSystem}/${info.architecture}`])],
             [t("details.node.kernel"), info.kernelVersion],
             [t("details.node.runtime"), info.containerRuntimeVersion],

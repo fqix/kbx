@@ -2,6 +2,7 @@
 // conditions and links to other objects.
 import { useState, type ReactNode } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { Copyable } from "@/components/common/Copy";
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
@@ -53,6 +54,15 @@ export function Rows(props: { rows: [string, ReactNode][] }) {
 
 export function Mono(props: { children: ReactNode; className?: string }) {
   return <span className={cn("font-mono text-xs [font-variant-ligatures:none]", props.className)}>{props.children}</span>;
+}
+
+/** Addresses, each with a button to copy it. */
+export function Addresses(props: { values: (string | undefined | null)[] | undefined | null }) {
+  return (
+    <Mono className="flex flex-wrap gap-x-3">
+      {(props.values ?? []).map((v, i) => v && <Copyable key={i} value={v} />)}
+    </Mono>
+  );
 }
 
 /** A status word colored by how it reads, shown as a subtle pill badge. */

@@ -2,9 +2,10 @@
 // number) and a local port, then shows the local address.
 import { useEffect, useState } from "react";
 import { Browser } from "@wailsio/runtime";
-import { CopyIcon, ExternalLinkIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { BrowseService, errorMessage, type ConnectionView, type PortForwardView } from "@/api";
 import { Field, Notice } from "@/components/common";
+import { useCopy } from "@/components/common/Copy";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -48,6 +49,7 @@ export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [started, setStarted] = useState<PortForwardView | null>(null);
+  const [copied, copy] = useCopy();
   const [keep, setKeep] = useState(false); // save it, to start again later
   const [autoStart, setAutoStart] = useState(false);
   const [savedAs, setSavedAs] = useState(""); // the workload a pod's forward was saved as
@@ -108,8 +110,8 @@ export function PortForwardDialog(props: { conn: ConnectionView; kind: "Pod" | "
               <Button variant="outline" size="sm" onClick={() => void Browser.OpenURL(forwardURL(started))}>
                 <ExternalLinkIcon /> {t("object.portForward.openInBrowser")}
               </Button>
-              <Button variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(started.address)}>
-                <CopyIcon /> {t("object.portForward.copyAddress")}
+              <Button variant="outline" size="sm" onClick={() => copy(started.address)}>
+                {copied ? <CheckIcon className="text-success" /> : <CopyIcon />} {t(copied ? "common.copied" : "object.portForward.copyAddress")}
               </Button>
             </div>
           </div>
