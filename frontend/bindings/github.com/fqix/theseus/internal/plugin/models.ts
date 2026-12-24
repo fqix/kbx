@@ -31,6 +31,7 @@ export interface Contributes {
     "details": DetailsContribution[] | null;
     "actions": ActionContribution[] | null;
     "commands": CommandContribution[] | null;
+    "pages": PageContribution[] | null;
 }
 
 /**
@@ -43,6 +44,19 @@ export interface DetailsContribution {
     "group": string;
     "kind": string;
     "title": string;
+}
+
+/**
+ * PageContribution adds a page to the sidebar of the connections that have a resource.
+ */
+export interface PageContribution {
+    "id": string;
+    "title": string;
+
+    /**
+     * what the page is about, written like a permission: group/resource
+     */
+    "resource": string;
 }
 
 /**

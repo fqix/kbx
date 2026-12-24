@@ -86,7 +86,13 @@ export const shell: Messages["shell"] = {
     customResources: "自定义资源",
     definitions: "定义（CRD）",
   },
+  pluginPage: {
+    search: "搜索…",
+    all: "{column}：全部",
+    from: "插件 {name}",
+  },
   tabs: {
+    plugin: "{title} · {conn}",
     overview: "概览 · {conn}",
     gpu: "GPU · {conn}",
     health: "健康检查 · {name}",

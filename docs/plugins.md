@@ -1,11 +1,12 @@
 # Theseus 插件系统
 
-> 状态：已实现（M10，2026-12-18）。范围：方案 A，只做 GUI；插件不能扩展 theseus-mcp，只能从本地文件夹安装。示例见 `examples/plugins/deployment-info`。
+> 状态：已实现（M10，2026-12-18）。范围：方案 A，只做 GUI；插件不能扩展 theseus-mcp，只能从本地文件夹安装。2026-12-24 加上页面。示例见 `examples/plugins/deployment-info`，正式的插件在 `plugins/`（目前有 `plugins/argocd`，随发版提供各平台的安装包）。
 
 ## 1. 能做什么
 
 让团队给 Theseus 加自己的东西，不必改 Theseus 本身：
 
+- 侧栏里的页面，例如 Argo CD 所有应用的概况。
 - 某类对象（含 CRD）的详情面板，例如 Volcano Job、Kubeflow TrainJob、HAMi 的 GPU 分配。
 - 对象上的动作，例如「重新调度这个 TrainJob」「给节点打维护标签」。
 - 命令面板里的命令，例如「打开这个集群的 Grafana」。
@@ -28,8 +29,9 @@
 - 位置：`~/.theseus/plugins/<名字>/`，里面放 `theseus-plugin.json` 和可执行文件。
 - 设置 → Plugins：
   - 「从文件夹安装」：复制整个文件夹（不跟随符号链接），装好后处于停用状态。
-  - 「Review and approve」：列出可读、可写的资源、面板、动作、命令，批准后启用。
+  - 「Review and approve」：列出可读、可写的资源、页面、面板、动作、命令，批准后启用。
   - 可开关、删除，查看插件最近 200 行 stderr 输出。
+- 从发布页下载的插件包（`theseus-plugin-<名字>_<版本>_<系统>_<架构>`）解压后，选里面的文件夹安装。
 
 ## 4. 清单 `theseus-plugin.json`
 
@@ -45,6 +47,7 @@
     "write": ["apps/deployments"]
   },
   "contributes": {
+    "pages": [{ "id": "deployments", "title": "Deployments", "resource": "apps/deployments" }],
     "details": [{ "group": "apps", "kind": "Deployment", "title": "Deployment info" }],
     "actions": [{ "id": "mark-reviewed", "title": "Mark as reviewed", "group": "apps", "kind": "Deployment", "write": true }],
     "commands": [{ "id": "docs", "title": "Open the Deployment docs" }]
@@ -55,6 +58,7 @@
 - `name`：小写字母、数字、连字符，和文件夹同名。
 - `command`：程序及参数。相对路径表示插件文件夹里的文件，不能含 `..`。
 - 资源写法：`group/resource`；核心组直接写 `pods`；`*` 表示任意。
+- 页面的 `resource` 是它所关于的资源（不能用 `*`，且要在 read 权限里）：只有提供这种资源、并且用户能列出它的连接，侧栏才显示这个页面。
 - 一个动作如果 `write: true`，清单必须申请 write 权限。
 - `timeout_secs`：每次调用的超时，默认 30 秒，最长 300 秒。
 
@@ -67,6 +71,7 @@ JSON-RPC 2.0，走插件的 stdin / stdout，每行一条消息。stdout 只能�
 | 方法 | 参数 | 返回 |
 |---|---|---|
 | `initialize` | `{theseus_version, protocol: 1}` | `{}` |
+| `page.render` | `{id, connection}` | `{blocks: [...]}`；页面打开期间每 30 秒调用一次 |
 | `details.render` | `{connection, object}` | `{blocks: [...]}` |
 | `action.run` | `{id, connection, object}` | `{message}` |
 | `command.run` | `{id, connection}`（connection 是当前选中的连接，可能为空） | `{message?, open_url?}` |
@@ -78,7 +83,7 @@ JSON-RPC 2.0，走插件的 stdin / stdout，每行一条消息。stdout 只能�
 | 方法 | 参数 | 说明 |
 |---|---|---|
 | `kube.get` | `{connection, resource, namespace, name}` | 读取对象；Secret 打码 |
-| `kube.list` | `{connection, resource, namespace, label_selector}` | namespace 为空表示全部；最多 2000 个 |
+| `kube.list` | `{connection, resource, namespace, label_selector, fields}` | namespace 为空表示全部；最多 2000 个。`fields` 可选，是要保留的字段路径（如 `status.sync.status`），其余去掉；一条消息最大 16 MB，列大对象时应当使用 |
 | `kube.patch` | `{connection, resource, namespace, name, patch}` | JSON merge patch；field manager 为 `theseus-plugin-<名字>` |
 | `kube.apply` | `{connection, manifest, namespace}` | server-side apply；清单里每个对象都必须在 write 权限内 |
 | `kube.delete` | `{connection, resource, namespace, name}` | 后台级联删除 |
@@ -93,10 +98,13 @@ JSON-RPC 2.0，走插件的 stdin / stdout，每行一条消息。stdout 只能�
 | type | 字段 |
 |---|---|
 | `badge` | `text`，`tone`（success / warning / error / info / muted） |
+| `stats` | `items: [{label, value, tone}, ...]`：一排数字 |
 | `rows` | `rows: [[标签, 值], ...]` |
-| `table` | `columns`、`rows`，可选 `links`：与行一一对应的 `{resource, kind, namespace, name}`，点击行在抽屉里打开该对象 |
+| `table` | `columns`、`rows`，可选：`title`；`links`，与行一一对应的 `{resource, kind, namespace, name}`，点击行在抽屉里打开该对象；`search: true`，加搜索框；`filters: [列号, ...]`，这些列可以按值筛选 |
 | `markdown` | `text`：只支持标题、列表、代码块、粗体、斜体、行内代码和 http(s) 链接，不渲染 HTML |
 | `chart` | `title`、`unit`、`points: [[unix 秒, 值], ...]` |
+
+`rows` 的值和 `table` 的单元格可以是文字，也可以是带颜色的 `{text, tone}`（显示成标签，不折行，适合短的状态词）。
 
 ### 5.4 生命周期
 

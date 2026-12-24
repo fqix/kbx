@@ -1,6 +1,6 @@
 // Workspace tabs rendered inline inside the unified top chrome.
 import { useEffect, useRef } from "react";
-import { CpuIcon, HeartPulseIcon, LayoutDashboardIcon, LayoutGridIcon, PackageIcon, ServerIcon, XIcon } from "lucide-react";
+import { CpuIcon, HeartPulseIcon, LayoutDashboardIcon, LayoutGridIcon, PackageIcon, PuzzleIcon, ServerIcon, XIcon } from "lucide-react";
 import type { ConnectionView, Environment } from "@/api";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { t, useT } from "@/i18n";
@@ -26,6 +26,8 @@ export function tabTitle(tab: Tab, conns: ConnectionView[]): string {
       return t("shell.tabs.health", { name: conn });
     case "environment":
       return t("shell.tabs.health", { name: tab.env });
+    case "plugin":
+      return t("shell.tabs.plugin", { title: tab.title, conn });
     case "helm":
       return t(tab.view === "charts" ? "shell.tabs.helmCharts" : "shell.tabs.helm", { conn });
   }
@@ -76,7 +78,9 @@ export function AppTabBar(props: {
                   ? CpuIcon
                   : tab.kind === "health" || tab.kind === "environment"
                     ? HeartPulseIcon
-                    : LayoutDashboardIcon;
+                    : tab.kind === "plugin"
+                      ? PuzzleIcon
+                      : LayoutDashboardIcon;
         const conn = props.connections.find((c) => c.id === tab.connId);
         const envColor = conn && ENV_COLORS[findEnv(props.environments, envOf(conn))?.color ?? ""];
         const others = ids((x) => x.id !== tab.id);

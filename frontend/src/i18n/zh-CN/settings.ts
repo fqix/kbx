@@ -74,7 +74,7 @@ export const settings: Messages["settings"] = {
   },
   plugins: {
     title: "插件",
-    hint: "插件是为 Theseus 添加详情面板、动作和命令的程序。它们只能经 Theseus 访问集群，限于你批准的权限，在生产连接上不能修改，也拿不到凭据。插件以你的身份在本机运行，所以只安装你信任的插件。",
+    hint: "插件是为 Theseus 添加页面、详情面板、动作和命令的程序。它们只能经 Theseus 访问集群，限于你批准的权限，在生产连接上不能修改，也拿不到凭据。插件以你的身份在本机运行，所以只安装你信任的插件。",
     install: "从文件夹安装",
     none: "没有安装插件。",
     broken: "已损坏",
@@ -87,6 +87,7 @@ export const settings: Messages["settings"] = {
     approveTitle: "批准 {name}？",
     mayRead: "可以读取",
     mayChange: "可以修改（只在你确认执行的动作里，生产连接上永远不行）",
+    pages: "添加的页面",
     panels: "为这些资源添加面板",
     actions: "动作",
     changesCluster: "{title}（会修改集群）",

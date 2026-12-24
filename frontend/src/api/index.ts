@@ -69,6 +69,7 @@ export type {
   PastedContext,
   PluginAction,
   PluginCommand,
+  PluginPage,
   PluginPanel,
   PluginView,
   PortForwardRequest,

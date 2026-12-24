@@ -84,6 +84,7 @@ export type {
     PastedContext,
     PluginAction,
     PluginCommand,
+    PluginPage,
     PluginPanel,
     PluginProgressEvent,
     PluginView,

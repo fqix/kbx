@@ -46,6 +46,7 @@ type Contributes struct {
 	Details  []DetailsContribution `json:"details"`
 	Actions  []ActionContribution  `json:"actions"`
 	Commands []CommandContribution `json:"commands"`
+	Pages    []PageContribution    `json:"pages"`
 }
 
 // DetailsContribution adds a panel to the details of objects of a kind.
@@ -68,6 +69,13 @@ type ActionContribution struct {
 type CommandContribution struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
+}
+
+// PageContribution adds a page to the sidebar of the connections that have a resource.
+type PageContribution struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Resource string `json:"resource"` // what the page is about, written like a permission: group/resource
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
@@ -116,6 +124,19 @@ func (m Manifest) validate() error {
 			return errors.New("a details panel needs a kind")
 		}
 	}
+	for _, p := range m.Contributes.Pages {
+		if p.ID == "" || p.Title == "" || ids["p:"+p.ID] {
+			return fmt.Errorf("page %q needs a unique id and a title", p.ID)
+		}
+		ids["p:"+p.ID] = true
+		group, resource := SplitResource(p.Resource)
+		if resource == "" || strings.Contains(p.Resource, "*") {
+			return fmt.Errorf("page %q needs the resource it is about", p.ID)
+		}
+		if !m.CanRead(group, resource) {
+			return fmt.Errorf("page %q is about %s but the plugin does not ask to read it", p.ID, p.Resource)
+		}
+	}
 	return nil
 }
 
@@ -135,16 +156,21 @@ func (m Manifest) CanRead(group, resource string) bool {
 	return allows(m.Permissions.Read, group, resource)
 }
 
+// SplitResource splits "group/resource"; "pods" is of the core group.
+func SplitResource(s string) (group, resource string) {
+	if g, r, ok := strings.Cut(s, "/"); ok {
+		return g, r
+	}
+	return "", s
+}
+
 // allows reports whether a permission list covers a resource of a group.
 func allows(list []string, group, resource string) bool {
 	for _, p := range list {
 		if p == "*" {
 			return true
 		}
-		g, r, ok := strings.Cut(p, "/")
-		if !ok { // "pods": the core group
-			g, r = "", p
-		}
+		g, r := SplitResource(p)
 		if (g == group || g == "*") && (r == resource || r == "*") {
 			return true
 		}

@@ -1,4 +1,4 @@
-# Release of theseus-mcp for every desktop platform. The desktop app is built per
+# Release of theseus-mcp and the plugins for every desktop platform. The desktop app is built per
 # platform by .github/workflows/release.yml and attached to the same release.
 version: 2
 project_name: theseus
@@ -13,11 +13,31 @@ builds:
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags: ["-s -w -X main.version={{ .Version }}"]
+  - id: plugin-argocd
+    main: ./plugins/argocd
+    binary: argocd
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w"]
 
 archives:
   - id: theseus-mcp
     ids: [theseus-mcp]
     name_template: "theseus-mcp_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+  # holds the folder to install in Theseus
+  - id: plugin-argocd
+    ids: [plugin-argocd]
+    name_template: "theseus-plugin-argocd_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    wrap_in_directory: argocd
+    files:
+      - src: plugins/argocd/theseus-plugin.json
+        strip_parent: true
     formats: [tar.gz]
     format_overrides:
       - goos: windows

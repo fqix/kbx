@@ -109,16 +109,19 @@ export function ObjectDetails(props: { objRef: ObjectRef; version: number; onOpe
     );
   }
   const Details = detailsFor(obj);
+  const plugins = panels.map((p) => (
+    <Section key={p.plugin + p.title} title={p.title} aside={<span className="text-[10px] text-muted-foreground">{t("object.details.plugin", { name: p.plugin })}</span>}>
+      {p.error ? <Notice kind="error">{p.error}</Notice> : <PluginBlocks blocks={p.blocks ?? []} onOpen={props.onOpen} />}
+    </Section>
+  ));
   return (
     <div className="h-full overflow-y-auto">
       {error && <Notice kind="error" className="m-3">{error}</Notice>}
       <Metadata obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} />
-      {Details ? <Details obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} /> : <GenericDetails obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} />}
-      {panels.map((p) => (
-        <Section key={p.plugin + p.title} title={p.title} aside={<span className="text-[10px] text-muted-foreground">{t("object.details.plugin", { name: p.plugin })}</span>}>
-          {p.error ? <Notice kind="error">{p.error}</Notice> : <PluginBlocks blocks={p.blocks ?? []} onOpen={props.onOpen} />}
-        </Section>
-      ))}
+      {Details && <Details obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} />}
+      {/* a plugin knows more of a custom resource than its raw spec and status say */}
+      {plugins}
+      {!Details && <GenericDetails obj={obj} onOpen={props.onOpen} connId={objRef.conn_id} />}
       <ObjectMetrics obj={obj} connId={objRef.conn_id} related={related} />
       {relatedError && <Notice kind="warning" className="m-3">{t("object.details.relatedError", { error: relatedError })}</Notice>}
       {related.map((g) => (

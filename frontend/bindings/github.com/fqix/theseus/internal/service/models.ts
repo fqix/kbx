@@ -1165,6 +1165,22 @@ export interface PluginCommand {
 }
 
 /**
+ * PluginPage is a page a plugin adds to the sidebar of the connections that
+ * have the resource it is about.
+ */
+export interface PluginPage {
+    "plugin": string;
+    "id": string;
+    "title": string;
+    "group": string;
+
+    /**
+     * plural name
+     */
+    "resource": string;
+}
+
+/**
  * PluginPanel is a details panel a plugin rendered, as blocks (see docs/plugins.md).
  */
 export interface PluginPanel {

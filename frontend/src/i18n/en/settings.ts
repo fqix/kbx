@@ -72,7 +72,7 @@ export const settings = {
   },
   plugins: {
     title: "Plugins",
-    hint: "Plugins are programs that add details panels, actions and commands. They reach the cluster only through Theseus, within the permissions you approve, never on production connections for changes, and never see credentials. They run as you on this computer, so install only plugins you trust.",
+    hint: "Plugins are programs that add pages, details panels, actions and commands. They reach the cluster only through Theseus, within the permissions you approve, never on production connections for changes, and never see credentials. They run as you on this computer, so install only plugins you trust.",
     install: "Install from a folder",
     none: "No plugins installed.",
     broken: "broken",
@@ -85,6 +85,7 @@ export const settings = {
     approveTitle: "Approve {name}?",
     mayRead: "It may read",
     mayChange: "It may change (only in actions you confirm, never on production)",
+    pages: "It adds pages",
     panels: "It adds panels for",
     actions: "Actions",
     changesCluster: "{title} (changes the cluster)",
