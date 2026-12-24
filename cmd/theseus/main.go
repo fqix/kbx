@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -224,7 +223,7 @@ func setupUpdates(app *application.App, svc *service.UpdateService, bundle strin
 	case packageManager(bundle) != "":
 		service.AttachUpdater(svc, nil, nil, "installed from a "+packageManager(bundle)+" package: update Theseus with your package manager")
 		return
-	case !releaseVersionRE.MatchString(version):
+	case !update.IsRelease(version):
 		service.AttachUpdater(svc, nil, nil, "development build")
 		return
 	case pub == nil:
@@ -267,9 +266,6 @@ func packageManager(bundle string) string {
 	}
 	return strings.TrimSpace(string(b))
 }
-
-// releaseVersionRE matches the versions releases are tagged with.
-var releaseVersionRE = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
 
 // bundleDir is where a packaged app keeps theseus-mcp:
 // Contents/Resources in a macOS .app, next to the executable elsewhere.

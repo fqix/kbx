@@ -11,7 +11,8 @@ It reads and writes `applications.argoproj.io` through Theseus, with the credent
 
 ## Install
 
-1. Download `theseus-plugin-argocd_<version>_<os>_<arch>` from the [releases](https://github.com/fqix/theseus/releases) and unpack it, or build it: `go build -o plugins/argocd/argocd ./plugins/argocd`.
-2. In Theseus, open **Settings → Plugins → Install from a folder**, choose the `argocd` folder, then review and approve what it may do.
+In Theseus, open **Settings → Plugins**, choose **Install** next to `argocd`, then review and approve what it may do.
+
+Without internet access, or to try a change: download `theseus-plugin-argocd_<version>_<os>_<arch>.zip` from the [releases](https://github.com/fqix/theseus/releases) and unpack it, or build it with `go build -o plugins/argocd/argocd ./plugins/argocd`. Then choose the `argocd` folder with **Install from a folder**.
 
 **Argo CD** appears in the sidebar of connections whose cluster has it.

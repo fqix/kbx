@@ -1068,6 +1068,20 @@ export interface ObjectRef {
 }
 
 /**
+ * OfficialPlugin is a plugin released together with Theseus.
+ */
+export interface OfficialPlugin {
+    "name": string;
+    "version": string;
+    "description": string;
+
+    /**
+     * the installed version, "" if it is not
+     */
+    "installed": string;
+}
+
+/**
  * Overview summarizes a cluster, or one namespace of it, for the overview page.
  */
 export interface Overview {

@@ -80,6 +80,7 @@ export type {
     NodeShellRequest,
     NodeStats,
     ObjectRef,
+    OfficialPlugin,
     Overview,
     PastedContext,
     PluginAction,

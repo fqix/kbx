@@ -2,19 +2,23 @@ package service
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/fqix/theseus/internal/kube"
@@ -22,6 +26,7 @@ import (
 	"github.com/fqix/theseus/internal/plugin"
 	"github.com/fqix/theseus/internal/sanitize"
 	"github.com/fqix/theseus/internal/store"
+	"github.com/fqix/theseus/internal/update"
 )
 
 // EventPluginProgress carries a plugin's progress line: PluginProgressEvent.
@@ -41,11 +46,19 @@ type PluginService struct {
 
 	mu      sync.Mutex
 	changes map[string][]Change // writes of the running write action, by plugin; one at a time per plugin
+	index   *plugin.Index       // the plugins released with this version, once read
+
+	client   *http.Client
+	indexURL string
+	pub      ed25519.PublicKey
 }
 
 // NewPluginService creates a PluginService for plugins under ~/.theseus/plugins.
 func NewPluginService(c *Core, b *BrowseService) *PluginService {
-	s := &PluginService{core: c, browse: b, changes: map[string][]Change{}}
+	s := &PluginService{
+		core: c, browse: b, changes: map[string][]Change{},
+		client: &http.Client{Timeout: 10 * time.Minute}, indexURL: plugin.IndexURL(c.opts.Version), pub: update.PublicKey(),
+	}
 	s.host = plugin.NewHost(filepath.Join(c.opts.Home, ".theseus", "plugins"), &pluginAPI{s: s}, c.opts.Version, func(p, text string) {
 		c.opts.Emit(EventPluginProgress, PluginProgressEvent{Plugin: p, Text: text})
 	})
@@ -145,6 +158,68 @@ func (s *PluginService) InstallFolder(dir string) (string, error) {
 		return "", err
 	}
 	return m.Name, nil
+}
+
+// OfficialPlugin is a plugin released together with Theseus.
+type OfficialPlugin struct {
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
+	Installed   string `json:"installed"` // the installed version, "" if it is not
+}
+
+// Official lists the plugins released with this version of Theseus for this
+// platform. Development builds have none.
+func (s *PluginService) Official(ctx context.Context) ([]OfficialPlugin, error) {
+	idx, err := s.officialIndex(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ms, _ := s.host.Installed()
+	out := []OfficialPlugin{}
+	for _, e := range idx.Plugins {
+		if _, ok := e.For(runtime.GOOS, runtime.GOARCH); ok {
+			out = append(out, OfficialPlugin{Name: e.Name, Version: e.Version, Description: e.Description, Installed: ms[e.Name].Version})
+		}
+	}
+	return out, nil
+}
+
+// InstallOfficial downloads a plugin released with this version of Theseus and
+// installs it, replacing an installed version. Like any other it is off until
+// its permissions are approved; a new version that asks for the same stays on.
+func (s *PluginService) InstallOfficial(ctx context.Context, name string) error {
+	idx, err := s.officialIndex(ctx)
+	if err != nil {
+		return err
+	}
+	for _, e := range idx.Plugins {
+		if e.Name == name {
+			_, err := s.host.InstallFromIndex(ctx, s.client, e, runtime.GOOS, runtime.GOARCH)
+			return err
+		}
+	}
+	return fmt.Errorf("there is no plugin %s for this version of Theseus", name)
+}
+
+func (s *PluginService) officialIndex(ctx context.Context) (*plugin.Index, error) {
+	s.mu.Lock()
+	idx := s.index
+	s.mu.Unlock()
+	if idx != nil {
+		return idx, nil // a release does not change
+	}
+	if !update.IsRelease(s.core.opts.Version) {
+		return &plugin.Index{}, nil
+	}
+	idx, err := plugin.FetchIndex(ctx, s.client, s.indexURL, s.core.opts.Version, s.pub)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.index = idx
+	s.mu.Unlock()
+	return idx, nil
 }
 
 // Approve approves a plugin's current permissions and enables it.
@@ -539,7 +614,7 @@ func onlyFields(obj map[string]any, fields []string) map[string]any {
 	for _, f := range fields {
 		path := strings.Split(f, ".")
 		if v, ok, _ := unstructured.NestedFieldNoCopy(obj, path...); ok {
-			_ = unstructured.SetNestedField(out, runtime.DeepCopyJSONValue(v), path...) // fails only below a field that is there whole already
+			_ = unstructured.SetNestedField(out, k8sruntime.DeepCopyJSONValue(v), path...) // fails only below a field that is there whole already
 		}
 	}
 	return out

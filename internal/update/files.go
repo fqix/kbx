@@ -52,13 +52,34 @@ func installFile(ctx context.Context, client *http.Client, f File, dir string, p
 	if sum, err := fileSHA256(dst); err == nil && subtle.ConstantTimeCompare(sum, want) == 1 {
 		return nil
 	}
-	if !strings.HasPrefix(f.URL, "https://") && !strings.HasPrefix(f.URL, "http://") {
-		return fmt.Errorf("unsupported URL %q", f.URL)
-	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL, nil)
+	tmp, err := os.CreateTemp(filepath.Dir(dst), "."+filepath.Base(dst)+".update-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // gone after a successful rename
+	err = Download(ctx, client, f.URL, want, tmp)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), 0o755); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), dst)
+}
+
+// Download writes the file at a URL to w and checks it against the SHA-256 it
+// must have. What was written is only good when it returns no error.
+func Download(ctx context.Context, client *http.Client, url string, digest []byte, w io.Writer) error {
+	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
+		return fmt.Errorf("unsupported URL %q", url)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
@@ -70,29 +91,18 @@ func installFile(ctx context.Context, client *http.Client, f File, dir string, p
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download: HTTP %d", resp.StatusCode)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(dst), "."+filepath.Base(dst)+".update-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name()) // gone after a successful rename
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(resp.Body, maxFileSize+1))
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
+	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(resp.Body, maxFileSize+1))
 	if err != nil {
 		return fmt.Errorf("download: %w", err)
 	}
 	if n > maxFileSize {
 		return errors.New("download is larger than expected")
 	}
-	if subtle.ConstantTimeCompare(h.Sum(nil), want) != 1 {
+	if subtle.ConstantTimeCompare(h.Sum(nil), digest) != 1 {
 		return errors.New("downloaded file does not match the signed digest")
 	}
-	if err := os.Chmod(tmp.Name(), 0o755); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), dst)
+	return nil
 }
 
 func fileSHA256(p string) ([]byte, error) {

@@ -12,6 +12,11 @@
 //	    Signs the update archives and the files Theseus installs next to its
 //	    executable on Linux and Windows, and writes the manifest. Every
 //	    expected asset must be in -dir.
+//
+//	THESEUS_UPDATE_SIGNING_KEY=<base64 seed> go run ./scripts/update-manifest plugins \
+//	    -version 1.2.0 -dir <plugin archives> -url <download URL base> [-out <file>]
+//	    Lists the plugin archives of the release and writes the list and, next to
+//	    it, its signature (.sig).
 package main
 
 import (
@@ -26,12 +31,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fqix/theseus/internal/plugin"
 	"github.com/fqix/theseus/internal/update"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: update-manifest genkey|manifest [flags]")
+		fmt.Fprintln(os.Stderr, "usage: update-manifest genkey|manifest|plugins [flags]")
 		os.Exit(2)
 	}
 	var err error
@@ -40,6 +46,8 @@ func main() {
 		err = genkey(os.Args[2:])
 	case "manifest":
 		err = manifest(os.Args[2:])
+	case "plugins":
+		err = plugins(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -118,5 +126,34 @@ func manifest(args []string) error {
 		return err
 	}
 	fmt.Printf("wrote %s: %d artifacts, %d files\n", *out, len(m.Artifacts), len(m.Metadata.Files))
+	return nil
+}
+
+func plugins(args []string) error {
+	fs := flag.NewFlagSet("plugins", flag.ExitOnError)
+	version := fs.String("version", "", "release version, without the leading v")
+	dir := fs.String("dir", "", "directory holding the plugin archives")
+	base := fs.String("url", "", "URL the archives are downloaded from, as for manifest")
+	out := fs.String("out", plugin.IndexName, "file to write the list to")
+	_ = fs.Parse(args)
+	v := strings.TrimPrefix(*version, "v")
+	if v == "" || *dir == "" || *base == "" {
+		return errors.New("-version, -dir and -url are required")
+	}
+	key, err := update.ParsePrivateKey(os.Getenv("THESEUS_UPDATE_SIGNING_KEY"))
+	if err != nil {
+		return fmt.Errorf("THESEUS_UPDATE_SIGNING_KEY: %w", err)
+	}
+	index, sig, err := plugin.BuildIndex(key, v, *dir, *base)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(*out, index, 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(*out+plugin.IndexSignatureSuffix, sig, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("wrote %s and its signature\n", *out)
 	return nil
 }
