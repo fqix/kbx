@@ -35,6 +35,7 @@ export function AppToolbar(props: {
   sidebarOpen: boolean;
   onShowSidebar: () => void;
   tabs: Tab[];
+  home?: string; // the entered cluster, whose tabs these are
   activeTabId: string | null;
   connections: ConnectionView[];
   environments: Environment[];
@@ -111,6 +112,7 @@ export function AppToolbar(props: {
 
       <AppTabBar
         tabs={props.tabs}
+        home={props.home}
         activeId={props.activeTabId}
         connections={props.connections}
         environments={props.environments}

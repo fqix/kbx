@@ -26,6 +26,7 @@ export function ConnectionPage(props: {
   steps: string[];
   testing: boolean;
   connected: boolean;
+  entered: boolean; // the sidebar shows its menu already
   onConnect: () => void;
   onDisconnect: () => void;
   onTest: () => void;
@@ -132,7 +133,7 @@ export function ConnectionPage(props: {
 
       <SavedForwardsCard conn={c} />
 
-      <Notice kind="info">{t("connection.page.browseHint")}</Notice>
+      {!props.entered && <Notice kind="info">{t("connection.page.browseHint")}</Notice>}
     </div>
   );
 }

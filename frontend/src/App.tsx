@@ -44,6 +44,7 @@ import { loadWorkspace, saveWorkspace } from "@/utils/workspace";
 
 const isMac = System.IsMac();
 
+const FOCUS_KEY = "theseus.sidebar.focus";
 const PANEL_OPEN_KEY = "theseus.panel.open";
 const PANEL_VIEW_KEY = "theseus.panel.view";
 const PANEL_MAX_KEY = "theseus.panel.maximized";
@@ -138,6 +139,17 @@ export default function App() {
   const connById = (id: string) => conns.find((c) => c.id === id);
   const active = tabs.find((t) => t.id === activeTab) ?? null;
   const selected = active ? connById(active.connId) : connById(selectedId ?? "");
+  useEffect(() => {
+    if (active?.connId) setSelectedId(active.connId);
+  }, [active?.connId]);
+  // whether a cluster is entered: the sidebar and the tab bar show only what is of the cluster in view
+  const [focused, setFocused] = useState(() => localStorage.getItem(FOCUS_KEY) === "1");
+  useEffect(() => localStorage.setItem(FOCUS_KEY, focused ? "1" : "0"), [focused]);
+  const focus = focused ? (selected ?? null) : null;
+  // the page of an environment belongs to no cluster, and an entered one may be deleted
+  useEffect(() => {
+    if (list.data && focused && !focus) setFocused(false);
+  }, [list.data, focused, focus]);
 
   const reload = useCallback(() => {
     void list.reload();
@@ -172,19 +184,26 @@ export default function App() {
   const openTab = (t: Tab) => {
     setTabs((ts) => (ts.some((x) => x.id === t.id) ? ts : [...ts, t]));
     setActiveTab(t.id);
-    if (t.connId) setSelectedId(t.connId);
   };
+  const shown = (t: Tab) => !focus || t.connId === focus.id; // in the tab bar
+  const connectionTab = (id: string): Tab => ({ id: `conn:${id}`, kind: "connection", connId: id });
   // closeTabs closes the given tabs. If the active one goes, the anchor (the tab
-  // the action came from) takes over when it stays open, else its neighbour.
+  // the action came from) takes over when it stays open, else its neighbour; an
+  // entered cluster without others gets its connection page.
   const closeTabs = (ids: string[], anchor?: string) => {
     const drop = new Set(ids);
     setTabs((ts) => {
       const next = ts.filter((t) => !drop.has(t.id));
-      if (activeTab && drop.has(activeTab)) {
-        const i = ts.findIndex((t) => t.id === activeTab);
-        const keep = anchor && !drop.has(anchor) ? anchor : null;
-        setActiveTab(keep ?? (next.length ? next[Math.min(i, next.length - 1)].id : null));
+      if (!activeTab || !drop.has(activeTab)) return next;
+      const left = next.filter(shown);
+      if (focus && left.length === 0) {
+        const home = connectionTab(focus.id);
+        setActiveTab(home.id);
+        return [...next, home];
       }
+      const i = ts.filter(shown).findIndex((t) => t.id === activeTab);
+      const keep = left.find((t) => t.id === anchor) ?? left[Math.min(i, left.length - 1)];
+      setActiveTab(keep?.id ?? null);
       return next;
     });
   };
@@ -230,6 +249,23 @@ export default function App() {
       BrowseService.AutoStartForwards(id).catch((e) => setError(t("shell.portForwards.autoStartFailed", { error: errorMessage(e) })));
     }
   }, [connectedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the tab each connection was left at; not its connection page, which a click in the sidebar opens
+  const lastTabs = useRef<Record<string, string>>({});
+  useEffect(() => {
+    if (active?.connId && active.kind !== "connection") lastTabs.current[active.connId] = active.id;
+  }, [active]);
+  // entering a cluster goes back to where it was left, and shows its menu, for which it connects
+  const enter = (c: ConnectionView) => {
+    setFocused(true);
+    const own = tabs.filter((t) => t.connId === c.id && t.kind !== "connection");
+    openTab(own.find((t) => t.id === lastTabs.current[c.id]) ?? own[own.length - 1] ?? connectionTab(c.id));
+    if (!types[c.id]?.items && !types[c.id]?.loading) void loadTypes(c);
+  };
+  // the entered cluster may come into use by a tab, also by one of the last session
+  const needsMenu = !!focus && !!active && usesCluster(active) && !types[focus.id];
+  useEffect(() => {
+    if (needsMenu && focus) void loadTypes(focus);
+  }, [needsMenu, focus?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const disconnect = async (c: ConnectionView) => {
     disconnects.current[c.id] = (disconnects.current[c.id] ?? 0) + 1;
     closeTabs(
@@ -338,6 +374,7 @@ export default function App() {
     setDialog(null);
     try {
       await ConnectionService.Delete(c.id);
+      if (focus?.id === c.id) setFocused(false); // not into the cluster of the tab that comes next
       reload();
     } catch (e) {
       setError(errorMessage(e));
@@ -528,6 +565,7 @@ export default function App() {
               steps={lastTestedId === c.id ? testOp.steps : []}
               testing={testingId === c.id}
               connected={connected.has(c.id)}
+              entered={focus?.id === c.id}
               onConnect={() => void loadTypes(c)}
               onDisconnect={() => void disconnect(c)}
               onTest={() => void runTest(c)}
@@ -583,6 +621,9 @@ export default function App() {
             statuses={statuses}
             selectedId={selected?.id ?? null}
             onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
+            focus={focus}
+            onEnter={enter}
+            onLeave={() => setFocused(false)}
             onTest={(c) => void runTest(c)}
             onEdit={(c) => setDialog({ kind: "connection", conn: c })}
             onDelete={(c) => setDialog({ kind: "delete", conn: c })}
@@ -614,7 +655,8 @@ export default function App() {
             <AppToolbar
               sidebarOpen={sidebarOpen}
               onShowSidebar={() => setSidebarOpen(true)}
-              tabs={tabs}
+              tabs={tabs.filter(shown)}
+              home={focus?.id}
               activeTabId={activeTab}
               connections={conns}
               environments={envs.data ?? []}

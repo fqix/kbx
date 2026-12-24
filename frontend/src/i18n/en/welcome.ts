@@ -10,7 +10,7 @@ export const welcome = {
   open: "Open",
   shortcuts: "Shortcuts",
   mcpPermissions: "MCP permissions",
-  testHint: "Click a connection on the left to open its page; double-click to show or hide its resources.",
+  testHint: "Click a connection on the left to open its page; double-click to enter the cluster, with only its resources in the sidebar.",
   aiTitle: "AI Agent Integration",
   aiHint: "Let Claude Code, Codex, Cursor and other AI agents query the clusters you expose under MCP, within the limits you set (read-only unless you allow writes). Register theseus-mcp once in each agent you use:",
   notInstalled: "theseus-mcp is not installed yet.",

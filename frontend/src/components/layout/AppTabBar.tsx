@@ -36,6 +36,7 @@ export function tabTitle(tab: Tab, conns: ConnectionView[]): string {
 // onClose closes the given tabs; anchor is the tab the action came from.
 export function AppTabBar(props: {
   tabs: Tab[];
+  home?: string; // the entered cluster, whose tabs these are: its connection page stays when it is the only one
   activeId: string | null;
   connections: ConnectionView[];
   environments: Environment[];
@@ -62,6 +63,7 @@ export function AppTabBar(props: {
       </div>
     );
   }
+  const fixed = !!props.home && props.tabs.length === 1 && props.tabs[0].kind === "connection";
   const ids = (keep: (tab: Tab, i: number) => boolean) => props.tabs.filter((tab, i) => keep(tab, i)).map((tab) => tab.id);
   return (
     <div ref={strip} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1">
@@ -93,7 +95,7 @@ export function AppTabBar(props: {
                 role="tab"
                 aria-selected={active}
                 onClick={() => props.onActivate(tab.id)}
-                onAuxClick={(e) => e.button === 1 && props.onClose([tab.id])}
+                onAuxClick={(e) => e.button === 1 && !fixed && props.onClose([tab.id])}
                 className={cn(
                   "group relative flex h-7 max-w-[230px] min-w-[140px] cursor-default items-center gap-1.5 rounded-lg px-2.5 text-xs transition-all",
                   active
@@ -110,36 +112,38 @@ export function AppTabBar(props: {
                 <span className="min-w-0 flex-1 truncate" title={tabTitle(tab, props.connections)}>
                   {tabTitle(tab, props.connections)}
                 </span>
-                <button
-                  className={cn(
-                    "ml-0.5 shrink-0 rounded-md p-0.5 text-muted-foreground transition-opacity hover:bg-foreground/10 hover:text-foreground",
-                    active ? "opacity-75" : "opacity-0 group-hover:opacity-75",
-                  )}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    props.onClose([tab.id]);
-                  }}
-                  aria-label={t("shell.tabs.closeTab")}
-                >
-                  <XIcon className="size-3" />
-                </button>
+                {!fixed && (
+                  <button
+                    className={cn(
+                      "ml-0.5 shrink-0 rounded-md p-0.5 text-muted-foreground transition-opacity hover:bg-foreground/10 hover:text-foreground",
+                      active ? "opacity-75" : "opacity-0 group-hover:opacity-75",
+                    )}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      props.onClose([tab.id]);
+                    }}
+                    aria-label={t("shell.tabs.closeTab")}
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                )}
               </div>
             </ContextMenuTrigger>
             <ContextMenuContent>
-              <ContextMenuItem onSelect={() => props.onClose([tab.id])}>{t("common.close")}</ContextMenuItem>
+              <ContextMenuItem disabled={fixed} onSelect={() => props.onClose([tab.id])}>{t("common.close")}</ContextMenuItem>
               <ContextMenuItem disabled={others.length === 0} onSelect={() => props.onClose(others, tab.id)}>
                 {t("shell.tabs.closeOthers")}
               </ContextMenuItem>
               <ContextMenuItem disabled={right.length === 0} onSelect={() => props.onClose(right, tab.id)}>
                 {t("shell.tabs.closeRight")}
               </ContextMenuItem>
-              {tab.kind !== "environment" && (
+              {tab.kind !== "environment" && !props.home && (
                 <ContextMenuItem onSelect={() => props.onClose(sameConn, tab.id)}>
                   {t("shell.tabs.closeOfConn", { name: conn ? connLabel(conn) : t("shell.tabs.thisConnection") })}
                 </ContextMenuItem>
               )}
               <ContextMenuSeparator />
-              <ContextMenuItem onSelect={() => props.onClose(ids(() => true))}>{t("shell.tabs.closeAll")}</ContextMenuItem>
+              <ContextMenuItem disabled={fixed} onSelect={() => props.onClose(ids(() => true))}>{t("shell.tabs.closeAll")}</ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>
         );
