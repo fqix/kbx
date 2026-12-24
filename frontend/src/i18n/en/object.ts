@@ -35,7 +35,6 @@ export const object = {
     events: "Events",
     logs: "Logs",
     history: "History",
-    topology: "Topology",
   },
   diagnose: {
     button: "Diagnose",
@@ -128,13 +127,6 @@ export const object = {
       "healthy": { title: "Nothing wrong was found", hint: "" },
       "unknown": { title: "No known cause was found", hint: "Read its events and logs." },
     },
-  },
-  topology: {
-    none: "Nothing that Theseus can follow leads to or from this object.",
-    incomplete: "Not shown: {what}",
-    expand: "Expand",
-    title: "Topology of {kind} {name}",
-    note: "Owners, selectors, routes and what pods use, two steps each way; up to 5 pods per object. Click an object to open it.",
   },
   rollout: {
     revisions: "Revisions ({count})",

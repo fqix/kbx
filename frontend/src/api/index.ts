@@ -54,8 +54,6 @@ export type {
   TableRow,
   TableView,
   Diagnosis,
-  Topology,
-  TopologyNode,
   ConnRef,
   ConnectionView,
   Environment,
