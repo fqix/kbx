@@ -202,6 +202,7 @@ export const details: Messages["details"] = {
     trafficPolicyText: "外部 {external}，内部 {internal}",
     port: "端口",
     nodePort: "节点端口",
+    clusterAddress: "集群内地址",
     protocol: "协议",
   },
   ingress: {

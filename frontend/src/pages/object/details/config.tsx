@@ -2,6 +2,7 @@
 // stay masked), autoscalers, quotas, limit ranges, disruption budgets and
 // priority classes.
 import { useState, type ReactNode } from "react";
+import { CopyButton } from "@/components/common/Copy";
 import { dateLocale, t, useT } from "@/i18n";
 import { kindResource } from "@/utils/k8s";
 import { labelSelectorText } from "./network";
@@ -36,6 +37,7 @@ function DataValue({ name, value }: { name: string; value: string }) {
     <div className="min-w-0">
       <div className="mb-1 flex items-center gap-2 text-sm">
         <span className="font-medium">{name}</span>
+        {value && <CopyButton value={value} name={name} />}
         <span className="text-xs text-muted-foreground">{t("details.config.chars", { n: value.length })}</span>
         {!open && (
           <button className="text-xs text-info hover:underline" onClick={() => setOpen(true)}>

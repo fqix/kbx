@@ -13,6 +13,7 @@ export const common: Messages["common"] = {
   reload: "刷新",
   copy: "复制",
   copied: "已复制",
+  copyValue: "复制 {value}",
   remove: "移除",
   apply: "Apply",
   applied: "已 apply。",

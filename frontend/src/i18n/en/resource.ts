@@ -21,6 +21,8 @@ export const resource = {
     debug: "Debug",
     files: "Transfer files",
     copyName: "Copy name",
+    copyFullName: "Copy namespace/name",
+    copied: "Copied {value}",
     scale: "Scale",
     restart: "Restart",
     empty: "No {title} found.",

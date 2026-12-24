@@ -3,10 +3,11 @@
 // connection's page, its saved forwards.
 import { useEffect, useState } from "react";
 import { Browser } from "@wailsio/runtime";
-import { BookmarkIcon, CopyIcon, ExternalLinkIcon, PlayIcon, SquareIcon, Trash2Icon, ZapIcon } from "lucide-react";
+import { BookmarkIcon, CheckIcon, CopyIcon, ExternalLinkIcon, PlayIcon, SquareIcon, Trash2Icon, ZapIcon } from "lucide-react";
 import { BrowseService, errorMessage, onForwards, type ConnectionView, type PortForwardView, type SavedForward } from "@/api";
 import { forwardURL } from "@/components/dialogs/PortForwardDialog";
 import { Notice } from "@/components/common";
+import { useCopy } from "@/components/common/Copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -73,6 +74,7 @@ export function ForwardsList(props: { connections: ConnectionView[]; running: Po
   const t = useT();
   const { running, saved } = props;
   const [error, setError] = useState("");
+  const [copied, copy] = useCopy();
   const idle = saved.filter((s) => !running.some((r) => r.saved === s.id));
   const connName = (id: string) => {
     const c = props.connections.find((c) => c.id === id);
@@ -111,8 +113,8 @@ export function ForwardsList(props: { connections: ConnectionView[]; running: Po
               <IconButton tip={t("shell.portForwards.openInBrowser")} onClick={() => void Browser.OpenURL(forwardURL(f))}>
                 <ExternalLinkIcon className="size-3.5" />
               </IconButton>
-              <IconButton tip={t("shell.portForwards.copyAddress")} onClick={() => void navigator.clipboard.writeText(f.address)}>
-                <CopyIcon className="size-3.5" />
+              <IconButton tip={t(copied === f.address ? "common.copied" : "shell.portForwards.copyAddress")} onClick={() => copy(f.address)}>
+                {copied === f.address ? <CheckIcon className="size-3.5 text-success" /> : <CopyIcon className="size-3.5" />}
               </IconButton>
               {!f.saved && (
                 <IconButton tip={t("shell.portForwards.save")} onClick={() => save(f)}>

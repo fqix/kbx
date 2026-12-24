@@ -474,7 +474,9 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 完善（M8 实现）：
 - 详情补齐：HPA、NetworkPolicy、Endpoints、EndpointSlice、IngressClass、ResourceQuota、LimitRange、PDB、PriorityClass、ServiceAccount、Role / ClusterRole、RoleBinding / ClusterRoleBinding、StorageClass、CRD；没有专用详情的 kind（主要是自定义资源）把 spec 和 status 展开成键值树。关联对象新增 PDB / NetworkPolicy → selector 选中的 Pod（PDB 没有 selector 时不列）。
-- 列表交互：点表头排序（数字感知，Age 按时长，CPU / 内存按数值），三态切换；namespace 可多选（每个 namespace 各请求一次、各开一个 watch 再合并）；行右键菜单（详情、日志、Shell、YAML、事件、复制名称、扩缩容、重启、删除）；勾选多行批量删除（逐个删除并显示每项结果）。
+- 列表交互：点表头排序（数字感知，Age 按时长，CPU / 内存按数值），三态切换；namespace 可多选（每个 namespace 各请求一次、各开一个 watch 再合并）；行右键菜单（详情、日志、Shell、YAML、事件、复制名称、复制 namespace/name（有 namespace 的资源才有，复制后底部状态栏提示）、扩缩容、重启、删除）；勾选多行批量删除（逐个删除并显示每项结果）。
+- 复制按钮（`frontend/src/components/common/Copy.tsx`）：抽屉里这些内容旁边有复制按钮：对象名称，Pod 的 Node、Pod IP、Host IP，Node 的各个地址，Service 的 Cluster IP、外部 IP、负载均衡器地址，Ingress 的地址和 host，Endpoints / EndpointSlice 的各个地址，容器镜像（Pod 和工作负载的 Pod 模板），ConfigMap 每个 key 的值（折叠时也复制完整内容，`binaryData` 不加）。有多个地址时各有一个按钮。点击后图标变成对勾 1.5 秒，端口转发地址和 theseus-mcp 注册命令的复制按钮也一样；剪贴板走 Wails 的 `Clipboard`。Secret 的值不加按钮。
+  - Service 的端口表多一列「集群内地址」`<name>.<namespace>.svc:<port>`，不带集群域名（前端不知道它是不是 `cluster.local`）。headless Service 的名称直接解析到 Pod，不经过端口转换，所以用 `targetPort`；它是端口名时这里不知道端口号，只给主机名。
 - 选择列（`frontend/src/utils/columns.ts`、`pages/resource/ColumnPicker.tsx`）：列表工具栏的「列」菜单可以隐藏默认列、调整顺序、显示宽列（服务端 Table 里 `priority > 0` 的列，等于 `kubectl get -o wide`，含 CRD 的 `additionalPrinterColumns`），也可以按 label key 加列（等于 `kubectl get -L`）。第一列（一般是 Name，events 是 Last Seen）固定，Namespace 列仍按所选 namespace 自动显示，CPU / 内存 / GPU 列有数据时才出现在菜单里。
   - 设置按资源类型存在 localStorage（`theseus.columns`，不分版本，所有连接共用），只记与默认的差别，恢复默认就删除。列名忽略大小写，因为 ssh-kubectl 从打印的大写表头还原，`IP` 会变成 `Ip`；集群没有的列不显示，但设置和顺序保留。
   - 数据：`BrowseService.List` 的 `ExtraColumns`。API server 总是返回宽列和带 label 的元数据，所以 direct 和 ssh-tunnel 不增加请求；前端只在显示了宽列或打开菜单时才要宽列。改列不重开 watch，只在表里缺这些列时重新读一次列表。排序记列的 key 而不是位置，正在排序的列被隐藏后就不排序。

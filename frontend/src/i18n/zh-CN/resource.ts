@@ -23,6 +23,8 @@ export const resource: Messages["resource"] = {
     debug: "调试",
     files: "传输文件",
     copyName: "复制名称",
+    copyFullName: "复制 namespace/name",
+    copied: "已复制 {value}",
     scale: "扩缩容",
     restart: "重启",
     empty: "没有找到 {title}。",

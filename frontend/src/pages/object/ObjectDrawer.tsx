@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Po
 import { BugIcon, StethoscopeIcon, ChevronDownIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
 import { AppService, BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef, type WorkloadLogStatus } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
+import { CopyButton } from "@/components/common/Copy";
 import { DrainDialog, ObjectActionDialog, PluginActionDialog, type ObjectAction } from "@/components/dialogs/ObjectActionDialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PortForwardDialog } from "@/components/dialogs/PortForwardDialog";
@@ -283,8 +284,11 @@ function DrawerBody(props: {
             </Tip>
           )}
           <Badge variant="primary">{target.kind}</Badge>
-          <span className="selectable min-w-0 truncate text-[13.5px] font-semibold tracking-tight" title={target.name}>
-            {target.name}
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="selectable min-w-0 truncate text-[13.5px] font-semibold tracking-tight" title={target.name}>
+              {target.name}
+            </span>
+            <CopyButton value={target.name} />
           </span>
           {target.namespace && <span className="shrink-0 text-xs text-muted-foreground">{t("object.inNamespace", { namespace: target.namespace })}</span>}
           <div className="flex-1" />

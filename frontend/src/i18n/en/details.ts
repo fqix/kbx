@@ -202,6 +202,7 @@ export const details = {
     trafficPolicyText: "external {external}, internal {internal}",
     port: "Port",
     nodePort: "Node port",
+    clusterAddress: "Address in the cluster",
     protocol: "Protocol",
   },
   ingress: {
