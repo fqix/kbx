@@ -42,7 +42,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/the
 | **Terminals** | A shell in a container, or in a debug container added to a running pod whose image has none, a root shell on a node, port forwards you can save and start with the connection, and a local terminal whose `kubectl` and `helm` already reach the cluster, with no credentials on disk |
 | **Helm** | Values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install with the `helm` on your computer |
 | **MCP** | Health check, diagnosis, get, logs, events, PromQL, alerts, node statistics, Helm releases and more for AI agents; apply, scale, roll back, delete, run commands and install charts if you allow them, each confirmed by you. Optional tools for Tekton, KubeVirt, Kiali (Istio), Loki and Tempo |
-| **And** | Tray icon, command palette (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>), your tabs back after a restart, kubeconfig files kept in sync, twelve color themes, English and Simplified Chinese, signed in-app updates |
+| **And** | Tray icon, command palette (<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>), your tabs back after a restart, kubeconfig files kept in sync, ten color themes in light and dark pairs, English and Simplified Chinese, signed in-app updates |
 
 | Pods and their details | Logs of a whole workload |
 |---|---|

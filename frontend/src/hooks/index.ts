@@ -55,7 +55,7 @@ export function useProgressOp() {
 
 /**
  * The color theme: light or dark after the system until the user picks one,
- * which is remembered. toggle switches between the plain light and dark ones.
+ * which is remembered. toggle switches to the theme's light or dark counterpart.
  */
 export function useTheme() {
   const [themeId, setThemeId] = useState<string>(() => {
@@ -69,7 +69,6 @@ export function useTheme() {
     localStorage.setItem("theseus.theme", id);
     setThemeId(id);
   }, []);
-  // a theme with a pair switches to it; the others to Clay
-  const toggle = useCallback(() => setTheme(theme.pair ?? (theme.dark ? "clay-light" : "clay-dark")), [theme, setTheme]);
+  const toggle = useCallback(() => setTheme(theme.pair), [theme, setTheme]);
   return { dark: theme.dark, theme, setTheme, toggle };
 }

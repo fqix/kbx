@@ -67,14 +67,21 @@ function cssVar(name: string): string {
 
 /** Defines the "theseus" Monaco theme from the app theme's colors. */
 function defineTheme() {
-  const dark = currentTheme().dark;
+  const { dark, syntax } = currentTheme();
   const bg = hex(cssVar("--background"), dark ? "#10121a" : "#ffffff");
   const pop = hex(cssVar("--popover"), bg);
   const border = hex(cssVar("--border"), pop);
   monaco.editor.defineTheme("theseus", {
     base: dark ? "vs-dark" : "vs",
     inherit: true,
-    rules: [],
+    rules: syntax
+      ? [
+          { token: "type", foreground: syntax.key },
+          { token: "string.yaml", foreground: syntax.string },
+          { token: "number", foreground: syntax.number },
+          { token: "comment", foreground: syntax.comment },
+        ]
+      : [],
     colors: {
       "editor.background": bg,
       "editor.foreground": hex(cssVar("--foreground"), bg),

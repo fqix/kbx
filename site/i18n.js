@@ -130,7 +130,7 @@
     "feat.metrics.2": "CPU、内存、网络曲线，来自集群里已有的 Prometheus，自动发现。",
     "feat.more.t": "按你的习惯来",
     "feat.more.1": "命令面板（<code>⌘K</code> / <code>Ctrl+K</code>），kubeconfig 文件自动同步。",
-    "feat.more.2": "十二套配色主题：默认是暖色的 Clay，另有 Nord、Dracula、Solarized 和 Tokyo Night 等。",
+    "feat.more.2": "十套浅深成对的配色主题：默认是暖色的 Clay，另有 Dracula、One Dark Pro 和 GitHub 等。",
     "feat.more.3": "插件可以为你自己的资源添加面板、动作和命令，只拿到你批准的权限。<a href=\"https://github.com/fqix/theseus/blob/main/docs/plugins.md\">插件文档</a>",
     "shot.helm.alt": "Helm release 详情：状态、chart、来源和它安装的资源",
     "shot.helm.cap": "Helm release 从集群读取；修改通过本机的 helm 执行。",

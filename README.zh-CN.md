@@ -42,7 +42,7 @@
 | **终端** | 容器 Shell（镜像里没有 shell 时，可以往运行中的 Pod 加一个调试容器）、节点上的 root Shell、端口转发（可以保存为常用，随连接自动启动），以及一个本地终端：其中的 `kubectl` 和 `helm` 已经能访问集群，磁盘上不落凭据 |
 | **Helm** | 从集群读取 values、清单、历史版本和 diff；调用本机的 `helm` 升级、回滚、卸载和安装 |
 | **MCP** | AI agent 可以做健康检查和诊断，查看对象、日志、事件、告警、节点状态和 Helm release，执行 PromQL；经你允许还可以 apply、扩缩容、回滚、删除、执行命令和安装 chart，每次都由你确认。还可以打开 Tekton、KubeVirt、Kiali（Istio）、Loki 和 Tempo 的工具 |
-| **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、重启后恢复打开的标签页、kubeconfig 文件自动同步、十二套配色主题、中英文界面、带签名的应用内更新 |
+| **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、重启后恢复打开的标签页、kubeconfig 文件自动同步、十套浅深成对的配色主题、中英文界面、带签名的应用内更新 |
 
 | Pod 列表与详情 | 整个工作负载的日志 |
 |---|---|

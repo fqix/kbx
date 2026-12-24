@@ -857,7 +857,7 @@ function Highlighted({ lines, query }: { lines: string[]; query: string }) {
         const lower = line.toLowerCase();
         let at = 0;
         for (let j = lower.indexOf(query); j >= 0; j = lower.indexOf(query, j + query.length)) {
-          parts.push(line.slice(at, j), <mark key={j} className="rounded-sm bg-warning/60 text-terminal-foreground">{line.slice(j, j + query.length)}</mark>);
+          parts.push(line.slice(at, j), <mark key={j} className="rounded-sm bg-warning/10 text-terminal-foreground ring-1 ring-warning">{line.slice(j, j + query.length)}</mark>);
           at = j + query.length;
         }
         parts.push(line.slice(at));
