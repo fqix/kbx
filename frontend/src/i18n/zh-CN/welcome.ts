@@ -12,7 +12,7 @@ export const welcome: Messages["welcome"] = {
   open: "打开",
   shortcuts: "快捷入口",
   mcpPermissions: "MCP 权限",
-  testHint: "单击左侧的连接打开连接页；双击展开或收起它的资源。",
+  testHint: "单击左侧的连接打开连接页；双击进入这个集群，侧栏只显示它的资源。",
   aiTitle: "AI agent 集成",
   aiHint: "让 Claude Code、Codex、Cursor 等 AI agent 在你设定的限制内查询开放给 MCP 的集群（除非你允许写操作，否则只读）。每个 agent 只需注册一次 theseus-mcp：",
   notInstalled: "theseus-mcp 还没有安装。",

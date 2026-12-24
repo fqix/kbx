@@ -30,7 +30,7 @@ export const connection = {
     verificationDisabled: "verification disabled",
     proxy: "Proxy",
     note: "Note",
-    browseHint: "Expand the connection in the sidebar to browse its resources.",
+    browseHint: "Double-click or expand the connection in the sidebar to browse its resources.",
   },
   new: {
     kubeconfig: "Kubeconfig (YAML or JSON)",

@@ -1,20 +1,25 @@
 // Left navigation rail in a Linear / Raycast layout: traffic-light-aware brand
 // header, quick filter, environment-grouped cluster tree with active-view sync,
 // and a compact bottom utility dock (MCP status, reload, theme, settings).
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+// Double-clicking a cluster enters it: the rail then shows only its menu, with
+// a way back to the tree and a switcher.
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { System } from "@wailsio/runtime";
 import {
   ArrowDownIcon,
+  ArrowLeftIcon,
   ArrowUpIcon,
   BotIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
   FileDownIcon,
   FolderInputIcon,
   FolderPlusIcon,
   HeartPulseIcon,
   LoaderCircleIcon,
+  LogInIcon,
   MoonIcon,
   PanelLeftCloseIcon,
   PencilIcon,
@@ -47,12 +52,13 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tip } from "@/components/ui/tooltip";
 import { useDrag, type Dragging } from "@/hooks/drag";
 import { useT, type MessageKey } from "@/i18n";
 import type { ConnStatus, Tab } from "@/types";
 import { cn, groupBy } from "@/utils";
-import { connLabel } from "@/utils/connection";
+import { connLabel, isReadOnly } from "@/utils/connection";
 import { DEFAULT_ENV, envDot, envOf, findEnv, reorder } from "@/utils/environment";
 import { inMenu, MENU_TYPES, SIDEBAR_MENU, typeKey, type MenuLeaf } from "@/utils/sidebarMenu";
 
@@ -118,6 +124,9 @@ export function AppSidebar(props: {
   statuses: Record<string, ConnStatus>;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  focus: ConnectionView | null; // the cluster that was entered; null shows the tree
+  onEnter: (c: ConnectionView) => void;
+  onLeave: () => void;
   onTest: (c: ConnectionView) => void;
   onEdit: (c: ConnectionView) => void;
   onDelete: (c: ConnectionView) => void;
@@ -145,6 +154,16 @@ export function AppSidebar(props: {
   const [expanded, setExpanded] = useState<Set<string>>(new Set()); // connection IDs
   const [openCats, setOpenCats] = useState<Set<string>>(new Set()); // connID/category
   const [showDenied, setShowDenied] = useState<Set<string>>(new Set()); // connIDs showing types they may not list
+
+  const [typeQuery, setTypeQuery] = useState(""); // of the resource types of the entered cluster
+  const { focus } = props;
+  const entered = useRef(new Set<string>()); // Workloads opens the first time only, so that closing it lasts
+  useEffect(() => {
+    setTypeQuery("");
+    if (!focus || entered.current.has(focus.id)) return;
+    entered.current.add(focus.id);
+    setOpenCats((s) => new Set(s).add(`${focus.id}/Workloads`));
+  }, [focus?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startResize = (e: ReactPointerEvent) => {
     e.preventDefault();
@@ -214,6 +233,106 @@ export function AppSidebar(props: {
       return n;
     });
 
+  /** What can be done with a connection: the items of its context menu. */
+  const actionsOf = (c: ConnectionView) => (
+    <>
+      {props.connected.has(c.id) ? (
+        <ContextMenuItem title={t("shell.sidebar.disconnectTip")} onSelect={() => props.onDisconnect(c)}>
+          <UnplugIcon /> {t("shell.sidebar.disconnect")}
+        </ContextMenuItem>
+      ) : (
+        <ContextMenuItem onSelect={() => (focus ? props.onExpand(c) : toggleConn(c))}>
+          <PlugIcon /> {t("shell.sidebar.connect")}
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem onSelect={() => props.onTest(c)}>
+        <PlugZapIcon /> {t("shell.sidebar.testConnection")}
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => props.onOpenTerminal(c)}>
+        <SquareTerminalIcon /> {t("shell.sidebar.openTerminal")}
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => props.onEdit(c)}>
+        <PencilIcon /> {t("common.edit")}
+      </ContextMenuItem>
+      {envNames.length > 1 && (
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <FolderInputIcon /> {t("shell.environment.moveTo")}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            {envNames
+              .filter((e) => e !== envOf(c))
+              .map((e) => (
+                <ContextMenuItem key={e} onSelect={() => props.onMoveConnection(c, e)}>
+                  {e}
+                </ContextMenuItem>
+              ))}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      )}
+      <ContextMenuItem onSelect={() => props.onExpand(c)}>
+        <RefreshCwIcon /> {t("shell.sidebar.reloadTypes")}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem variant="destructive" onSelect={() => props.onDelete(c)}>
+        <Trash2Icon /> {t("common.delete")}
+      </ContextMenuItem>
+    </>
+  );
+
+  /** The resource menu of a connection, or how far connecting to it has come. */
+  const typesOf = (c: ConnectionView, search = "") => {
+    const ts = props.types[c.id];
+    const denied = (ts?.items ?? []).filter((rt) => !rt.allowed && inMenu(rt)).length;
+    return (
+      <>
+        {ts?.loading && (
+          <div className="flex h-7 items-center gap-1.5 pl-2 text-xs text-muted-foreground">
+            <LoaderCircleIcon className="size-3 animate-spin text-primary" /> {t("shell.sidebar.connecting")}
+          </div>
+        )}
+        {ts?.error && (
+          <div className="px-2 py-1 text-xs break-words text-destructive" title={ts.error}>
+            {ts.error.length > 160 ? ts.error.slice(0, 160) + "…" : ts.error}
+          </div>
+        )}
+        {ts?.items && (
+          <ConnectionMenu
+            connId={c.id}
+            activeTab={props.activeTab}
+            items={ts.items.filter((rt) => rt.allowed || showDenied.has(c.id))}
+            search={search}
+            isOpen={(k) => openCats.has(`${c.id}/${k}`)}
+            onToggle={(k) => toggleCat(`${c.id}/${k}`)}
+            onOpenResource={(rt) => props.onOpenResource(c, rt)}
+            onOpenOverview={() => props.onOpenOverview(c)}
+            onOpenHealth={() => props.onOpenHealth(c)}
+            pluginPages={props.pluginPages}
+            onOpenPluginPage={(p) => props.onOpenPluginPage(c, p)}
+            onOpenHelm={(view) => props.onOpenHelm(c, view)}
+          />
+        )}
+        {denied > 0 && (
+          <button
+            type="button"
+            className="flex h-6 w-full items-center pl-2 text-left text-[11px] text-muted-foreground hover:text-foreground"
+            title={t("shell.sidebar.deniedTitle")}
+            onClick={() =>
+              setShowDenied((s) => {
+                const n = new Set(s);
+                if (n.has(c.id)) n.delete(c.id);
+                else n.add(c.id);
+                return n;
+              })
+            }
+          >
+            {t(showDenied.has(c.id) ? "shell.sidebar.hideDenied" : "shell.sidebar.showDenied", { count: denied })}
+          </button>
+        )}
+      </>
+    );
+  };
+
   const exposedCount = useMemo(() => props.connections.filter((c) => c.exposed_to_mcp).length, [props.connections]);
 
   return (
@@ -252,8 +371,26 @@ export function AppSidebar(props: {
         </Tip>
       </div>
 
+      {focus && (
+        <FocusedCluster
+          conn={focus}
+          connections={props.connections}
+          environments={props.environments}
+          statuses={props.statuses}
+          state={props.types[focus.id]}
+          actions={actionsOf(focus)}
+          query={typeQuery}
+          onQuery={setTypeQuery}
+          onEnter={props.onEnter}
+          onLeave={props.onLeave}
+          onConnect={() => props.onExpand(focus)}
+        >
+          {typesOf(focus, typeQuery)}
+        </FocusedCluster>
+      )}
+
       {/* New connection, at the top like a new chat */}
-      <div className="px-2.5 pb-1.5">
+      <div className={cn("px-2.5 pb-1.5", focus && "hidden")}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[13px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent">
@@ -279,29 +416,8 @@ export function AppSidebar(props: {
       </div>
 
       {/* Filter & collapse-all bar */}
-      <div className="flex items-center gap-1 px-2.5 pb-2">
-        <div className="flex h-7.5 flex-1 items-center gap-1.5 rounded-lg border border-sidebar-border/90 bg-background/65 px-2 transition-all focus-within:border-primary/50 focus-within:bg-background focus-within:ring-2 focus-within:ring-primary/15">
-          <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <input
-            spellCheck={false}
-            autoCorrect="off"
-            autoCapitalize="off"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("common.search")}
-            className="h-full min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/80"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label={t("resource.list.clear")}
-              onClick={() => setQuery("")}
-              className="rounded p-0.5 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-            >
-              <XIcon className="size-3" />
-            </button>
-          )}
-        </div>
+      <div className={cn("flex items-center gap-1 px-2.5 pb-2", focus && "hidden")}>
+        <SearchBox value={query} onChange={setQuery} placeholder={t("common.search")} />
         <Tip label={t("shell.sidebar.collapseAll")}>
           <Button
             variant="ghost"
@@ -321,7 +437,8 @@ export function AppSidebar(props: {
       {/* Environment & connection tree */}
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <nav className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 pb-2">
+          {/* hidden, not unmounted, while a cluster is entered: one comes back to where one was */}
+          <nav className={cn("min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 pb-2", focus && "hidden")}>
             {groups.length === 0 && (
               <p className="px-3 py-8 text-center text-xs text-muted-foreground">
                 {query ? t("shell.sidebar.noMatches") : t("shell.sidebar.noConnections")}
@@ -425,7 +542,6 @@ export function AppSidebar(props: {
                   {open &&
                     items.map((c) => {
                       const connOpen = isOpen(c);
-                      const ts = props.types[c.id];
                       const isSelected = props.selectedId === c.id;
                       const isConnPageActive = props.activeTab?.kind === "connection" && props.activeTab.connId === c.id;
                       return (
@@ -443,7 +559,7 @@ export function AppSidebar(props: {
                                 )}
                                 onPointerDown={(e) => startDrag(e, { conn: c })}
                                 onClick={() => props.onSelect(c.id)}
-                                onDoubleClick={() => toggleConn(c)}
+                                onDoubleClick={() => props.onEnter(c)}
                               >
                                 <button
                                   type="button"
@@ -452,6 +568,7 @@ export function AppSidebar(props: {
                                     e.stopPropagation();
                                     toggleConn(c);
                                   }}
+                                  onDoubleClick={(e) => e.stopPropagation()} // two quick clicks, not to enter
                                   aria-label={connOpen ? t("shell.sidebar.collapse") : t("shell.sidebar.expand")}
                                 >
                                   {connOpen ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
@@ -470,96 +587,17 @@ export function AppSidebar(props: {
                               </div>
                             </ContextMenuTrigger>
                             <ContextMenuContent>
-                              {props.connected.has(c.id) ? (
-                                <ContextMenuItem title={t("shell.sidebar.disconnectTip")} onSelect={() => props.onDisconnect(c)}>
-                                  <UnplugIcon /> {t("shell.sidebar.disconnect")}
-                                </ContextMenuItem>
-                              ) : (
-                                <ContextMenuItem onSelect={() => toggleConn(c)}>
-                                  <PlugIcon /> {t("shell.sidebar.connect")}
-                                </ContextMenuItem>
-                              )}
-                              <ContextMenuItem onSelect={() => props.onTest(c)}>
-                                <PlugZapIcon /> {t("shell.sidebar.testConnection")}
-                              </ContextMenuItem>
-                              <ContextMenuItem onSelect={() => props.onOpenTerminal(c)}>
-                                <SquareTerminalIcon /> {t("shell.sidebar.openTerminal")}
-                              </ContextMenuItem>
-                              <ContextMenuItem onSelect={() => props.onEdit(c)}>
-                                <PencilIcon /> {t("common.edit")}
-                              </ContextMenuItem>
-                              {envNames.length > 1 && (
-                                <ContextMenuSub>
-                                  <ContextMenuSubTrigger>
-                                    <FolderInputIcon /> {t("shell.environment.moveTo")}
-                                  </ContextMenuSubTrigger>
-                                  <ContextMenuSubContent>
-                                    {envNames
-                                      .filter((e) => e !== env)
-                                      .map((e) => (
-                                        <ContextMenuItem key={e} onSelect={() => props.onMoveConnection(c, e)}>
-                                          {e}
-                                        </ContextMenuItem>
-                                      ))}
-                                  </ContextMenuSubContent>
-                                </ContextMenuSub>
-                              )}
-                              <ContextMenuItem onSelect={() => props.onExpand(c)}>
-                                <RefreshCwIcon /> {t("shell.sidebar.reloadTypes")}
+                              <ContextMenuItem onSelect={() => props.onEnter(c)}>
+                                <LogInIcon /> {t("shell.sidebar.enter")}
                               </ContextMenuItem>
                               <ContextMenuSeparator />
-                              <ContextMenuItem variant="destructive" onSelect={() => props.onDelete(c)}>
-                                <Trash2Icon /> {t("common.delete")}
-                              </ContextMenuItem>
+                              {actionsOf(c)}
                             </ContextMenuContent>
                           </ContextMenu>
 
                           {connOpen && (
                             <div className="ml-4 border-l border-sidebar-border/80 pl-1.5" onContextMenu={(e) => e.preventDefault()}>
-                              {ts?.loading && (
-                                <div className="flex h-7 items-center gap-1.5 pl-2 text-xs text-muted-foreground">
-                                  <LoaderCircleIcon className="size-3 animate-spin text-primary" /> {t("shell.sidebar.connecting")}
-                                </div>
-                              )}
-                              {ts?.error && (
-                                <div className="px-2 py-1 text-xs break-words text-destructive" title={ts.error}>
-                                  {ts.error.length > 160 ? ts.error.slice(0, 160) + "…" : ts.error}
-                                </div>
-                              )}
-                              {ts?.items && (
-                                <ConnectionMenu
-                                  connId={c.id}
-                                  activeTab={props.activeTab}
-                                  items={ts.items.filter((rt) => rt.allowed || showDenied.has(c.id))}
-                                  isOpen={(k) => openCats.has(`${c.id}/${k}`)}
-                                  onToggle={(k) => toggleCat(`${c.id}/${k}`)}
-                                  onOpenResource={(rt) => props.onOpenResource(c, rt)}
-                                  onOpenOverview={() => props.onOpenOverview(c)}
-                                  onOpenHealth={() => props.onOpenHealth(c)}
-                                  pluginPages={props.pluginPages}
-                                  onOpenPluginPage={(p) => props.onOpenPluginPage(c, p)}
-                                  onOpenHelm={(view) => props.onOpenHelm(c, view)}
-                                />
-                              )}
-                              {ts?.items && ts.items.some((rt) => !rt.allowed && inMenu(rt)) && (
-                                <button
-                                  type="button"
-                                  className="flex h-6 w-full items-center pl-2 text-left text-[11px] text-muted-foreground hover:text-foreground"
-                                  title={t("shell.sidebar.deniedTitle")}
-                                  onClick={() =>
-                                    setShowDenied((s) => {
-                                      const n = new Set(s);
-                                      if (n.has(c.id)) n.delete(c.id);
-                                      else n.add(c.id);
-                                      return n;
-                                    })
-                                  }
-                                >
-                                  {t(showDenied.has(c.id) ? "shell.sidebar.hideDenied" : "shell.sidebar.showDenied", {
-                                    count: ts.items.filter((rt) => !rt.allowed && inMenu(rt)).length,
-                                  })}
-                                </button>
-                              )}
+                              {typesOf(c)}
                             </div>
                           )}
                         </div>
@@ -622,6 +660,191 @@ export function AppSidebar(props: {
   );
 }
 
+function SearchBox(props: { value: string; onChange: (v: string) => void; placeholder: string; autoFocus?: boolean; onEnter?: () => void }) {
+  const t = useT();
+  return (
+    <div className="flex h-7.5 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-sidebar-border/90 bg-background/65 px-2 transition-all focus-within:border-primary/50 focus-within:bg-background focus-within:ring-2 focus-within:ring-primary/15">
+      <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <input
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="off"
+        autoFocus={props.autoFocus}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && props.onEnter?.()}
+        placeholder={props.placeholder}
+        className="h-full min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/80"
+      />
+      {props.value && (
+        <button
+          type="button"
+          aria-label={t("resource.list.clear")}
+          onClick={() => props.onChange("")}
+          className="rounded p-0.5 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+        >
+          <XIcon className="size-3" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The rail of the cluster that was entered: back to the tree, the cluster itself with a switcher, and its menu (children). */
+function FocusedCluster(props: {
+  conn: ConnectionView;
+  connections: ConnectionView[];
+  environments: Environment[];
+  statuses: Record<string, ConnStatus>;
+  state?: TypesState;
+  actions: ReactNode; // context menu items
+  query: string;
+  onQuery: (q: string) => void;
+  onEnter: (c: ConnectionView) => void;
+  onLeave: () => void;
+  onConnect: () => void;
+  children: ReactNode;
+}) {
+  const t = useT();
+  const { conn, state } = props;
+  const env = envOf(conn);
+  const readOnly = isReadOnly(conn);
+  return (
+    <>
+      <div className="space-y-1.5 px-2.5 pb-2">
+        <button
+          type="button"
+          className="flex h-7 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+          onClick={props.onLeave}
+        >
+          <ArrowLeftIcon className="size-3.5" /> {t("shell.sidebar.allClusters")}
+        </button>
+        <ClusterSwitcher {...props}>
+          <button
+            type="button"
+            title={t("shell.sidebar.switch")}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-lg border bg-background/65 px-2.5 py-1.5 text-left transition-colors hover:bg-background",
+              conn.production ? "border-destructive/45" : "border-sidebar-border/90",
+            )}
+          >
+            <ModeIcon mode={conn.mode} className="size-4 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-[13px] font-medium" title={conn.alias ? `${conn.alias} (${conn.name})` : conn.name}>
+                  {connLabel(conn)}
+                </span>
+                {conn.production && (
+                  <Badge variant="destructive" className="px-1 py-0 text-[10px] leading-4">
+                    {t("shell.sidebar.prod")}
+                  </Badge>
+                )}
+              </span>
+              <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className={cn("size-1.5 shrink-0 rounded-full", envDot(findEnv(props.environments, env), env))} />
+                <span className="truncate">{env}</span>
+                {readOnly && <span className="shrink-0">· {t("shell.sidebar.readOnly")}</span>}
+                {!state && <span className="shrink-0">· {t("shell.sidebar.notConnected")}</span>}
+              </span>
+            </span>
+            <StatusDot status={props.statuses[conn.id]?.state} />
+            <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          </button>
+        </ClusterSwitcher>
+        {state?.items && (
+          <div className="flex">
+            <SearchBox value={props.query} onChange={props.onQuery} placeholder={t("shell.sidebar.searchTypes")} />
+          </div>
+        )}
+      </div>
+      <nav key={conn.id} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onContextMenu={(e) => e.preventDefault()}>
+        {props.children}
+        {(!state || state.error) && (
+          <div className={cn("flex flex-col items-center gap-2.5 px-3 text-center", state ? "pt-3" : "pt-10")}>
+            {!state && <p className="text-xs text-muted-foreground">{t("shell.sidebar.connectHint")}</p>}
+            <Button size="sm" variant="outline" onClick={props.onConnect}>
+              {state ? <RefreshCwIcon /> : <PlugIcon />} {t(state ? "shell.sidebar.retry" : "shell.sidebar.connect")}
+            </Button>
+          </div>
+        )}
+      </nav>
+    </>
+  );
+}
+
+/** Opens the list of clusters from the entered one (children, which also has its context menu); choosing one enters it. */
+function ClusterSwitcher(props: {
+  conn: ConnectionView;
+  connections: ConnectionView[];
+  environments: Environment[];
+  statuses: Record<string, ConnStatus>;
+  actions: ReactNode;
+  onEnter: (c: ConnectionView) => void;
+  children: ReactNode;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const order = props.environments.map((e) => e.name);
+  const rank = (c: ConnectionView) => (order.includes(envOf(c)) ? order.indexOf(envOf(c)) : order.length);
+  const found = props.connections
+    .filter((c) => !q || [c.name, c.alias, c.env].some((s) => s?.toLowerCase().includes(q)))
+    .sort((a, b) => rank(a) - rank(b)); // like the tree
+  const choose = (c: ConnectionView) => {
+    setOpen(false);
+    if (c.id !== props.conn.id) props.onEnter(c);
+  };
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        setQuery("");
+      }}
+    >
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div>
+            <PopoverTrigger asChild>{props.children}</PopoverTrigger>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>{props.actions}</ContextMenuContent>
+      </ContextMenu>
+      <PopoverContent align="start" className="w-72">
+        <div className="flex p-1">
+          <SearchBox autoFocus value={query} onChange={setQuery} placeholder={t("shell.sidebar.searchClusters")} onEnter={() => found[0] && choose(found[0])} />
+        </div>
+        <div className="max-h-80 overflow-y-auto">
+          {found.length === 0 && <p className="px-3 py-4 text-center text-xs text-muted-foreground">{t("shell.sidebar.noMatches")}</p>}
+          {found.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-current={c.id === props.conn.id}
+              className={cn(
+                "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-accent",
+                c.id === props.conn.id && "bg-primary/12 font-medium text-primary",
+              )}
+              onClick={() => choose(c)}
+            >
+              <span className={cn("size-1.5 shrink-0 rounded-full", envDot(findEnv(props.environments, envOf(c)), envOf(c)))} />
+              <span className="truncate">{connLabel(c)}</span>
+              {c.production && (
+                <Badge variant="destructive" className="px-1 py-0 text-[10px] leading-4">
+                  {t("shell.sidebar.prod")}
+                </Badge>
+              )}
+              <span className="ml-auto truncate pl-2 text-[11px] font-normal text-muted-foreground">{envOf(c)}</span>
+              <StatusDot status={props.statuses[c.id]?.state} />
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 const rowBase = "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12.5px] transition-colors";
 
 /** The Lens-style menu of one connection; types it may not list are already filtered out of items. */
@@ -629,6 +852,7 @@ function ConnectionMenu(props: {
   connId: string;
   activeTab: Tab | null;
   items: ResourceType[];
+  search: string; // shows what matches as one list, without the groups
   isOpen: (key: string) => boolean;
   onToggle: (key: string) => void;
   onOpenResource: (rt: ResourceType) => void;
@@ -716,6 +940,32 @@ function ConnectionMenu(props: {
     </button>
   );
 
+  const pages = props.pluginPages.filter((p) => props.items.some((rt) => rt.name === p.resource && rt.group === p.group)); // for what this connection has
+  const isPageActive = (p: PluginPage) => {
+    const tab = props.activeTab;
+    return tab?.kind === "plugin" && tab.connId === props.connId && tab.plugin === p.plugin && tab.page === p.id;
+  };
+
+  const q = props.search.trim().toLowerCase();
+  if (q) {
+    const matches = (...texts: (string | undefined)[]) => texts.some((s) => s?.toLowerCase().includes(q));
+    const fixed = SIDEBAR_MENU.flatMap((m): MenuLeaf[] => ("items" in m ? m.items.flatMap((l) => ("items" in l ? l.items : [l])) : [m]));
+    const found = [
+      ...fixed.flatMap((l, i) => {
+        const run = action(l);
+        const overview = "page" in l && l.page === "overview";
+        if (!run || (overview && !("icon" in l))) return []; // Workloads has an entry for the overview, too
+        const rt = "type" in l ? byKey.get(l.type) : undefined;
+        return matches(l.label, label(l.label), rt?.name, rt?.kind, ...(overview ? ["Overview", label("Overview")] : [])) ? [leaf(`menu/${i}`, label(l.label), run, "", isLeafActive(l), titleOf(l))] : [];
+      }),
+      ...pages.flatMap((p) => (matches(p.title) ? [leaf(`plugin/${p.plugin}/${p.id}`, p.title, () => props.onOpenPluginPage(p), "", isPageActive(p), t("shell.pluginPage.from", { name: p.plugin }))] : [])),
+      ...crdGroups.flatMap(([, rts]) =>
+        rts.flatMap((rt) => (matches(rt.name, rt.kind, rt.group) ? [leaf(rt.resource, rt.kind, () => props.onOpenResource(rt), "", isRtActive(rt), `${rt.kind} (${rt.group}/${rt.version})`)] : [])),
+      ),
+    ];
+    return <div className="space-y-0.5 py-0.5">{found.length > 0 ? found : <p className="px-2 py-4 text-center text-xs text-muted-foreground">{t("shell.sidebar.noTypes")}</p>}</div>;
+  }
+
   return (
     <div className="space-y-0.5 py-0.5">
       {SIDEBAR_MENU.map((m) => {
@@ -776,25 +1026,21 @@ function ConnectionMenu(props: {
         if (leaves.length === 0 && crds.length === 0) return null;
         return group(m.label, header, [...leaves, ...crds], 0);
       })}
-      {/* pages of plugins, for what this connection has */}
-      {props.pluginPages
-        .filter((p) => props.items.some((rt) => rt.name === p.resource && rt.group === p.group))
-        .map((p) => {
-          const tab = props.activeTab;
-          const active = tab?.kind === "plugin" && tab.connId === props.connId && tab.plugin === p.plugin && tab.page === p.id;
-          return (
-            <button
-              key={`plugin/${p.plugin}/${p.id}`}
-              type="button"
-              className={cn(rowBase, active ? "bg-primary/12 font-medium text-primary" : "text-sidebar-foreground/85 hover:bg-sidebar-accent/65 hover:text-foreground")}
-              onClick={() => props.onOpenPluginPage(p)}
-              title={t("shell.pluginPage.from", { name: p.plugin })}
-            >
-              <PuzzleIcon className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
-              <span className="truncate">{p.title}</span>
-            </button>
-          );
-        })}
+      {pages.map((p) => {
+        const active = isPageActive(p);
+        return (
+          <button
+            key={`plugin/${p.plugin}/${p.id}`}
+            type="button"
+            className={cn(rowBase, active ? "bg-primary/12 font-medium text-primary" : "text-sidebar-foreground/85 hover:bg-sidebar-accent/65 hover:text-foreground")}
+            onClick={() => props.onOpenPluginPage(p)}
+            title={t("shell.pluginPage.from", { name: p.plugin })}
+          >
+            <PuzzleIcon className={cn("size-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
+            <span className="truncate">{p.title}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -32,7 +32,7 @@ export const connection: Messages["connection"] = {
     verificationDisabled: "已关闭校验",
     proxy: "代理",
     note: "备注",
-    browseHint: "在侧栏展开这个连接即可浏览它的资源。",
+    browseHint: "在侧栏双击或展开这个连接，即可浏览它的资源。",
   },
   new: {
     kubeconfig: "Kubeconfig（YAML 或 JSON）",
