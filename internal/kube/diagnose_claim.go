@@ -71,8 +71,7 @@ func (g *diagnoser) claim(ctx context.Context, pvc *corev1.PersistentVolumeClaim
 				"Create a PersistentVolume that fits, or name a storage class that provisions one.", params, g.volumes(ctx, pvc)...)}
 		}
 		params["provisioner"] = sc.Provisioner
-		waits := sc.VolumeBindingMode != nil && *sc.VolumeBindingMode == storagev1.VolumeBindingWaitForFirstConsumer
-		if waits && pvc.Annotations["volume.kubernetes.io/selected-node"] == "" {
+		if waitsForPod(pvc, sc) {
 			return []Finding{g.waitingClaim(ctx, pvc, class)}
 		}
 		return []Finding{finding("pvc-provisioning", "warning", "PersistentVolumeClaim "+name+" waits for its provisioner", "storage class "+class+", provisioner "+sc.Provisioner,
@@ -80,6 +79,13 @@ func (g *diagnoser) claim(ctx context.Context, pvc *corev1.PersistentVolumeClaim
 	}
 	return []Finding{finding("pvc-pending", "error", "PersistentVolumeClaim "+name+" is not bound", fmt.Sprintf("claim %s is %s (storage class %q)", name, pvc.Status.Phase, class),
 		"Check that the storage class exists and its provisioner runs, or that a matching volume is there.", params, limit(eventMessages(evs, corev1.EventTypeWarning), 3)...)}
+}
+
+// waitsForPod reports whether a claim that is not bound waits for a pod that
+// uses it to be scheduled, as its class wants it to.
+func waitsForPod(pvc *corev1.PersistentVolumeClaim, sc *storagev1.StorageClass) bool {
+	return sc.VolumeBindingMode != nil && *sc.VolumeBindingMode == storagev1.VolumeBindingWaitForFirstConsumer &&
+		pvc.Annotations["volume.kubernetes.io/selected-node"] == ""
 }
 
 // waitingClaim is a claim whose class makes a volume only once a pod that uses

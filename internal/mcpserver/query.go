@@ -351,29 +351,12 @@ func (s *Server) alerts(ctx context.Context, _ *mcp.CallToolRequest, in alertsIn
 }
 
 func renderAlerts(alerts []prom.Alert, limit int, now time.Time) string {
-	rank := func(a prom.Alert) int {
-		if i := slices.Index([]string{"critical", "error", "warning", "info", "none"}, strings.ToLower(a.Labels["severity"])); i >= 0 {
-			return i
-		}
-		return 2 // unknown: between error and info
-	}
-	slices.SortStableFunc(alerts, func(a, b prom.Alert) int {
-		if ra, rb := rank(a), rank(b); ra != rb {
-			return ra - rb
-		}
-		return b.ActiveAt.Compare(a.ActiveAt)
-	})
+	prom.SortAlerts(alerts)
 	known := map[string]string{"alertname": "", "severity": "", "namespace": ""}
 	var rows [][]string
 	for _, a := range alerts[:min(len(alerts), limit)] {
-		summary := ""
-		for _, k := range []string{"summary", "message", "description"} {
-			if summary = a.Annotations[k]; summary != "" {
-				break
-			}
-		}
 		rows = append(rows, []string{dash(a.Labels["severity"]), a.State, a.Labels["alertname"], dash(a.Labels["namespace"]),
-			duration.HumanDuration(now.Sub(a.ActiveAt)), dash(kube.OneLine(summary, 200)), kube.OneLine(labelString(a.Labels, known), 200)})
+			duration.HumanDuration(now.Sub(a.ActiveAt)), dash(kube.OneLine(a.Summary(), 200)), kube.OneLine(labelString(a.Labels, known), 200)})
 	}
 	out := renderTable([]string{"SEVERITY", "STATE", "ALERT", "NAMESPACE", "SINCE", "SUMMARY", "LABELS"}, rows)
 	if len(alerts) > limit {

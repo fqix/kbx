@@ -1,6 +1,6 @@
 // Workspace tabs rendered inline inside the unified top chrome.
 import { useEffect, useRef } from "react";
-import { CpuIcon, LayoutDashboardIcon, LayoutGridIcon, PackageIcon, ServerIcon, XIcon } from "lucide-react";
+import { CpuIcon, HeartPulseIcon, LayoutDashboardIcon, LayoutGridIcon, PackageIcon, ServerIcon, XIcon } from "lucide-react";
 import type { ConnectionView, Environment } from "@/api";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { t, useT } from "@/i18n";
@@ -22,6 +22,10 @@ export function tabTitle(tab: Tab, conns: ConnectionView[]): string {
       return t("shell.tabs.overview", { conn });
     case "gpu":
       return t("shell.tabs.gpu", { conn });
+    case "health":
+      return t("shell.tabs.health", { name: conn });
+    case "environment":
+      return t("shell.tabs.health", { name: tab.env });
     case "helm":
       return t(tab.view === "charts" ? "shell.tabs.helmCharts" : "shell.tabs.helm", { conn });
   }
@@ -70,7 +74,9 @@ export function AppTabBar(props: {
                 ? PackageIcon
                 : tab.kind === "gpu"
                   ? CpuIcon
-                  : LayoutDashboardIcon;
+                  : tab.kind === "health" || tab.kind === "environment"
+                    ? HeartPulseIcon
+                    : LayoutDashboardIcon;
         const conn = props.connections.find((c) => c.id === tab.connId);
         const envColor = conn && ENV_COLORS[findEnv(props.environments, envOf(conn))?.color ?? ""];
         const others = ids((x) => x.id !== tab.id);
@@ -123,9 +129,11 @@ export function AppTabBar(props: {
               <ContextMenuItem disabled={right.length === 0} onSelect={() => props.onClose(right, tab.id)}>
                 {t("shell.tabs.closeRight")}
               </ContextMenuItem>
-              <ContextMenuItem onSelect={() => props.onClose(sameConn, tab.id)}>
-                {t("shell.tabs.closeOfConn", { name: conn ? connLabel(conn) : t("shell.tabs.thisConnection") })}
-              </ContextMenuItem>
+              {tab.kind !== "environment" && (
+                <ContextMenuItem onSelect={() => props.onClose(sameConn, tab.id)}>
+                  {t("shell.tabs.closeOfConn", { name: conn ? connLabel(conn) : t("shell.tabs.thisConnection") })}
+                </ContextMenuItem>
+              )}
               <ContextMenuSeparator />
               <ContextMenuItem onSelect={() => props.onClose(ids(() => true))}>{t("shell.tabs.closeAll")}</ContextMenuItem>
             </ContextMenuContent>

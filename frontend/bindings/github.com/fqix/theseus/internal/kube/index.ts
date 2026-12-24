@@ -11,6 +11,7 @@ export type {
     GPUPod,
     GPUTotal,
     GPUView,
+    HealthProblem,
     PodDiagnosis,
     Revision,
     TypeRef

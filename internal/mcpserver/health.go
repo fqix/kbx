@@ -23,7 +23,7 @@ func registerHealth(srv *mcp.Server, s *Server, enabled map[string]bool) {
 	}
 	mcp.AddTool(srv, &mcp.Tool{Name: "theseus_health", Title: "Health check", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 		Description: "Find what is wrong in a cluster, or in one namespace, without knowing where to look: nodes, pods (also those that keep restarting), Deployments, StatefulSets, DaemonSets, Jobs, PersistentVolumeClaims, " +
-			"the Warning events of the last hour and, for the whole cluster, firing alerts. It lists the objects that are not healthy; use theseus_diagnose to find out why."}, s.health)
+			"TLS certificates that have expired or soon will, the Warning events of the last hour and, for the whole cluster, firing alerts. It lists the objects that are not healthy; use theseus_diagnose to find out why."}, s.health)
 	srv.AddPrompt(&mcp.Prompt{Name: healthPromptName, Title: "Cluster health check",
 		Description: "Check the health of a cluster or a namespace, find the causes of what is wrong and suggest fixes",
 		Arguments: []*mcp.PromptArgument{
@@ -138,9 +138,12 @@ func renderHealth(checks []kube.HealthCheck, ns string, limit int) string {
 		}
 		fmt.Fprintf(&details, "\n%s:\n", h.Kind)
 		var ps [][]string
-		events := h.Kind == "Warning events"
+		events := h.Kind == kube.HealthEvents
 		for _, p := range h.Problems[:min(len(h.Problems), limit)] {
 			name := p.Name
+			if events {
+				name = strings.ToLower(p.Kind) + "/" + name
+			}
 			if p.Namespace != "" {
 				name = p.Namespace + "/" + name
 			}
