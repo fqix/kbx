@@ -1,7 +1,7 @@
 {
   "name": "argocd",
   "version": "0.1.0",
-  "description": "Argo CD applications: a page with their sync and health, a details panel, and actions to sync and refresh.",
+  "description": "Argo CD applications: a page with their sync and health, a details panel, and actions to sync, refresh and roll back.",
   "command": ["./argocd"],
   "timeout_secs": 60,
   "permissions": {
@@ -13,7 +13,9 @@
     "details": [{ "group": "argoproj.io", "kind": "Application", "title": "Argo CD" }],
     "actions": [
       { "id": "sync", "title": "Sync", "group": "argoproj.io", "kind": "Application", "write": true },
-      { "id": "refresh", "title": "Refresh", "group": "argoproj.io", "kind": "Application", "write": true }
+      { "id": "refresh", "title": "Refresh", "group": "argoproj.io", "kind": "Application", "write": true },
+      { "id": "hard-refresh", "title": "Hard refresh", "group": "argoproj.io", "kind": "Application", "write": true },
+      { "id": "rollback", "title": "Roll back", "group": "argoproj.io", "kind": "Application", "write": true, "choose": "Deployment to go back to" }
     ]
   }
 }

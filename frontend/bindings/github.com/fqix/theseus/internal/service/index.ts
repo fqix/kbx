@@ -21,6 +21,7 @@ export {
 };
 
 export type {
+    ActionOption,
     ActionResult,
     AppSettingsView,
     AskpassEvent,

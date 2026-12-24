@@ -43,7 +43,8 @@ apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: %s}
 spec: {project: default, source: {repoURL: https://git.example/shop, path: deploy}, destination: {server: https://kubernetes.default.svc, namespace: %[3]s}, syncPolicy: {syncOptions: [ServerSideApply=true]}}
-status: {sync: {status: %[2]s, revision: 1.0.0}, health: {status: Healthy}, resources: [{kind: ConfigMap, name: kube-root-ca.crt, namespace: %[3]s, status: %[2]s}]}
+status: {sync: {status: %[2]s, revision: 1.0.0}, health: {status: Healthy}, resources: [{kind: ConfigMap, name: kube-root-ca.crt, namespace: %[3]s, status: %[2]s}],
+  history: [{id: 1, revision: 0.9.0, deployedAt: "2026-01-01T00:00:00Z", source: {repoURL: https://git.example/shop, path: old}}, {id: 2, revision: 1.0.0, deployedAt: "2026-01-02T00:00:00Z", source: {repoURL: https://git.example/shop, path: deploy}}]}
 `
 )
 
@@ -142,26 +143,40 @@ func TestArgoCDPlugin(t *testing.T) {
 	}
 
 	path := "/apis/argoproj.io/v1alpha1/namespaces/" + argoNS + "/applications/shop"
-	go func() { // the controller: takes the operation up and finishes it
+	go func() { // the controller: takes operations up and finishes them
 		for ctx.Err() == nil {
 			got, _ := raw.Get().AbsPath(path).Do(ctx).Raw()
 			if bytes.Contains(got, []byte(`"operation":{`)) {
 				done := `{"operation": null, "status": {"sync": {"status": "Synced"}, "operationState": {"phase": "Succeeded", "message": "successfully synced (all tasks run)", "finishedAt": "` + time.Now().UTC().Format(time.RFC3339) + `"}}}`
 				_ = raw.Patch(types.MergePatchType).AbsPath(path).Body([]byte(done)).Do(ctx).Error()
-				return
 			}
 			time.Sleep(300 * time.Millisecond)
 		}
 	}()
-	res, err := ps.RunAction(ctx, name, "sync", ref)
+	res, err := ps.RunAction(ctx, name, "sync", "", ref)
 	if err != nil || !strings.Contains(res.Message, "all tasks run") || len(res.Changes) != 1 || !strings.Contains(res.Changes[0].Diff, "ServerSideApply=true") {
 		t.Fatalf("sync: %s %v", toJSON(res), err)
 	}
-	if _, err := ps.RunAction(ctx, name, "refresh", ref); err != nil {
+	if _, err := ps.RunAction(ctx, name, "refresh", "", ref); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := raw.Get().AbsPath(path).Do(ctx).Raw(); !bytes.Contains(got, []byte(`"argocd.argoproj.io/refresh":"normal"`)) {
 		t.Errorf("refresh did not annotate: %s", got)
+	}
+
+	options, err := ps.ActionOptions(ctx, name, "rollback", ref)
+	if err != nil || len(options) != 1 || options[0].Value != "1" || options[0].Label != "0.9.0" || !strings.Contains(options[0].Detail, "path old") {
+		t.Fatalf("rollback options: %+v %v", options, err)
+	}
+	if _, err := ps.RunAction(ctx, name, "rollback", "", ref); err == nil || !strings.Contains(err.Error(), "option") {
+		t.Errorf("rollback without a choice: %v", err)
+	}
+	res, err = ps.RunAction(ctx, name, "rollback", options[0].Value, ref)
+	if err != nil || !strings.Contains(res.Message, "Rolled back") || len(res.Changes) != 1 || !strings.Contains(res.Changes[0].Diff, `"path":"old"`) {
+		t.Fatalf("rollback: %s %v", toJSON(res), err)
+	}
+	if _, err := ps.ActionOptions(ctx, name, "sync", ref); err == nil {
+		t.Error("options of an action that has none")
 	}
 
 	prod := list[0].Connection
@@ -169,8 +184,11 @@ func TestArgoCDPlugin(t *testing.T) {
 	if _, err := conns.Save(service.SaveInput{Connection: prod}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ps.RunAction(ctx, name, "sync", ref); err == nil || !strings.Contains(err.Error(), "production") {
+	if _, err := ps.RunAction(ctx, name, "sync", "", ref); err == nil || !strings.Contains(err.Error(), "production") {
 		t.Errorf("sync on production: %v", err)
+	}
+	if _, err := ps.ActionOptions(ctx, name, "rollback", ref); err == nil || !strings.Contains(err.Error(), "production") {
+		t.Errorf("rollback on production: %v", err)
 	}
 	if blocks, err := ps.RenderPage(ctx, name, pages[0].ID, id); err != nil || !strings.Contains(toJSON(blocks), "Synced") {
 		t.Errorf("the page on production (reading is fine): %v", err)

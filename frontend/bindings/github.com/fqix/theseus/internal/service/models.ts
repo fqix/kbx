@@ -21,6 +21,15 @@ import * as policy$0 from "../policy/models.js";
 import * as prom$0 from "../prom/models.js";
 
 /**
+ * ActionOption is something to choose before an action runs.
+ */
+export interface ActionOption {
+    "value": string;
+    "label": string;
+    "detail": string;
+}
+
+/**
  * ActionResult is what an action did.
  */
 export interface ActionResult {
@@ -1167,6 +1176,11 @@ export interface PluginAction {
     "id": string;
     "title": string;
     "write": boolean;
+
+    /**
+     * what to choose from ActionOptions before it runs; "" for nothing
+     */
+    "choose": string;
 }
 
 /**

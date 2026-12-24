@@ -3,7 +3,7 @@
 // has its own dialog (DrainDialog).
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { BrowseService, PluginService, errorMessage, newOpId, onPluginProgress, onProgress, type Change, type ObjectRef, type PluginAction } from "@/api";
+import { BrowseService, PluginService, errorMessage, newOpId, onPluginProgress, onProgress, type ActionOption, type Change, type ObjectRef, type PluginAction } from "@/api";
 import { ChangeList, Field, Notice } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
+import { cn } from "@/utils";
 
 export type ObjectAction = "scale" | "restart" | "delete" | "cordon" | "uncordon" | "trigger" | "suspend" | "resume";
 
@@ -187,8 +188,9 @@ export function DrainDialog(props: { objRef: ObjectRef; onClose: () => void; onD
 }
 
 /**
- * Runs a plugin action on an object. One that writes is confirmed first; the
- * result lists what Theseus changed for the plugin.
+ * Runs a plugin action on an object. One that writes is confirmed first, and
+ * one that asks for a choice has the user choose; the result lists what
+ * Theseus changed for the plugin.
  */
 export function PluginActionDialog(props: { action: PluginAction; objRef: ObjectRef; kind: string; onClose: () => void; onDone: () => void }) {
   const t = useT();
@@ -197,12 +199,15 @@ export function PluginActionDialog(props: { action: PluginAction; objRef: Object
   const [error, setError] = useState("");
   const [steps, setSteps] = useState<string[]>([]);
   const [result, setResult] = useState<{ message: string; changes: Change[] } | null>(null);
+  const [options, setOptions] = useState<ActionOption[] | null>(null);
+  const [chosen, setChosen] = useState(""); // nothing at first: a rollback is not to be started by a hasty click
+  const asks = action.write || !!action.choose;
   const run = async () => {
     setBusy(true);
     setError("");
     const off = onPluginProgress((p, text) => p === action.plugin && setSteps((s) => [...s, text]));
     try {
-      const r = await PluginService.RunAction(action.plugin, action.id, objRef);
+      const r = await PluginService.RunAction(action.plugin, action.id, chosen, objRef);
       setResult({ message: r.message, changes: r.changes ?? [] });
       props.onDone();
     } catch (e) {
@@ -214,7 +219,12 @@ export function PluginActionDialog(props: { action: PluginAction; objRef: Object
   };
   // actions that only read run at once
   useEffect(() => {
-    if (!action.write) void run();
+    if (!asks) void run();
+    if (action.choose)
+      PluginService.ActionOptions(action.plugin, action.id, objRef).then(
+        (o) => setOptions(o ?? []),
+        (e) => setError(errorMessage(e)),
+      );
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && props.onClose()}>
@@ -225,12 +235,32 @@ export function PluginActionDialog(props: { action: PluginAction; objRef: Object
           </DialogTitle>
           <DialogDescription>{t(action.write ? "object.pluginAction.fromWrite" : "object.pluginAction.from", { plugin: action.plugin })}</DialogDescription>
         </DialogHeader>
+        {action.choose && !result && !error && (
+          <div className="flex flex-col gap-1.5">
+            <div className="text-sm font-medium">{action.choose}</div>
+            {!options && <p className="text-sm text-muted-foreground">{t("common.loading")}</p>}
+            <div role="radiogroup" aria-label={action.choose} className="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
+              {(options ?? []).map((o) => (
+                <label
+                  key={o.value}
+                  className={cn("flex items-start gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors", chosen === o.value ? "border-primary/60 bg-primary/8" : "hover:bg-muted/50")}
+                >
+                  <input type="radio" name="plugin-option" className="mt-1 accent-primary" checked={chosen === o.value} disabled={busy} onChange={() => setChosen(o.value)} />
+                  <span className="min-w-0">
+                    <span className="font-medium wrap-anywhere">{o.label}</span>
+                    {o.detail && <span className="block text-xs text-muted-foreground wrap-anywhere">{o.detail}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
         {steps.length > 0 && <pre className="max-h-32 overflow-y-auto rounded-md bg-muted/40 px-3 py-2 font-mono text-xs">{steps.join("\n")}</pre>}
         {error && <Notice kind="error">{error}</Notice>}
         {result?.message && <Notice kind="success">{result.message}</Notice>}
         {result && result.changes.length > 0 && <ChangeList changes={result.changes} />}
         <DialogFooter>
-          {result || error || !action.write ? (
+          {result || error || !asks ? (
             <Button disabled={busy} onClick={props.onClose}>
               {t("common.close")}
             </Button>
@@ -239,7 +269,7 @@ export function PluginActionDialog(props: { action: PluginAction; objRef: Object
               <Button variant="outline" disabled={busy} onClick={props.onClose}>
                 {t("common.cancel")}
               </Button>
-              <Button disabled={busy} onClick={() => void run()}>
+              <Button disabled={busy || (!!action.choose && !chosen)} onClick={() => void run()}>
                 {busy ? t("object.pluginAction.running") : t("object.pluginAction.run")}
               </Button>
             </>

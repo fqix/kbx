@@ -63,6 +63,9 @@ type ActionContribution struct {
 	Group string `json:"group"`
 	Kind  string `json:"kind"`
 	Write bool   `json:"write"` // it changes the cluster: Theseus asks before running it
+	// Choose says what the user chooses before the action runs, such as a version;
+	// the plugin lists what there is in action.options. "" for nothing.
+	Choose string `json:"choose,omitempty"`
 }
 
 // CommandContribution adds a command to the command palette.

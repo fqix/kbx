@@ -70,6 +70,7 @@
 - 资源写法：`group/resource`；核心组直接写 `pods`；`*` 表示任意。
 - 页面的 `resource` 是它所关于的资源（不能用 `*`，且要在 read 权限里）：只有提供这种资源、并且用户能列出它的连接，侧栏才显示这个页面。
 - 一个动作如果 `write: true`，清单必须申请 write 权限。
+- 动作可以带 `choose`（要用户选什么，例如 `"Deployment to go back to"`）：运行前 Theseus 用 `action.options` 取选项让用户选一个，选中的 `value` 随 `action.run` 传给插件。
 - `timeout_secs`：每次调用的超时，默认 30 秒，最长 300 秒。
 
 ## 5. 协议
@@ -83,7 +84,8 @@ JSON-RPC 2.0，走插件的 stdin / stdout，每行一条消息。stdout 只能�
 | `initialize` | `{theseus_version, protocol: 1}` | `{}` |
 | `page.render` | `{id, connection}` | `{blocks: [...]}`；页面打开期间每 30 秒调用一次 |
 | `details.render` | `{connection, object}` | `{blocks: [...]}` |
-| `action.run` | `{id, connection, object}` | `{message}` |
+| `action.options` | `{id, connection, object}` | `{options: [{value, label, detail}, ...]}`；只对带 `choose` 的动作调用，此时不能写。没有可选的就返回错误说明原因 |
+| `action.run` | `{id, connection, object, option}` | `{message}`；`option` 是用户选的 `value`，没有 `choose` 时为空。选择之后对象可能已经变了，插件要自己再核对 |
 | `command.run` | `{id, connection}`（connection 是当前选中的连接，可能为空） | `{message?, open_url?}` |
 
 ### 5.2 插件回调 Theseus

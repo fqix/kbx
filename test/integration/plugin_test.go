@@ -75,7 +75,7 @@ func TestPlugins(t *testing.T) {
 	if acts, _ := ps.Actions("apps", "Deployment"); len(acts) != 1 || !acts[0].Write {
 		t.Fatalf("actions: %+v", acts)
 	}
-	res, err := ps.RunAction(ctx, name, "mark-reviewed", ref)
+	res, err := ps.RunAction(ctx, name, "mark-reviewed", "", ref)
 	if err != nil || !strings.HasPrefix(res.Message, "Marked reviewed") || len(res.Changes) != 1 {
 		t.Fatalf("action: %+v %v", res, err)
 	}
@@ -98,7 +98,7 @@ func TestPlugins(t *testing.T) {
 	if _, err := conns.Save(service.SaveInput{Connection: prod}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ps.RunAction(ctx, name, "mark-reviewed", ref); err == nil || !strings.Contains(err.Error(), "production") {
+	if _, err := ps.RunAction(ctx, name, "mark-reviewed", "", ref); err == nil || !strings.Contains(err.Error(), "production") {
 		t.Fatalf("a write action on production: %v", err)
 	}
 	if panels, err := ps.Panels(ctx, ref); err != nil || len(panels) != 1 || panels[0].Error != "" {
