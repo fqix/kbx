@@ -1457,6 +1457,11 @@ export interface TestResult {
     "platform"?: string;
     "error"?: string;
     "seconds": number;
+
+    /**
+     * Unreachable is set when the cluster could not be reached, as opposed to a refused login.
+     */
+    "unreachable"?: boolean;
 }
 
 /**

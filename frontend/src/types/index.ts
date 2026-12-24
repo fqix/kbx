@@ -32,10 +32,17 @@ export const AUTH_LABELS: Record<AuthType, string> = {
   },
 };
 
-/** Result of the last connection test, shown as the status dot. */
+/** How a connection is doing, from its last use or test; shown as the status dot. */
 export interface ConnStatus {
-  state: "ok" | "error" | "testing";
+  state: "ok" | "error" | "testing" | "connecting";
   result?: TestResult;
+  retry?: Retry;
+}
+
+/** The next automatic attempt to reach a cluster, or the running one while connecting. */
+export interface Retry {
+  attempt: number; // from 1
+  at: number; // Date.now() of it
 }
 
 /** A tab in the main area (DBX-style editor tabs). */

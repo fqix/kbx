@@ -17,6 +17,7 @@ export const connection = {
     production: "production",
     test: "Test Connection",
     testTitle: "Connection test",
+    statusTitle: "Status",
     connectedIn: "Connected: Kubernetes {version} ({platform}) in {seconds}s",
     title: "Connection",
     name: "Name",

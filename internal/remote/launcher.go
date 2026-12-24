@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +41,21 @@ func (e *SSHError) Error() string {
 }
 
 func (e *SSHError) Unwrap() error { return e.Err }
+
+// Unreachable reports whether ssh could not reach the host at all, rather than
+// being turned away by it. Only lines that start with "ssh: " tell: a stale
+// ControlMaster socket is "Connection refused" too, and ssh then logs in anew.
+func (e *SSHError) Unreachable() bool {
+	for line := range strings.Lines(e.Stderr) {
+		if strings.HasPrefix(line, "ssh: ") && slices.ContainsFunc([]string{
+			"Could not resolve hostname", "Network is unreachable", "Network is down", "No route to host",
+			"Host is down", "Operation timed out", "Connection timed out", "Connection refused",
+		}, func(s string) bool { return strings.Contains(line, s) }) {
+			return true
+		}
+	}
+	return false
+}
 
 // forwardArgs returns the ssh arguments for a port forwarding. ssh may use a
 // running ControlMaster but does not become one: it would outlive the tunnel.

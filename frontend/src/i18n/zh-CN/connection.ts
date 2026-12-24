@@ -19,6 +19,7 @@ export const connection: Messages["connection"] = {
     production: "生产",
     test: "测试连接",
     testTitle: "连接测试",
+    statusTitle: "连接状态",
     connectedIn: "已连接：Kubernetes {version}（{platform}），用时 {seconds} 秒",
     title: "连接",
     name: "名称",

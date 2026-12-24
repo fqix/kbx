@@ -1,6 +1,9 @@
 package service
 
 import (
+	"encoding/json"
+	"errors"
+	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -54,5 +57,17 @@ func TestListRefusesBadLabels(t *testing.T) {
 		if _, err := (&BrowseService{}).List(t.Context(), "c", "pods", "", "", ExtraColumns{Labels: []string{l}}); err == nil || !strings.Contains(err.Error(), "label") {
 			t.Errorf("%q: %v", l, err)
 		}
+	}
+}
+
+// The frontend connects again by itself only when told that the cluster could not be reached.
+func TestMarkUnreachable(t *testing.T) {
+	err := markUnreachable(&net.OpError{Op: "dial", Err: errors.New("refused")})
+	if b, _ := json.Marshal(&err); string(b) != `{"unreachable":true}` || err.Error() != "dial: refused" {
+		t.Errorf("%s: %v", b, err)
+	}
+	denied := errors.New("Unauthorized")
+	if markUnreachable(denied) != denied || markUnreachable(nil) != nil {
+		t.Error("other errors must stay as they are")
 	}
 }

@@ -388,6 +388,8 @@ type TestResult struct {
 	Platform string  `json:"platform,omitempty"`
 	Error    string  `json:"error,omitempty"`
 	Seconds  float64 `json:"seconds"`
+	// Unreachable is set when the cluster could not be reached, as opposed to a refused login.
+	Unreachable bool `json:"unreachable,omitempty"`
 }
 
 // Test connects to a saved connection's cluster and asks for its version.
@@ -468,7 +470,7 @@ func (c *Core) test(ctx context.Context, op string, cfg *store.Config, id string
 		}
 	}
 	if err != nil {
-		res.Error = err.Error()
+		res.Error, res.Unreachable = err.Error(), ctx.Err() == nil && cluster.Unreachable(err)
 	}
 	res.Seconds = time.Since(start).Seconds()
 	return res

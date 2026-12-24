@@ -3,7 +3,7 @@
 // unified tab/action header, main view, and the side panel (AI chat, terminals, port forwards, transfers).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CpuIcon, BotIcon, FileInputIcon, FilePlusIcon, HeartPulseIcon, LanguagesIcon, LayoutDashboardIcon, BotMessageSquareIcon, MoonIcon, PackageIcon, PaletteIcon, PuzzleIcon, PlusIcon, ServerIcon, SettingsIcon, SquareTerminalIcon } from "lucide-react";
-import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, onConnections, type ConnectionView, type Environment, type PluginCommand, type PluginPage as PluginPageInfo, type ResourceType } from "@/api";
+import { BrowseService, ConnectionService, MCPService, PluginService, errorMessage, isUnreachable, onConnections, type ConnectionView, type Environment, type PluginCommand, type PluginPage as PluginPageInfo, type ResourceType } from "@/api";
 import { Browser, System } from "@wailsio/runtime";
 import { Notice } from "@/components/common";
 import { AskpassDialog } from "@/components/dialogs/AskpassDialog";
@@ -15,6 +15,7 @@ import { SettingsDialog, type SettingsSection } from "@/components/dialogs/Setti
 import { UpdateCenter } from "@/components/dialogs/UpdateCenter";
 import { AppSidebar, type TypesState } from "@/components/layout/AppSidebar";
 import { AppToolbar } from "@/components/layout/AppToolbar";
+import { ConnectionNotice } from "@/components/layout/ConnectionNotice";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
 import { ForwardsList, useForwards } from "@/components/layout/PortForwards";
@@ -59,6 +60,15 @@ type DialogState =
   | { kind: "delete"; conn: ConnectionView }
   | null;
 
+const RETRY_DELAYS = [2, 5, 10, 20, 30, 60]; // seconds; the last one repeats
+
+/** The status after a failure, with the next attempt if one may help. */
+function failed(error: string, unreachable: boolean, before?: ConnStatus): ConnStatus {
+  const attempt = (before?.retry?.attempt ?? 0) + 1;
+  const delay = RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length) - 1];
+  return { state: "error", result: { ok: false, error, seconds: 0 }, retry: unreachable ? { attempt, at: Date.now() + delay * 1000 } : undefined };
+}
+
 export default function App() {
   const t = useT();
   const { lang, setting: langSetting, setLang } = useI18n();
@@ -73,6 +83,9 @@ export default function App() {
   const [dormant, setDormant] = useState(() => new Set(restored.tabs.map((t) => t.id).filter((id) => id !== restored.active)));
   const [selectedId, setSelectedId] = useState<string | null>(() => restored.tabs.find((t) => t.id === restored.active)?.connId ?? null);
   const [statuses, setStatuses] = useState<Record<string, ConnStatus>>({});
+  const statusesRef = useRef(statuses);
+  statusesRef.current = statuses;
+  const [reconnects, setReconnects] = useState<Record<string, number>>({}); // by connection, for pages to load again
   const [types, setTypes] = useState<Record<string, TypesState>>({});
   const [tabs, setTabs] = useState<Tab[]>(restored.tabs);
   const [activeTab, setActiveTab] = useState<string | null>(restored.active);
@@ -209,21 +222,25 @@ export default function App() {
   };
 
   const disconnects = useRef<Record<string, number>>({}); // per connection; results from before one are dropped
+  const reconnected = (id: string) => setReconnects((s) => ({ ...s, [id]: (s[id] ?? 0) + 1 }));
   // returns why it failed, "" when it worked, null when the user disconnected meanwhile
-  const loadTypes = async (c: ConnectionView): Promise<string | null> => {
+  // again: an attempt after a failure, which leaves the menu as it was
+  const loadTypes = async (c: ConnectionView, again = false): Promise<string | null> => {
     const before = disconnects.current[c.id];
     const stale = () => disconnects.current[c.id] !== before;
-    setTypes((s) => ({ ...s, [c.id]: { loading: true } }));
+    setTypes((s) => ({ ...s, [c.id]: { loading: true, items: again ? s[c.id]?.items : undefined } }));
+    setStatuses((s) => (s[c.id]?.state === "ok" || s[c.id]?.state === "testing" ? s : { ...s, [c.id]: { state: "connecting", retry: s[c.id]?.retry } }));
     try {
       const items = (await BrowseService.ResourceTypes(c.id)) ?? [];
       if (stale()) return null;
       setTypes((s) => ({ ...s, [c.id]: { loading: false, items } }));
+      if (statusesRef.current[c.id]?.state !== "ok") reconnected(c.id);
       setStatuses((s) => (s[c.id]?.state === "testing" ? s : { ...s, [c.id]: { state: "ok", result: s[c.id]?.result } }));
       return "";
     } catch (e) {
       if (stale()) return null;
-      setTypes((s) => ({ ...s, [c.id]: { loading: false, error: errorMessage(e) } }));
-      setStatuses((s) => ({ ...s, [c.id]: { state: "error", result: { ok: false, error: errorMessage(e), seconds: 0 } } }));
+      setTypes((s) => ({ ...s, [c.id]: { loading: false, error: errorMessage(e), items: again ? s[c.id]?.items : undefined } }));
+      setStatuses((s) => ({ ...s, [c.id]: failed(errorMessage(e), isUnreachable(e), s[c.id]) }));
       return errorMessage(e);
     }
   };
@@ -249,6 +266,28 @@ export default function App() {
       BrowseService.AutoStartForwards(id).catch((e) => setError(t("shell.portForwards.autoStartFailed", { error: errorMessage(e) })));
     }
   }, [connectedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a cluster in use that cannot be reached is tried again by itself, right away
+  // when the network is back; a refused login is left to the user
+  useEffect(() => {
+    const online = () => setStatuses((s) => Object.fromEntries(Object.entries(s).map(([id, v]) => [id, v.retry ? { ...v, retry: { ...v.retry, at: Date.now() } } : v])));
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, []);
+  useEffect(() => {
+    const timers = conns.flatMap((c) => {
+      const s = statuses[c.id];
+      if (s?.state !== "error" || !s.retry || !connected.has(c.id)) return [];
+      return [window.setTimeout(() => void loadTypes(c, true), Math.max(0, s.retry.at - Date.now()))];
+    });
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, [statuses, conns, connectedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a page could not reach the cluster of a connection that worked until now; not
+  // a request that ended because the user disconnected
+  const connectedRef = useRef(connected);
+  connectedRef.current = connected;
+  const lost = (c: ConnectionView, error: string) => {
+    if (connectedRef.current.has(c.id)) setStatuses((s) => (s[c.id] && s[c.id].state !== "ok" ? s : { ...s, [c.id]: failed(error, true) }));
+  };
   // the tab each connection was left at; not its connection page, which a click in the sidebar opens
   const lastTabs = useRef<Record<string, string>>({});
   useEffect(() => {
@@ -359,10 +398,16 @@ export default function App() {
     openTab({ id: `conn:${c.id}`, kind: "connection", connId: c.id });
     setTestingId(c.id);
     setLastTestedId(c.id);
+    const before = statusesRef.current[c.id]?.state;
     setStatuses((s) => ({ ...s, [c.id]: { state: "testing" } }));
     try {
       const result = await testOp.run("test", (op) => ConnectionService.Test(op, c.id));
-      setStatuses((s) => ({ ...s, [c.id]: { state: result.ok ? "ok" : "error", result } }));
+      setStatuses((s) => ({ ...s, [c.id]: result.ok ? { state: "ok", result } : { ...failed("", !!result.unreachable), result } }));
+      if (result.ok && before !== "ok" && connectedRef.current.has(c.id)) {
+        // it was in use, and works again
+        reconnected(c.id);
+        void loadTypes(c, true);
+      }
     } catch (e) {
       setStatuses((s) => ({ ...s, [c.id]: { state: "error", result: { ok: false, error: errorMessage(e), seconds: 0 } } }));
     } finally {
@@ -566,7 +611,7 @@ export default function App() {
               testing={testingId === c.id}
               connected={connected.has(c.id)}
               entered={focus?.id === c.id}
-              onConnect={() => void loadTypes(c)}
+              onConnect={() => void loadTypes(c, true)}
               onDisconnect={() => void disconnect(c)}
               onTest={() => void runTest(c)}
               onEdit={() => setDialog({ kind: "connection", conn: c })}
@@ -583,6 +628,8 @@ export default function App() {
             title={t.title}
             namespaced={t.namespaced}
             namespaces={t.namespaces}
+            reconnects={reconnects[c.id] ?? 0}
+            onLost={(error) => lost(c, error)}
             onNamespaces={(namespaces) => setTabs((ts) => ts.map((x) => (x.id === t.id ? { ...x, namespaces } : x)))}
           />
         );
@@ -690,6 +737,7 @@ export default function App() {
                     {notice && <Notice kind="info">{notice}</Notice>}
                   </div>
                 ) : null}
+                {active && active.kind !== "connection" && selected && <ConnectionNotice conn={selected} status={statuses[selected.id]} onConnect={() => void loadTypes(selected, true)} />}
                 <div hidden={termOpen && termMax} data-closes-drawer className="relative min-h-0 flex-1">
                   {active ? (
                     renderTab(active)
