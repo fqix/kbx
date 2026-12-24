@@ -378,7 +378,7 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
         <h3 className="font-semibold">{t("settings.general.theme")}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.themeHint")}</p>
         <Select value={theme.id} onValueChange={onTheme}>
-          <SelectTrigger className="mt-2 w-48" aria-label={t("settings.general.theme")}>
+          <SelectTrigger className="mt-2 w-60" aria-label={t("settings.general.theme")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -449,10 +449,7 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
 
 /** A small sample of a theme's colors: its background with its primary, success and info colors. */
 function ThemeChip({ theme }: { theme: Theme }) {
-  // the stylesheet's own Linear-inspired light and dark palettes, for the two themes without one
-  const p = theme.palette ?? (theme.dark
-    ? { background: "#10121a", primary: "#6366f1", border: "#222636", success: "#34d399", info: "#60a5fa" }
-    : { background: "#fcfcfd", primary: "#4f46e5", border: "#e2e4ec", success: "#05773b", info: "#0267c7" });
+  const p = theme.palette;
   return (
     <span className="flex h-4 shrink-0 items-center gap-0.5 rounded border px-1" style={{ background: p.background, borderColor: p.border }}>
       {[p.primary, p.success, p.info].map((c, i) => (
