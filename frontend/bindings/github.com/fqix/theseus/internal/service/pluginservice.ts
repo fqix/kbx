@@ -15,6 +15,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * ActionOptions lists what the user can choose for an action on an object. The
+ * plugin may not write meanwhile, as nothing is confirmed yet.
+ */
+export function ActionOptions(name: string, id: string, ref: $models.ObjectRef): $CancellablePromise<$models.ActionOption[] | null> {
+    return $Call.ByID(2443140840, name, id, ref);
+}
+
+/**
  * Actions lists the plugin actions for objects of a group and kind.
  */
 export function Actions(group: string, kind: string): $CancellablePromise<$models.PluginAction[] | null> {
@@ -110,12 +118,13 @@ export function RenderPage(name: string, id: string, connID: string): $Cancellab
 }
 
 /**
- * RunAction runs a plugin action on an object. Write actions are confirmed
- * by the user in the GUI first; during them the plugin may write to this
- * connection within its permissions, never on read-only connections.
+ * RunAction runs a plugin action on an object, with the option the user chose
+ * if it has any. Write actions are confirmed by the user in the GUI first;
+ * during them the plugin may write to this connection within its permissions,
+ * never on read-only connections.
  */
-export function RunAction(name: string, id: string, ref: $models.ObjectRef): $CancellablePromise<$models.ActionResult> {
-    return $Call.ByID(2917718611, name, id, ref);
+export function RunAction(name: string, id: string, option: string, ref: $models.ObjectRef): $CancellablePromise<$models.ActionResult> {
+    return $Call.ByID(2917718611, name, id, option, ref);
 }
 
 /**

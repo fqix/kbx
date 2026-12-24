@@ -14,6 +14,12 @@ export interface ActionContribution {
      * it changes the cluster: Theseus asks before running it
      */
     "write": boolean;
+
+    /**
+     * Choose says what the user chooses before the action runs, such as a version;
+     * the plugin lists what there is in action.options. "" for nothing.
+     */
+    "choose"?: string;
 }
 
 /**

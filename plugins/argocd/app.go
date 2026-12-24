@@ -1,6 +1,9 @@
 package main
 
 import (
+	"cmp"
+	"encoding/json"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -31,15 +34,7 @@ type app struct {
 			Type    string `json:"type"`
 			Message string `json:"message"`
 		} `json:"conditions"`
-		History []struct {
-			Revision    string    `json:"revision"`
-			Revisions   []string  `json:"revisions"`
-			DeployedAt  time.Time `json:"deployedAt"`
-			InitiatedBy struct {
-				Username  string `json:"username"`
-				Automated bool   `json:"automated"`
-			} `json:"initiatedBy"`
-		} `json:"history"`
+		History []deployment `json:"history"` // the oldest first
 	} `json:"status"`
 }
 
@@ -50,11 +45,64 @@ type meta struct {
 	DeletionTimestamp *time.Time `json:"deletionTimestamp"`
 }
 
+type deployment struct {
+	ID          int64     `json:"id"`
+	Revision    string    `json:"revision"`
+	Revisions   []string  `json:"revisions"`
+	DeployedAt  time.Time `json:"deployedAt"`
+	InitiatedBy struct {
+		Username  string `json:"username"`
+		Automated bool   `json:"automated"`
+	} `json:"initiatedBy"`
+	// as they are, with the parameters of Helm and others: a rollback uses them again
+	Source  json.RawMessage   `json:"source"`
+	Sources []json.RawMessage `json:"sources"`
+}
+
+func (d deployment) by() string {
+	if d.InitiatedBy.Automated {
+		return "automated"
+	}
+	return cmp.Or(d.InitiatedBy.Username, "-")
+}
+
+// sources returns where it was deployed from; none if Argo CD did not keep it.
+func (d deployment) sources() []source {
+	var out []source
+	for _, raw := range append(d.Sources[:len(d.Sources):len(d.Sources)], d.Source) {
+		var s source
+		if json.Unmarshal(raw, &s) == nil && s.RepoURL != "" { // the source is empty when there are several
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// sameSettings reports whether two deployments have the same sources, with all their parameters.
+func (d deployment) sameSettings(o deployment) bool {
+	all := func(d deployment) (v any) {
+		b, _ := json.Marshal([]any{d.Source, d.Sources})
+		_ = json.Unmarshal(b, &v)
+		return v
+	}
+	return reflect.DeepEqual(all(d), all(o))
+}
+
 type source struct {
 	RepoURL        string `json:"repoURL"`
 	Path           string `json:"path"`
 	Chart          string `json:"chart"`
 	TargetRevision string `json:"targetRevision"`
+}
+
+func (s source) String() string {
+	v := s.RepoURL
+	if s.Chart != "" {
+		v += ", chart " + s.Chart
+	} else if s.Path != "" {
+		v += ", path " + s.Path
+	}
+	return v + ", " + cmp.Or(s.TargetRevision, "HEAD")
 }
 
 type destination struct {
@@ -128,8 +176,12 @@ func (d destination) String() string {
 	return cluster + ", namespace " + d.Namespace
 }
 
+func (p *syncPolicy) automatic() bool {
+	return p != nil && p.Automated != nil && (p.Automated.Enabled == nil || *p.Automated.Enabled)
+}
+
 func (p *syncPolicy) String() string {
-	if p == nil || p.Automated == nil || (p.Automated.Enabled != nil && !*p.Automated.Enabled) {
+	if !p.automatic() {
 		return "Off"
 	}
 	var with []string

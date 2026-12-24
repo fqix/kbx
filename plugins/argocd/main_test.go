@@ -190,7 +190,7 @@ func TestSync(t *testing.T) {
 	if len(f.patches) != 1 || f.patches[0] != want {
 		t.Errorf("patch %v\nwant %s", f.patches, want)
 	}
-	if want := []string{"asked Argo CD to sync shop", "Running: waiting for hooks", "Succeeded: all tasks run"}; !slices.Equal(f.lines, want) {
+	if want := []string{"asked Argo CD for a sync of shop", "Running: waiting for hooks", "Succeeded: all tasks run"}; !slices.Equal(f.lines, want) {
 		t.Errorf("progress %q", f.lines)
 	}
 
@@ -225,8 +225,75 @@ func TestSync(t *testing.T) {
 	}
 
 	f = &fake{}
-	if _, err := refresh(f, "c", m); err != nil || f.patches[0] != `{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"}}}` {
-		t.Errorf("refresh: %v %v", f.patches, err)
+	for _, kind := range []string{"normal", "hard"} {
+		f = &fake{}
+		if _, err := refresh(f, "c", m, kind); err != nil || f.patches[0] != `{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"`+kind+`"}}}` {
+			t.Errorf("%s refresh: %v %v", kind, f.patches, err)
+		}
+	}
+}
+
+func TestRollback(t *testing.T) {
+	at(t)
+	oldPause := pause
+	t.Cleanup(func() { pause = oldPause })
+	pause = func() {}
+	m := meta{Name: "shop", Namespace: "argocd"}
+	helm := `{"repoURL":"https://git.example/shop","path":"deploy","helm":{"parameters":[{"name":"replicas","value":"3"}]}}`
+	with := func(policy, history string) string {
+		return `{"metadata": {"resourceVersion": "7"}, "spec": {"source": {"repoURL": "https://git.example/shop", "path": "deploy"}, "syncPolicy": ` + policy + `}, "status": {"history": [` + history + `]}}`
+	}
+	history := `{"id": 0, "revision": "0.1.0", "deployedAt": "2025-01-01T00:00:00Z"},
+		{"id": 2, "revision": "1.1.0", "deployedAt": "2026-01-01T12:00:00Z", "source": {"repoURL": "https://git.example/shop", "path": "deploy"}},
+		{"id": 3, "revision": "` + sha + `", "deployedAt": "2026-01-02T10:00:00Z", "initiatedBy": {"username": "ann"}, "source": ` + helm + `},
+		{"id": 4, "revisions": ["1.2.0", "` + sha + `"], "deployedAt": "2026-01-02T11:00:00Z", "initiatedBy": {"automated": true}, "source": {"repoURL": ""}, "sources": [{"repoURL": "https://charts.example", "chart": "web", "targetRevision": "1.x"}, {"repoURL": "https://git.example/values"}]},
+		{"id": 5, "revision": "deployed now", "deployedAt": "2026-01-02T11:30:00Z", "source": ` + helm + `}`
+	idle := with(`{"syncOptions": ["CreateNamespace=true"], "retry": {"limit": 2}}`, history)
+
+	res, err := rollbackOptions(object(t, idle))
+	want := `{"options":[{"value":"4","label":"1.2.0, a1b2c3d","detail":"deployed 1h ago automatically, from https://charts.example, chart web, 1.x https://git.example/values, HEAD"},{"value":"3","label":"a1b2c3d","detail":"deployed 2h ago by ann"},{"value":"2","label":"1.1.0","detail":"deployed 24h ago, with other source settings than now"}]}`
+	if err != nil || text(res) != want {
+		t.Errorf("options %s %v\nwant    %s", text(res), err, want)
+	}
+
+	// after a sync that failed, the last that succeeded is what to go back to
+	broken := strings.Replace(with(`null`, `{"id": 5, "revision": "1.0.0", "deployedAt": "2026-01-02T11:30:00Z", "source": `+helm+`}`), `"status": {`, `"status": {"operationState": {"phase": "Failed"}, `, 1)
+	res, err = rollbackOptions(object(t, broken))
+	if want := `{"options":[{"value":"5","label":"1.0.0","detail":"deployed 30m ago, the last that succeeded"}]}`; err != nil || text(res) != want {
+		t.Errorf("after a failed sync: %s %v\nwant %s", text(res), err, want)
+	}
+
+	done := `{"status": {"operationState": {"phase": "Succeeded", "message": "all tasks run"}}}`
+	if _, err := rollback(&fake{gets: []string{broken, done}}, "c", m, "5"); err != nil {
+		t.Errorf("back to the last that succeeded: %v", err)
+	}
+	for id, sync := range map[string]string{
+		"3": `{"revision":"` + sha + `","source":` + helm + `,"syncOptions":["CreateNamespace=true"],"syncStrategy":{"apply":{}}}`,
+		"4": `{"revisions":["1.2.0","` + sha + `"],"sources":[{"repoURL":"https://charts.example","chart":"web","targetRevision":"1.x"},{"repoURL":"https://git.example/values"}],"syncOptions":["CreateNamespace=true"],"syncStrategy":{"apply":{}}}`,
+	} {
+		f := &fake{gets: []string{idle, done}}
+		res, err := rollback(f, "c", m, id)
+		if err != nil || !strings.Contains(text(res), "Rolled back: all tasks run") {
+			t.Errorf("%s: %s %v", id, text(res), err)
+		}
+		want := `{"metadata":{"resourceVersion":"7"},"operation":{"initiatedBy":{"username":"theseus"},"sync":` + sync + `},"status":{"operationState":null}}`
+		if len(f.patches) != 1 || f.patches[0] != want {
+			t.Errorf("%s: patch %v\nwant %s", id, f.patches, want)
+		}
+	}
+
+	for name, tc := range map[string]struct{ app, id, want string }{
+		"automatic sync":    {with(`{"automated": {}}`, history), "3", "automatic sync is on"},
+		"automated but off": {with(`{"automated": {"enabled": false}}`, history), "9", "no longer keeps"},
+		"what is deployed":  {idle, "5", "no longer keeps"},
+		"without a source":  {idle, "0", "no longer keeps"},
+		"nothing earlier":   {with(`null`, `{"id": 1, "source": `+helm+`}`), "1", "no earlier deployment"},
+		"no history":        {with(`null`, ``), "1", "no earlier deployment"},
+	} {
+		f := &fake{gets: []string{tc.app}}
+		if _, err := rollback(f, "c", m, tc.id); err == nil || !strings.Contains(err.Error(), tc.want) || len(f.patches) > 0 {
+			t.Errorf("%s: %v, patches %v", name, err, f.patches)
+		}
 	}
 }
 

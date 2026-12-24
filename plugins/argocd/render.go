@@ -166,13 +166,7 @@ func details(a app) any {
 	}
 	add("Project", a.Spec.Project)
 	for _, s := range a.sources() {
-		v := s.RepoURL
-		if s.Chart != "" {
-			v += ", chart " + s.Chart
-		} else if s.Path != "" {
-			v += ", path " + s.Path
-		}
-		add("Source", v+", "+cmp.Or(s.TargetRevision, "HEAD"))
+		add("Source", s.String())
 	}
 	add("Compared revision", revision(a.Status.Sync.Revision, a.Status.Sync.Revisions))
 	add("Destination", a.Spec.Destination.String())
@@ -193,11 +187,7 @@ func details(a app) any {
 	if h := a.Status.History; len(h) > 0 {
 		var rows [][]any
 		for i := len(h) - 1; i >= max(0, len(h)-maxHistory); i-- {
-			by := cmp.Or(h[i].InitiatedBy.Username, "-")
-			if h[i].InitiatedBy.Automated {
-				by = "automated"
-			}
-			rows = append(rows, []any{age(h[i].DeployedAt), revision(h[i].Revision, h[i].Revisions), by})
+			rows = append(rows, []any{age(h[i].DeployedAt), revision(h[i].Revision, h[i].Revisions), h[i].by()})
 		}
 		res = append(res, block{"type": "table", "title": "History", "columns": []string{"Deployed", "Revision", "By"}, "rows": rows})
 	}

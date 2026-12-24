@@ -411,6 +411,7 @@ type PluginAction struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Write  bool   `json:"write"`
+	Choose string `json:"choose"` // what to choose from ActionOptions before it runs; "" for nothing
 }
 
 // Actions lists the plugin actions for objects of a group and kind.
@@ -423,7 +424,7 @@ func (s *PluginService) Actions(group, kind string) ([]PluginAction, error) {
 	for _, m := range ms {
 		for _, a := range m.Contributes.Actions {
 			if a.Group == group && a.Kind == kind {
-				out = append(out, PluginAction{Plugin: m.Name, ID: a.ID, Title: a.Title, Write: a.Write})
+				out = append(out, PluginAction{Plugin: m.Name, ID: a.ID, Title: a.Title, Write: a.Write, Choose: a.Choose})
 			}
 		}
 	}
@@ -436,41 +437,76 @@ type ActionResult struct {
 	Changes []Change `json:"changes"` // the writes Theseus made for the plugin
 }
 
-// RunAction runs a plugin action on an object. Write actions are confirmed
-// by the user in the GUI first; during them the plugin may write to this
-// connection within its permissions, never on read-only connections.
-func (s *PluginService) RunAction(ctx context.Context, name, id string, ref ObjectRef) (ActionResult, error) {
-	m, err := s.manifest(name)
+// actionOn finds an enabled plugin's action and reads the object it is for.
+func (s *PluginService) actionOn(ctx context.Context, name, id string, ref ObjectRef) (m plugin.Manifest, action plugin.ActionContribution, obj map[string]any, err error) {
+	m, err = s.manifest(name)
 	if err != nil {
-		return ActionResult{}, err
+		return m, action, nil, err
 	}
 	ms, err := s.active()
 	if err != nil {
-		return ActionResult{}, err
+		return m, action, nil, err
 	}
 	if !containsPlugin(ms, name) {
-		return ActionResult{}, fmt.Errorf("plugin %s is not enabled", name)
+		return m, action, nil, fmt.Errorf("plugin %s is not enabled", name)
 	}
-	var action *plugin.ActionContribution
-	for i := range m.Contributes.Actions {
-		if m.Contributes.Actions[i].ID == id {
-			action = &m.Contributes.Actions[i]
-		}
+	i := slices.IndexFunc(m.Contributes.Actions, func(a plugin.ActionContribution) bool { return a.ID == id })
+	if i < 0 {
+		return m, action, nil, fmt.Errorf("plugin %s has no action %s", name, id)
 	}
-	if action == nil {
-		return ActionResult{}, fmt.Errorf("plugin %s has no action %s", name, id)
-	}
+	action = m.Contributes.Actions[i]
 	if action.Write {
 		if err := s.browse.checkWritable(ref.ConnID); err != nil {
-			return ActionResult{}, err
+			return m, action, nil, err
 		}
 	}
 	obj, group, _, resource, err := s.objectFor(ctx, ref)
 	if err != nil {
-		return ActionResult{}, err
+		return m, action, nil, err
 	}
 	if why := cannotRead(m, group, resource); why != "" {
-		return ActionResult{}, errors.New(why)
+		return m, action, nil, errors.New(why)
+	}
+	return m, action, obj, nil
+}
+
+// ActionOption is something to choose before an action runs.
+type ActionOption struct {
+	Value  string `json:"value"`
+	Label  string `json:"label"`
+	Detail string `json:"detail"`
+}
+
+// ActionOptions lists what the user can choose for an action on an object. The
+// plugin may not write meanwhile, as nothing is confirmed yet.
+func (s *PluginService) ActionOptions(ctx context.Context, name, id string, ref ObjectRef) ([]ActionOption, error) {
+	m, action, obj, err := s.actionOn(ctx, name, id, ref)
+	if err != nil {
+		return nil, err
+	}
+	var res struct {
+		Options []ActionOption `json:"options"`
+	}
+	if err := s.host.Call(ctx, m, "action.options", map[string]any{"id": action.ID, "connection": ref.ConnID, "object": obj}, &res, ref.ConnID, false); err != nil {
+		return nil, err
+	}
+	if len(res.Options) == 0 {
+		return nil, fmt.Errorf("plugin %s offers nothing to choose for %s", name, action.Title)
+	}
+	return res.Options, nil
+}
+
+// RunAction runs a plugin action on an object, with the option the user chose
+// if it has any. Write actions are confirmed by the user in the GUI first;
+// during them the plugin may write to this connection within its permissions,
+// never on read-only connections.
+func (s *PluginService) RunAction(ctx context.Context, name, id, option string, ref ObjectRef) (ActionResult, error) {
+	m, action, obj, err := s.actionOn(ctx, name, id, ref)
+	if err != nil {
+		return ActionResult{}, err
+	}
+	if (action.Choose != "") != (option != "") {
+		return ActionResult{}, fmt.Errorf("action %s of plugin %s runs with an option only if it asks for one", id, name)
 	}
 	s.mu.Lock()
 	if _, running := s.changes[name]; running {
@@ -482,7 +518,7 @@ func (s *PluginService) RunAction(ctx context.Context, name, id string, ref Obje
 	var res struct {
 		Message string `json:"message"`
 	}
-	err = s.host.Call(ctx, m, "action.run", map[string]any{"id": id, "connection": ref.ConnID, "object": obj}, &res, ref.ConnID, action.Write)
+	err = s.host.Call(ctx, m, "action.run", map[string]any{"id": id, "connection": ref.ConnID, "object": obj, "option": option}, &res, ref.ConnID, action.Write)
 	s.mu.Lock()
 	changes := s.changes[name]
 	delete(s.changes, name)
