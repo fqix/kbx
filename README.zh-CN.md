@@ -35,6 +35,7 @@
 | | |
 |---|---|
 | **浏览** | 集群提供的所有资源类型，包括自定义资源；表格实时刷新，支持排序、label 过滤、同时看多个 namespace；可以选择显示哪些列，包括 `kubectl get -o wide` 的列和任意 label；没有 list 权限的类型会隐藏 |
+| **组织** | 集群按环境分组，每个环境可以设置颜色和在侧栏里的顺序；可以把整个环境标为生产；双击集群后，侧栏只显示它的资源；kubeconfig 文件自动同步 |
 | **查看** | 每种资源都有专属的详情抽屉，以及关联对象、拓扑图（经 Gateway 和 Ingress 到 Pod 的流量路径，以及任何对象的属主、选择关系和引用）、Pod、工作负载、Service、Ingress、PVC 和 CronJob 的一键诊断（指出可能原因并附依据）、YAML、事件和日志（一个 Pod 的全部容器或一个工作负载的全部 Pod，可搜索、保存） |
 | **观测** | 对一个集群或整个环境做健康检查，列出不健康的对象、快到期的证书和正在触发的告警；节点健康、requests 和 limits 与容量的对比、工作负载状态；各节点的 GPU（设备插件和 DRA 驱动提供的），其中不健康或带污点的，以及占用和等待它们的 Pod，有 NVIDIA DCGM exporter 时还有利用率和显存；实时用量来自 metrics-server，曲线来自集群里已有的 Prometheus，自动发现 |
 | **修改** | 编辑 YAML 前先看 diff，apply YAML 或模板，扩缩容、重启、回滚到历史版本、批量删除，cordon 和 drain 节点，立即运行或暂停 CronJob |
@@ -42,10 +43,12 @@
 | **终端** | 容器 Shell（镜像里没有 shell 时，可以往运行中的 Pod 加一个调试容器）、节点上的 root Shell、端口转发（可以保存为常用，随连接自动启动），以及一个本地终端：其中的 `kubectl` 和 `helm` 已经能访问集群，磁盘上不落凭据 |
 | **Helm** | 从集群读取 values、清单、历史版本和 diff；调用本机的 `helm` 升级、回滚、卸载和安装 |
 | **MCP** | AI agent 可以做健康检查和诊断，查看对象、日志、事件、告警、节点状态和 Helm release，执行 PromQL；经你允许还可以 apply、扩缩容、回滚、删除、执行命令和安装 chart，每次都由你确认。还可以打开 Tekton、KubeVirt、Kiali（Istio）、Loki 和 Tempo 的工具 |
-| **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、重启后恢复打开的标签页、kubeconfig 文件自动同步、十套浅深成对的配色主题、中英文界面、带签名的应用内更新 |
+| **其他** | 托盘图标、命令面板（<kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>K</kbd>）、重启后恢复打开的标签页、十套浅深成对的配色主题、中英文界面、带签名的应用内更新 |
 
-| Pod 列表与详情 | 整个工作负载的日志 |
+| 集群里哪里有问题 | 用插件查看 Argo CD 应用 |
 |---|---|
+| ![一个 namespace 的健康检查：各项检查的问题数，下面是有问题的 Pod、Deployment、PVC 和证书](site/img/health.png) | ![Argo CD 插件页面：未同步、不健康和同步失败的应用数，以及每个应用的同步状态、健康状态和目标位置](site/img/argocd.png) |
+| **Pod 列表与详情** | **整个工作负载的日志** |
 | ![Pod 列表和详情抽屉，显示状态、用量、节点和 conditions](site/img/pods-drawer.png) | ![Deployment 的日志：三个 Pod 的日志在同一个视图里，每行标出来自哪个 Pod](site/img/logs.png) |
 | **GPU 以及谁在占用** | **调试运行中的 Pod** |
 | ![GPU 页面：已申请和空闲的 GPU、等待中的 Pod 及调度器给出的原因、各节点的 GPU，以及占用它们的 Pod](site/img/gpu.png) | ![Pod 列表下方的调试容器终端，显示 Pod 原有容器的进程](site/img/debug.png) |
