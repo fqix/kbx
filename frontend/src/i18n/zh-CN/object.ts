@@ -37,7 +37,6 @@ export const object: Messages["object"] = {
     events: "事件",
     logs: "日志",
     history: "历史",
-    topology: "拓扑",
   },
   diagnose: {
     button: "诊断",
@@ -130,13 +129,6 @@ export const object: Messages["object"] = {
       "healthy": { title: "没有发现问题", hint: "" },
       "unknown": { title: "没有找到已知原因", hint: "看看它的事件和日志。" },
     },
-  },
-  topology: {
-    none: "没有能从这个对象推导出的上下游对象。",
-    incomplete: "未显示：{what}",
-    expand: "放大查看",
-    title: "{kind} {name} 的拓扑",
-    note: "沿属主、选择器、路由和 Pod 引用的对象，上下游各推导两层；每个对象下最多显示 5 个 Pod。点击对象可打开。",
   },
   rollout: {
     revisions: "历史版本（{count}）",
