@@ -23,6 +23,7 @@ import (
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	resourceclient "k8s.io/client-go/kubernetes/typed/resource/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
@@ -537,6 +538,17 @@ func hashOf(v ...any) string {
 	return fmt.Sprintf("%x", sum)
 }
 
+// clientset reads resource.k8s.io as JSON, the other groups as protobuf where
+// the server has it. Teleport filters lists of namespaced objects by the
+// user's roles, and answers with an error when it has to send kinds it does
+// not know, such as ResourceClaims, as protobuf.
+type clientset struct {
+	*kubernetes.Clientset
+	dra resourceclient.ResourceV1Interface
+}
+
+func (c clientset) ResourceV1() resourceclient.ResourceV1Interface { return c.dra }
+
 func newClients(rc *rest.Config, connect *conncmd.Connect) (*Clients, error) {
 	if rc.UserAgent == "" {
 		rc.UserAgent = rest.DefaultKubernetesUserAgent()
@@ -553,6 +565,12 @@ func newClients(rc *rest.Config, connect *conncmd.Connect) (*Clients, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create client: %w", err)
 	}
+	asJSON := rest.CopyConfig(rc)
+	asJSON.ContentType, asJSON.AcceptContentTypes = "application/json", "application/json"
+	dra, err := resourceclient.NewForConfigAndClient(asJSON, hc)
+	if err != nil {
+		return nil, fmt.Errorf("create client: %w", err)
+	}
 	dyn, err := dynamic.NewForConfigAndClient(dynamic.ConfigFor(rc), hc)
 	if err != nil {
 		return nil, fmt.Errorf("create dynamic client: %w", err)
@@ -564,7 +582,7 @@ func newClients(rc *rest.Config, connect *conncmd.Connect) (*Clients, error) {
 	disc := memory.NewMemCacheClient(kube.Discovery())
 	return &Clients{
 		Config:    rc,
-		Kube:      kube,
+		Kube:      clientset{Clientset: kube, dra: dra},
 		Dynamic:   dyn,
 		Discovery: disc,
 		Mapper:    restmapper.NewDeferredDiscoveryRESTMapper(disc),
