@@ -37,7 +37,7 @@ import {
   XIcon,
 } from "lucide-react";
 import type { ConnectionView, Environment, PluginPage, ResourceType } from "@/api";
-import { ModeIcon, StatusDot } from "@/components/common";
+import { ModeIcon, RetryIn, StatusDot } from "@/components/common";
 import { Logo } from "@/components/common/Logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -236,6 +236,11 @@ export function AppSidebar(props: {
   /** What can be done with a connection: the items of its context menu. */
   const actionsOf = (c: ConnectionView) => (
     <>
+      {props.connected.has(c.id) && props.statuses[c.id]?.state === "error" && (
+        <ContextMenuItem onSelect={() => props.onExpand(c)}>
+          <RefreshCwIcon /> {t("shell.sidebar.reconnect")}
+        </ContextMenuItem>
+      )}
       {props.connected.has(c.id) ? (
         <ContextMenuItem title={t("shell.sidebar.disconnectTip")} onSelect={() => props.onDisconnect(c)}>
           <UnplugIcon /> {t("shell.sidebar.disconnect")}
@@ -283,6 +288,7 @@ export function AppSidebar(props: {
   /** The resource menu of a connection, or how far connecting to it has come. */
   const typesOf = (c: ConnectionView, search = "") => {
     const ts = props.types[c.id];
+    const retry = props.statuses[c.id]?.retry;
     const denied = (ts?.items ?? []).filter((rt) => !rt.allowed && inMenu(rt)).length;
     return (
       <>
@@ -294,6 +300,11 @@ export function AppSidebar(props: {
         {ts?.error && (
           <div className="px-2 py-1 text-xs break-words text-destructive" title={ts.error}>
             {ts.error.length > 160 ? ts.error.slice(0, 160) + "…" : ts.error}
+            {retry && (
+              <span className="block text-muted-foreground">
+                <RetryIn at={retry.at} />
+              </span>
+            )}
           </div>
         )}
         {ts?.items && (

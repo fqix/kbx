@@ -1,11 +1,11 @@
 // Small building blocks shared by pages and dialogs.
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { AlertCircleIcon, CableIcon, CheckCircle2Icon, LoaderCircleIcon, ServerIcon, SquareTerminalIcon, TriangleAlertIcon } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { t, useT } from "@/i18n";
 import { cn } from "@/utils";
 import type { Change } from "@/api";
-import type { Mode } from "@/types";
+import type { ConnStatus, Mode } from "@/types";
 
 /** A labelled form row with an optional hint below the control. */
 export function Field(props: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
@@ -66,10 +66,10 @@ export function ModeIcon({ mode, className }: { mode: string; className?: string
   return <Icon className={cn("size-4 text-muted-foreground", className)} />;
 }
 
-/** Connection status dot: glowing emerald after a successful test, coral after a failed one. */
-export function StatusDot({ status }: { status?: "ok" | "error" | "testing" }) {
+/** Connection status dot: glowing emerald when it works, coral after a failure, turning while it is tried. */
+export function StatusDot({ status }: { status?: ConnStatus["state"] }) {
   if (!status) return null;
-  if (status === "testing") return <LoaderCircleIcon className="size-3 animate-spin text-primary" />;
+  if (status === "testing" || status === "connecting") return <LoaderCircleIcon className="size-3 shrink-0 animate-spin text-primary" />;
   return (
     <span
       className={cn(
@@ -80,6 +80,17 @@ export function StatusDot({ status }: { status?: "ok" | "error" | "testing" }) {
       )}
     />
   );
+}
+
+/** Counts down to the next automatic attempt to connect. */
+export function RetryIn({ at }: { at: number }) {
+  const t = useT();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <>{t("shell.sidebar.retryIn", { seconds: Math.max(1, Math.ceil((at - now) / 1000)) })}</>;
 }
 
 /** A text input with suggestions; free text is allowed. */

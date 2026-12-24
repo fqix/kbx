@@ -188,6 +188,11 @@ export function newOpId(prefix: string): string {
   return `${prefix}-${Date.now()}-${opCounter}`;
 }
 
+/** Whether a call failed because the cluster could not be reached (unreachableError in browse.go): trying again later may work. */
+export function isUnreachable(err: unknown): boolean {
+  return !!(err as { cause?: { unreachable?: boolean } } | undefined)?.cause?.unreachable;
+}
+
 /** Extracts a readable message from a rejected binding call. */
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;

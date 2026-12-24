@@ -241,9 +241,29 @@ func (s *BrowseService) clients(ctx context.Context, connID string) (*cluster.Cl
 		if lc.ctx.Err() != nil {
 			return nil, errDisconnected
 		}
+		if wctx.Err() != nil {
+			// most likely nobody answered a login prompt; not an error that has the
+			// frontend connect again, which would only ask once more
+			return nil, fmt.Errorf("connecting took too long: %v", err)
+		}
 		return nil, err
 	}
 	return cl, nil
+}
+
+// unreachableError tells the frontend, as the cause of a failed call, that the
+// cluster could not be reached: it then connects again by itself.
+type unreachableError struct{ error }
+
+func (e unreachableError) Unwrap() error { return e.error }
+
+func (unreachableError) MarshalJSON() ([]byte, error) { return []byte(`{"unreachable":true}`), nil }
+
+func markUnreachable(err error) error {
+	if cluster.Unreachable(err) {
+		return unreachableError{err}
+	}
+	return err
 }
 
 // ResourceType is an entry of the sidebar's resource tree.
@@ -319,6 +339,11 @@ func builtinGroup(g string) bool {
 
 // ResourceTypes lists the listable resource types, grouped by category.
 func (s *BrowseService) ResourceTypes(ctx context.Context, connID string) ([]ResourceType, error) {
+	out, err := s.resourceTypes(ctx, connID)
+	return out, markUnreachable(err)
+}
+
+func (s *BrowseService) resourceTypes(ctx context.Context, connID string) ([]ResourceType, error) {
 	cl, err := s.clients(ctx, connID)
 	if err != nil {
 		return nil, err
@@ -429,6 +454,11 @@ const maxRows = 2000
 
 // List returns the table for a resource type; namespace "" means all namespaces.
 func (s *BrowseService) List(ctx context.Context, connID, resource, namespace, labelSelector string, extra ExtraColumns) (TableView, error) {
+	out, err := s.list(ctx, connID, resource, namespace, labelSelector, extra)
+	return out, markUnreachable(err)
+}
+
+func (s *BrowseService) list(ctx context.Context, connID, resource, namespace, labelSelector string, extra ExtraColumns) (TableView, error) {
 	for _, l := range extra.Labels {
 		if errs := validation.IsQualifiedName(l); len(errs) > 0 {
 			return TableView{}, fmt.Errorf("label %q: %s", l, strings.Join(errs, "; "))

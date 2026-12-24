@@ -26,7 +26,7 @@ import {
   SquareTerminalIcon,
   Trash2Icon,
 } from "lucide-react";
-import { BrowseService, errorMessage, newOpId, onChanged, type ConnectionView, type GPUNode, type ObjectRef, type TableView, type UsageList } from "@/api";
+import { BrowseService, errorMessage, isUnreachable, newOpId, onChanged, type ConnectionView, type GPUNode, type ObjectRef, type TableView, type UsageList } from "@/api";
 import { Notice } from "@/components/common";
 import { useCopy } from "@/components/common/Copy";
 import { ApplyDialog } from "@/components/dialogs/ApplyDialog";
@@ -78,6 +78,8 @@ export function ResourceListPage(props: {
   namespaced: boolean;
   namespaces?: string[]; // chosen before, e.g. in the last session; [] is all
   onNamespaces?: (namespaces: string[]) => void;
+  reconnects: number; // how often the lost connection has come back
+  onLost: (error: string) => void; // the cluster cannot be reached
 }) {
   const t = useT();
   const { conn, resource } = props;
@@ -149,6 +151,8 @@ export function ResourceListPage(props: {
   const extraRef = useRef(extra);
   extraRef.current = extra;
   const requested = useRef(extra); // by the last load
+  const onLost = useRef(props.onLost);
+  onLost.current = props.onLost;
 
   const load = useCallback(async () => {
     const extra = (requested.current = extraRef.current);
@@ -170,7 +174,9 @@ export function ResourceListPage(props: {
       });
       setError("");
     } catch (e) {
-      if (id === request.current) setError(errorMessage(e));
+      if (id !== request.current) return;
+      setError(errorMessage(e));
+      if (isUnreachable(e)) onLost.current(errorMessage(e));
     } finally {
       if (id === request.current) setLoading(false);
     }
@@ -196,6 +202,15 @@ export function ResourceListPage(props: {
       watches.forEach((w) => void BrowseService.StopStream(w.id));
     };
   }, [conn.id, resource, scopeKey, labels, load, watchGen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the connection is back: new watches, which load the list again
+  const reconnects = useRef(props.reconnects);
+  useEffect(() => {
+    if (reconnects.current === props.reconnects) return;
+    reconnects.current = props.reconnects;
+    setWatchGen((g) => g + 1);
+    setListVersion((v) => v + 1);
+  }, [props.reconnects]);
 
   // load again for columns the table lacks
   useEffect(() => {

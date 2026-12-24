@@ -5,6 +5,8 @@ import type { Messages } from "..";
 export const shell: Messages["shell"] = {
   app: {
     secretsUnavailable: "Theseus 保管的凭据暂不可用：{error}。远端 kubeconfig 和 exec 插件仍可使用。",
+    connectionLost: "连接不上 {name}。",
+    connecting: "正在连接 {name}…",
   },
   toolbar: {
     newConnection: "新建连接",
@@ -38,6 +40,8 @@ export const shell: Messages["shell"] = {
     expand: "展开",
     prod: "生产",
     connect: "连接",
+    reconnect: "重新连接",
+    retryIn: "{seconds} 秒后自动重试",
     disconnect: "关闭连接",
     disconnectTip: "关闭它的标签页、终端、端口转发和会话",
     testConnection: "测试连接",

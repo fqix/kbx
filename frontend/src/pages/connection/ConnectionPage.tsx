@@ -1,7 +1,7 @@
 // Detail view of the selected connection: settings summary and connection test.
-import { BotIcon, PencilIcon, PlugIcon, PlugZapIcon, Trash2Icon, UnplugIcon } from "lucide-react";
+import { BotIcon, PencilIcon, PlugIcon, PlugZapIcon, RefreshCwIcon, Trash2Icon, UnplugIcon } from "lucide-react";
 import type { ConnectionView } from "@/api";
-import { ModeIcon, Notice, ProgressSteps, StatusDot } from "@/components/common";
+import { ModeIcon, Notice, ProgressSteps, RetryIn, StatusDot } from "@/components/common";
 import { SavedForwardsCard } from "@/components/layout/PortForwards";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ export function ConnectionPage(props: {
   const t = useT();
   const c = props.conn;
   const res = props.status?.result;
+  const connecting = props.status?.state === "connecting";
   const auth = c.cluster?.auth.type as AuthType | undefined;
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5 px-8 py-8">
@@ -59,6 +60,11 @@ export function ConnectionPage(props: {
         </div>
         <div className="flex-1" />
         <div className="flex items-center gap-1.5">
+          {props.connected && props.status?.state === "error" && (
+            <Button size="sm" onClick={props.onConnect}>
+              <RefreshCwIcon /> {t("shell.sidebar.reconnect")}
+            </Button>
+          )}
           {props.connected ? (
             <Button variant="outline" size="sm" title={t("shell.sidebar.disconnectTip")} onClick={props.onDisconnect}>
               <UnplugIcon /> {t("shell.sidebar.disconnect")}
@@ -80,11 +86,16 @@ export function ConnectionPage(props: {
         </div>
       </div>
 
-      {(props.testing || props.steps.length > 0 || res) && (
+      {(connecting || props.testing || props.steps.length > 0 || res) && (
         <Card>
-          <CardHeader>{t("connection.page.testTitle")}</CardHeader>
+          <CardHeader>{t(props.testing || props.steps.length > 0 ? "connection.page.testTitle" : "connection.page.statusTitle")}</CardHeader>
           <CardContent className="flex flex-col gap-3">
             <ProgressSteps steps={props.steps} running={props.testing} />
+            {connecting && (
+              <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+                <StatusDot status="connecting" /> {t("shell.app.connecting", { name: connLabel(c) })}
+              </div>
+            )}
             {res?.ok && (
               <Notice kind="success">
                 {t("connection.page.connectedIn", { version: res.version, platform: res.platform, seconds: res.seconds.toFixed(1) })}
@@ -93,6 +104,11 @@ export function ConnectionPage(props: {
             {res && !res.ok && (
               <Notice kind="error">
                 <pre className="selectable font-mono text-xs whitespace-pre-wrap">{res.error}</pre>
+                {props.connected && props.status?.retry && (
+                  <p className="mt-1 text-xs">
+                    <RetryIn at={props.status.retry.at} />
+                  </p>
+                )}
               </Notice>
             )}
           </CardContent>

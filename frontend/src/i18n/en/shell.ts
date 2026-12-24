@@ -3,6 +3,8 @@
 export const shell = {
   app: {
     secretsUnavailable: "Credentials kept by Theseus are unavailable: {error}. Remote kubeconfigs and exec plugins still work.",
+    connectionLost: "Theseus cannot connect to {name}.",
+    connecting: "Connecting to {name}…",
   },
   toolbar: {
     newConnection: "New Connection",
@@ -36,6 +38,8 @@ export const shell = {
     expand: "Expand",
     prod: "prod",
     connect: "Connect",
+    reconnect: "Reconnect",
+    retryIn: "Trying again in {seconds}s",
     disconnect: "Disconnect",
     disconnectTip: "Closes its tabs, terminals, port forwards and session",
     testConnection: "Test connection",
