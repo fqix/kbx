@@ -353,7 +353,9 @@ func (s *DevService) StartIntercept(ctx context.Context, r InterceptRequest) (In
 	go func() {
 		defer lc.cleanups.Done()
 		why := s.keepIntercept(rctx, run, tunnel)
-		if why == nil || errors.As(why, new(*notAllowedNow)) {
+		// also when it ended by itself: a relay that is not told waits for this user to come
+		// back, and whoever uses it meanwhile leaves the Service with it when they stop
+		if !errors.Is(why, errEndedElsewhere) && !errors.Is(why, relay.ErrVersion) { // which leave no relay to tell
 			s.setIntercept(run, "stopping", why)
 			why = errors.Join(why, run.leave())
 		}
@@ -491,10 +493,6 @@ func (s *DevService) dialLocal(run *interceptRun, port relay.Port) (net.Conn, er
 	return c, err
 }
 
-// notAllowedNow ends an intercept whose connection has become read-only, or
-// for which the user does not allow intercepts any more.
-type notAllowedNow struct{ error }
-
 // keepIntercept looks after an intercept until it ends, connecting again when
 // the tunnel breaks. It returns why it ended when it was not asked to.
 func (s *DevService) keepIntercept(ctx context.Context, run *interceptRun, t *tunnel) error {
@@ -517,7 +515,7 @@ func (s *DevService) keepIntercept(ctx context.Context, run *interceptRun, t *tu
 			}
 		case <-check.C:
 			if _, err := s.checkIntercepts(r.ConnID, r.Kind); err != nil {
-				return &notAllowedNow{err}
+				return err
 			}
 			s.countIntercept(run, t)
 			if err := s.lookIntercept(ctx, run, t); err != nil {
@@ -623,7 +621,7 @@ func (s *DevService) reconnect(ctx context.Context, run *interceptRun) (*tunnel,
 		case <-time.After(wait):
 		}
 		if _, err := s.checkIntercepts(r.ConnID, r.Kind); err != nil {
-			return nil, &notAllowedNow{err}
+			return nil, err
 		}
 		t, err := func() (*tunnel, error) {
 			// each time: the connection may have been edited or its session started again

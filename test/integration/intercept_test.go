@@ -285,6 +285,7 @@ func TestIntercept(t *testing.T) {
 			if err := ann.dev.StopIntercept(v.ID); err != nil || len(ann.dev.Intercepts()) != 0 {
 				t.Errorf("dismissed: %v %+v", err, ann.dev.Intercepts())
 			}
+			clean(t, "changed") // the relay does not wait for ann to come back
 			s, err := kc.CoreV1().Services(interceptNS).Get(ctx, "changed", metav1.GetOptions{})
 			if err != nil || s.Spec.Selector["v"] != "2" {
 				t.Errorf("the other's change is gone: %v %v", s.Spec.Selector, err)
@@ -306,6 +307,10 @@ func TestIntercept(t *testing.T) {
 				t.Errorf("no answer for %s", d)
 			}
 			until(t, "ended", func() bool { st, _ := ann.state(v.ID); return st == "ended" })
+			normal(t, "applied")
+			// the relay does not wait for ann to come back: if it did, whoever came next
+			// would leave the Service with the relay when they stop
+			clean(t, "applied")
 			normal(t, "applied")
 		})
 		t.Run("the connection becomes production", func(t *testing.T) {

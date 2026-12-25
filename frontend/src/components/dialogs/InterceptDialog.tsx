@@ -56,7 +56,7 @@ export function InterceptDialog(props: {
   // what was started may end while this is open: stopped elsewhere, or by itself, which stays in the list with why
   const { list } = useIntercepts();
   const now = started && list.find((v) => v.id === started.id);
-  const over = !!started && (!now || now.state === "ended");
+  const over = !!started && (!now || now.state === "ended" || now.state === "stopping");
 
   useEffect(() => {
     let current = true;

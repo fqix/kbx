@@ -737,7 +737,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - 断线：本机程序退出时立即转回原 Pod；睡眠或断网时每个请求最多等 5 秒，10 秒判定断线。10 分钟没有重连，中继用带 `test` 的 JSON Patch 还原 selector，被别人改过就整个失败、不覆盖，然后删掉自己的 ServiceAccount。中继被正常停止（节点排空、被删除）时先还原再退出，新的中继 Pod 起来后 Theseus 重新接管。中继崩溃时约 1 秒内新连接会失败。
 - 接管期间重新应用 Service：`kubectl apply`、`helm upgrade` 和 Argo CD 的三方合并只把原来的标签加回 selector，不删中继的标签，合并后没有 Pod 匹配，服务会中断。中继每秒检查一次并去掉自己的标签（没有 Role 时由 Theseus 每 5 秒做一次），实测约 0.8 秒恢复；之后接管结束，Service 按新的 selector 工作。
 - 停止、断开连接、退出 Theseus：告诉中继自己离开，最后一个人离开时由中继还原，所以退出不用等；有人只是断线、可能回来时不提前还原。
-- 自己结束的情况：别人恢复了、selector 被 Helm 或 Argo CD 改了、连接被标为生产（这时会还原）、断开太久。状态保留到用户看过。
+- 自己结束的情况：别人恢复了、selector 被 Helm 或 Argo CD 改了、连接被标为生产（这时会还原）、断开太久。状态保留到用户看过。自己结束时也和停止一样告诉中继自己离开：不说的话中继会等这个人回来，10 分钟内别人（或同一个人再次开启）用过再停止，Service 仍留在中继上，到中继等满 10 分钟才还原（2026-12-25 在 0.12.0-beta.2 上实测）。
 - 没有创建 Role 的权限时也能用，但中继不能自己还原：Theseus 正常停止时由它还原，否则要手动恢复。清理失败时记录留在列表里并写明原因。
 - 残留：`TakenServices` 按标签列出每个中继和在线的人，以及指向已不存在的中继的 Service；`RestoreService` 恢复，有人在线或状态未知时要强制。
 - 拒绝：headless、ExternalName、没有 selector、含 SCTP 端口、流量策略为 `Local`（中继只在一个节点上）的 Service；各 Pod 里同名端口号不同的；已有中继但 Service 的端口变了的（先恢复）。提醒：Argo CD 或 Flux 管理、有 NetworkPolicy、有服务网格、开了会话保持。
