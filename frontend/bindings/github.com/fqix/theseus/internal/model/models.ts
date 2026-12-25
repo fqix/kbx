@@ -268,14 +268,17 @@ export interface DevNetwork {
 
     /**
      * PublicNamespaces are namespaces with the name of a public domain, such
-     * as dev, that are known all the same.
+     * as dev, that are known all the same. Users who may not list the
+     * namespaces name others that they use here as well.
      */
     "public_namespaces"?: string[] | null;
 
     /**
      * Networks are the cluster's own pod and Service networks to take over.
+     * If there are none, Theseus finds them, unless ManualNetworks is set.
      */
     "networks"?: string[] | null;
+    "manual_networks"?: boolean;
 
     /**
      * of the virtual addresses, if not the default

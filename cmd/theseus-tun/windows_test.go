@@ -127,7 +127,7 @@ func TestDNSRules(t *testing.T) {
 }
 
 func TestWindowsRoutes(t *testing.T) {
-	l, err := routes()
+	l, err := routes(0)
 	if err != nil {
 		t.Fatal(err)
 	}

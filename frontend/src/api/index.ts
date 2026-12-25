@@ -55,6 +55,7 @@ export type {
   TableRow,
   TableView,
   DevOptions,
+  DevLeftOut,
   DevStatus,
   InterceptOptions,
   InterceptPort,

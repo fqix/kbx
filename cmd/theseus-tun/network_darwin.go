@@ -29,11 +29,12 @@ type darwinNetwork struct {
 	dev   device.Device
 	stack *stack.Stack
 	dns   *resolverFiles
+	extra *sparingRoutes
 }
 
 func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error) {
 	want := append([]netip.Prefix{cfg.CIDR}, cfg.Routes...)
-	existing, err := routes()
+	existing, err := routes(0)
 	if err != nil {
 		return nil, err
 	}
@@ -45,6 +46,12 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 		return nil, err
 	}
 	n := &darwinNetwork{name: dev.Name(), dev: dev, dns: &resolverFiles{dir: resolverDir, port: cfg.DNSPort}}
+	route := func(command string) func(netip.Prefix) error {
+		return func(p netip.Prefix) error {
+			return run("/sbin/route", "-n", command, "-net", p.String(), "-interface", n.name)
+		}
+	}
+	n.extra = &sparingRoutes{others: func() ([]netip.Prefix, error) { return othersRoutes(n.name) }, add: route("add"), remove: route("delete")}
 	defer func() {
 		if err != nil {
 			n.Close()
@@ -58,7 +65,7 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 		return nil, err
 	}
 	for _, p := range want {
-		if err := run("/sbin/route", "-n", "add", "-net", p.String(), "-interface", n.name); err != nil {
+		if err := route("add")(p); err != nil {
 			return nil, err
 		}
 	}
@@ -69,6 +76,8 @@ func (n *darwinNetwork) Name() string { return n.name }
 
 func (n *darwinNetwork) SetZones(zones []string) ([]string, error) { return n.dns.set(zones) }
 
+func (n *darwinNetwork) SetRoutes(l []netip.Prefix) []tunctl.SkippedRoute { return n.extra.set(l) }
+
 func (n *darwinNetwork) Close() {
 	n.dns.remove()
 	n.dev.Close() // the routes go with it
@@ -77,8 +86,9 @@ func (n *darwinNetwork) Close() {
 	}
 }
 
-// routes returns the networks in the computer's IPv4 routing table.
-func routes() ([]netip.Prefix, error) {
+// routes returns the networks in the computer's IPv4 routing table, without
+// those that lead to the interface with the index except.
+func routes(except int) ([]netip.Prefix, error) {
 	rib, err := route.FetchRIB(syscall.AF_INET, route.RIBTypeRoute, 0)
 	if err != nil {
 		return nil, fmt.Errorf("read the routing table: %w", err)
@@ -90,7 +100,11 @@ func routes() ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, m := range msgs {
 		r, ok := m.(*route.RouteMessage)
-		if !ok || len(r.Addrs) <= syscall.RTAX_NETMASK {
+		if !ok || len(r.Addrs) <= syscall.RTAX_NETMASK || except != 0 && r.Index == except {
+			continue
+		}
+		if r.Flags&syscall.RTF_WASCLONED != 0 {
+			// macOS makes one from another route for each address that a program connects to
 			continue
 		}
 		dst, ok := r.Addrs[syscall.RTAX_DST].(*route.Inet4Addr)

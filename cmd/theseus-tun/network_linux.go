@@ -1,6 +1,7 @@
 package main
 
 import (
+	endian "encoding/binary"
 	"fmt"
 	"log"
 	"net"
@@ -35,6 +36,7 @@ type linuxNetwork struct {
 	dev    device.Device
 	stack  *stack.Stack
 	search string // see tunctl.Config
+	extra  *sparingRoutes
 }
 
 func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error) {
@@ -46,7 +48,7 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 		return nil, fmt.Errorf("programs on this computer ask the DNS server %q, not systemd-resolved, which is needed to send only the cluster's names to Theseus: "+
 			"enable the systemd-resolved service and make /etc/resolv.conf a link to /run/systemd/resolve/stub-resolv.conf", server)
 	}
-	existing, err := routes()
+	existing, err := routes(0)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +62,11 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 	if err != nil {
 		return nil, err
 	}
-	n := &linuxNetwork{dev: dev, search: cfg.Search}
+	route := func(command string) func(netip.Prefix) error {
+		return func(p netip.Prefix) error { return run("ip", "route", command, p.String(), "dev", interfaceName) }
+	}
+	n := &linuxNetwork{dev: dev, search: cfg.Search,
+		extra: &sparingRoutes{others: func() ([]netip.Prefix, error) { return othersRoutes(interfaceName) }, add: route("add"), remove: route("del")}}
 	defer func() {
 		if err != nil {
 			n.Close()
@@ -76,11 +82,13 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 		{"ip", "address", "add", netip.PrefixFrom(cfg.CIDR.Addr().Next(), cfg.CIDR.Bits()).String(), "dev", interfaceName},
 		{"ip", "link", "set", "dev", interfaceName, "up"},
 	}
-	for _, p := range cfg.Routes {
-		commands = append(commands, []string{"ip", "route", "add", p.String(), "dev", interfaceName})
-	}
 	for _, c := range commands {
 		if err := run(c[0], c[1:]...); err != nil {
+			return nil, err
+		}
+	}
+	for _, p := range cfg.Routes {
+		if err := route("add")(p); err != nil {
 			return nil, err
 		}
 	}
@@ -122,6 +130,8 @@ func (n *linuxNetwork) SetZones(zones []string) ([]string, error) {
 	}
 	return skipped, err
 }
+
+func (n *linuxNetwork) SetRoutes(l []netip.Prefix) []tunctl.SkippedRoute { return n.extra.set(l) }
 
 // resolvedDomains returns the arguments of resolvectl domain for DNS domains,
 // and those of them that are left out. A ~ says that a domain is only for
@@ -202,8 +212,9 @@ func nameserver(resolvConf string) string {
 }
 
 // routes returns the networks in the computer's IPv4 routing tables, also in
-// those that VPNs have for themselves.
-func routes() ([]netip.Prefix, error) {
+// those that VPNs have for themselves, without those that lead to the
+// interface with the index except.
+func routes(except int) ([]netip.Prefix, error) {
 	rib, err := syscall.NetlinkRIB(syscall.RTM_GETROUTE, syscall.AF_INET)
 	if err != nil {
 		return nil, fmt.Errorf("read the routing table: %w", err)
@@ -222,6 +233,11 @@ func routes() ([]netip.Prefix, error) {
 			return nil, fmt.Errorf("read the routing table: %w", err)
 		}
 		bits := int(m.Data[1]) // rtm_dst_len
+		if except != 0 && slices.ContainsFunc(attrs, func(a syscall.NetlinkRouteAttr) bool {
+			return a.Attr.Type == syscall.RTA_OIF && len(a.Value) == 4 && int(endian.NativeEndian.Uint32(a.Value)) == except
+		}) {
+			continue
+		}
 		for _, a := range attrs {
 			if a.Attr.Type == syscall.RTA_DST && len(a.Value) == 4 {
 				out = append(out, netip.PrefixFrom(netip.AddrFrom4([4]byte(a.Value)), bits).Masked())

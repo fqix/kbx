@@ -34,6 +34,7 @@ type memNetwork struct {
 	service, programs *stack.Stack
 	mu                sync.Mutex
 	zones             []string
+	routes            []netip.Prefix
 	closed            bool
 }
 
@@ -69,6 +70,13 @@ func (n *memNetwork) SetZones(z []string) (skipped []string, err error) {
 		}
 	}
 	return skipped, nil
+}
+
+func (n *memNetwork) SetRoutes(l []netip.Prefix) []tunctl.SkippedRoute {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.routes = l[1:]
+	return []tunctl.SkippedRoute{{Network: l[0], Used: netip.MustParsePrefix("10.0.0.0/8")}}
 }
 
 func (n *memNetwork) Close() {
@@ -225,6 +233,15 @@ func TestSession(t *testing.T) {
 
 	if skipped, err := sess.SetZones([]string{"local", "prod-a"}); err != nil || !slices.Equal(skipped, []string{"local"}) || !slices.Equal(n.zones, []string{"prod-a"}) {
 		t.Errorf("zones: %v %v, set %v", skipped, err, n.zones)
+	}
+	l := prefixes("10.96.0.0/12 10.244.0.0/16 10.1.2.3/32")
+	if skipped, err := sess.SetRoutes(l); err != nil || len(skipped) != 1 || skipped[0].Network != l[0] || skipped[0].Used != prefixes("10.0.0.0/8")[0] || !slices.Equal(n.routes, l[1:]) {
+		t.Errorf("routes: %+v %v, set %v", skipped, err, n.routes)
+	}
+	for _, bad := range []string{"8.8.8.0/24", "10.0.0.0/8", "198.19.5.0/24"} {
+		if _, err := sess.SetRoutes(prefixes(bad)); err == nil {
+			t.Errorf("%s was taken over", bad)
+		}
 	}
 	if _, _, err := tunctl.Start(socket, config, hangUp); err == nil || !strings.Contains(err.Error(), "in use by another Theseus") {
 		t.Errorf("a second session: %v", err)

@@ -20,6 +20,10 @@ import (
 	"testing"
 	"time"
 
+	authv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	"github.com/fqix/theseus/internal/devnet"
 	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/store"
@@ -33,6 +37,14 @@ type fakeTun struct {
 	cfg     *tunctl.Config // while there is a session
 	ctl     net.Conn
 	data    chan net.Conn // connections that Theseus took over
+	routes  []netip.Prefix
+	used    netip.Prefix // by something else on the computer
+}
+
+func (f *fakeTun) takenOver() []netip.Prefix {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.routes
 }
 
 func (f *fakeTun) config() *tunctl.Config {
@@ -83,9 +95,30 @@ func (f *fakeTun) handle(c net.Conn) {
 		f.cfg, f.ctl = r.Config, c
 		f.mu.Unlock()
 		_ = reply.Encode(tunctl.Reply{Interface: "utun9", Skipped: []string{"com"}})
-		_, _ = io.Copy(io.Discard, br)
+		for {
+			line, err := br.ReadBytes('\n')
+			if err != nil {
+				break
+			}
+			var r tunctl.Request
+			_ = json.Unmarshal(line, &r)
+			var a tunctl.Reply
+			if r.Op == tunctl.OpRoutes {
+				f.mu.Lock()
+				f.routes = nil
+				for _, p := range r.Routes {
+					if f.used.IsValid() && p.Overlaps(f.used) {
+						a.SkippedRoutes = append(a.SkippedRoutes, tunctl.SkippedRoute{Network: p, Used: f.used})
+					} else {
+						f.routes = append(f.routes, p)
+					}
+				}
+				f.mu.Unlock()
+			}
+			_ = reply.Encode(a)
+		}
 		f.mu.Lock()
-		f.cfg = nil
+		f.cfg, f.routes = nil, nil
 		f.mu.Unlock()
 		c.Close()
 	}
@@ -99,7 +132,8 @@ func newDevService(t *testing.T) (*DevService, *fakeTun, *Core) {
 // devAPI is a cluster that refuses to create pods.
 type devAPI struct {
 	url  string
-	down atomic.Bool // it does not answer about pods any more
+	down atomic.Bool  // it does not answer about pods any more
+	pods atomic.Value // the addresses of the pods in team-a, a string
 }
 
 func newDevAPI(t *testing.T) *devAPI {
@@ -107,7 +141,7 @@ func newDevAPI(t *testing.T) *devAPI {
 	fake := &devAPI{}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if strings.HasSuffix(r.URL.Path, "/pods") && (r.Method != http.MethodGet || fake.down.Load()) {
+		if strings.HasSuffix(r.URL.Path, "/pods") && (r.Method != http.MethodGet || fake.down.Load() || r.URL.Path == "/api/v1/pods") {
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = io.WriteString(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Forbidden","message":"no pods for you","code":403}`)
 			return
@@ -118,7 +152,16 @@ func newDevAPI(t *testing.T) *devAPI {
 		case "/api/v1/namespaces/team-a/services":
 			_, _ = io.WriteString(w, `{"kind":"ServiceList","apiVersion":"v1","items":[{"metadata":{"name":"order","namespace":"team-a"},"spec":{"clusterIP":"10.96.0.1","ports":[{"port":80}]}}]}`)
 		case "/api/v1/namespaces/team-a/pods":
-			_, _ = io.WriteString(w, `{"kind":"PodList","apiVersion":"v1","items":[]}`)
+			l := corev1.PodList{TypeMeta: metav1.TypeMeta{Kind: "PodList", APIVersion: "v1"}}
+			ips, _ := fake.pods.Load().(string)
+			for ip := range strings.FieldsSeq(ips) {
+				l.Items = append(l.Items, corev1.Pod{Status: corev1.PodStatus{Phase: corev1.PodRunning, PodIP: ip}})
+			}
+			_ = json.NewEncoder(w).Encode(l)
+		case "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews":
+			b, _ := io.ReadAll(r.Body) // in protobuf, where strings are as they are
+			_ = json.NewEncoder(w).Encode(authv1.SelfSubjectAccessReview{TypeMeta: metav1.TypeMeta{Kind: "SelfSubjectAccessReview", APIVersion: "authorization.k8s.io/v1"},
+				Status: authv1.SubjectAccessReviewStatus{Allowed: !strings.Contains(string(b), "delete")}})
 		default:
 			http.NotFound(w, r)
 		}
@@ -312,6 +355,61 @@ func TestDevNetworkFailures(t *testing.T) {
 	}
 }
 
+// The cluster's networks are found and taken over by themselves; whatever goes
+// wrong with that, the network is connected.
+func TestDevNetworkFindsNetworks(t *testing.T) {
+	ctx := context.Background()
+	api := newDevAPI(t)
+	api.pods.Store("10.244.0.5 10.9.0.7")
+	s, tun, _ := newDevServiceOn(t, api)
+	tun.used = netip.MustParsePrefix("10.9.0.0/16") // such as a VPN's
+	d := DevNetwork{ConnID: "c1", Namespace: "team-a"}
+	if err := s.Start(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	pods, services := netip.MustParsePrefix("10.244.0.5/32"), netip.MustParsePrefix("10.96.0.0/28")
+	if got := tun.takenOver(); !slices.Equal(got, []netip.Prefix{services, pods}) {
+		t.Errorf("taken over: %v", got)
+	}
+	st := s.Status()
+	if want := []DevRoute{{services.String(), "services"}, {pods.String(), "pod"}}; !slices.Equal(st.Networks, want) {
+		t.Errorf("networks: %+v", st.Networks)
+	}
+	if want := []DevLeftOut{{Reason: devnet.LeftForbidden}, {Services: true, Reason: devnet.LeftForbidden}, {Network: "10.9.0.7/32", Reason: devnet.LeftUsed, Detail: "10.9.0.0/16"}}; !slices.Equal(st.LeftOut, want) {
+		t.Errorf("left out: %+v", st.LeftOut)
+	}
+	if want := []DevPermission{{"delete", "pods", "team-a"}}; !slices.Equal(st.Missing, want) {
+		t.Errorf("missing: %+v", st.Missing)
+	}
+
+	// they follow the cluster, and a pod that is gone may have given its address to anything
+	api.pods.Store("10.244.0.6")
+	f, err := s.cur.find(ctx)
+	if err != nil || len(f.networks) != 2 || f.networks[1].Prefix.String() != "10.244.0.6/32" || f.findAgainAfter() != devPodsEvery {
+		t.Errorf("found later: %+v %v", f, err)
+	}
+	s.Stop()
+	if got := tun.takenOver(); got != nil {
+		t.Errorf("after Stop: %v", got)
+	}
+
+	// the user decides: these, or none
+	d.Networks, d.ManualNetworks = []string{"10.244.0.0/16"}, true
+	if err := s.Start(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Status(); !slices.Equal(st.Networks, []DevRoute{{Network: "10.244.0.0/16"}}) || len(st.LeftOut) != 0 || tun.takenOver() != nil {
+		t.Errorf("by hand: %+v", st)
+	}
+	d.Networks = nil
+	if err := s.Start(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Status(); len(st.Networks) != 0 || len(st.LeftOut) != 0 || tun.takenOver() != nil {
+		t.Errorf("none: %+v", st)
+	}
+}
+
 // Changing over to another cluster: two are never connected at once, and the
 // old one stays when the new one cannot be reached.
 func TestDevNetworkSwitch(t *testing.T) {
@@ -429,7 +527,14 @@ func TestDevHosts(t *testing.T) {
 		{model.Connection{Mode: model.ModeSSHTunnel, SSH: &model.SSHTarget{Host: "me@10.1.0.5"}, Cluster: &model.ClusterAccess{Server: "https://10.0.1.1:6443"}}, "10.1.0.5"},
 		{model.Connection{Mode: model.ModeSSHTunnel, SSH: &model.SSHTarget{Host: "me@10.0.1.5"}, Cluster: &model.ClusterAccess{Server: "https://10.1.0.1:6443"}}, "needs 10.0.1.5"},
 	} {
-		h, err := devHosts(ctx, &x.c, networks)
+		hosts, err := devHosts(ctx, &x.c)
+		var h []string
+		for _, host := range hosts {
+			h = append(h, host.name)
+		}
+		if err == nil {
+			err = needed(hosts, networks)
+		}
 		if err == nil && strings.Join(h, " ") != x.want || err != nil && !strings.Contains(err.Error(), x.want) {
 			t.Errorf("%v %v, want %s", h, err, x.want)
 		}

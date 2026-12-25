@@ -39,7 +39,7 @@ jobs:
             CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=$arch go build ./cmd/theseus-mcp ./cmd/theseus-tun ./cmd/theseus-relay
           done
 
-  # on Linux and Windows, this also installs theseus-tun, connects to a cluster that is made up, and removes it again
+  # this also installs theseus-tun, connects to a cluster that is made up, and removes it again
   tun-system:
     strategy:
       fail-fast: false

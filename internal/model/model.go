@@ -86,11 +86,14 @@ type DevNetwork struct {
 	ConnID    string `json:"conn_id"`
 	Namespace string `json:"namespace"` // whose Services are known by their bare names
 	// PublicNamespaces are namespaces with the name of a public domain, such
-	// as dev, that are known all the same.
+	// as dev, that are known all the same. Users who may not list the
+	// namespaces name others that they use here as well.
 	PublicNamespaces []string `json:"public_namespaces,omitempty"`
 	// Networks are the cluster's own pod and Service networks to take over.
-	Networks []string `json:"networks,omitempty"`
-	CIDR     string   `json:"cidr,omitempty"` // of the virtual addresses, if not the default
+	// If there are none, Theseus finds them, unless ManualNetworks is set.
+	Networks       []string `json:"networks,omitempty"`
+	ManualNetworks bool     `json:"manual_networks,omitempty"`
+	CIDR           string   `json:"cidr,omitempty"` // of the virtual addresses, if not the default
 }
 
 // AppSettings are Theseus's own settings.

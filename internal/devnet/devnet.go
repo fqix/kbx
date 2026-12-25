@@ -61,6 +61,7 @@ type Options struct {
 	// PublicNamespaces are namespaces with the name of a public top-level
 	// domain, such as dev and app, that the user wants to be known all the
 	// same. Otherwise a Service in the cluster could pass for a public site.
+	// Users who may not list the namespaces name others that they use here too.
 	PublicNamespaces []string
 	Addresses        *Addresses // of their own if not set
 	Scope            string     // tells the cluster from others that use the same Addresses
@@ -197,7 +198,7 @@ func (n *Network) Zones(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := append([]string{n.opts.Namespace}, n.opts.PublicNamespaces...)
+	names := n.inUse()
 	l, err := cl.Kube().CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
 	switch {
 	case err == nil:
@@ -230,6 +231,11 @@ func (n *Network) Zones(ctx context.Context) ([]string, error) {
 	n.mu.Unlock()
 	slices.Sort(zones)
 	return slices.Compact(zones), nil
+}
+
+// inUse returns the namespaces that the user has chosen by name.
+func (n *Network) inUse() []string {
+	return append([]string{n.opts.Namespace}, n.opts.PublicNamespaces...)
 }
 
 // wanted reports whether names such as order.<namespace> are the cluster's.
@@ -539,42 +545,62 @@ func (n *Network) owner(ctx context.Context, addr netip.Addr, maxAge time.Durati
 }
 
 // findOwner asks the cluster what has an address. Users who may not look in
-// the whole cluster find what is in the current namespace.
+// the whole cluster find what is in the namespaces that they have chosen.
 func (n *Network) findOwner(ctx context.Context, addr netip.Addr) (owner, error) {
 	cl, err := n.opts.Cluster(ctx)
 	if err != nil {
 		return owner{}, err
 	}
 	kc, ip := cl.Kube(), addr.String()
-	podOpts := metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("status.podIP", ip).String()}
-	pods, err := kc.CoreV1().Pods("").List(ctx, podOpts)
-	if apierrors.IsForbidden(err) {
-		pods, err = kc.CoreV1().Pods(n.opts.Namespace).List(ctx, podOpts)
+	// everywhere calls list for all namespaces, or else for each that was chosen
+	everywhere := func(list func(namespace string) error) error {
+		err := list("")
+		if !apierrors.IsForbidden(err) {
+			return err
+		}
+		for i, ns := range n.inUse() {
+			if err := list(ns); err != nil && (i == 0 || !apierrors.IsForbidden(err)) {
+				return err
+			}
+		}
+		return nil
 	}
+	var o owner
+	podOpts := metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("status.podIP", ip).String()}
+	err = everywhere(func(ns string) error {
+		l, err := kc.CoreV1().Pods(ns).List(ctx, podOpts)
+		if err == nil && o.pod == nil {
+			o.pod = podWithIP(l.Items, ip)
+		}
+		return err
+	})
 	if err != nil {
 		return owner{}, fmt.Errorf("find the pod with address %s: %w", ip, err)
 	}
-	if p := podWithIP(pods.Items, ip); p != nil {
-		return owner{pod: p}, nil
+	if o.pod != nil {
+		return o, nil
 	}
 	svcOpts := metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("spec.clusterIP", ip).String()}
-	svcs, err := kc.CoreV1().Services("").List(ctx, svcOpts)
-	if apierrors.IsBadRequest(err) { // older servers cannot select by it
-		svcOpts = metav1.ListOptions{}
-		svcs, err = kc.CoreV1().Services("").List(ctx, svcOpts)
-	}
-	if apierrors.IsForbidden(err) {
-		svcs, err = kc.CoreV1().Services(n.opts.Namespace).List(ctx, metav1.ListOptions{})
-	}
+	err = everywhere(func(ns string) error {
+		l, err := kc.CoreV1().Services(ns).List(ctx, svcOpts)
+		if apierrors.IsBadRequest(err) { // older servers cannot select by it
+			svcOpts = metav1.ListOptions{}
+			l, err = kc.CoreV1().Services(ns).List(ctx, svcOpts)
+		}
+		if err != nil {
+			return err
+		}
+		for _, s := range l.Items {
+			if s.Spec.ClusterIP == ip {
+				o.service = target{namespace: s.Namespace, service: s.Name}
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return owner{}, fmt.Errorf("find the service with address %s: %w", ip, err)
 	}
-	for _, s := range svcs.Items {
-		if s.Spec.ClusterIP == ip {
-			return owner{service: target{namespace: s.Namespace, service: s.Name}}, nil
-		}
-	}
-	return owner{}, nil
+	return o, nil
 }
 
 // podWithIP finds a running pod by its address. A pod on the host's network

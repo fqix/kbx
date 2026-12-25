@@ -16,8 +16,10 @@ import (
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
+	authv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes"
@@ -25,6 +27,8 @@ import (
 	"github.com/fqix/theseus/internal/access"
 	"github.com/fqix/theseus/internal/cluster"
 	"github.com/fqix/theseus/internal/devnet"
+	"github.com/fqix/theseus/internal/kubeimport"
+	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/packets"
 	"github.com/fqix/theseus/internal/secret"
 	"github.com/fqix/theseus/internal/service"
@@ -183,15 +187,120 @@ func TestDevNetwork(t *testing.T) {
 			if err := dev.Start(ctx, service.DevNetwork{ConnID: conn.ID, Namespace: devnetNS}); err != nil {
 				t.Fatalf("%s: %v", conn.Mode, err)
 			}
+			st := dev.Status()
+			t.Logf("%s: networks %+v, left out %+v, missing %+v", conn.Mode, st.Networks, st.LeftOut, st.Missing)
+			if len(st.Networks) != 2 || st.Networks[0].Kind != "pods" || st.Networks[1].Kind != "services" || len(st.LeftOut) != 0 || len(st.Missing) != 0 {
+				t.Errorf("%s: networks %+v, left out %+v, missing %+v", conn.Mode, st.Networks, st.LeftOut, st.Missing)
+			}
 			hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
-			for _, u := range urls {
-				if err := getEcho(ctx, hc, u); err != nil {
+			for _, u := range append(urls, "http://"+podIP+":3000/", "http://"+clusterIP+":8080/") {
+				if err := getEchoSoon(ctx, hc, u); err != nil {
 					t.Errorf("%s: %s: %v (%+v)", conn.Mode, u, err, dev.Status().Failures)
 				}
 			}
 			dev.Stop()
 		}
 	})
+}
+
+// TestDevNetworkLimited uses the cluster network as users who may only see one
+// namespace, with and without the permission to forward ports and to create pods.
+func TestDevNetworkLimited(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	kc := hostClient(t)
+	podIP, clusterIP := setupDevnetNS(ctx, t)
+	c, err := secret.NewCipher(make([]byte, secret.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(t.TempDir(), c)
+	core := service.NewCore(service.Options{Store: st, Home: t.TempDir()})
+	if err := service.NewAppService(core).SetRelayImage(env(t, "THESEUS_IT_RELAY_IMAGE")); err != nil {
+		t.Fatal(err)
+	}
+	conns := service.NewConnectionService(core)
+	cands, err := kubeimport.ParseFile(env(t, "THESEUS_IT_HOST_KUBECONFIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	see := rbacv1.PolicyRule{APIGroups: []string{""}, Resources: []string{"pods", "services"}, Verbs: []string{"get", "list"}}
+	forward := rbacv1.PolicyRule{APIGroups: []string{""}, Resources: []string{"pods/portforward"}, Verbs: []string{"create"}}
+	relay := rbacv1.PolicyRule{APIGroups: []string{""}, Resources: []string{"pods"}, Verbs: []string{"create", "delete"}}
+	for name, rules := range map[string][]rbacv1.PolicyRule{"see": {see}, "forward": {see, forward}, "relay": {see, forward, relay}} {
+		meta := metav1.ObjectMeta{Name: name, Namespace: devnetNS}
+		_, err1 := kc.CoreV1().ServiceAccounts(devnetNS).Create(ctx, &corev1.ServiceAccount{ObjectMeta: meta}, metav1.CreateOptions{})
+		_, err2 := kc.RbacV1().Roles(devnetNS).Create(ctx, &rbacv1.Role{ObjectMeta: meta, Rules: rules}, metav1.CreateOptions{})
+		_, err3 := kc.RbacV1().RoleBindings(devnetNS).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: meta, RoleRef: rbacv1.RoleRef{Kind: "Role", Name: name},
+			Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Name: name, Namespace: devnetNS}}}, metav1.CreateOptions{})
+		tok, err4 := kc.CoreV1().ServiceAccounts(devnetNS).CreateToken(ctx, name, &authv1.TokenRequest{}, metav1.CreateOptions{})
+		if err := errors.Join(err1, err2, err3, err4); err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range cands {
+			if x.ContextName == env(t, "THESEUS_IT_HOST_CONTEXT") {
+				conn := x.Connection
+				conn.Name, conn.Cluster.Auth = name, model.AuthConfig{Type: model.AuthToken}
+				if _, err := conns.Save(service.SaveInput{Connection: conn, Token: tok.Status.Token}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	cfg, err := st.LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := service.NewBrowseService(core)
+	defer b.ServiceShutdown()
+	dev := service.NewDevService(core, b)
+	if s := dev.Status(); s.Service != "ready" {
+		t.Skipf("theseus-tun is not installed: %s", s.Service)
+	}
+	for _, conn := range cfg.Connections {
+		t.Run(conn.Name, func(t *testing.T) {
+			if err := dev.Start(ctx, service.DevNetwork{ConnID: conn.ID, Namespace: devnetNS}); err != nil {
+				t.Fatal(err)
+			}
+			defer dev.Stop()
+			s := dev.Status()
+			t.Logf("networks %+v, left out %+v, missing %+v", s.Networks, s.LeftOut, s.Missing)
+			if len(s.Networks) != 2 || s.Networks[0].Kind != "services" || s.Networks[1] != (service.DevRoute{Network: podIP + "/32", Kind: "pod"}) || len(s.LeftOut) != 2 {
+				t.Errorf("networks %+v, left out %+v", s.Networks, s.LeftOut)
+			}
+			if want := map[string]int{"see": 3, "forward": 2, "relay": 0}[conn.Name]; len(s.Missing) != want {
+				t.Errorf("missing %+v, want %d", s.Missing, want)
+			}
+			hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+			for _, u := range []string{"http://web:8080/", "http://web." + devnetNS + ".svc:8080/", "http://" + podIP + ":3000/", "http://" + clusterIP + ":8080/"} {
+				get := getEcho
+				if conn.Name != "see" {
+					get = getEchoSoon
+				}
+				if err := get(ctx, hc, u); (err == nil) != (conn.Name != "see") {
+					t.Errorf("%s: %v (%+v)", u, err, dev.Status().Failures)
+				}
+			}
+			// UDP fails without the relay, but nothing else does
+			u, err := net.Dial("udp4", podIP+":3000")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer u.Close()
+			_, _ = u.Write([]byte("x"))
+			want := map[string]string{"see": access.Failed, "forward": access.Failed, "relay": access.On}[conn.Name]
+			for deadline := time.Now().Add(20 * time.Second); dev.Status().Relay.State != want && time.Now().Before(deadline); {
+				time.Sleep(100 * time.Millisecond)
+			}
+			if r := dev.Status().Relay; r.State != want {
+				t.Errorf("relay: %+v, want %s", r, want)
+			}
+			dev.Stop()
+			for _, l := range dev.Status().Left {
+				t.Errorf("left: %+v", l)
+			}
+		})
+	}
 }
 
 func answer(ctx context.Context, n *devnet.Network, host string) (netip.Addr, error) {
@@ -224,6 +333,20 @@ func tcpPair(t *testing.T) (a, b net.Conn) {
 		t.Fatal(err)
 	}
 	return a, b
+}
+
+// getEchoSoon is getEcho for a network that was just connected: on Linux, Go
+// looks only every 5 seconds which domains complete a bare name.
+func getEchoSoon(ctx context.Context, hc *http.Client, url string) error {
+	var err error
+	for range 7 {
+		var dns *net.DNSError
+		if err = getEcho(ctx, hc, url); !errors.As(err, &dns) {
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	return err
 }
 
 func getEcho(ctx context.Context, hc *http.Client, url string) error {
