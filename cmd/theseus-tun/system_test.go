@@ -195,6 +195,9 @@ func TestSystem(t *testing.T) {
 		checkState(t, "after changing over", installed)
 	}
 
+	allNamesAtOnce(t, start)
+	checkState(t, "after connecting many times", installed)
+
 	// killed in the middle, the service comes back and removes what it left
 	s = start(n, cfg)
 	waitFor(t, "the cluster's names", func() bool { return get(devnet.CheckName, "80") == devnet.CheckReply })
@@ -213,6 +216,58 @@ func TestSystem(t *testing.T) {
 	admin("uninstall")
 	s.Close()
 	checkState(t, "after uninstalling", clean)
+}
+
+// allNamesAtOnce connects again and again: as soon as CheckName is found, which
+// is when Theseus says that it is connected, every other name must be found too.
+// A domain that is given back afterwards must be gone soon.
+func allNamesAtOnce(t *testing.T, start func(*devnet.Network, tunctl.Config) *tunctl.Session) {
+	t.Helper()
+	var namespaces, names []string
+	for i := range 30 {
+		ns := fmt.Sprintf("many-%d", i)
+		namespaces, names = append(namespaces, ns), append(names, "order."+ns)
+	}
+	names = append(names, "order.many-0.svc", "order.many-0.svc.cluster.local")
+	n, cfg := serveCluster(t, "", devnet.NewAddresses(devnet.DefaultCIDR), namespaces...)
+	found := func(name string) bool {
+		_, err := net.LookupHost(name)
+		return err == nil
+	}
+	for i := range 20 {
+		s := start(n, cfg)
+		began := time.Now()
+		for !found(devnet.CheckName) {
+			if time.Since(began) > 20*time.Second {
+				t.Fatalf("connection %d: the cluster's names are not found\n%s", i+1, systemState(t))
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		first := time.Since(began)
+		var missing []string
+		for _, name := range names {
+			if !found(name) {
+				missing = append(missing, name)
+			}
+		}
+		if len(missing) > 0 {
+			for time.Since(began) < 20*time.Second && !found(missing[0]) {
+				time.Sleep(5 * time.Millisecond)
+			}
+			t.Errorf("connection %d: %s was found after %s, but not %q, the first of them only after %s", i+1, devnet.CheckName, first, missing, time.Since(began))
+		}
+		if _, err := s.SetZones(slices.DeleteFunc(slices.Clone(cfg.Zones), func(z string) bool { return z == "many-1" || z == "many-7" })); err != nil {
+			t.Error(err)
+		}
+		for began := time.Now(); found("order.many-7"); time.Sleep(20 * time.Millisecond) {
+			if time.Since(began) > 5*time.Second {
+				t.Errorf("connection %d: a domain that was given back is still used", i+1)
+				break
+			}
+		}
+		s.Close()
+		waitFor(t, "the cluster's names to be gone", func() bool { return !found(devnet.CheckName) }) // or the next connection finds the ones of this one
+	}
 }
 
 // takeOver has the service take over networks while it is connected, and give them back.

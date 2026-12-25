@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -169,7 +171,7 @@ func (r *resolverFiles) set(zones []string) (skipped []string, err error) {
 		r.madeDir = err == nil
 	}
 	body := fmt.Sprintf("%snameserver 127.0.0.1\nport %d\n", marker, r.port)
-	for z := range want {
+	for _, z := range writeOrder(want) {
 		if r.zones[z] {
 			continue
 		}
@@ -189,6 +191,18 @@ func (r *resolverFiles) set(zones []string) (skipped []string, err error) {
 		}
 	}
 	return skipped, nil
+}
+
+// writeOrder returns the domains with the cluster's own last. macOS reads the
+// directory at the first change and then at most every 0.1 seconds, so also
+// when only some of the files are there. Theseus takes a name in the cluster's
+// domain (devnet.CheckName) that is found for the sign that all of them are.
+func writeOrder(zones map[string]bool) []string {
+	l := slices.Sorted(maps.Keys(zones))
+	if i := slices.Index(l, clusterZone); i >= 0 {
+		l = append(slices.Delete(l, i, i+1), clusterZone)
+	}
+	return l
 }
 
 func (r *resolverFiles) remove() {
