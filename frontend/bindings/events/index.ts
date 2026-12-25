@@ -29,6 +29,11 @@ export const TheseusChat = "theseus:chat";
 export const TheseusConnections = "theseus:connections";
 
 /**
+ * Name of the custom event "theseus:devnetwork".
+ */
+export const TheseusDevnetwork = "theseus:devnetwork";
+
+/**
  * Name of the custom event "theseus:forwards".
  */
 export const TheseusForwards = "theseus:forwards";

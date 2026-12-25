@@ -1,0 +1,208 @@
+// Package tunctl is how Theseus talks to theseus-tun, the background service
+// that owns the virtual network interface. The service runs as root and gets
+// no cluster credentials: it hands each connection that arrives on the
+// interface to Theseus, over the local socket that both use for everything.
+//
+// Every message is a line of JSON. The connection that asked for the
+// interface keeps it: when it closes, however Theseus ended, the service
+// takes the interface, the routes and the DNS settings away.
+package tunctl
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+)
+
+// Version is that of theseus-tun and of what it is asked. Raise it whenever
+// cmd/theseus-tun or this package change: Theseus then asks the user for
+// permission to replace the installed service, and only then.
+const Version = 1
+
+// What a Request can ask for.
+const (
+	OpStatus = "status"
+	OpStart  = "start"
+	OpZones  = "zones"  // on the connection that sent OpStart
+	OpAccept = "accept" // takes over a connection; its data follows
+)
+
+// Request is a message to the service.
+type Request struct {
+	Op     string   `json:"op"`
+	Config *Config  `json:"config,omitempty"` // for OpStart
+	Zones  []string `json:"zones,omitempty"`  // for OpZones
+	ID     string   `json:"id,omitempty"`     // for OpAccept, from Open
+}
+
+// Config is what the service sets up.
+type Config struct {
+	CIDR    netip.Prefix   `json:"cidr"`             // of the virtual addresses
+	Routes  []netip.Prefix `json:"routes,omitempty"` // networks of the cluster to take over as well
+	Zones   []string       `json:"zones"`            // DNS domains to ask Theseus for
+	DNSPort int            `json:"dns_port"`         // where Theseus answers, on 127.0.0.1
+}
+
+// Reply is a message from the service: the answer to a request, or after
+// OpStart also a connection to take over.
+type Reply struct {
+	Error     string `json:"error,omitempty"`
+	Version   int    `json:"version,omitempty"`
+	Interface string `json:"interface,omitempty"` // empty when there is none
+	// Skipped are the zones that were not set up, because something else on
+	// the computer has them or because they belong to everyone, such as com.
+	Skipped []string `json:"skipped,omitempty"`
+	Open    *Open    `json:"open,omitempty"`
+}
+
+// Open is a connection that a program made to an address on the interface.
+type Open struct {
+	ID  string         `json:"id"`
+	Dst netip.AddrPort `json:"dst"`
+}
+
+// ErrNotRunning says that the service is not installed or does not run.
+var ErrNotRunning = errors.New("the theseus-tun service is not running")
+
+const callTimeout = 20 * time.Second
+
+// call opens a connection to the service with a request.
+func call(socket string, r Request) (net.Conn, error) {
+	c, err := net.DialTimeout("unix", socket, callTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("%w (%v)", ErrNotRunning, err)
+	}
+	if err := json.NewEncoder(c).Encode(r); err != nil {
+		c.Close()
+		return nil, fmt.Errorf("write to theseus-tun: %w", err)
+	}
+	return c, nil
+}
+
+func read(br *bufio.Reader) (Reply, error) {
+	var r Reply
+	line, err := br.ReadBytes('\n')
+	if err != nil {
+		return r, fmt.Errorf("read from theseus-tun: %w", err)
+	}
+	if err := json.Unmarshal(line, &r); err != nil {
+		return r, fmt.Errorf("read from theseus-tun: %w", err)
+	}
+	if r.Error != "" {
+		return r, errors.New(r.Error)
+	}
+	return r, nil
+}
+
+// Status asks the service for its version and interface.
+func Status(socket string) (Reply, error) {
+	c, err := call(socket, Request{Op: OpStatus})
+	if err != nil {
+		return Reply{}, err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(callTimeout))
+	return read(bufio.NewReader(c))
+}
+
+// Session is the use of the virtual interface, until Close.
+type Session struct {
+	Interface string
+
+	socket  string
+	conn    net.Conn
+	mu      sync.Mutex // one request at a time
+	replies chan Reply
+	done    chan struct{}
+}
+
+// Start sets up the interface and calls handle, each time in its own
+// goroutine, with the connections that programs make to it; handle closes
+// them. It also returns the zones that were skipped.
+func Start(socket string, cfg Config, handle func(dst netip.AddrPort, conn net.Conn)) (*Session, []string, error) {
+	c, err := call(socket, Request{Op: OpStart, Config: &cfg})
+	if err != nil {
+		return nil, nil, err
+	}
+	_ = c.SetReadDeadline(time.Now().Add(callTimeout))
+	br := bufio.NewReader(c)
+	r, err := read(br)
+	if err != nil {
+		c.Close()
+		return nil, nil, err
+	}
+	_ = c.SetReadDeadline(time.Time{})
+	s := &Session{Interface: r.Interface, socket: socket, conn: c, replies: make(chan Reply), done: make(chan struct{})}
+	go s.serve(br, handle)
+	return s, r.Skipped, nil
+}
+
+func (s *Session) serve(br *bufio.Reader, handle func(netip.AddrPort, net.Conn)) {
+	defer close(s.done)
+	defer s.conn.Close()
+	for {
+		line, err := br.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		var r Reply
+		if json.Unmarshal(line, &r) != nil {
+			return
+		}
+		if r.Open == nil {
+			select {
+			case s.replies <- r:
+			case <-time.After(callTimeout): // SetZones gave up
+			}
+			continue
+		}
+		go func() {
+			if c, err := call(s.socket, Request{Op: OpAccept, ID: r.Open.ID}); err == nil {
+				handle(r.Open.Dst, c)
+			}
+		}()
+	}
+}
+
+// SetZones replaces the DNS domains. It returns those that were skipped.
+func (s *Session) SetZones(zones []string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := json.NewEncoder(s.conn).Encode(Request{Op: OpZones, Zones: zones}); err != nil {
+		return nil, fmt.Errorf("write to theseus-tun: %w", err)
+	}
+	select {
+	case r := <-s.replies:
+		if r.Error != "" {
+			return nil, errors.New(r.Error)
+		}
+		return r.Skipped, nil
+	case <-s.done:
+		return nil, fmt.Errorf("read from theseus-tun: %w", io.ErrUnexpectedEOF)
+	case <-time.After(callTimeout):
+		s.conn.Close() // what comes next could be the answer to this request
+		return nil, errors.New("theseus-tun does not answer")
+	}
+}
+
+// Done is closed when the interface is gone, also when the service ended.
+func (s *Session) Done() <-chan struct{} { return s.done }
+
+// Close gives the interface back and waits until the service has taken it away.
+func (s *Session) Close() {
+	if c, ok := s.conn.(*net.UnixConn); ok && c.CloseWrite() == nil {
+		select {
+		case <-s.done:
+			return
+		case <-time.After(callTimeout / 4):
+		}
+	}
+	s.conn.Close()
+	<-s.done
+}

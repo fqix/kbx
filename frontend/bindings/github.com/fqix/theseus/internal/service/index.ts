@@ -6,6 +6,7 @@ import * as AskpassService from "./askpassservice.js";
 import * as BrowseService from "./browseservice.js";
 import * as ChatService from "./chatservice.js";
 import * as ConnectionService from "./connectionservice.js";
+import * as DevService from "./devservice.js";
 import * as MCPService from "./mcpservice.js";
 import * as PluginService from "./pluginservice.js";
 import * as UpdateService from "./updateservice.js";
@@ -15,6 +16,7 @@ export {
     BrowseService,
     ChatService,
     ConnectionService,
+    DevService,
     MCPService,
     PluginService,
     UpdateService
@@ -51,6 +53,12 @@ export type {
     ContainerEntry,
     ContainerInfo,
     DebugRequest,
+    DevConnection,
+    DevFailure,
+    DevNetwork,
+    DevNetworkEvent,
+    DevOptions,
+    DevStatus,
     Diagnosis,
     DrainRequest,
     Environment,

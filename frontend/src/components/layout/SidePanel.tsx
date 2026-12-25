@@ -1,16 +1,16 @@
 // The side panel at the right of the main area: the AI chat, the port
-// forwards and the file transfers, one at a time, switched by its
-// tabs. Resizable by its left edge (the width is remembered), or in place of
+// forwards, the file transfers and the cluster network, one at a time,
+// switched by its tabs. Resizable by its left edge (the width is remembered), or in place of
 // the main area when maximized. What it shows stays mounted while hidden.
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowRightLeftIcon, BotMessageSquareIcon, LoaderCircleIcon, Maximize2Icon, Minimize2Icon, UploadIcon, XIcon } from "lucide-react";
+import { ArrowRightLeftIcon, BotMessageSquareIcon, LoaderCircleIcon, Maximize2Icon, Minimize2Icon, NetworkIcon, UploadIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
 
-export type PanelView = "chat" | "forwards" | "transfers";
-export const PANEL_VIEWS: PanelView[] = ["chat", "forwards", "transfers"];
+export type PanelView = "chat" | "forwards" | "transfers" | "devnet";
+export const PANEL_VIEWS: PanelView[] = ["chat", "forwards", "transfers", "devnet"];
 
 const WIDTH_KEY = "theseus.panel.width";
 const MIN_WIDTH = 340;
@@ -20,7 +20,8 @@ export function SidePanel(props: {
   open: boolean;
   view: PanelView;
   maximized: boolean;
-  counts: Record<Exclude<PanelView, "chat">, number>;
+  counts: Record<"forwards" | "transfers", number>;
+  connected: boolean; // to a cluster's network
   busy: boolean; // a file transfer runs
   onView: (v: PanelView) => void;
   onToggleMaximized: () => void;
@@ -48,10 +49,11 @@ export function SidePanel(props: {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
-  const tabs: { view: PanelView; label: string; icon: ReactNode; count?: number }[] = [
+  const tabs: { view: PanelView; label: string; icon: ReactNode; count?: number; dot?: boolean }[] = [
     { view: "chat", label: t("shell.panel.chat"), icon: <BotMessageSquareIcon /> },
     { view: "forwards", label: t("shell.panel.forwards"), icon: <ArrowRightLeftIcon />, count: props.counts.forwards },
     { view: "transfers", label: t("shell.panel.transfers"), icon: props.busy ? <LoaderCircleIcon className="animate-spin" /> : <UploadIcon />, count: props.counts.transfers },
+    { view: "devnet", label: t("shell.panel.devnet"), icon: <NetworkIcon />, dot: props.connected },
   ];
   return (
     <aside
@@ -82,6 +84,7 @@ export function SidePanel(props: {
             {tab.icon}
             <span className="truncate">{tab.label}</span>
             {!!tab.count && <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums">{tab.count}</span>}
+            {tab.dot && <span className="size-1.5 shrink-0 rounded-full bg-success" />}
           </button>
         ))}
         <div className="flex-1" />

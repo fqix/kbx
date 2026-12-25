@@ -11,7 +11,7 @@ Theseus is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP s
 | Dev with hot reload | `wails3 dev` (uses `build/config.yml` → `scripts/dev.sh`; builds `bin/Theseus` without the `production` tag) |
 | Build the GUI | `scripts/build-gui.sh [version] [out]` → `dist/theseus` |
 | Regenerate frontend bindings | `wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/theseus` |
-| Go unit tests (as CI) | `go vet ./internal/... ./plugins/... ./cmd/theseus-mcp && go test -race ./internal/... ./plugins/...` |
+| Go unit tests (as CI) | `go vet ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun && go test -race ./internal/... ./plugins/... ./cmd/theseus-tun` |
 | Single Go test | `go test ./internal/policy -run TestName -v` |
 | Frontend type check | `cd frontend && npm run typecheck` |
 | Integration tests | `test/integration/run.sh [kind-cluster]` (default cluster `k8s`, i.e. context `kind-k8s`; needs podman + kind) |
@@ -29,7 +29,7 @@ Theseus is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP s
 
 Two binaries share `internal/*` and a data directory (`os.UserConfigDir()/theseus` or `THESEUS_DATA_DIR`: `config.json` + AES-GCM-encrypted `secrets.json`, master key in the system keyring). The GUI is the only writer; files are written atomically (temp file + rename) because `theseus-mcp` reads them concurrently. The GUI and `theseus-mcp` are separate processes that never talk to each other.
 
-- **`cmd/theseus`** (GUI): Wails services in `internal/service` (`ConnectionService`, `BrowseService`, `MCPService`, `AppService`, `PluginService`, `ChatService`, `AskpassService`, `UpdateService`, registered in `cmd/theseus/main.go`) are called from React through the generated bindings, re-exported with typed event subscriptions in `frontend/src/api/index.ts`. Streams (watch, logs, exec, progress) go to the frontend as Wails events.
+- **`cmd/theseus`** (GUI): Wails services in `internal/service` (`ConnectionService`, `BrowseService`, `MCPService`, `AppService`, `PluginService`, `ChatService`, `DevService`, `AskpassService`, `UpdateService`, registered in `cmd/theseus/main.go`) are called from React through the generated bindings, re-exported with typed event subscriptions in `frontend/src/api/index.ts`. Streams (watch, logs, exec, progress) go to the frontend as Wails events.
 - **`cmd/theseus-mcp`** (stdio MCP, `internal/mcpserver`): re-reads the policy from `config.json` on every call; tools pass through `internal/policy` then `internal/sanitize` (truncation, Secret masking). Write tools are only registered when the policy allows them, and each change is confirmed by the user through MCP elicitation (`confirm.go`) unless they turned that off; a new write tool goes through `addWriteTool` and needs a `dry_run` that shows the change.
 - Tools for Tekton, KubeVirt, Kiali, Loki and Tempo are those of `kubernetes-mcp-server`, compiled in (`internal/kmcp`, design doc §8.2.2) and off by default. Its handlers get a client whose every request passes `kmcp/guard.go` (policy, Secret masking, dry run for previews); never hand them another client.
 
@@ -50,9 +50,11 @@ Plugins (`internal/plugin`; those we ship are in `plugins/`) are local processes
 
 The AI chat (`internal/chat`, `ChatService`, design doc §10.1) answers through a model API or an agent CLI found on the computer. It runs `internal/mcpserver`'s tools inside the GUI with its own permissions (`chat` in `config.json`); every write goes through `chatTools.write`, which refuses it in plan mode and has the user confirm a dry run in execute mode. Agent CLIs get them over a token-protected MCP endpoint on 127.0.0.1 with their built-in tools switched off and keep no session: Theseus's own encrypted transcript (`chathistory.go`) is the only record and is retold to the model when needed. Chats run concurrently; plan and execute mode use separate tool servers.
 
+The cluster network (`DevService`, `internal/devnet`, design doc §10.2) lets programs on this computer reach Services by name through a virtual interface. `cmd/theseus-tun`, a launchd service that runs as root (macOS only so far), owns the interface, routes and DNS files; it never gets cluster credentials and must refuse whatever could take over more than a cluster's network. Raise `tunctl.Version` whenever `cmd/theseus-tun` or `internal/tunctl` change, or users keep the old service.
+
 ### Safety invariants
 
-Production and `ssh-kubectl` connections are read-only on every path (`Connection.ReadOnly()`, `isReadOnly()` in the frontend), and new code paths must enforce this too: GUI actions (edit, delete, drain, shell, port-forward, file transfer, Helm writes), the local proxy, plugins and `theseus-mcp`. MCP defaults are the strictest: read-only mode, no connection exposed until the user allows it. Secret values stay masked unless the user explicitly reveals them in the GUI.
+Production and `ssh-kubectl` connections are read-only on every path (`Connection.ReadOnly()`, `isReadOnly()` in the frontend), and new code paths must enforce this too: GUI actions (edit, delete, drain, shell, port-forward, file transfer, Helm writes, the cluster network), the local proxy, plugins and `theseus-mcp`. MCP defaults are the strictest: read-only mode, no connection exposed until the user allows it. Secret values stay masked unless the user explicitly reveals them in the GUI.
 
 ## Conventions
 

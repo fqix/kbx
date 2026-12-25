@@ -12,7 +12,7 @@ func (cl *Clients) Exec(ctx context.Context, o kstream.ExecOptions, stdin io.Rea
 	return kstream.Exec(ctx, cl.Config, o, stdin, stdout, stderr, resize)
 }
 
-// PortForward forwards one connection to a pod port (see kstream.PortForward).
-func (cl *Clients) PortForward(ctx context.Context, namespace, pod string, port int, conn io.ReadWriteCloser) error {
-	return kstream.PortForward(ctx, cl.Config, namespace, pod, port, conn)
+// PortForward forwards one connection to a pod port (see kstream.Forwarder).
+func (cl *Clients) PortForward(ctx context.Context, pod kstream.Pod, port int, conn io.ReadWriteCloser) error {
+	return cl.forwarder.Forward(ctx, pod, port, conn)
 }

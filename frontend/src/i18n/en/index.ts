@@ -12,5 +12,6 @@ import { gpu } from "./gpu";
 import { health } from "./health";
 import { helm } from "./helm";
 import { chat } from "./chat";
+import { devnet } from "./devnet";
 
-export const en = { common, shell, welcome, connection, settings, resource, object, details, overview, gpu, health, helm, chat };
+export const en = { common, shell, welcome, connection, settings, resource, object, details, overview, gpu, health, helm, chat, devnet };

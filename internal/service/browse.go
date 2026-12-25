@@ -202,6 +202,9 @@ func (s *BrowseService) ServiceShutdown() error {
 	s.stopTransfersLocked()
 	f := s.factory
 	conns := slices.Collect(maps.Values(s.conns))
+	for _, lc := range conns {
+		lc.cancel()
+	}
 	s.mu.Unlock()
 	waitCleanups(conns...) // while the SSH tunnels are still up
 	s.proxy.Close()
