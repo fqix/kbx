@@ -51,6 +51,7 @@ export const devnet = {
   addresses: "Addresses to use, where order is a Service",
   bareName: "for Services in {namespace}",
   fullName: "for any namespace, and in browsers",
+  bareNameSlow: "Windows takes about 3 seconds to find order alone whenever it no longer remembers the name. It finds order.{namespace}.svc at once.",
   browserHint: "Browsers open .dev and .app addresses only over HTTPS. Use the ones ending in .svc there.",
   takenOver: "Addresses in the cluster that programs can use directly",
   takenOverNone: "None. Use names.",

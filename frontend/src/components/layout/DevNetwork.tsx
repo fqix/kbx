@@ -265,6 +265,7 @@ function Connected({ st, connections }: { st: DevStatus; connections: Connection
             <span className="text-xs text-muted-foreground">{a.use}</span>
           </div>
         ))}
+        {System.IsWindows() && <p className="text-xs text-muted-foreground">{t("devnet.bareNameSlow", { namespace: ns })}</p>}
         <p className="text-xs text-muted-foreground">{t("devnet.browserHint")}</p>
       </div>
       <TakenOver st={st} />
