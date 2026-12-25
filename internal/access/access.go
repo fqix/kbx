@@ -1,6 +1,7 @@
 // Package access opens connections in a cluster that port forwarding cannot:
 // those over UDP, and those to addresses that no pod has. A pod of
-// theseus-relay does it, which is created when it is first needed.
+// theseus-relay does it, which is created when it is first needed, and
+// deleted when it has not been for a while.
 package access
 
 import (
@@ -43,6 +44,17 @@ const (
 // time, and each would create a pod. Shorter in tests.
 var retryAfter = 30 * time.Second
 
+// unusedFor is how long the pod stays when no connection uses it. It doubles
+// each time that a pod is needed soon after one was deleted, up to
+// unusedMost: a program that sends something every few minutes would
+// otherwise have a pod created each time, and wait for it. Shorter in tests.
+var (
+	unusedFor  = 5 * time.Minute
+	unusedMost = time.Hour
+	// soon is what counts as soon.
+	soon = 30 * time.Minute
+)
+
 // Cluster is the access to the cluster that an Access needs.
 type Cluster interface {
 	Kube() kubernetes.Interface
@@ -62,7 +74,7 @@ type Options struct {
 
 // States of an Access.
 const (
-	Off      = "off"      // it was not needed yet
+	Off      = "off"      // it has no pod: none was needed yet, or not for a while
 	Starting = "starting" // its pod is created
 	On       = "on"
 	Failed   = "failed" // it is tried again when it is needed after a while
@@ -88,11 +100,17 @@ type Access struct {
 	starting chan struct{} // closed when the attempt that runs is over
 	failedAt time.Time
 	used     Cluster // that has a pod
+
+	active  int // connections that are carried
+	uses    int // so far
+	unused  *time.Timer
+	keep    time.Duration // the current unusedFor
+	deleted time.Time     // when the last pod was deleted for not being used
 }
 
 // New creates an Access. Nothing happens in the cluster until Carry needs it.
 func New(o Options) *Access {
-	a := &Access{opts: o, status: Status{State: Off}}
+	a := &Access{opts: o, status: Status{State: Off}, keep: unusedFor}
 	a.ctx, a.cancel = context.WithCancel(context.Background())
 	return a
 }
@@ -122,6 +140,7 @@ func (a *Access) Carry(ctx context.Context, network, addr string, conn io.ReadWr
 	if err != nil {
 		return err
 	}
+	defer a.release()
 	st, err := s.Dial(ctx, network, addr)
 	if err != nil {
 		return err
@@ -132,7 +151,55 @@ func (a *Access) Carry(ctx context.Context, network, addr string, conn io.ReadWr
 	return nil
 }
 
-// connected returns the tunnel to the pod, creating both if necessary.
+// release ends the use of the pod that connected began.
+func (a *Access) release() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.active--
+	a.watchUnused()
+}
+
+// watchUnused has the pod deleted after a while if no connection uses it.
+// a.mu is held.
+func (a *Access) watchUnused() {
+	s := a.session
+	if s == nil || a.active > 0 || a.ctx.Err() != nil {
+		return
+	}
+	if a.unused != nil {
+		a.unused.Stop()
+	}
+	uses := a.uses
+	a.unused = time.AfterFunc(a.keep, func() { a.reclaim(s, uses) })
+}
+
+// reclaim deletes the pod of a tunnel that nothing has used for a while.
+// uses tells whether it was used after all.
+func (a *Access) reclaim(s *relay.GatewaySession, uses int) {
+	a.mu.Lock()
+	if a.uses != uses || a.active > 0 || a.session != s || a.starting != nil || a.ctx.Err() != nil {
+		a.mu.Unlock()
+		return
+	}
+	// who needs a pod now waits until this one is gone
+	gone := make(chan struct{})
+	a.session, a.starting, a.status, a.deleted = nil, gone, Status{State: Off}, time.Now()
+	a.tasks.Go(func() {
+		s.Close()
+		a.discard()
+		a.mu.Lock()
+		a.starting = nil
+		a.mu.Unlock()
+		close(gone)
+	})
+	a.mu.Unlock()
+	if a.opts.OnChange != nil {
+		a.opts.OnChange()
+	}
+}
+
+// connected returns the tunnel to the pod, creating both if necessary. The
+// pod is in use until release.
 func (a *Access) connected(ctx context.Context) (*relay.GatewaySession, error) {
 	for {
 		a.mu.Lock()
@@ -142,6 +209,11 @@ func (a *Access) connected(ctx context.Context) (*relay.GatewaySession, error) {
 				a.session = nil
 			default:
 				defer a.mu.Unlock()
+				a.active++
+				a.uses++
+				if a.unused != nil {
+					a.unused.Stop()
+				}
 				return a.session, nil
 			}
 		}
@@ -154,6 +226,14 @@ func (a *Access) connected(ctx context.Context) (*relay.GatewaySession, error) {
 				defer a.mu.Unlock()
 				return nil, errors.New(a.status.Error)
 			}
+			if !a.deleted.IsZero() {
+				if time.Since(a.deleted) < soon {
+					a.keep = min(2*a.keep, unusedMost)
+				} else {
+					a.keep = unusedFor
+				}
+			}
+			a.deleted = time.Time{}
 			a.starting = make(chan struct{})
 			a.tasks.Go(a.start)
 		}
@@ -183,6 +263,7 @@ func (a *Access) start() {
 	a.session, a.failedAt = s, time.Now()
 	starting := a.starting
 	a.starting, a.status = nil, st
+	a.watchUnused() // who needed it may have given up
 	a.mu.Unlock()
 	close(starting)
 	if a.opts.OnChange != nil {
@@ -291,7 +372,12 @@ func podName(user string) string {
 // Close ends the connections and deletes the pod. It returns when the pod is
 // gone, or why it may not be.
 func (a *Access) Close() error {
-	a.cancel()
+	a.mu.Lock()
+	a.cancel() // under the lock, so that no task starts from here on
+	if a.unused != nil {
+		a.unused.Stop()
+	}
+	a.mu.Unlock()
 	a.tasks.Wait()
 	a.mu.Lock()
 	s, cl := a.session, a.used
