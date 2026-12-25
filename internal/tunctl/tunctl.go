@@ -23,13 +23,14 @@ import (
 // Version is that of theseus-tun and of what it is asked. Raise it whenever
 // cmd/theseus-tun or this package change: Theseus then asks the user for
 // permission to replace the installed service, and only then.
-const Version = 3
+const Version = 4
 
 // What a Request can ask for.
 const (
 	OpStatus = "status"
 	OpStart  = "start"
 	OpZones  = "zones"  // on the connection that sent OpStart
+	OpRoutes = "routes" // on the connection that sent OpStart
 	OpAccept = "accept" // takes over a connection; its data follows
 )
 
@@ -38,7 +39,10 @@ type Request struct {
 	Op     string   `json:"op"`
 	Config *Config  `json:"config,omitempty"` // for OpStart
 	Zones  []string `json:"zones,omitempty"`  // for OpZones
-	ID     string   `json:"id,omitempty"`     // for OpAccept, from Open
+	// Routes, for OpRoutes, are networks to take over besides those in the
+	// Config, as long as nothing else on the computer uses them.
+	Routes []netip.Prefix `json:"routes,omitempty"`
+	ID     string         `json:"id,omitempty"` // for OpAccept, from Open
 }
 
 // Config is what the service sets up.
@@ -62,7 +66,16 @@ type Reply struct {
 	// Skipped are the zones that were not set up, because something else on
 	// the computer has them or because they belong to everyone, such as com.
 	Skipped []string `json:"skipped,omitempty"`
-	Open    *Open    `json:"open,omitempty"`
+	// SkippedRoutes are those of OpRoutes that were not taken over.
+	SkippedRoutes []SkippedRoute `json:"skipped_routes,omitempty"`
+	Open          *Open          `json:"open,omitempty"`
+}
+
+// SkippedRoute is a network that was not taken over.
+type SkippedRoute struct {
+	Network netip.Prefix `json:"network"`
+	Used    netip.Prefix `json:"used"`            // the network of a route that something else has; zero if there is none
+	Error   string       `json:"error,omitempty"` // what else went wrong
 }
 
 // Open is a connection that a program made to an address on the interface, or
@@ -178,7 +191,7 @@ func (s *Session) serve(br *bufio.Reader, handle func(Open, net.Conn)) {
 		if r.Open == nil {
 			select {
 			case s.replies <- r:
-			case <-time.After(callTimeout): // SetZones gave up
+			case <-time.After(callTimeout): // ask gave up
 			}
 			continue
 		}
@@ -192,22 +205,36 @@ func (s *Session) serve(br *bufio.Reader, handle func(Open, net.Conn)) {
 
 // SetZones replaces the DNS domains. It returns those that were skipped.
 func (s *Session) SetZones(zones []string) ([]string, error) {
+	r, err := s.ask(Request{Op: OpZones, Zones: zones})
+	return r.Skipped, err
+}
+
+// SetRoutes replaces the networks that are taken over besides those in the
+// Config. It returns those that were skipped, because something else on the
+// computer uses them. That can change: ask again from time to time.
+func (s *Session) SetRoutes(routes []netip.Prefix) ([]SkippedRoute, error) {
+	r, err := s.ask(Request{Op: OpRoutes, Routes: routes})
+	return r.SkippedRoutes, err
+}
+
+// ask sends a request on the session's own connection.
+func (s *Session) ask(r Request) (Reply, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := json.NewEncoder(s.conn).Encode(Request{Op: OpZones, Zones: zones}); err != nil {
-		return nil, fmt.Errorf("write to theseus-tun: %w", err)
+	if err := json.NewEncoder(s.conn).Encode(r); err != nil {
+		return Reply{}, fmt.Errorf("write to theseus-tun: %w", err)
 	}
 	select {
 	case r := <-s.replies:
 		if r.Error != "" {
-			return nil, errors.New(r.Error)
+			return Reply{}, errors.New(r.Error)
 		}
-		return r.Skipped, nil
+		return r, nil
 	case <-s.done:
-		return nil, fmt.Errorf("read from theseus-tun: %w", io.ErrUnexpectedEOF)
+		return Reply{}, fmt.Errorf("read from theseus-tun: %w", io.ErrUnexpectedEOF)
 	case <-time.After(callTimeout):
 		s.conn.Close() // what comes next could be the answer to this request
-		return nil, errors.New("theseus-tun does not answer")
+		return Reply{}, errors.New("theseus-tun does not answer")
 	}
 }
 

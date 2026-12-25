@@ -4,7 +4,7 @@
 // background service that the network needs.
 import { useEffect, useState } from "react";
 import { System } from "@wailsio/runtime";
-import { DevService, errorMessage, onDevNetwork, type ConnectionView, type DevOptions, type DevStatus } from "@/api";
+import { DevService, errorMessage, onDevNetwork, type ConnectionView, type DevLeftOut, type DevOptions, type DevStatus } from "@/api";
 import { Field, Notice } from "@/components/common";
 import { Copyable } from "@/components/common/Copy";
 import { InterceptSections } from "@/components/layout/Intercepts";
@@ -22,6 +22,8 @@ import { connLabel, isReadOnly } from "@/utils/connection";
 const UNTRIED = System.IsWindows() ? "devnet.untriedWindows" : System.IsLinux() ? "devnet.untriedLinux" : null;
 
 const DEFAULT_CIDR = "198.19.0.0/16"; // devnet.DefaultCIDR
+
+const words = (s: string) => s.split(/[\s,，]+/).filter(Boolean);
 
 /** The state of the cluster network, kept current. */
 export function useDevNetwork(): DevStatus | null {
@@ -238,9 +240,87 @@ function Connected({ st, connections }: { st: DevStatus; connections: Connection
         ))}
         <p className="text-xs text-muted-foreground">{t("devnet.browserHint")}</p>
       </div>
+      <TakenOver st={st} />
+      <Missing st={st} />
       {st.relay.state === "failed" && <Notice kind="warning">{t("devnet.relayFailed", { error: st.relay.error })}</Notice>}
       {st.system_proxy && <Notice kind="warning">{t("devnet.systemProxy")}</Notice>}
       {!!st.skipped?.length && <Notice kind="info">{t("devnet.skipped", { names: st.skipped.join(", ") })}</Notice>}
+    </>
+  );
+}
+
+/** The addresses in the cluster that programs can use as they are, and why others cannot be. */
+function TakenOver({ st }: { st: DevStatus }) {
+  const t = useT();
+  const networks = st.networks ?? [];
+  const pods = networks.filter((n) => n.kind === "pod");
+  const namespaces = [st.settings?.namespace ?? "", ...(st.settings?.public_namespaces ?? [])].join(", ");
+  // the same reason for several networks is one line
+  const groups = new Map<string, DevLeftOut[]>();
+  for (const l of st.left_out ?? []) {
+    const k = [l.reason, l.services, l.detail].join("|");
+    groups.set(k, [...(groups.get(k) ?? []), l]);
+  }
+  const why = (group: DevLeftOut[]) => {
+    const l = group[0];
+    const p = { network: group.map((x) => x.network?.replace(/\/32$/, "")).join(", "), detail: l.detail ?? "", namespaces };
+    switch (l.reason) {
+      case "nodes":
+      case "needed":
+      case "used":
+      case "unusable":
+        return t(`devnet.leftOut.${l.reason}`, p);
+      case "unknown":
+        return t("devnet.leftOut.unknown");
+      case "forbidden":
+        return t(l.services ? "devnet.leftOut.forbiddenServices" : "devnet.leftOut.forbiddenPods", p);
+      case "too_many":
+        return t("devnet.leftOut.tooMany");
+      default:
+        return t(l.network ? "devnet.leftOut.failedNetwork" : "devnet.leftOut.failed", p);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs text-muted-foreground">{t("devnet.takenOver")}</span>
+      {networks.length === 0 && <span className="text-xs text-muted-foreground">{t("devnet.takenOverNone")}</span>}
+      {networks
+        .filter((n) => n.kind !== "pod")
+        .map((n) => (
+          <div key={n.network} className="flex flex-wrap items-center gap-x-2">
+            <Copyable value={n.network}>
+              <span className="font-mono text-xs">{n.network}</span>
+            </Copyable>
+            {(n.kind === "pods" || n.kind === "services") && <span className="text-xs text-muted-foreground">{t(`devnet.kind.${n.kind}`)}</span>}
+          </div>
+        ))}
+      {pods.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs">{t("devnet.kind.pod", { count: pods.reduce((n, p) => n + 2 ** (32 - Number(p.network.split("/")[1])), 0) })}</summary>
+          <div className="mt-1 font-mono text-xs break-words text-muted-foreground">{pods.map((p) => p.network.replace(/\/32$/, "")).join(", ")}</div>
+        </details>
+      )}
+      {[...groups].map(([k, l]) => (
+        <p key={k} className="text-xs text-muted-foreground">
+          {why(l)}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** The permissions without which some connections fail. */
+function Missing({ st }: { st: DevStatus }) {
+  const t = useT();
+  const missing = st.missing ?? [];
+  const forward = missing.filter((m) => m.resource === "pods/portforward").map((m) => m.namespace);
+  const relay = missing.filter((m) => m.resource === "pods");
+  return (
+    <>
+      {forward.length > 0 && <Notice kind="warning">{t("devnet.missingForward", { namespaces: forward.join(", ") })}</Notice>}
+      {relay.length > 0 && st.relay.state !== "failed" && (
+        <Notice kind="info">{t("devnet.missingRelay", { namespace: relay[0].namespace, verbs: relay.map((m) => m.verb).join(", ") })}</Notice>
+      )}
     </>
   );
 }
@@ -255,6 +335,8 @@ function Settings(props: { st: DevStatus; connections: ConnectionView[]; selecte
   const [options, setOptions] = useState<DevOptions | null>(null);
   const [namespace, setNamespace] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  const [others, setOthers] = useState(""); // what a user who may not list namespaces types instead
+  const [manual, setManual] = useState(false);
   const [networks, setNetworks] = useState("");
   const [cidr, setCIDR] = useState("");
   const starting = st.state === "starting" || !!st.next;
@@ -271,6 +353,8 @@ function Settings(props: { st: DevStatus; connections: ConnectionView[]; selecte
         setOptions(o);
         setNamespace(s.namespace || connections.find((c) => c.id === connID)?.default_namespace || "default");
         setPicked(s.public_namespaces ?? []);
+        setOthers((s.public_namespaces ?? []).join(", "));
+        setManual(!!s.manual_networks || !!s.networks?.length);
         setNetworks((s.networks ?? []).join(", "));
         setCIDR(s.cidr ?? "");
       })
@@ -280,17 +364,25 @@ function Settings(props: { st: DevStatus; connections: ConnectionView[]; selecte
     };
   }, [connID]); // eslint-disable-line react-hooks/exhaustive-deps -- only another connection loads other settings
 
+  const namespaces = options?.namespaces ?? [];
+  const chooseManual = (on: boolean) => {
+    setManual(on);
+    if (on && !networks && st.state === "on" && connID === st.settings?.conn_id) {
+      // start from what was found
+      setNetworks((st.networks ?? []).filter((n) => n.kind !== "pod").map((n) => n.network).join(", "));
+    }
+  };
   const start = () => {
     onError("");
     DevService.Start({
       conn_id: connID,
       namespace: namespace.trim(),
-      public_namespaces: picked,
-      networks: networks.split(/[\s,，]+/).filter(Boolean),
+      public_namespaces: namespaces.length > 0 ? picked : words(others).filter((n) => n !== namespace.trim()),
+      networks: manual ? words(networks) : [],
+      manual_networks: manual,
       cidr: cidr.trim(),
     }).catch((e) => onError(errorMessage(e)));
   };
-  const namespaces = options?.namespaces ?? [];
   const publicNames = (options?.public ?? []).filter((n) => n !== namespace);
 
   return (
@@ -329,6 +421,11 @@ function Settings(props: { st: DevStatus; connections: ConnectionView[]; selecte
               <Input value={namespace} disabled={starting} onChange={(e) => setNamespace(e.target.value)} />
             )}
           </Field>
+          {namespaces.length === 0 && (
+            <Field label={t("devnet.others")} hint={t("devnet.othersHint")}>
+              <Input value={others} disabled={starting} onChange={(e) => setOthers(e.target.value)} />
+            </Field>
+          )}
           {publicNames.length > 0 && (
             <Field label={t("devnet.public")} hint={t("devnet.publicHint")}>
               <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -341,11 +438,20 @@ function Settings(props: { st: DevStatus; connections: ConnectionView[]; selecte
               </div>
             </Field>
           )}
-          <details open={!!networks || !!cidr || undefined}>
+          <details open={manual || !!cidr || undefined}>
             <summary className="cursor-pointer text-xs text-muted-foreground">{t("devnet.advanced")}</summary>
             <div className="mt-3 flex flex-col gap-3">
-              <Field label={t("devnet.networks")} hint={t("devnet.networksHint")}>
-                <Input value={networks} disabled={starting} onChange={(e) => setNetworks(e.target.value)} />
+              <Field label={t("devnet.networks")} hint={t(manual ? "devnet.networksManualHint" : "devnet.networksHint")}>
+                <Select value={manual ? "manual" : "auto"} onValueChange={(v) => chooseManual(v === "manual")} disabled={starting}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">{t("devnet.networksAuto")}</SelectItem>
+                    <SelectItem value="manual">{t("devnet.networksManual")}</SelectItem>
+                  </SelectContent>
+                </Select>
+                {manual && <Input value={networks} disabled={starting} placeholder="10.244.0.0/16, 10.96.0.0/16" onChange={(e) => setNetworks(e.target.value)} />}
               </Field>
               <Field label={t("devnet.cidr")} hint={t("devnet.cidrHint", { default: DEFAULT_CIDR })}>
                 <Input value={cidr} disabled={starting} placeholder={DEFAULT_CIDR} onChange={(e) => setCIDR(e.target.value)} />

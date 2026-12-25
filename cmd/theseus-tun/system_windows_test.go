@@ -37,7 +37,7 @@ func systemState(t *testing.T) string {
 	for _, i := range ifs {
 		fmt.Fprintln(&b, "interface", i.Name)
 	}
-	r, err := routes()
+	r, err := routes(0)
 	if err != nil {
 		t.Fatal(err)
 	}

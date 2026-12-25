@@ -2,45 +2,79 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"net/netip"
 	"regexp"
 	"slices"
+
+	"github.com/fqix/theseus/internal/tunctl"
 )
 
-// privateNetworks are those that no public site has an address in.
-var privateNetworks = []netip.Prefix{
-	netip.MustParsePrefix("10.0.0.0/8"),
-	netip.MustParsePrefix("172.16.0.0/12"),
-	netip.MustParsePrefix("192.168.0.0/16"),
-	netip.MustParsePrefix("100.64.0.0/10"), // shared by carriers, and by some clusters
-	netip.MustParsePrefix("198.18.0.0/15"), // for benchmarks
-}
-
-func validateNetwork(p netip.Prefix) error {
-	if !p.IsValid() || !p.Addr().Is4() || p != p.Masked() {
-		return fmt.Errorf("%s is not an IPv4 network", p)
-	}
-	if p.Bits() < 12 || p.Bits() > 28 {
-		return fmt.Errorf("the network %s is too large or too small: it needs a prefix of 12 to 28 bits", p)
-	}
-	if !slices.ContainsFunc(privateNetworks, func(n netip.Prefix) bool { return n.Contains(p.Addr()) && n.Bits() <= p.Bits() }) {
-		return fmt.Errorf("%s is not a private network", p)
-	}
-	return nil
-}
-
 // conflict returns an error when one of the networks overlaps with a route
-// that something else on the computer has. Very large ones do not count: they
-// are how VPNs take over all traffic, and a smaller network goes first.
+// that something else on the computer has.
 func conflict(existing, want []netip.Prefix) error {
 	for _, w := range want {
-		for _, e := range existing {
-			if e.Bits() >= 8 && e.Overlaps(w) {
-				return fmt.Errorf("the network %s is already in use on this computer: there is a route to %s", w, e)
-			}
+		if e, ok := usedBy(existing, w); ok {
+			return fmt.Errorf("the network %s is already in use on this computer: there is a route to %s", w, e)
 		}
 	}
 	return nil
+}
+
+// usedBy returns the route that a network overlaps with. Very large ones do
+// not count: they are how VPNs take over all traffic, and a smaller network
+// goes first.
+func usedBy(existing []netip.Prefix, w netip.Prefix) (netip.Prefix, bool) {
+	i := slices.IndexFunc(existing, func(e netip.Prefix) bool { return e.Bits() >= 8 && e.Overlaps(w) })
+	if i < 0 {
+		return netip.Prefix{}, false
+	}
+	return existing[i], true
+}
+
+// sparingRoutes are routes to the interface that are there only as long as
+// nothing else on the computer uses their networks.
+type sparingRoutes struct {
+	others      func() ([]netip.Prefix, error) // the routes to other interfaces
+	add, remove func(netip.Prefix) error
+	have        map[netip.Prefix]bool
+}
+
+func (r *sparingRoutes) set(want []netip.Prefix) (skipped []tunctl.SkippedRoute) {
+	others, err := r.others()
+	keep := map[netip.Prefix]bool{}
+	for _, p := range want {
+		if err != nil {
+			skipped = append(skipped, tunctl.SkippedRoute{Network: p, Error: err.Error()})
+		} else if e, ok := usedBy(others, p); ok {
+			skipped = append(skipped, tunctl.SkippedRoute{Network: p, Used: e})
+		} else {
+			keep[p] = true
+		}
+	}
+	for p := range r.have {
+		if keep[p] {
+			continue
+		}
+		if err := r.remove(p); err != nil {
+			log.Print("remove a route: ", err) // it goes with the interface, or did already
+		}
+		delete(r.have, p)
+	}
+	if r.have == nil {
+		r.have = map[netip.Prefix]bool{}
+	}
+	for _, p := range want {
+		if !keep[p] || r.have[p] {
+			continue
+		}
+		if err := r.add(p); err != nil {
+			skipped = append(skipped, tunctl.SkippedRoute{Network: p, Error: err.Error()})
+			continue
+		}
+		r.have[p] = true
+	}
+	return skipped
 }
 
 var zoneRE = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)

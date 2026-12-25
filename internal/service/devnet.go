@@ -19,13 +19,16 @@ import (
 	"sync"
 	"time"
 
+	authv1 "k8s.io/api/authorization/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/fqix/theseus/internal/access"
 	"github.com/fqix/theseus/internal/cluster"
 	"github.com/fqix/theseus/internal/devnet"
 	"github.com/fqix/theseus/internal/model"
+	"github.com/fqix/theseus/internal/remote"
 	"github.com/fqix/theseus/internal/store"
 	"github.com/fqix/theseus/internal/tunctl"
 )
@@ -81,6 +84,18 @@ type devSession struct {
 	proxy    bool
 	addrs    *devnet.Addresses
 	routes   []netip.Prefix // that go to the cluster
+	auto     bool           // find the cluster's networks, and take them over besides routes
+	hosts    []devHost
+	found    devFound
+	networks []DevRoute // taken over
+	leftOut  []DevLeftOut
+	missing  []DevPermission
+}
+
+// devFound are the cluster's networks as far as they were found.
+type devFound struct {
+	networks []devnet.ClusterNetwork
+	leftOut  []devnet.LeftOut
 }
 
 // devPlan is a cluster network that can be connected, as far as is known
@@ -121,6 +136,35 @@ type DevStatus struct {
 	Relay access.Status `json:"relay"`
 	// Left is what is still there of earlier networks; see CleanUp.
 	Left []DevLeft `json:"left"`
+	// Networks are the cluster's own networks that are taken over, and
+	// LeftOut why others are not.
+	Networks []DevRoute   `json:"networks"`
+	LeftOut  []DevLeftOut `json:"left_out"`
+	// Missing are the permissions without which some connections fail.
+	Missing []DevPermission `json:"missing"`
+}
+
+// DevRoute is a network of the cluster whose addresses programs on this computer can use.
+type DevRoute struct {
+	Network string `json:"network"`
+	// Kind is "pods", "services", "pod" for the addresses of single pods, or
+	// "" for a network that the user has given.
+	Kind string `json:"kind"`
+}
+
+// DevLeftOut is why addresses in the cluster are not taken over.
+type DevLeftOut struct {
+	Network  string `json:"network,omitempty"` // empty if it is not known
+	Services bool   `json:"services"`          // rather than pods
+	Reason   string `json:"reason"`            // see devnet.LeftOut
+	Detail   string `json:"detail,omitempty"`
+}
+
+// DevPermission is a permission that the user does not have in a namespace.
+type DevPermission struct {
+	Verb      string `json:"verb"`
+	Resource  string `json:"resource"` // such as pods/portforward
+	Namespace string `json:"namespace"`
 }
 
 // DevLeft is something that could not be cleaned up.
@@ -237,7 +281,7 @@ func SwitchDevNetwork(ctx context.Context, s *DevService, connID string) error {
 // Status returns the state of the cluster network and of the background service.
 func (s *DevService) Status() DevStatus {
 	st := DevStatus{Supported: s.supported, State: "off", Service: s.serviceState(), Connections: []DevConnection{}, Failures: []DevFailure{},
-		Relay: access.Status{State: access.Off}, Left: []DevLeft{}}
+		Relay: access.Status{State: access.Off}, Left: []DevLeft{}, Networks: []DevRoute{}, LeftOut: []DevLeftOut{}, Missing: []DevPermission{}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st.Error = s.failed
@@ -258,6 +302,9 @@ func (s *DevService) Status() DevStatus {
 	st.State, st.Settings = "starting", &d.settings
 	if d.on {
 		st.State, st.Interface, st.Skipped, st.SystemProxy = "on", d.iface, d.skipped, d.proxy
+		st.Networks = append(st.Networks, d.networks...)
+		st.LeftOut = append(st.LeftOut, d.leftOut...)
+		st.Missing = append(st.Missing, d.missing...)
 	}
 	for _, c := range d.network.Connections() {
 		st.Connections = append(st.Connections, DevConnection{Target: c.Target, UDP: c.UDP, Pod: c.Pod, Started: c.Started.UTC().Format(time.RFC3339)})
@@ -429,7 +476,11 @@ func (s *DevService) stopIfInTheWay(ctx context.Context, connID string) error {
 		return err
 	}
 	if c, ok := cfg.Connection(connID); ok {
-		if _, err := devHosts(ctx, c, cur.routes); err != nil {
+		hosts, err := devHosts(ctx, c)
+		s.mu.Lock()
+		routes := cur.routes
+		s.mu.Unlock()
+		if err != nil || needed(hosts, routes) != nil {
 			s.stop()
 		}
 	}
@@ -547,9 +598,17 @@ func (s *DevService) prepare(ctx context.Context, d DevNetwork, cidr netip.Prefi
 	if !ok {
 		return nil, errNotFound
 	}
-	hosts, err := devHosts(ctx, conn, append([]netip.Prefix{cidr}, networks...))
+	hosts, err := devHosts(ctx, conn)
 	if err != nil {
 		return nil, err
+	}
+	routes := append([]netip.Prefix{cidr}, networks...)
+	if err := needed(hosts, routes); err != nil {
+		return nil, err
+	}
+	var names []string // not to be looked up in the cluster
+	for _, h := range hosts {
+		names = append(names, h.name)
 	}
 	addrs := s.addrs
 	if addrs == nil || addrs.CIDR != cidr {
@@ -559,7 +618,10 @@ func (s *DevService) prepare(ctx context.Context, d DevNetwork, cidr netip.Prefi
 	sctx, cancel := context.WithCancel(lc.ctx)
 	p := &devPlan{conn: lc, ctx: sctx,
 		devSession: devSession{settings: d, name: conn.Name, cancel: cancel, done: make(chan struct{}),
-			addrs: addrs, routes: append([]netip.Prefix{cidr}, networks...)}}
+			addrs: addrs, routes: routes, hosts: hosts, auto: !d.ManualNetworks && len(networks) == 0}}
+	for _, n := range networks {
+		p.networks = append(p.networks, DevRoute{Network: n.String()})
+	}
 	clients := func(ctx context.Context) (devCluster, error) {
 		if sctx.Err() != nil { // or it would connect again
 			return devCluster{}, errDisconnected
@@ -574,7 +636,7 @@ func (s *DevService) prepare(ctx context.Context, d DevNetwork, cidr netip.Prefi
 	p.access = access.New(access.Options{Namespace: d.Namespace, Image: s.relayImage(cfg), User: localUser(), ID: accessID(d.ConnID), OnChange: s.changedSoon,
 		Cluster: func(ctx context.Context) (access.Cluster, error) { return clients(ctx) }})
 	p.network = devnet.New(devnet.Options{
-		Namespace: d.Namespace, PublicNamespaces: d.PublicNamespaces, Addresses: addrs, Scope: d.ConnID, Hosts: hosts,
+		Namespace: d.Namespace, PublicNamespaces: d.PublicNamespaces, Addresses: addrs, Scope: d.ConnID, Hosts: names,
 		SearchDomain: runtime.GOOS != "darwin", Upstream: devnet.SystemDNS, OnChange: s.changedSoon,
 		Cluster: func(ctx context.Context) (devnet.Cluster, error) { return clients(ctx) },
 		Relay: func(ctx context.Context, network, addr string, conn io.ReadWriteCloser) error {
@@ -606,7 +668,124 @@ func (s *DevService) prepare(ctx context.Context, d DevNetwork, cidr netip.Prefi
 		}
 		return p, err
 	}
+	// neither of these keeps the network from being connected
+	fctx, stopFinding := context.WithTimeout(tctx, devFindTimeout)
+	defer stopFinding()
+	var wg sync.WaitGroup
+	wg.Go(func() { p.missing = devMissing(fctx, clients, append([]string{d.Namespace}, d.PublicNamespaces...)) })
+	if p.auto {
+		if p.found, err = p.find(fctx); err != nil {
+			p.found.leftOut = []devnet.LeftOut{{Reason: devnet.LeftFailed, Detail: err.Error()}}
+		}
+	}
+	wg.Wait()
+	if sctx.Err() != nil {
+		return p, sctx.Err()
+	}
 	return p, nil
+}
+
+// devMissing returns which permissions the user lacks in namespaces, of those
+// that connections need. The cluster not saying so is taken for a yes.
+func devMissing(ctx context.Context, clients func(context.Context) (devCluster, error), namespaces []string) []DevPermission {
+	cl, err := clients(ctx)
+	if err != nil {
+		return nil
+	}
+	var asked []DevPermission
+	for i, ns := range namespaces {
+		asked = append(asked, DevPermission{"create", "pods/portforward", ns})
+		if i == 0 { // where the relay's pod goes
+			asked = append(asked, DevPermission{"create", "pods", ns}, DevPermission{"delete", "pods", ns})
+		}
+	}
+	denied := make([]bool, len(asked))
+	var wg sync.WaitGroup
+	for i, p := range asked {
+		wg.Go(func() {
+			resource, sub, _ := strings.Cut(p.Resource, "/")
+			r, err := cl.Kube().AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, &authv1.SelfSubjectAccessReview{Spec: authv1.SelfSubjectAccessReviewSpec{
+				ResourceAttributes: &authv1.ResourceAttributes{Namespace: p.Namespace, Verb: p.Verb, Resource: resource, Subresource: sub}}}, metav1.CreateOptions{})
+			denied[i] = err == nil && !r.Status.Allowed
+		})
+	}
+	wg.Wait()
+	var out []DevPermission
+	for i, p := range asked {
+		if denied[i] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// find looks for the cluster's networks, and adds them to those found before.
+// Those that this computer needs for something else are left out.
+func (ses *devSession) find(ctx context.Context) (devFound, error) {
+	hosts := slices.Clone(ses.hosts)
+	for _, a := range devnet.DNSServers() { // they follow the network the computer is in
+		hosts = append(hosts, devHost{addrs: []netip.Addr{a}})
+	}
+	refuse := func(p netip.Prefix) (reason, detail string) {
+		if p.Overlaps(ses.addrs.CIDR) {
+			return devnet.LeftUsed, ses.addrs.CIDR.String()
+		}
+		for _, h := range hosts {
+			for _, a := range h.addrs {
+				if p.Contains(a) {
+					return devnet.LeftNeeded, a.String()
+				}
+			}
+		}
+		return "", ""
+	}
+	networks, left, err := ses.network.Networks(ctx, refuse)
+	if err != nil {
+		return devFound{}, err
+	}
+	before := slices.DeleteFunc(slices.Clone(ses.found.networks), func(n devnet.ClusterNetwork) bool {
+		reason, _ := refuse(n.Prefix)
+		return reason != ""
+	})
+	return devFound{devnet.Merge(before, networks), left}, nil
+}
+
+// takeOver has the background service take the networks over that were found,
+// but for those that something else on the computer uses.
+func (s *DevService) takeOver(ses *devSession, tun *tunctl.Session, f devFound) {
+	var want []netip.Prefix
+	for _, n := range f.networks {
+		want = append(want, n.Prefix)
+	}
+	skipped, err := tun.SetRoutes(want)
+	routes := []netip.Prefix{ses.addrs.CIDR}
+	var networks []DevRoute
+	var left []DevLeftOut
+	for _, l := range f.leftOut {
+		left = append(left, DevLeftOut(l))
+	}
+	if err != nil {
+		left = append(left, DevLeftOut{Reason: devnet.LeftFailed, Detail: err.Error()})
+	}
+	for _, n := range f.networks {
+		i := slices.IndexFunc(skipped, func(r tunctl.SkippedRoute) bool { return r.Network == n.Prefix })
+		switch {
+		case err != nil:
+		case i < 0:
+			routes = append(routes, n.Prefix)
+			networks = append(networks, DevRoute{Network: n.Prefix.String(), Kind: map[bool]string{true: "services", false: "pods"}[n.Services]})
+			if n.Exact {
+				networks[len(networks)-1].Kind = "pod"
+			}
+		case skipped[i].Used.IsValid():
+			left = append(left, DevLeftOut{Network: n.Prefix.String(), Services: n.Services, Reason: devnet.LeftUsed, Detail: skipped[i].Used.String()})
+		default:
+			left = append(left, DevLeftOut{Network: n.Prefix.String(), Services: n.Services, Reason: devnet.LeftFailed, Detail: skipped[i].Error})
+		}
+	}
+	s.mu.Lock()
+	ses.found, ses.routes, ses.networks, ses.leftOut = f, routes, networks, left
+	s.mu.Unlock()
 }
 
 // start connects a network that was prepared, with s.change held and nothing connected.
@@ -685,6 +864,9 @@ func (s *DevService) start(ctx context.Context, p *devPlan) (err error) {
 	if err := s.check(tctx); err != nil {
 		return err
 	}
+	if ses.auto {
+		s.takeOver(ses, tun, ses.found)
+	}
 	proxy := systemProxy()
 	s.mu.Lock()
 	ses.on, ses.iface, ses.skipped, ses.proxy = true, tun.Interface, skipped, proxy
@@ -711,7 +893,22 @@ func listenDNS() (pc net.PacketConn, l net.Listener, err error) {
 const (
 	devCheckEvery = 2 * time.Second  // whether the connection became read-only
 	devZonesEvery = 15 * time.Second // new namespaces and Services
+	// devNetworksEvery is for new networks of the cluster, and for what else
+	// on this computer has begun to use them, such as a VPN.
+	devNetworksEvery = 2 * time.Minute
+	devPodsEvery     = 30 * time.Second // the same if it is the addresses of single pods
+	devFindTimeout   = 20 * time.Second
 )
+
+// findAgainAfter is how long the networks that were found are good for.
+func (f devFound) findAgainAfter() time.Duration {
+	single := slices.ContainsFunc(f.networks, func(n devnet.ClusterNetwork) bool { return n.Exact }) || // or there may be some soon
+		slices.ContainsFunc(f.leftOut, func(l devnet.LeftOut) bool { return l.Reason != devnet.LeftNodes })
+	if single {
+		return devPodsEvery
+	}
+	return devNetworksEvery
+}
 
 // keep looks after a session until it ends, and returns why when it was not asked to.
 func (s *DevService) keep(ctx context.Context, ses *devSession, tun *tunctl.Session, zones []string) error {
@@ -720,6 +917,12 @@ func (s *DevService) keep(ctx context.Context, ses *devSession, tun *tunctl.Sess
 	defer refresh.Stop()
 	found := make(chan []string, 1)
 	finding := false
+	networks := make(chan *devFound, 1)
+	again := time.NewTimer(ses.found.findAgainAfter())
+	defer again.Stop()
+	if !ses.auto {
+		again.Stop()
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -744,6 +947,23 @@ func (s *DevService) keep(ctx context.Context, ses *devSession, tun *tunctl.Sess
 				}
 				found <- now
 			}()
+		case <-again.C:
+			go func() {
+				rctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+				defer cancel()
+				f, err := ses.find(rctx)
+				if err != nil {
+					networks <- nil
+					return
+				}
+				networks <- &f
+			}()
+		case f := <-networks:
+			if f != nil {
+				s.takeOver(ses, tun, *f)
+				s.changed()
+			}
+			again.Reset(ses.found.findAgainAfter())
 		case now := <-found:
 			finding = false
 			if now == nil || slices.Equal(now, zones) {
@@ -820,23 +1040,31 @@ func (s *DevService) changedSoon() {
 	}
 }
 
-// devHosts returns the names of what Theseus itself connects to for a
-// connection: the API server, or the proxy or SSH host before it. None may be in a
-// network that is taken over, as Theseus could not reach it any more.
-func devHosts(ctx context.Context, c *model.Connection, networks []netip.Prefix) ([]string, error) {
-	var hosts []string
+// devHost is something that Theseus itself connects to.
+type devHost struct {
+	name  string
+	addrs []netip.Addr // IPv4
+}
+
+// devHosts returns what Theseus itself connects to for a connection: the API
+// server, or the proxy or SSH host before it.
+func devHosts(ctx context.Context, c *model.Connection) ([]devHost, error) {
+	var names []string
 	add := func(server string) error {
 		u, err := url.Parse(server)
 		if err != nil {
 			return fmt.Errorf("parse %s: %w", server, err)
 		}
-		hosts = append(hosts, strings.ToLower(u.Hostname()))
+		names = append(names, u.Hostname())
 		return nil
 	}
 	switch {
 	case c.Mode == model.ModeSSHTunnel && c.SSH != nil:
-		// an alias in the user's ssh configuration is not found below, and left out
-		hosts = append(hosts, strings.ToLower(c.SSH.Host[strings.LastIndex(c.SSH.Host, "@")+1:]))
+		names = append(names, c.SSH.Host[strings.LastIndex(c.SSH.Host, "@")+1:])
+		// it can be an alias in the user's ssh configuration
+		gctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		names = append(names, (&remote.SSHLauncher{Target: *c.SSH}).Reaches(gctx)...)
+		cancel()
 	case c.Cluster != nil:
 		if err := add(c.Cluster.Server); err != nil {
 			return nil, err
@@ -847,20 +1075,35 @@ func devHosts(ctx context.Context, c *model.Connection, networks []netip.Prefix)
 			}
 		}
 	}
-	for _, h := range hosts {
-		addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", h)
-		if err != nil {
+	var hosts []devHost
+	for _, n := range names {
+		h := devHost{name: strings.ToLower(n)}
+		if slices.ContainsFunc(hosts, func(x devHost) bool { return x.name == h.name }) {
 			continue
 		}
-		for _, a := range addrs {
+		if addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", n); err == nil {
+			for _, a := range addrs {
+				h.addrs = append(h.addrs, a.Unmap())
+			}
+		}
+		hosts = append(hosts, h)
+	}
+	return hosts, nil
+}
+
+// needed returns an error if a host is in a network that is to be taken over,
+// as Theseus could not reach it any more.
+func needed(hosts []devHost, networks []netip.Prefix) error {
+	for _, h := range hosts {
+		for _, a := range h.addrs {
 			for _, n := range networks {
-				if n.Contains(a.Unmap()) {
-					return nil, fmt.Errorf("Theseus needs %s (%s) to reach the cluster, so the network %s cannot be taken over", h, a.Unmap(), n)
+				if n.Contains(a) {
+					return fmt.Errorf("Theseus needs %s (%s) to reach the cluster, so the network %s cannot be taken over", h.name, a, n)
 				}
 			}
 		}
 	}
-	return hosts, nil
+	return nil
 }
 
 // checkDevNetwork finds out, as other programs would, whether queries for the

@@ -1,5 +1,3 @@
-//go:build linux || windows
-
 package main
 
 import (
@@ -9,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	hostOS "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -30,7 +29,7 @@ import (
 // TestSystem installs the service on this computer, connects it to a cluster
 // that is made up, and removes it again. It changes the computer, so it only
 // runs when THESEUS_TUN_SYSTEM_TEST is the path of a theseus-tun: as a user
-// who may use sudo without a password on Linux, as an administrator on Windows.
+// who may use sudo without a password on Linux and macOS, as an administrator on Windows.
 func TestSystem(t *testing.T) {
 	program := os.Getenv("THESEUS_TUN_SYSTEM_TEST")
 	if program == "" {
@@ -160,6 +159,8 @@ func TestSystem(t *testing.T) {
 		t.Errorf("with many domains: %q", got)
 	}
 
+	takeOver(t, s)
+
 	s.Close()
 	checkState(t, "after closing", installed)
 	if got := get("order.team-a.svc.cluster.local", "8080"); got != "" {
@@ -214,19 +215,68 @@ func TestSystem(t *testing.T) {
 	checkState(t, "after uninstalling", clean)
 }
 
+// takeOver has the service take over networks while it is connected, and give them back.
+func takeOver(t *testing.T, s *tunctl.Session) {
+	t.Helper()
+	if got := get("10.214.0.9", "8080"); got != "" { // which macOS remembers as a route of its own
+		t.Errorf("a network that was not taken over yet answered %q", got)
+	}
+	existing, err := routes(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.Prefix{netip.MustParsePrefix("10.214.0.0/16"), netip.MustParsePrefix("10.215.0.1/32")}
+	used := slices.IndexFunc(existing, func(p netip.Prefix) bool {
+		return tunctl.ValidateNetwork(p) == nil && !p.Overlaps(devnet.DefaultCIDR) && !p.Overlaps(netip.MustParsePrefix("10.212.0.0/14"))
+	})
+	if used >= 0 { // the computer's own network
+		want = append(want, existing[used])
+	}
+	check := func(when string, skipped []tunctl.SkippedRoute, err error) {
+		t.Helper()
+		if err != nil || len(skipped) != len(want)-2 || len(skipped) > 0 && (skipped[0].Network != want[2] || !skipped[0].Used.IsValid()) {
+			t.Errorf("%s: skipped %+v, %v", when, skipped, err)
+		}
+	}
+	skipped, err := s.SetRoutes(want)
+	check("taking networks over", skipped, err)
+	for _, ip := range []string{"10.214.0.9", "10.215.0.1"} {
+		if got := get(ip, "8080"); got != "team-a" {
+			t.Errorf("%s answered %q", ip, got)
+		}
+	}
+	// those that are used by now must not be taken for someone else's
+	skipped, err = s.SetRoutes(want)
+	check("the same networks again", skipped, err)
+	if got := get("10.214.0.9", "8080"); got != "team-a" {
+		t.Errorf("the same networks again: got %q", got)
+	}
+	if skipped, err := s.SetRoutes(nil); err != nil || len(skipped) != 0 {
+		t.Errorf("giving networks back: %+v %v", skipped, err)
+	}
+	for _, ip := range []string{"10.214.0.9", "10.215.0.1"} {
+		if got := get(ip, "8080"); got != "" {
+			t.Errorf("%s, which was given back, answered %q", ip, got)
+		}
+	}
+	if got := get("10.213.0.6", "8080"); got != "team-a" {
+		t.Errorf("a network that stays: %q", got)
+	}
+}
+
 // serveCluster makes up a cluster whose pods say its name and their namespace,
 // and answers DNS queries for it. The first namespace is the current one.
 func serveCluster(t *testing.T, name string, addrs *devnet.Addresses, namespaces ...string) (*devnet.Network, tunctl.Config) {
 	t.Helper()
 	c := &madeUpCluster{name: name, kc: fake.NewClientset()}
 	for _, ns := range namespaces {
-		for _, o := range []runtime.Object{&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}}, madeUpService(ns), madeUpPod(ns), madeUpUDPService(ns)} {
+		for _, o := range []runtime.Object{&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}}, madeUpService(ns), madeUpPod(ns), madeUpUDPService(ns), madeUpPodAt(ns, "10.214.0.9"), madeUpPodAt(ns, "10.215.0.1")} {
 			if err := c.kc.Tracker().Add(o); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	n := devnet.New(devnet.Options{Namespace: namespaces[0], SearchDomain: true, Upstream: devnet.SystemDNS, Addresses: addrs, Scope: name, Relay: answerPackets,
+	n := devnet.New(devnet.Options{Namespace: namespaces[0], SearchDomain: hostOS.GOOS != "darwin", Upstream: devnet.SystemDNS, Addresses: addrs, Scope: name, Relay: answerPackets,
 		Cluster: func(context.Context) (devnet.Cluster, error) { return c, nil }})
 	zones, err := n.Zones(context.Background())
 	if err != nil {
@@ -370,4 +420,9 @@ func madeUpPod(ns string) *corev1.Pod {
 	}
 	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "order-1", Labels: map[string]string{"app": "order"}},
 		Status: corev1.PodStatus{Phase: corev1.PodRunning, PodIP: ip, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
+}
+
+// madeUpPodAt is a pod of no Service.
+func madeUpPodAt(ns, ip string) *corev1.Pod {
+	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "at-" + ip}, Status: corev1.PodStatus{Phase: corev1.PodRunning, PodIP: ip}}
 }

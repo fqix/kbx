@@ -36,6 +36,9 @@ type network interface {
 	// SetZones replaces the DNS domains that Theseus is asked for and returns
 	// those that it left out.
 	SetZones([]string) (skipped []string, err error)
+	// SetRoutes replaces the networks that are taken over besides those of
+	// the Config, and returns those that it left out.
+	SetRoutes([]netip.Prefix) []tunctl.SkippedRoute
 	Close()
 }
 
@@ -156,11 +159,20 @@ func (s *server) session(c net.Conn, br *bufio.Reader, cfg *tunctl.Config) error
 			return nil
 		}
 		var r tunctl.Request
-		if json.Unmarshal(line, &r) != nil || r.Op != tunctl.OpZones {
+		if json.Unmarshal(line, &r) != nil {
 			return nil
 		}
-		skipped, err := n.SetZones(r.Zones)
-		reply := tunctl.Reply{Skipped: skipped}
+		var reply tunctl.Reply
+		switch r.Op {
+		case tunctl.OpZones:
+			reply.Skipped, err = n.SetZones(r.Zones)
+		case tunctl.OpRoutes:
+			if err = validateRoutes(*cfg, r.Routes); err == nil {
+				reply.SkippedRoutes = n.SetRoutes(r.Routes)
+			}
+		default:
+			return nil
+		}
 		if err != nil {
 			reply.Error = err.Error()
 		}
@@ -328,12 +340,30 @@ func validate(cfg tunctl.Config) error {
 		return fmt.Errorf("DNS port %d is not allowed", cfg.DNSPort)
 	}
 	for _, p := range append([]netip.Prefix{cfg.CIDR}, cfg.Routes...) {
-		if err := validateNetwork(p); err != nil {
+		if err := tunctl.ValidateNetwork(p); err != nil {
 			return err
 		}
 	}
+	if cfg.CIDR.Bits() > 28 {
+		return fmt.Errorf("the network %s is too small for virtual addresses", cfg.CIDR)
+	}
 	if cfg.Search != "" && !searchRE.MatchString(cfg.Search) {
 		return fmt.Errorf("%q cannot complete names", cfg.Search)
+	}
+	return nil
+}
+
+// validateRoutes is validate for the networks that a session takes over later.
+func validateRoutes(cfg tunctl.Config, routes []netip.Prefix) error {
+	for _, p := range routes {
+		if err := tunctl.ValidateNetwork(p); err != nil {
+			return err
+		}
+		for _, have := range append([]netip.Prefix{cfg.CIDR}, cfg.Routes...) {
+			if p.Overlaps(have) {
+				return fmt.Errorf("the network %s overlaps with %s, which is taken over already", p, have)
+			}
+		}
 	}
 	return nil
 }

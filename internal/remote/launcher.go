@@ -4,12 +4,14 @@ package remote
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/fqix/theseus/internal/model"
 )
@@ -73,6 +75,44 @@ func (l *SSHLauncher) forwardArgs(spec string) []string {
 func (l *SSHLauncher) commandArgs(command string) []string {
 	args := append([]string{"-T", "-o", "RequestTTY=no", "-o", "RemoteCommand=none", "-o", "ControlMaster=no", "-o", "ClearAllForwardings=yes"}, l.options()...)
 	return append(append(args, l.target()...), "--", l.Target.Host, command)
+}
+
+// Reaches returns the hosts that ssh connects to for the target, as the
+// user's configuration has them: that behind an alias, and those to jump
+// over. It asks ssh, which does not connect for this.
+func (l *SSHLauncher) Reaches(ctx context.Context) []string {
+	var out []string
+	host, args := l.Target.Host, l.target()
+	for range 5 {
+		cmd := exec.CommandContext(ctx, l.binary(), append(append([]string{"-G"}, args...), "--", host)...)
+		cmd.Env = append(os.Environ(), l.Env...)
+		cmd.WaitDelay = time.Second // for what "Match exec" in the configuration may have started
+		HideWindow(cmd)
+		b, err := cmd.Output()
+		if err != nil {
+			return out
+		}
+		var jump string
+		for line := range strings.Lines(string(b)) {
+			switch k, v, _ := strings.Cut(strings.TrimSpace(line), " "); k {
+			case "hostname":
+				out = append(out, v)
+			case "proxyjump":
+				jump, _, _ = strings.Cut(v, ",") // the first is the one that this computer connects to
+			}
+		}
+		if jump == "" || jump == "none" {
+			return out
+		}
+		// [user@]host[:port] or a URI, whose host may be an alias as well
+		jump = strings.TrimPrefix(jump, "ssh://")
+		jump = jump[strings.LastIndex(jump, "@")+1:]
+		if h, _, err := net.SplitHostPort(jump); err == nil {
+			jump = h
+		}
+		host, args = strings.Trim(jump, "[]"), nil
+	}
+	return out
 }
 
 func (l *SSHLauncher) cancelArgs(spec string) []string {

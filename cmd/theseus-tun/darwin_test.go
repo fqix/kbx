@@ -64,7 +64,7 @@ func TestResolverFiles(t *testing.T) {
 }
 
 func TestRoutes(t *testing.T) {
-	l, err := routes()
+	l, err := routes(0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -726,6 +726,27 @@ export interface DevLeft {
 }
 
 /**
+ * DevLeftOut is why addresses in the cluster are not taken over.
+ */
+export interface DevLeftOut {
+    /**
+     * empty if it is not known
+     */
+    "network"?: string;
+
+    /**
+     * rather than pods
+     */
+    "services": boolean;
+
+    /**
+     * see devnet.LeftOut
+     */
+    "reason": string;
+    "detail"?: string;
+}
+
+/**
  * DevNetwork is how to connect a cluster's network to this computer; see model.DevNetwork.
  */
 export type DevNetwork = model$0.DevNetwork;
@@ -755,6 +776,32 @@ export interface DevOptions {
      * left out unless the user picks them.
      */
     "public": string[] | null;
+}
+
+/**
+ * DevPermission is a permission that the user does not have in a namespace.
+ */
+export interface DevPermission {
+    "verb": string;
+
+    /**
+     * such as pods/portforward
+     */
+    "resource": string;
+    "namespace": string;
+}
+
+/**
+ * DevRoute is a network of the cluster whose addresses programs on this computer can use.
+ */
+export interface DevRoute {
+    "network": string;
+
+    /**
+     * Kind is "pods", "services", "pod" for the addresses of single pods, or
+     * "" for a network that the user has given.
+     */
+    "kind": string;
 }
 
 /**
@@ -815,6 +862,18 @@ export interface DevStatus {
      * Left is what is still there of earlier networks; see CleanUp.
      */
     "left": DevLeft[] | null;
+
+    /**
+     * Networks are the cluster's own networks that are taken over, and
+     * LeftOut why others are not.
+     */
+    "networks": DevRoute[] | null;
+    "left_out": DevLeftOut[] | null;
+
+    /**
+     * Missing are the permissions without which some connections fail.
+     */
+    "missing": DevPermission[] | null;
 }
 
 /**

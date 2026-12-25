@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 }
 
 // fakeSSH returns a launcher whose ssh is this test binary: "forward" forwards
-// like ssh -N -L, "refuse" closes each connection, "fail" does not log in, "run" runs the command.
+// like ssh -N -L, "config" prints the settings for a host, "refuse" closes each connection, "fail" does not log in, "run" runs the command.
 // Every run writes its process ID to a file in the returned folder.
 func fakeSSH(t *testing.T, mode string) (*SSHLauncher, string) {
 	exe, err := os.Executable()
@@ -54,6 +54,13 @@ func fakeSSHMain(mode string) {
 		if err := cmd.Run(); err != nil {
 			os.Exit(cmd.ProcessState.ExitCode())
 		}
+		os.Exit(0)
+	}
+	if mode == "config" { // -G [args] -- host
+		fmt.Println(map[string]string{
+			"bastion": "user me\nhostname 10.1.0.5\nproxyjump me@outer:2222,inner",
+			"outer":   "hostname outer.example.com\nproxycommand none",
+		}[os.Args[len(os.Args)-1]])
 		os.Exit(0)
 	}
 	var spec string
@@ -124,6 +131,15 @@ func tunnelClient(t *testing.T, tn *Tunnel, api *httptest.Server) *http.Client {
 	tr.Proxy = http.ProxyURL(tn.ProxyURL())
 	tr.DisableKeepAlives = true // each request connects through the tunnel
 	return &http.Client{Transport: tr}
+}
+
+func TestReaches(t *testing.T) {
+	for mode, want := range map[string]string{"config": "10.1.0.5 outer.example.com", "fail": ""} {
+		l, _ := fakeSSH(t, mode)
+		if got := strings.Join(l.Reaches(context.Background()), " "); got != want {
+			t.Errorf("%s: got %q, want %q", mode, got, want)
+		}
+	}
 }
 
 func testAPI(t *testing.T) *httptest.Server {

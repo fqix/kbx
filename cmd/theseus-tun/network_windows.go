@@ -38,13 +38,14 @@ type windowsNetwork struct {
 	dev   device.Device
 	stack *stack.Stack
 	dns   *dnsRules
+	extra *sparingRoutes
 }
 
 func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error) {
 	if err := checkPolicy(registry.LOCAL_MACHINE, policyKey); err != nil {
 		return nil, err
 	}
-	existing, err := routes()
+	existing, err := routes(0)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,13 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 	if err != nil {
 		return nil, err
 	}
-	n := &windowsNetwork{dev: dev, dns: &dnsRules{root: registry.LOCAL_MACHINE, path: rulesKey, server: dnsAddress(cfg.CIDR).String()}}
+	route := func(command string) func(netip.Prefix) error {
+		return func(p netip.Prefix) error {
+			return netsh(command, "route", "prefix="+p.String(), "interface="+interfaceName, "store=active")
+		}
+	}
+	n := &windowsNetwork{dev: dev, dns: &dnsRules{root: registry.LOCAL_MACHINE, path: rulesKey, server: dnsAddress(cfg.CIDR).String()},
+		extra: &sparingRoutes{others: func() ([]netip.Prefix, error) { return othersRoutes(interfaceName) }, add: route("add"), remove: route("delete")}}
 	defer func() {
 		if err != nil {
 			n.Close()
@@ -83,7 +90,7 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 		return nil, err
 	}
 	for _, p := range cfg.Routes {
-		if err := netsh("add", "route", "prefix="+p.String(), "interface="+interfaceName, "store=active"); err != nil {
+		if err := route("add")(p); err != nil {
 			return nil, err
 		}
 	}
@@ -111,6 +118,8 @@ func (n *windowsNetwork) SetZones(zones []string) ([]string, error) {
 	return n.dns.set(zones)
 }
 
+func (n *windowsNetwork) SetRoutes(l []netip.Prefix) []tunctl.SkippedRoute { return n.extra.set(l) }
+
 func (n *windowsNetwork) Close() {
 	n.dns.remove()
 	n.dev.Close() // the routes and the DNS suffix go with it
@@ -127,8 +136,9 @@ func (n *windowsNetwork) Close() {
 	log.Printf("clean up: %s is still there", interfaceName)
 }
 
-// routes returns the networks in the computer's IPv4 routing table.
-func routes() ([]netip.Prefix, error) {
+// routes returns the networks in the computer's IPv4 routing table, without
+// those that lead to the interface with the index except.
+func routes(except int) ([]netip.Prefix, error) {
 	var table *windows.MibIpForwardTable2
 	if err := windows.GetIpForwardTable2(windows.AF_INET, &table); err != nil {
 		return nil, fmt.Errorf("read the routing table: %w", err)
@@ -136,7 +146,7 @@ func routes() ([]netip.Prefix, error) {
 	defer windows.FreeMibTable(unsafe.Pointer(table))
 	var out []netip.Prefix
 	for _, r := range table.Rows() {
-		if r.DestinationPrefix.Prefix.Family != windows.AF_INET {
+		if r.DestinationPrefix.Prefix.Family != windows.AF_INET || except != 0 && int(r.InterfaceIndex) == except {
 			continue
 		}
 		dst := (*windows.RawSockaddrInet4)(unsafe.Pointer(&r.DestinationPrefix.Prefix))
