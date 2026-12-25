@@ -662,7 +662,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 ### 10.2 连接集群网络（本地联调）
 
-右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字、Pod IP 和 Service IP 访问集群，不用配置代理。支持 macOS、Linux 和 Windows，同一时间只连接一个集群。Linux 和 Windows 是实验性支持（2026-12-25）：只在 CI 的 Ubuntu 24.04 和 Windows Server 2025 上跑过 `TestSystem`，界面上有标记并写明没试过的情况，在真机上测过后再去掉。只用 TCP 访问有 Pod 的 Service 时，集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
+右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字、Pod IP 和 Service IP 访问集群，不用配置代理。支持 macOS、Linux 和 Windows，同一时间只连接一个集群。Linux 和 Windows 是实验性支持（2026-12-25）：只在 CI 的 Ubuntu 24.04 和 Windows Server 2025 上跑过 `TestSystem`，2026-12-26 又在 UTM 虚拟机里的 ARM 版 Windows 11 和 Ubuntu 24.04 上试用过（安装后台服务、按名字和地址访问、UDP、断开和强制结束后的清理；Linux 的授权框没有输过密码）。界面上有标记并写明没试过的情况，在真机上测过后再去掉。只用 TCP 访问有 Pod 的 Service 时，集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
 
 ```
 程序 ──DNS──▶ 系统解析 ──按域名分流──▶ Theseus（internal/devnet）──▶ 虚拟地址 198.19.x.x
@@ -689,7 +689,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - 安装：首次使用时用系统的密码框授权一次，把程序复制到只有 root 能改的 `/Library/PrivilegedHelperTools`。`tunctl.Version` 是它和协议的版本，两者有改动时加一，只有版本变了才要用户再授权一次。面板里可以卸载，不留文件（包括日志）；先在对话框里确认，输入密码后才断开网络，取消输入则一切照旧。
 - 自检：开启后用一个集群里不存在的名字 `theseus-check.svc.cluster.local` 走一遍系统解析和连接，不通就全部撤销，并说明可能是 VPN 或代理软件接管了 DNS 或路由。开着系统代理时提示把 `*.svc` 加入排除列表。
 - 只读约束：生产和 `ssh-kubectl` 连接不能开启；开启期间连接被改成生产时，新连接立即拒绝，会话在 2 秒内断开。断开连接和退出 Theseus 会先撤销网络再关闭集群连接。MCP、AI 对话和插件都不能开启它。
-- 限制：不支持 ICMP，所以 `ping` 不通；UDP 包在 TCP 里传输，不适合测延迟和丢包；TCP 连接不经过 Service，所以 NetworkPolicy 不生效；`dig` 等不走系统解析的程序查不到集群域名。
+- 限制：不支持 ICMP：`ping` 有回复，但那是 `theseus-tun` 里的网络协议栈自己答的，对接管网段里不存在的地址也一样，说明不了对方通不通（2026-12-26 在 Windows 11 和 Ubuntu 24.04 的虚拟机里看到；让它不回复要改 `theseus-tun`，用户得重新授权一次，不值得）；UDP 包在 TCP 里传输，不适合测延迟和丢包；TCP 连接不经过 Service，所以 NetworkPolicy 不生效；`dig` 等不走系统解析的程序查不到集群域名。
 
 各系统的做法（以上没有注明的地方按 macOS 写）：
 
