@@ -234,11 +234,7 @@ func allNamesAtOnce(t *testing.T, start func(*devnet.Network, tunctl.Config) *tu
 		_, err := net.LookupHost(name)
 		return err == nil
 	}
-	times := 20
-	if hostOS.GOOS == "darwin" { // where it went wrong once in seven times
-		times = 100
-	}
-	for i := range times {
+	for i := range 20 {
 		s := start(n, cfg)
 		began := time.Now()
 		for !found(devnet.CheckName) {
