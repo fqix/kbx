@@ -6,8 +6,8 @@ import {
   ArrowRightLeftIcon,
   BotMessageSquareIcon,
   FileDownIcon,
+  LaptopIcon,
   MoonIcon,
-  NetworkIcon,
   PanelLeftOpenIcon,
   PlusIcon,
   SearchIcon,
@@ -138,7 +138,7 @@ export function AppToolbar(props: {
         <UpdateButton mcp={props.mcp} onClick={props.onUpdates} />
 
         {panelButton("chat", t("chat.toggle", { shortcut: CHAT_SHORTCUT }), <BotMessageSquareIcon />, false)}
-        {panelButton("devnet", t("shell.toolbar.devnet"), <NetworkIcon />, developing)}
+        {panelButton("devnet", t("shell.toolbar.devnet"), <LaptopIcon />, developing)}
         <Tip label={t("shell.toolbar.terminal", { shortcut: TOGGLE_SHORTCUT })}>
           <Button
             variant="ghost"
