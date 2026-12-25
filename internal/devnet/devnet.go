@@ -10,8 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -65,6 +67,10 @@ type Options struct {
 	// Upstream answers a DNS query that is not for the cluster, over network,
 	// which is "udp" or "tcp".
 	Upstream func(ctx context.Context, network string, query []byte) ([]byte, error)
+	// Relay carries a connection to an address in the cluster, by "tcp" or
+	// "udp", that port forwarding cannot: conn is as for Connect. Without it,
+	// such connections fail.
+	Relay func(ctx context.Context, network, addr string, conn io.ReadWriteCloser) error
 	// Hosts are the names of the cluster's server and what is on the way to
 	// it. They are never looked up in the cluster, which cannot be asked
 	// before they are found.
@@ -79,7 +85,10 @@ type Network struct {
 	// has a pod's or Service's own address.
 	cache  memo[string, contents]
 	owners memo[netip.Addr, owner]
-	turn   atomic.Uint32
+	// podOnly are ports of pods that refused port forwarding, which comes
+	// from the pod itself: their programs listen on the pod's address only.
+	podOnly map[string]time.Time
+	turn    atomic.Uint32
 
 	mu         sync.Mutex
 	namespaces map[string]bool // that exist, as far as known
@@ -102,13 +111,15 @@ func (t target) String() string {
 // Connection is a connection that is being carried.
 type Connection struct {
 	Target  string    `json:"target"` // e.g. order.dev:8080
-	Pod     string    `json:"pod"`
+	UDP     bool      `json:"udp,omitempty"`
+	Pod     string    `json:"pod"` // empty when Options.Relay carries it
 	Started time.Time `json:"started"`
 }
 
 // Failure is a connection that could not be carried.
 type Failure struct {
 	Target string    `json:"target"`
+	UDP    bool      `json:"udp,omitempty"`
 	Error  string    `json:"error"`
 	Time   time.Time `json:"time"`
 }
@@ -120,7 +131,7 @@ func New(o Options) *Network {
 	if o.Addresses == nil {
 		o.Addresses = NewAddresses(DefaultCIDR)
 	}
-	n := &Network{opts: o, namespaces: map[string]bool{}, conns: map[*Connection]struct{}{}}
+	n := &Network{opts: o, namespaces: map[string]bool{}, podOnly: map[string]time.Time{}, conns: map[*Connection]struct{}{}}
 	n.cache.load, n.owners.load = n.list, n.findOwner
 	return n
 }
@@ -283,10 +294,15 @@ func (n *Network) lookup(ctx context.Context, name string) (addr netip.Addr, fou
 
 // Connect carries a connection that a program on this computer opened to an
 // address, a virtual one or that of a pod or Service, until it ends. It
-// closes conn. Why it failed is kept for Errors.
-func (n *Network) Connect(ctx context.Context, dst netip.AddrPort, conn io.ReadWriteCloser) error {
+// closes conn. Why it failed is kept for Errors. The network is "tcp", or
+// "udp" for packets, which conn carries as packets.Conn does.
+func (n *Network) Connect(ctx context.Context, network string, dst netip.AddrPort, conn io.ReadWriteCloser) error {
 	defer conn.Close()
+	udp := network == "udp"
 	if dst.Addr() == n.opts.Addresses.check() {
+		if udp {
+			return nil
+		}
 		_, err := io.WriteString(conn, CheckReply)
 		return err
 	}
@@ -298,21 +314,30 @@ func (n *Network) Connect(ctx context.Context, dst netip.AddrPort, conn io.ReadW
 	var err error
 	if virtual && t.scope != n.opts.Scope {
 		err = errors.New("the program still uses the address that this name had in another cluster")
+	} else if !virtual && n.opts.Addresses.CIDR.Contains(dst.Addr()) {
+		err = errors.New("no name has this address; the program may have kept it from before Theseus was started")
 	} else {
-		err = n.connect(ctx, dst, t.target, name, conn)
+		err = n.connect(ctx, udp, dst, t.target, name, conn)
 	}
 	if err == nil || ctx.Err() != nil {
 		return err
 	}
 	n.mu.Lock()
-	n.errors = slices.Insert(n.errors, 0, Failure{Target: name, Error: err.Error(), Time: time.Now()})
+	n.errors = slices.Insert(n.errors, 0, Failure{Target: name, UDP: udp, Error: err.Error(), Time: time.Now()})
 	n.errors = n.errors[:min(len(n.errors), maxErrors)]
 	n.mu.Unlock()
 	n.changed()
 	return err
 }
 
-func (n *Network) connect(ctx context.Context, dst netip.AddrPort, t target, name string, conn io.ReadWriteCloser) error {
+func (n *Network) connect(ctx context.Context, udp bool, dst netip.AddrPort, t target, name string, conn io.ReadWriteCloser) error {
+	addr, err := n.relayed(ctx, udp, dst, t)
+	if err != nil {
+		return err
+	}
+	if addr != "" {
+		return n.relay(ctx, udp, addr, name, conn)
+	}
 	cl, err := n.opts.Cluster(ctx)
 	if err != nil {
 		return err
@@ -334,8 +359,19 @@ func (n *Network) connect(ctx context.Context, dst netip.AddrPort, t target, nam
 			return err
 		}
 	}
+	if n.isPodOnly(pod, port) {
+		err := n.relay(ctx, false, net.JoinHostPort(pod.Status.PodIP, strconv.Itoa(port)), name, conn)
+		if err != nil { // the relay is not to be had, or the program did not run yet the last time
+			n.setPodOnly(pod, port, false)
+		}
+		return err
+	}
 	err = n.carry(ctx, cl, pod, port, name, conn)
 	if _, ok := errors.AsType[*kstream.ConnectError](err); !ok || ctx.Err() != nil {
+		if err != nil && n.opts.Relay != nil && strings.Contains(err.Error(), "connection refused") {
+			// what the program sent is lost, but it works when it tries again
+			n.setPodOnly(pod, port, true)
+		}
 		return err
 	}
 	// the pod may be gone since it was listed
@@ -346,19 +382,96 @@ func (n *Network) connect(ctx context.Context, dst netip.AddrPort, t target, nam
 	return n.carry(ctx, cl, again, port, name, conn)
 }
 
+// relayed returns the address in the cluster for what port forwarding cannot
+// carry: UDP, a Service without pods, and an address that no pod has. It
+// returns "" for the rest.
+func (n *Network) relayed(ctx context.Context, udp bool, dst netip.AddrPort, t target) (string, error) {
+	if t.namespace == "" {
+		if udp {
+			return dst.String(), nil
+		}
+		o, err := n.owner(ctx, dst.Addr(), cacheFor)
+		if err != nil || o.pod != nil || n.opts.Relay == nil {
+			return "", err
+		}
+		if o == (owner{}) {
+			return dst.String(), nil
+		}
+		t = o.service
+	}
+	in, err := n.namespace(ctx, t.namespace, cacheFor)
+	if err != nil {
+		return "", err
+	}
+	svc := in.services[t.service]
+	if svc == nil {
+		if p := in.host(t); udp && p != nil { // a pod with a subdomain that no Service has
+			return net.JoinHostPort(p.Status.PodIP, strconv.Itoa(int(dst.Port()))), nil
+		}
+		if udp {
+			return "", fmt.Errorf("service %s is gone", t.service)
+		}
+		return "", nil // which says so
+	}
+	if !udp && (len(svc.Spec.Selector) > 0 || t.hostname != "" || n.opts.Relay == nil) {
+		return "", nil
+	}
+	port := int(dst.Port())
+	// the pods of a headless Service have all their ports, and one with an external name has no list
+	if svc.Spec.ClusterIP != corev1.ClusterIPNone && svc.Spec.Type != corev1.ServiceTypeExternalName &&
+		!slices.ContainsFunc(svc.Spec.Ports, func(p corev1.ServicePort) bool {
+			return int(p.Port) == port && (p.Protocol == corev1.ProtocolUDP) == udp
+		}) {
+		return "", fmt.Errorf("service %s has no port %d for %s", svc.Name, port, map[bool]string{true: "UDP", false: "TCP"}[udp])
+	}
+	// by its name, for the cluster to choose the pod; with a dot at the end,
+	// as the pod's search domains would be tried first
+	return net.JoinHostPort(t.String()+".svc."+clusterDomain+".", strconv.Itoa(port)), nil
+}
+
+func (n *Network) relay(ctx context.Context, udp bool, addr, name string, conn io.ReadWriteCloser) error {
+	if n.opts.Relay == nil {
+		return errors.New("port forwarding only carries TCP")
+	}
+	defer n.track(&Connection{Target: name, UDP: udp, Started: time.Now()})()
+	return n.opts.Relay(ctx, map[bool]string{true: "udp", false: "tcp"}[udp], addr, conn)
+}
+
+func portKey(p *corev1.Pod, port int) string { return string(p.UID) + ":" + strconv.Itoa(port) }
+
+func (n *Network) setPodOnly(p *corev1.Pod, port int, on bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if on {
+		n.podOnly[portKey(p, port)] = time.Now()
+	} else {
+		delete(n.podOnly, portKey(p, port))
+	}
+}
+
+func (n *Network) isPodOnly(p *corev1.Pod, port int) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return time.Since(n.podOnly[portKey(p, port)]) < podOnlyFor
+}
+
 func (n *Network) carry(ctx context.Context, cl Cluster, pod *corev1.Pod, port int, name string, conn io.ReadWriteCloser) error {
-	c := &Connection{Target: name, Pod: pod.Name, Started: time.Now()}
+	defer n.track(&Connection{Target: name, Pod: pod.Name, Started: time.Now()})()
+	return cl.PortForward(ctx, kstream.Pod{Namespace: pod.Namespace, Name: pod.Name, UID: pod.UID}, port, conn)
+}
+
+// track lists a connection until the function that it returns is called.
+func (n *Network) track(c *Connection) func() {
 	n.mu.Lock()
 	n.conns[c] = struct{}{}
 	n.mu.Unlock()
 	n.changed()
-	defer func() {
+	return func() {
 		n.mu.Lock()
 		delete(n.conns, c)
 		n.mu.Unlock()
 		n.changed()
-	}()
-	return cl.PortForward(ctx, kstream.Pod{Namespace: pod.Namespace, Name: pod.Name, UID: pod.UID}, port, conn)
+	}
 }
 
 func (n *Network) changed() {
@@ -394,13 +507,7 @@ type owner struct {
 
 // byIP finds the pod behind a pod's or a Service's own address.
 func (n *Network) byIP(ctx context.Context, dst netip.AddrPort, turn int, maxAge time.Duration) (*corev1.Pod, int, error) {
-	o, err := n.owners.get(ctx, dst.Addr(), func(o owner) time.Duration {
-		if maxAge > 0 && o != (owner{}) {
-			// addresses rarely move, and when a pod is gone, connecting to it fails
-			return ownerFor
-		}
-		return maxAge
-	})
+	o, err := n.owner(ctx, dst.Addr(), maxAge)
 	switch {
 	case err != nil:
 		return nil, 0, err
@@ -414,6 +521,16 @@ func (n *Network) byIP(ctx context.Context, dst netip.AddrPort, turn int, maxAge
 		return in.pick(o.service, int(dst.Port()), turn)
 	}
 	return nil, 0, fmt.Errorf("no running pod or service has the address %s", dst.Addr())
+}
+
+func (n *Network) owner(ctx context.Context, addr netip.Addr, maxAge time.Duration) (owner, error) {
+	return n.owners.get(ctx, addr, func(o owner) time.Duration {
+		if maxAge > 0 && o != (owner{}) {
+			// addresses rarely move, and when a pod is gone, connecting to it fails
+			return ownerFor
+		}
+		return maxAge
+	})
 }
 
 // findOwner asks the cluster what has an address. Users who may not look in
@@ -474,6 +591,8 @@ const (
 	cacheFor = 5 * time.Second
 	// cacheMissFor is the same when something was not among them.
 	cacheMissFor = time.Second
+	// podOnlyFor is how long a port is not tried by port forwarding.
+	podOnlyFor = 5 * time.Minute
 	// ownerFor is how long the owner of an address is.
 	ownerFor = time.Minute
 	// listTimeout is how long listing may take. It can include a login that

@@ -11,7 +11,7 @@ Theseus is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP s
 | Dev with hot reload | `wails3 dev` (uses `build/config.yml` → `scripts/dev.sh`; builds `bin/Theseus` without the `production` tag) |
 | Build the GUI | `scripts/build-gui.sh [version] [out]` → `dist/theseus` |
 | Regenerate frontend bindings | `wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/theseus` |
-| Go unit tests (as CI) | `go vet ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun && go test -race ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun` |
+| Go unit tests (as CI) | `go vet ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun ./cmd/theseus-relay && go test -race ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun ./cmd/theseus-relay` |
 | Single Go test | `go test ./internal/policy -run TestName -v` |
 | Frontend type check | `cd frontend && npm run typecheck` |
 | Integration tests | `test/integration/run.sh [kind-cluster]` (default cluster `k8s`, i.e. context `kind-k8s`; needs podman + kind) |
@@ -50,7 +50,9 @@ Plugins (`internal/plugin`; those we ship are in `plugins/`) are local processes
 
 The AI chat (`internal/chat`, `ChatService`, design doc §10.1) answers through a model API or an agent CLI found on the computer. It runs `internal/mcpserver`'s tools inside the GUI with its own permissions (`chat` in `config.json`); every write goes through `chatTools.write`, which refuses it in plan mode and has the user confirm a dry run in execute mode. Agent CLIs get them over a token-protected MCP endpoint on 127.0.0.1 with their built-in tools switched off and keep no session: Theseus's own encrypted transcript (`chathistory.go`) is the only record and is retold to the model when needed. Chats run concurrently; plan and execute mode use separate tool servers.
 
-The cluster network (`DevService`, `internal/devnet`, design doc §10.2) lets programs on this computer reach Services by name through a virtual interface. `cmd/theseus-tun`, a launchd service that runs as root (macOS only so far), owns the interface, routes and DNS files; it never gets cluster credentials and must refuse whatever could take over more than a cluster's network. Raise `tunctl.Version` whenever `cmd/theseus-tun` or `internal/tunctl` change, or users keep the old service.
+The cluster network (`DevService`, `internal/devnet`, design doc §10.2) lets programs on this computer reach Services by name through a virtual interface. `cmd/theseus-tun`, a launchd service that runs as root (macOS only so far), owns the interface, routes and DNS files; it never gets cluster credentials and must refuse whatever could take over more than a cluster's network. UDP and whatever else port forwarding cannot carry goes through a pod of `theseus-relay` that `internal/access` creates when it is first needed. Raise `tunctl.Version` whenever `cmd/theseus-tun` or `internal/tunctl` change, or users keep the old service.
+
+Sending requests to Services to this computer (`internal/service/intercept.go`, design doc §10.3): `internal/intercept` puts `cmd/theseus-relay`, a pod, in front of a Service by changing its selector; `internal/relay` is what the relay does and the tunnel between it and Theseus. Whatever happens, the Service must keep answering and get its selector back: the relay, not Theseus, is responsible for that. The relay's image does without client-go. Raise `relay.Version` when an older relay or Theseus would not understand the tunnel any more. `scripts/build-relay.sh` builds the image.
 
 ### Safety invariants
 

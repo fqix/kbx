@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -16,12 +17,15 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes"
 
+	"github.com/fqix/theseus/internal/access"
 	"github.com/fqix/theseus/internal/cluster"
 	"github.com/fqix/theseus/internal/devnet"
+	"github.com/fqix/theseus/internal/packets"
 	"github.com/fqix/theseus/internal/secret"
 	"github.com/fqix/theseus/internal/service"
 	"github.com/fqix/theseus/internal/store"
@@ -90,7 +94,7 @@ func TestDevNetwork(t *testing.T) {
 				}
 				ours, theirs := tcpPair(t)
 				go func() {
-					_ = n.Connect(context.Background(), netip.MustParseAddrPort(net.JoinHostPort(ip.String(), port)), theirs)
+					_ = n.Connect(context.Background(), "tcp", netip.MustParseAddrPort(net.JoinHostPort(ip.String(), port)), theirs)
 				}()
 				return ours, nil
 			}}}
@@ -101,6 +105,72 @@ func TestDevNetwork(t *testing.T) {
 			}
 		})
 	}
+
+	// what port forwarding cannot carry: UDP, and a Service without a selector
+	t.Run("relay", func(t *testing.T) {
+		cl, err := f.Get(cfg.Connections[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := access.New(access.Options{Namespace: devnetNS, Image: env(t, "THESEUS_IT_RELAY_IMAGE"), User: "It's me", ID: "it",
+			Cluster: func(context.Context) (access.Cluster, error) { return devnetCluster{cl}, nil }})
+		n := devnet.New(devnet.Options{Namespace: devnetNS, Upstream: devnet.SystemDNS, Relay: a.Carry,
+			Cluster: func(context.Context) (devnet.Cluster, error) { return devnetCluster{cl}, nil }})
+		if _, err := n.Zones(ctx); err != nil {
+			t.Fatal(err)
+		}
+		dns, err := answer(ctx, n, "kube-dns.kube-system.svc")
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := dnsmessage.Message{Header: dnsmessage.Header{ID: 1, RecursionDesired: true},
+			Questions: []dnsmessage.Question{{Name: dnsmessage.MustNewName("web." + devnetNS + ".svc.cluster.local."), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}}}
+		b, _ := q.Pack()
+		for range 3 {
+			begin := time.Now()
+			ours, theirs := tcpPair(t)
+			go func() { _ = n.Connect(ctx, "udp", netip.AddrPortFrom(dns, 53), theirs) }()
+			_ = ours.SetDeadline(time.Now().Add(time.Minute))
+			p, buf := packets.Conn{Conn: ours}, make([]byte, packets.MaxSize)
+			_, _ = p.Write(b)
+			size, err := p.Read(buf)
+			var m dnsmessage.Message
+			if err == nil {
+				err = m.Unpack(buf[:size])
+			}
+			if err != nil || len(m.Answers) != 1 || netip.AddrFrom4(m.Answers[0].Body.(*dnsmessage.AResource).A).String() != clusterIP {
+				t.Errorf("DNS over UDP: %+v, %v (%+v)", m, err, n.Errors())
+			}
+			ours.Close()
+			t.Logf("answered after %s", time.Since(begin))
+		}
+		ip, err := answer(ctx, n, "outside")
+		if err != nil {
+			t.Fatal(err)
+		}
+		hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) {
+			ours, theirs := tcpPair(t)
+			go func() { _ = n.Connect(ctx, "tcp", netip.AddrPortFrom(ip, 3000), theirs) }()
+			return ours, nil
+		}}}
+		for deadline := time.Now().Add(20 * time.Second); ; { // the nodes may not know the new Service yet
+			if err = getEcho(ctx, hc, "http://outside:3000/"); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("a Service without a selector: %v (%+v)", err, n.Errors())
+			}
+		}
+		if st := a.Status(); st.State != access.On || !strings.HasPrefix(st.Pod, "theseus-network-it-s-me-") {
+			t.Errorf("status %+v", st)
+		}
+		if err := a.Close(); err != nil {
+			t.Error(err)
+		}
+		if l, err := cl.Kube.CoreV1().Pods(devnetNS).List(ctx, metav1.ListOptions{LabelSelector: "theseus.fqix.io/network"}); err != nil || len(l.Items) != 0 {
+			t.Errorf("left: %d pods, %v", len(l.Items), err)
+		}
+	})
 
 	t.Run("theseus-tun", func(t *testing.T) {
 		if r, err := tunctl.Status(tunctl.Socket); err != nil || r.Version != tunctl.Version {
@@ -207,6 +277,14 @@ func setupDevnetNS(ctx context.Context, t *testing.T) (podIP, clusterIP string) 
 	for range 60 {
 		p, err := kc.CoreV1().Pods(devnetNS).Get(ctx, "web-0", metav1.GetOptions{})
 		if err == nil && len(p.Status.ContainerStatuses) == 1 && p.Status.ContainerStatuses[0].Ready {
+			// a Service whose addresses are given by hand
+			_, serr := kc.CoreV1().Services(devnetNS).Create(ctx, &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "outside"}, Spec: corev1.ServiceSpec{Ports: []corev1.ServicePort{{Port: 3000}}}}, metav1.CreateOptions{})
+			port, ready := int32(3000), true
+			_, eerr := kc.DiscoveryV1().EndpointSlices(devnetNS).Create(ctx, &discoveryv1.EndpointSlice{ObjectMeta: metav1.ObjectMeta{Name: "outside-1", Labels: map[string]string{discoveryv1.LabelServiceName: "outside"}},
+				AddressType: discoveryv1.AddressTypeIPv4, Endpoints: []discoveryv1.Endpoint{{Addresses: []string{p.Status.PodIP}, Conditions: discoveryv1.EndpointConditions{Ready: &ready}}}, Ports: []discoveryv1.EndpointPort{{Port: &port}}}, metav1.CreateOptions{})
+			if err := errors.Join(serr, eerr); err != nil {
+				t.Fatal(err)
+			}
 			return p.Status.PodIP, svc.Spec.ClusterIP
 		}
 		time.Sleep(time.Second)

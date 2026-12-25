@@ -24,6 +24,31 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # The image that Theseus runs in clusters; Theseus asks for the tag of its own version.
+  relay-image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: build and push ghcr.io/${{ github.repository_owner }}/theseus-relay
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/theseus-relay
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "ctx/linux/$arch/theseus-relay" ./cmd/theseus-relay
+          done
+          tags=(-t "$IMAGE:$VERSION")
+          case $VERSION in *-*) ;; *) tags+=(-t "$IMAGE:latest") ;; esac
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false -f build/relay/Containerfile "${tags[@]}" --push ctx
+
   # The desktop app bundles the theseus-mcp published by the cli job.
   gui:
     needs: cli

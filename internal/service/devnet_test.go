@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,8 +92,25 @@ func (f *fakeTun) handle(c net.Conn) {
 
 func newDevService(t *testing.T) (*DevService, *fakeTun, *Core) {
 	t.Helper()
+	return newDevServiceOn(t, newDevAPI(t))
+}
+
+// devAPI is a cluster that refuses to create pods.
+type devAPI struct {
+	url  string
+	down atomic.Bool // it does not answer about pods any more
+}
+
+func newDevAPI(t *testing.T) *devAPI {
+	t.Helper()
+	fake := &devAPI{}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/pods") && (r.Method != http.MethodGet || fake.down.Load()) {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Forbidden","message":"no pods for you","code":403}`)
+			return
+		}
 		switch r.URL.Path {
 		case "/api/v1/namespaces":
 			_, _ = io.WriteString(w, `{"kind":"NamespaceList","apiVersion":"v1","items":[{"metadata":{"name":"team-a"}},{"metadata":{"name":"dev"}}]}`)
@@ -105,6 +123,12 @@ func newDevService(t *testing.T) (*DevService, *fakeTun, *Core) {
 		}
 	}))
 	t.Cleanup(api.Close)
+	fake.url = api.URL
+	return fake
+}
+
+func newDevServiceOn(t *testing.T, api *devAPI) (*DevService, *fakeTun, *Core) {
+	t.Helper()
 	core, st := newCore(t, nil)
 	ref := store.NewSecretRef()
 	if err := st.PutSecret(ref, []byte("t")); err != nil {
@@ -112,7 +136,7 @@ func newDevService(t *testing.T) (*DevService, *fakeTun, *Core) {
 	}
 	if err := core.update(func(cfg *store.Config) error {
 		cfg.Connections = []model.Connection{{ID: "c1", Name: "c1", Mode: model.ModeDirect,
-			Cluster: &model.ClusterAccess{Server: api.URL, Auth: model.AuthConfig{Type: model.AuthToken, TokenRef: ref}}}}
+			Cluster: &model.ClusterAccess{Server: api.url, Auth: model.AuthConfig{Type: model.AuthToken, TokenRef: ref}}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -139,7 +163,8 @@ func TestDevNetwork(t *testing.T) {
 	s, tun, core := newDevService(t)
 	var mu sync.Mutex
 	var watched []string
-	WatchDevNetwork(s, func(id string) {
+	WatchDev(s, func() {
+		id := SummarizeDev(s).Network
 		mu.Lock()
 		defer mu.Unlock()
 		if len(watched) == 0 || watched[len(watched)-1] != id {
@@ -175,7 +200,7 @@ func TestDevNetwork(t *testing.T) {
 		t.Errorf("got %q", b)
 	}
 	waitFor(t, "the failure", func() bool { return len(s.Status().Failures) == 1 })
-	if f := s.Status().Failures[0]; f.Target != "order.team-a:80" || !strings.Contains(f.Error, "no selector") {
+	if f := s.Status().Failures[0]; f.Target != "order.team-a:80" || !strings.Contains(f.Error, "create the relay's pod: no pods for you") {
 		t.Errorf("failure: %+v", f)
 	}
 
@@ -279,6 +304,92 @@ func TestDevNetworkFailures(t *testing.T) {
 		if err := s.Start(ctx, x.d); err == nil || !strings.Contains(err.Error(), x.want) {
 			t.Errorf("%+v: %v, want %s", x.d, err, x.want)
 		}
+	}
+}
+
+// Changing over to another cluster: two are never connected at once, and the
+// old one stays when the new one cannot be reached.
+func TestDevNetworkSwitch(t *testing.T) {
+	ctx := context.Background()
+	s, tun, core := newDevService(t)
+	api := newDevAPI(t) // of the second cluster
+	add := func(id, server string) {
+		if err := core.update(func(cfg *store.Config) error {
+			c := cfg.Connections[0]
+			access := *c.Cluster
+			access.Server = server
+			c.ID, c.Name, c.Cluster = id, id, &access
+			cfg.Connections = append(cfg.Connections, c)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("c2", api.url)
+	add("gone", "http://127.0.0.1:1")
+	first, second := DevNetwork{ConnID: "c1", Namespace: "team-a"}, DevNetwork{ConnID: "c2", Namespace: "team-a"}
+	if err := s.Start(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	before := tun.config()
+	if err := s.Start(ctx, DevNetwork{ConnID: "gone", Namespace: "team-a"}); err == nil {
+		t.Error("connected a cluster that does not answer")
+	}
+	if st := s.Status(); st.State != "on" || st.Settings.ConnID != "c1" || st.Next != nil || tun.config() != before {
+		t.Errorf("after a cluster that does not answer: %+v", st)
+	}
+
+	if addrs := s.addrs; s.Start(ctx, DevNetwork{ConnID: "gone", Namespace: "team-a", CIDR: "198.18.0.0/16"}) == nil || s.addrs != addrs {
+		t.Error("the addresses that programs may have kept are given out again")
+	}
+
+	// the new cluster is in a network that the old one has taken over
+	s.cur.routes = append(s.cur.routes, netip.MustParsePrefix("127.0.0.0/8"))
+	if err := s.Start(ctx, DevNetwork{ConnID: "gone", Namespace: "team-a"}); err == nil || s.Status().State != "off" {
+		t.Errorf("not out of the way: %v, %+v", err, s.Status())
+	}
+	if err := s.Start(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.Start(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Status(); st.State != "on" || st.Settings.ConnID != "c2" || len(st.Left) != 0 {
+		t.Errorf("changed over: %+v", st)
+	}
+
+	// a relay pod that cannot be deleted
+	need := func() {
+		c := s.cur.access
+		a, b := net.Pipe()
+		defer a.Close()
+		_ = c.Carry(ctx, "udp", "x:53", b)
+	}
+	need()
+	if st := s.Status(); st.Relay.State != "failed" || !strings.Contains(st.Relay.Error, "no pods for you") {
+		t.Errorf("relay: %+v", st.Relay)
+	}
+	api.down.Store(true)
+	if err := s.Start(ctx, first); err == nil || !strings.Contains(err.Error(), "not everything was cleaned up") {
+		t.Errorf("changed over although a pod is left: %v", err)
+	}
+	if st := s.Status(); st.State != "off" || len(st.Left) != 1 || st.Left[0].ConnID != "c2" || tun.config() != nil {
+		t.Errorf("after that: %+v", st)
+	}
+	if err := s.CleanUp(ctx); err == nil || len(s.Status().Left) != 1 {
+		t.Errorf("cleaned up: %v", err)
+	}
+	// the user knows now, and may go on
+	if err := s.Start(ctx, first); err != nil {
+		t.Error(err)
+	}
+	if st := s.Status(); st.State != "on" || st.Settings.ConnID != "c1" || len(st.Left) != 1 {
+		t.Errorf("again: %+v", st)
+	}
+	api.down.Store(false)
+	if err := s.CleanUp(ctx); err != nil || len(s.Status().Left) != 0 || s.Status().State != "on" {
+		t.Errorf("clean up: %v, %+v", err, s.Status())
 	}
 }
 

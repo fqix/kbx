@@ -23,7 +23,7 @@ import (
 // Version is that of theseus-tun and of what it is asked. Raise it whenever
 // cmd/theseus-tun or this package change: Theseus then asks the user for
 // permission to replace the installed service, and only then.
-const Version = 1
+const Version = 2
 
 // What a Request can ask for.
 const (
@@ -61,10 +61,22 @@ type Reply struct {
 	Open    *Open    `json:"open,omitempty"`
 }
 
-// Open is a connection that a program made to an address on the interface.
+// Open is a connection that a program made to an address on the interface, or
+// packets that it sends there.
 type Open struct {
 	ID  string         `json:"id"`
 	Dst netip.AddrPort `json:"dst"`
+	// UDP says that what follows are the packets of one program to Dst and
+	// back, as packets.Conn carries them.
+	UDP bool `json:"udp,omitempty"`
+}
+
+// Network is "tcp" or "udp".
+func (o Open) Network() string {
+	if o.UDP {
+		return "udp"
+	}
+	return "tcp"
 }
 
 // ErrNotRunning says that the service is not installed or does not run.
@@ -125,7 +137,7 @@ type Session struct {
 // Start sets up the interface and calls handle, each time in its own
 // goroutine, with the connections that programs make to it; handle closes
 // them. It also returns the zones that were skipped.
-func Start(socket string, cfg Config, handle func(dst netip.AddrPort, conn net.Conn)) (*Session, []string, error) {
+func Start(socket string, cfg Config, handle func(o Open, conn net.Conn)) (*Session, []string, error) {
 	c, err := call(socket, Request{Op: OpStart, Config: &cfg})
 	if err != nil {
 		return nil, nil, err
@@ -143,7 +155,7 @@ func Start(socket string, cfg Config, handle func(dst netip.AddrPort, conn net.C
 	return s, r.Skipped, nil
 }
 
-func (s *Session) serve(br *bufio.Reader, handle func(netip.AddrPort, net.Conn)) {
+func (s *Session) serve(br *bufio.Reader, handle func(Open, net.Conn)) {
 	defer close(s.done)
 	defer s.conn.Close()
 	for {
@@ -164,7 +176,7 @@ func (s *Session) serve(br *bufio.Reader, handle func(netip.AddrPort, net.Conn))
 		}
 		go func() {
 			if c, err := call(s.socket, Request{Op: OpAccept, ID: r.Open.ID}); err == nil {
-				handle(r.Open.Dst, c)
+				handle(*r.Open, c)
 			}
 		}()
 	}

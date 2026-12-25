@@ -39,6 +39,11 @@ export const TheseusDevnetwork = "theseus:devnetwork";
 export const TheseusForwards = "theseus:forwards";
 
 /**
+ * Name of the custom event "theseus:intercepts".
+ */
+export const TheseusIntercepts = "theseus:intercepts";
+
+/**
  * Name of the custom event "theseus:log".
  */
 export const TheseusLog = "theseus:log";

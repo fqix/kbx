@@ -19,6 +19,7 @@ import { ConnectionNotice } from "@/components/layout/ConnectionNotice";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
 import { DevNetworkPanel, useDevNetwork } from "@/components/layout/DevNetwork";
+import { InterceptsProvider } from "@/components/layout/Intercepts";
 import { ForwardsList, useForwards } from "@/components/layout/PortForwards";
 import { ASK_AI_EVENT } from "@/utils/askAI";
 import { PANEL_VIEWS, SidePanel, type PanelView } from "@/components/layout/SidePanel";
@@ -124,6 +125,10 @@ export default function App() {
     setPanelView(v);
     setPanelOpen(true);
   };
+  const showDevPanel = useCallback(() => {
+    setPanelView("devnet");
+    setPanelOpen(true);
+  }, []);
   // a question handed to the AI (askAI) shows the chat, which takes it
   useEffect(() => {
     const show = () => {
@@ -651,157 +656,159 @@ export default function App() {
   return (
     <TooltipProvider delayDuration={300}>
       <TerminalContext.Provider value={opener}>
-        <div className="flex h-full overflow-hidden bg-sidebar text-foreground">
-          <AppSidebar
-            open={sidebarOpen}
-            connections={conns}
-            environments={envs.data ?? []}
-            activeTab={active}
-            dark={dark}
-            onToggleTheme={toggle}
-            onMCP={() => openSettings("mcp")}
-            onSettings={() => openSettings("general")}
-            onNewConnection={(env) => setDialog({ kind: "connection", env })}
-            onNewEnvironment={() => setDialog({ kind: "environment" })}
-            onEditEnvironment={(env) => setDialog({ kind: "environment", env })}
-            onDeleteEnvironment={(env) => void deleteEnvironment(env)}
-            onOrderEnvironments={(names) => void orderEnvironments(names)}
-            onMoveConnection={(c, env) => void moveConnection(c, env)}
-            statuses={statuses}
-            selectedId={selected?.id ?? null}
-            onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
-            focus={focus}
-            onEnter={enter}
-            onLeave={() => setFocused(false)}
-            onTest={(c) => void runTest(c)}
-            onEdit={(c) => setDialog({ kind: "connection", conn: c })}
-            onDelete={(c) => setDialog({ kind: "delete", conn: c })}
-            onImport={() => setDialog({ kind: "import" })}
-            onRefresh={reload}
-            onCollapse={() => setSidebarOpen(false)}
-            types={types}
-            connected={connected}
-            onExpand={(c) => void loadTypes(c)}
-            onDisconnect={(c) => void disconnect(c)}
-            onOpenResource={openResource}
-            onOpenOverview={openOverview}
-            onOpenHealth={openHealth}
-            onOpenEnvironmentHealth={openEnvironmentHealth}
-            pluginPages={pluginPages.data ?? []}
-            onOpenPluginPage={openPluginPage}
-            onOpenHelm={openHelm}
-            onOpenTerminal={openTerminal}
-          />
-
-          <div
-            className={cn(
-              "flex min-w-0 flex-1 flex-col overflow-hidden bg-background",
-              sidebarOpen
-                ? "my-1.5 mr-1.5 rounded-xl border border-border/85 shadow-sm"
-                : !isMac && "m-1.5 rounded-xl border border-border/85 shadow-sm",
-            )}
-          >
-            <AppToolbar
-              sidebarOpen={sidebarOpen}
-              onShowSidebar={() => setSidebarOpen(true)}
-              tabs={tabs.filter(shown)}
-              home={focus?.id}
-              activeTabId={activeTab}
+        <InterceptsProvider connections={conns} network={devnet?.state === "on" ? devnet.settings?.conn_id : undefined} onShowPanel={showDevPanel} onError={setError}>
+          <div className="flex h-full overflow-hidden bg-sidebar text-foreground">
+            <AppSidebar
+              open={sidebarOpen}
               connections={conns}
               environments={envs.data ?? []}
-              onActivateTab={setActiveTab}
-              onCloseTabs={closeTabs}
-              onOpenPalette={() => setPaletteOpen(true)}
-              panelOpen={panelOpen}
-              panelView={panelView}
-              termOpen={termOpen}
-              termCount={terms.length}
-              onToggleTerminal={toggleTerminal}
-              activity={forwards.running.length + transfers.filter((v) => v.state === "running").length + (devnet?.state === "on" ? 1 : 0)}
-              onTogglePanel={togglePanel}
+              activeTab={active}
               dark={dark}
               onToggleTheme={toggle}
-              onNewConnection={() => setDialog({ kind: "connection" })}
-              onImport={() => setDialog({ kind: "import" })}
+              onMCP={() => openSettings("mcp")}
               onSettings={() => openSettings("general")}
-              mcp={mcp.data}
-              onUpdates={() => setDialog({ kind: "updates" })}
+              onNewConnection={(env) => setDialog({ kind: "connection", env })}
+              onNewEnvironment={() => setDialog({ kind: "environment" })}
+              onEditEnvironment={(env) => setDialog({ kind: "environment", env })}
+              onDeleteEnvironment={(env) => void deleteEnvironment(env)}
+              onOrderEnvironments={(names) => void orderEnvironments(names)}
+              onMoveConnection={(c, env) => void moveConnection(c, env)}
+              statuses={statuses}
+              selectedId={selected?.id ?? null}
+              onSelect={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
+              focus={focus}
+              onEnter={enter}
+              onLeave={() => setFocused(false)}
+              onTest={(c) => void runTest(c)}
+              onEdit={(c) => setDialog({ kind: "connection", conn: c })}
+              onDelete={(c) => setDialog({ kind: "delete", conn: c })}
+              onImport={() => setDialog({ kind: "import" })}
+              onRefresh={reload}
+              onCollapse={() => setSidebarOpen(false)}
+              types={types}
+              connected={connected}
+              onExpand={(c) => void loadTypes(c)}
+              onDisconnect={(c) => void disconnect(c)}
+              onOpenResource={openResource}
+              onOpenOverview={openOverview}
+              onOpenHealth={openHealth}
+              onOpenEnvironmentHealth={openEnvironmentHealth}
+              pluginPages={pluginPages.data ?? []}
+              onOpenPluginPage={openPluginPage}
+              onOpenHelm={openHelm}
+              onOpenTerminal={openTerminal}
             />
-            <div className="flex min-h-0 flex-1">
-              <main className={panelOpen && panelMax ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
-                {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
-                  <div className="flex flex-col gap-2 px-4 pt-3">
-                    {secrets.data && !secrets.data.available && (
-                      <Notice kind="warning">{t("shell.app.secretsUnavailable", { error: secrets.data.error })}</Notice>
-                    )}
-                    {list.error && <Notice kind="error">{list.error}</Notice>}
-                    {error && <Notice kind="error">{error}</Notice>}
-                    {notice && <Notice kind="info">{notice}</Notice>}
-                  </div>
-                ) : null}
-                {active && active.kind !== "connection" && selected && <ConnectionNotice conn={selected} status={statuses[selected.id]} onConnect={() => void loadTypes(selected, true)} />}
-                <div hidden={termOpen && termMax} data-closes-drawer className="relative min-h-0 flex-1">
-                  {active ? (
-                    renderTab(active)
-                  ) : (
-                    <div className="h-full overflow-y-auto">
-                      <WelcomePage
-                        connections={conns}
-                        statuses={statuses}
-                        mcp={mcp.data}
-                        onOpen={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
-                        onNewConnection={() => setDialog({ kind: "connection" })}
-                        onImport={() => setDialog({ kind: "import" })}
-                        onMCP={() => openSettings("mcp")}
-                        onSettings={() => openSettings("about")}
-                      />
+
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 flex-col overflow-hidden bg-background",
+                sidebarOpen
+                  ? "my-1.5 mr-1.5 rounded-xl border border-border/85 shadow-sm"
+                  : !isMac && "m-1.5 rounded-xl border border-border/85 shadow-sm",
+              )}
+            >
+              <AppToolbar
+                sidebarOpen={sidebarOpen}
+                onShowSidebar={() => setSidebarOpen(true)}
+                tabs={tabs.filter(shown)}
+                home={focus?.id}
+                activeTabId={activeTab}
+                connections={conns}
+                environments={envs.data ?? []}
+                onActivateTab={setActiveTab}
+                onCloseTabs={closeTabs}
+                onOpenPalette={() => setPaletteOpen(true)}
+                panelOpen={panelOpen}
+                panelView={panelView}
+                termOpen={termOpen}
+                termCount={terms.length}
+                onToggleTerminal={toggleTerminal}
+                activity={forwards.running.length + transfers.filter((v) => v.state === "running").length + (devnet?.state === "on" ? 1 : 0)}
+                onTogglePanel={togglePanel}
+                dark={dark}
+                onToggleTheme={toggle}
+                onNewConnection={() => setDialog({ kind: "connection" })}
+                onImport={() => setDialog({ kind: "import" })}
+                onSettings={() => openSettings("general")}
+                mcp={mcp.data}
+                onUpdates={() => setDialog({ kind: "updates" })}
+              />
+              <div className="flex min-h-0 flex-1">
+                <main className={panelOpen && panelMax ? "hidden" : "flex min-w-0 flex-1 flex-col"}>
+                  {(secrets.data && !secrets.data.available) || error || notice || list.error ? (
+                    <div className="flex flex-col gap-2 px-4 pt-3">
+                      {secrets.data && !secrets.data.available && (
+                        <Notice kind="warning">{t("shell.app.secretsUnavailable", { error: secrets.data.error })}</Notice>
+                      )}
+                      {list.error && <Notice kind="error">{list.error}</Notice>}
+                      {error && <Notice kind="error">{error}</Notice>}
+                      {notice && <Notice kind="info">{notice}</Notice>}
                     </div>
-                  )}
-                </div>
-                <TerminalPanel
-                  open={termOpen}
-                  maximized={termMax}
-                  entries={terms}
-                  activeId={activeTerm}
-                  connections={conns}
-                  newFor={selected}
-                  onActivate={(id) => {
-                    setActiveTerm(id);
-                    setTermOpen(true);
-                  }}
-                  onClose={closeTerm}
-                  onNewTerminal={() => selected && openTerminal(selected)}
-                  onCreateResource={() => selected && openCreate(selected)}
-                  onToggle={toggleTerminal}
-                  onToggleMaximized={() => setTermMax((m) => !m)}
-                />
-              </main>
-              <SidePanel
-                open={panelOpen}
-                view={panelView}
-                maximized={panelMax}
-                counts={{ forwards: forwards.running.length, transfers: transfers.length }}
-                connected={devnet?.state === "on"}
-                busy={transfers.some((v) => v.state === "running")}
-                onView={setPanelView}
-                onToggleMaximized={() => setPanelMax((m) => !m)}
-                onClose={() => setPanelOpen(false)}
-              >
-                <ChatPanel
-                  open={panelOpen && panelView === "chat"}
-                  connections={conns}
-                  selected={selected}
-                  settingsRev={settingsRev}
-                  onSettings={() => openSettings("chat")}
-                  onCreateResource={(c, manifest) => openCreate(c, manifest)}
-                />
-                {panelView === "forwards" && <ForwardsList connections={conns} running={forwards.running} saved={forwards.saved} />}
-                {panelView === "transfers" && <TransfersList list={transfers} connections={conns} />}
-                {panelView === "devnet" && <DevNetworkPanel status={devnet} connections={conns} selected={selected?.id} />}
-              </SidePanel>
+                  ) : null}
+                  {active && active.kind !== "connection" && selected && <ConnectionNotice conn={selected} status={statuses[selected.id]} onConnect={() => void loadTypes(selected, true)} />}
+                  <div hidden={termOpen && termMax} data-closes-drawer className="relative min-h-0 flex-1">
+                    {active ? (
+                      renderTab(active)
+                    ) : (
+                      <div className="h-full overflow-y-auto">
+                        <WelcomePage
+                          connections={conns}
+                          statuses={statuses}
+                          mcp={mcp.data}
+                          onOpen={(id) => openTab({ id: `conn:${id}`, kind: "connection", connId: id })}
+                          onNewConnection={() => setDialog({ kind: "connection" })}
+                          onImport={() => setDialog({ kind: "import" })}
+                          onMCP={() => openSettings("mcp")}
+                          onSettings={() => openSettings("about")}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <TerminalPanel
+                    open={termOpen}
+                    maximized={termMax}
+                    entries={terms}
+                    activeId={activeTerm}
+                    connections={conns}
+                    newFor={selected}
+                    onActivate={(id) => {
+                      setActiveTerm(id);
+                      setTermOpen(true);
+                    }}
+                    onClose={closeTerm}
+                    onNewTerminal={() => selected && openTerminal(selected)}
+                    onCreateResource={() => selected && openCreate(selected)}
+                    onToggle={toggleTerminal}
+                    onToggleMaximized={() => setTermMax((m) => !m)}
+                  />
+                </main>
+                <SidePanel
+                  open={panelOpen}
+                  view={panelView}
+                  maximized={panelMax}
+                  counts={{ forwards: forwards.running.length, transfers: transfers.length }}
+                  connected={devnet?.state === "on"}
+                  busy={transfers.some((v) => v.state === "running")}
+                  onView={setPanelView}
+                  onToggleMaximized={() => setPanelMax((m) => !m)}
+                  onClose={() => setPanelOpen(false)}
+                >
+                  <ChatPanel
+                    open={panelOpen && panelView === "chat"}
+                    connections={conns}
+                    selected={selected}
+                    settingsRev={settingsRev}
+                    onSettings={() => openSettings("chat")}
+                    onCreateResource={(c, manifest) => openCreate(c, manifest)}
+                  />
+                  {panelView === "forwards" && <ForwardsList connections={conns} running={forwards.running} saved={forwards.saved} />}
+                  {panelView === "transfers" && <TransfersList list={transfers} connections={conns} />}
+                  {panelView === "devnet" && <DevNetworkPanel status={devnet} connections={conns} selected={selected?.id} />}
+                </SidePanel>
+              </div>
             </div>
           </div>
-        </div>
+        </InterceptsProvider>
 
         {dialog?.kind === "connection" && (
           <ConnectionDialog initial={dialog.conn} env={dialog.env} envs={envs.data ?? []} onClose={() => setDialog(null)} onSaved={onConnectionSaved} />
