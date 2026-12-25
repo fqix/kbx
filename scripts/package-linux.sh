@@ -136,6 +136,9 @@ contents:
   - src: $WORK/packaged-by.rpm
     dst: /opt/theseus/packaged-by
     packager: rpm
+  - src: $PWD/build/linux/apparmor-theseus-desktop
+    dst: /opt/theseus/apparmor-profile
+    packager: deb
   - src: /opt/theseus/theseus
     dst: /usr/bin/theseus-desktop
     type: symlink
@@ -146,6 +149,9 @@ scripts:
 overrides:
   deb:
     depends: [libgtk-4-1, libwebkitgtk-6.0-4]
+    scripts:
+      preremove: $PWD/build/linux/preremove.sh
+      postinstall: $PWD/build/linux/postinstall-deb.sh
   rpm:
     depends: [gtk4, webkitgtk6.0]
 EOF

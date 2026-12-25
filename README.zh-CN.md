@@ -83,7 +83,7 @@ irm https://raw.githubusercontent.com/fqix/theseus/main/scripts/install.ps1 | ie
 | Windows（amd64、arm64） | `theseus-<version>-windows-<arch>-setup.exe` | 直接运行；按当前用户安装，不需要管理员权限。也可以解压 `.zip` |
 | Debian、Ubuntu（amd64、arm64） | `theseus-<version>-linux-<arch>.deb` | `sudo apt install ./theseus-….deb` |
 | Fedora 等（amd64、arm64） | `theseus-<version>-linux-<arch>.rpm` | `sudo dnf install ./theseus-….rpm` |
-| 其他 Linux（amd64、arm64） | `theseus-<version>-linux-<arch>.tar.gz` | 解压后运行 `theseus`；需要 GTK 4 和 WebKitGTK 6.0 |
+| 其他 Linux（amd64、arm64） | `theseus-<version>-linux-<arch>.tar.gz` | 解压后运行 `theseus`；需要 GTK 4 和 WebKitGTK 6.0。Ubuntu 24.04 及以后请用 `.deb`，它带有 Theseus 在那里需要的 AppArmor 规则 |
 
 - **macOS** 会拦截下载的、没有 Developer ID 签名的构建首次打开：到「系统设置 → 隐私与安全性 → 仍要打开」放行。用安装脚本安装不需要这一步。
 - **Windows** 的安装包还没有代码签名，运行下载的安装包时可能弹出「Windows 已保护你的电脑」（SmartScreen）：点「更多信息 → 仍要运行」。Windows 11 开启了「智能应用控制」时，可能会直接阻止运行。

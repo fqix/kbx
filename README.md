@@ -83,7 +83,7 @@ Or download a package from the [releases page](https://github.com/fqix/theseus/r
 | Windows (amd64, arm64) | `theseus-<version>-windows-<arch>-setup.exe` | Run it; installs for your user, without administrator rights. Or unpack the `.zip` |
 | Debian, Ubuntu (amd64, arm64) | `theseus-<version>-linux-<arch>.deb` | `sudo apt install ./theseus-….deb` |
 | Fedora and others (amd64, arm64) | `theseus-<version>-linux-<arch>.rpm` | `sudo dnf install ./theseus-….rpm` |
-| Other Linux (amd64, arm64) | `theseus-<version>-linux-<arch>.tar.gz` | Unpack and run `theseus`; needs GTK 4 and WebKitGTK 6.0 |
+| Other Linux (amd64, arm64) | `theseus-<version>-linux-<arch>.tar.gz` | Unpack and run `theseus`; needs GTK 4 and WebKitGTK 6.0. On Ubuntu 24.04 and later use the `.deb`: it brings the AppArmor profile Theseus needs there |
 
 - **macOS** blocks the first launch of a downloaded build without a Developer ID signature: allow it under System Settings → Privacy & Security → Open Anyway. The install script needs no such step.
 - **Windows** may show “Windows protected your PC” (SmartScreen) for the downloaded installer, because it is not code-signed yet: choose More info → Run anyway. Windows 11 with Smart App Control turned on can block it outright.
