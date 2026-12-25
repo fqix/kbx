@@ -46,7 +46,7 @@ var (
 type Tunnel interface {
 	// Open connects to what stands for a port of the pods. It returns ErrGone
 	// or ErrRefused if it cannot, and does not take long to find out.
-	// For UDP, the connection carries Packets.
+	// For UDP, the connection carries packets.Conn.
 	Open(ctx context.Context, port Port) (net.Conn, error)
 	Done() <-chan struct{} // closed when the computer is gone
 	Close()
@@ -396,8 +396,8 @@ func (r *Router) raw(port Port, c net.Conn) {
 }
 
 // pipe copies between two connections until both directions have ended, or one has failed.
-func pipe(a, b net.Conn) {
-	one := func(dst, src net.Conn, done chan<- struct{}) {
+func pipe(a, b io.ReadWriteCloser) {
+	one := func(dst, src io.ReadWriteCloser, done chan<- struct{}) {
 		if _, err := io.Copy(dst, src); err != nil {
 			_, _ = a.Close(), b.Close()
 		} else {
@@ -414,7 +414,7 @@ func pipe(a, b net.Conn) {
 
 // closeWrite tells the other end that nothing more comes, and closes the
 // connection if that cannot be told apart.
-func closeWrite(c net.Conn) {
+func closeWrite(c io.Closer) {
 	if w, ok := c.(interface{ CloseWrite() error }); ok {
 		_ = w.CloseWrite()
 		return

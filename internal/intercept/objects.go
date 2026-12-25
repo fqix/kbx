@@ -187,42 +187,64 @@ func (p *Plan) deployment(meta metav1.ObjectMeta, r Relay) *appsv1.Deployment {
 		return from
 	}
 	tunnel, health := free(29990), free(29990)
-	ports = append(ports, corev1.ContainerPort{Name: tunnelPort, ContainerPort: int32(tunnel)}, corev1.ContainerPort{Name: healthPort, ContainerPort: int32(health)})
-	args := []string{"--ports", strings.Join(targets, ","), "--tunnel-port", strconv.Itoa(tunnel), "--health-port", strconv.Itoa(health), "--grace", r.Grace.String()}
+	args := append([]string{"--ports", strings.Join(targets, ",")}, ownArgs(tunnel, health, r.Grace)...)
+	ports = append(ports, ownPorts(tunnel, health)...)
 	if !p.Preview {
 		args = append(args, "--origin", originName(p.Service), "--service", p.Service)
 	}
 	if p.Restores {
 		args = append(args, "--owner", meta.Name)
 	}
-	away := func(key string) corev1.Toleration { // not the usual 5 minutes, as nothing answers meanwhile
+	away := func(key string) corev1.Toleration {
 		return corev1.Toleration{Key: key, Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoExecute, TolerationSeconds: new(int64(10))}
 	}
+	spec := PodSpec(r.Image, args, ports)
+	spec.ServiceAccountName, spec.AutomountServiceAccountToken = meta.Name, new(p.Restores)
+	// not the usual 5 minutes, as nothing answers meanwhile
+	spec.Tolerations = []corev1.Toleration{away("node.kubernetes.io/not-ready"), away("node.kubernetes.io/unreachable")}
 	return &appsv1.Deployment{ObjectMeta: meta, Spec: appsv1.DeploymentSpec{
 		Replicas: new(int32(1)),
 		Selector: &metav1.LabelSelector{MatchLabels: relay.Selector(p.Service)},
-		Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: relay.Selector(p.Service)}, Spec: corev1.PodSpec{
-			ServiceAccountName:            meta.Name,
-			AutomountServiceAccountToken:  new(p.Restores),
-			EnableServiceLinks:            new(false),
-			TerminationGracePeriodSeconds: new(int64(20)), // more than relay.Keep needs
-			Tolerations:                   []corev1.Toleration{away("node.kubernetes.io/not-ready"), away("node.kubernetes.io/unreachable")},
-			SecurityContext: &corev1.PodSecurityContext{
-				RunAsNonRoot: new(true), RunAsUser: new(int64(65532)), RunAsGroup: new(int64(65532)),
-				SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
-				// the pods may use a port such as 80
-				Sysctls: []corev1.Sysctl{{Name: "net.ipv4.ip_unprivileged_port_start", Value: "0"}},
-			},
-			Containers: []corev1.Container{{
-				Name: "relay", Image: r.Image, Args: args, Ports: ports, ImagePullPolicy: corev1.PullIfNotPresent,
-				Resources: corev1.ResourceRequirements{
-					Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("32Mi")},
-					Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")},
-				},
-				ReadinessProbe: &corev1.Probe{PeriodSeconds: 1, ProbeHandler: corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Path: "/", Port: intstr.FromString(healthPort)}}},
-				SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: new(false), ReadOnlyRootFilesystem: new(true),
-					Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}},
-			}},
-		}},
+		Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: relay.Selector(p.Service)}, Spec: spec},
 	}}
+}
+
+func ownPorts(tunnel, health int) []corev1.ContainerPort {
+	return []corev1.ContainerPort{{Name: tunnelPort, ContainerPort: int32(tunnel)}, {Name: healthPort, ContainerPort: int32(health)}}
+}
+
+func ownArgs(tunnel, health int, grace time.Duration) []string {
+	return []string{"--tunnel-port", strconv.Itoa(tunnel), "--health-port", strconv.Itoa(health), "--grace", grace.String()}
+}
+
+// GatewaySpec is the pod of a relay.Gateway for who knows the token.
+func GatewaySpec(image, token string, idle time.Duration) corev1.PodSpec {
+	s := PodSpec(image, append([]string{"--token-hash", relay.HashToken(token)}, ownArgs(29990, 29991, idle)...), ownPorts(29990, 29991))
+	s.RestartPolicy, s.AutomountServiceAccountToken = corev1.RestartPolicyNever, new(false)
+	return s
+}
+
+// PodSpec is what the pods of theseus-relay have in common. Namespaces that
+// only allow restricted pods accept them.
+func PodSpec(image string, args []string, ports []corev1.ContainerPort) corev1.PodSpec {
+	return corev1.PodSpec{
+		EnableServiceLinks:            new(false),
+		TerminationGracePeriodSeconds: new(int64(20)), // more than relay.Keep needs
+		SecurityContext: &corev1.PodSecurityContext{
+			RunAsNonRoot: new(true), RunAsUser: new(int64(65532)), RunAsGroup: new(int64(65532)),
+			SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+			// the pods that it stands in for may use a port such as 80
+			Sysctls: []corev1.Sysctl{{Name: "net.ipv4.ip_unprivileged_port_start", Value: "0"}},
+		},
+		Containers: []corev1.Container{{
+			Name: "relay", Image: image, Args: args, Ports: ports, ImagePullPolicy: corev1.PullIfNotPresent,
+			Resources: corev1.ResourceRequirements{
+				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("32Mi")},
+				Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")},
+			},
+			ReadinessProbe: &corev1.Probe{PeriodSeconds: 1, ProbeHandler: corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Path: "/", Port: intstr.FromString(healthPort)}}},
+			SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: new(false), ReadOnlyRootFilesystem: new(true),
+				Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}},
+		}},
+	}
 }

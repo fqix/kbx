@@ -3,6 +3,9 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as access$0 from "../access/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as helm$0 from "../helm/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -682,6 +685,11 @@ export interface DebugRequest {
  */
 export interface DevConnection {
     "target": string;
+    "udp"?: boolean;
+
+    /**
+     * empty when it goes through the relay
+     */
     "pod": string;
 
     /**
@@ -695,12 +703,26 @@ export interface DevConnection {
  */
 export interface DevFailure {
     "target": string;
+    "udp"?: boolean;
     "error": string;
 
     /**
      * RFC 3339
      */
     "time": string;
+}
+
+/**
+ * DevLeft is something that could not be cleaned up.
+ */
+export interface DevLeft {
+    "conn_id": string;
+
+    /**
+     * the connection's
+     */
+    "name": string;
+    "error": string;
 }
 
 /**
@@ -778,6 +800,21 @@ export interface DevStatus {
      * why it went off by itself
      */
     "error"?: string;
+
+    /**
+     * Next is the network that is checked, to replace the one that is on.
+     */
+    "next"?: DevNetwork | null;
+
+    /**
+     * Relay is the pod for what port forwarding cannot carry, such as UDP.
+     */
+    "relay": access$0.Status;
+
+    /**
+     * Left is what is still there of earlier networks; see CleanUp.
+     */
+    "left": DevLeft[] | null;
 }
 
 /**

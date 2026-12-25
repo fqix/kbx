@@ -55,6 +55,7 @@ export type {
     DebugRequest,
     DevConnection,
     DevFailure,
+    DevLeft,
     DevNetwork,
     DevNetworkEvent,
     DevOptions,

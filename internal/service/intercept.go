@@ -123,10 +123,17 @@ func (s *DevService) InterceptOptions(connID string) (InterceptOptions, error) {
 		return InterceptOptions{}, err
 	}
 	o := InterceptOptions{Allowed: slices.Contains(cfg.Intercepts, connID), Header: DefaultRouteHeader, Image: s.relayImage(cfg)}
-	if u, err := user.Current(); err == nil {
-		o.User = u.Username[strings.LastIndex(u.Username, `\`)+1:] // Windows has the domain before it
-	}
+	o.User = localUser()
 	return o, nil
+}
+
+// localUser is the name of the user on this computer, or "".
+func localUser() string {
+	u, err := user.Current()
+	if err != nil {
+		return ""
+	}
+	return u.Username[strings.LastIndex(u.Username, `\`)+1:] // Windows has the domain before it
 }
 
 // relayImage is the image of the relay: the one of this version, or the

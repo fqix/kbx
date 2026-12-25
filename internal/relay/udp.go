@@ -9,10 +9,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/fqix/theseus/internal/packets"
 )
 
 const (
-	maxPacket = 64 << 10
 	// udpIdle is how long packets between a client and a pod or computer
 	// belong together, as long as none of them comes.
 	udpIdle = time.Minute
@@ -40,7 +41,7 @@ func (r *Router) ServeUDP(pc net.PacketConn, number int) error {
 			f.cancel()
 		}
 	}()
-	buf := make([]byte, maxPacket)
+	buf := make([]byte, packets.MaxSize)
 	for {
 		n, client, err := pc.ReadFrom(buf)
 		if err != nil {
@@ -86,7 +87,7 @@ func (r *Router) carry(ctx context.Context, f *flow, port Port, answer func([]by
 	err := ErrGone
 	if f.to != nil {
 		if to, err = f.to.tunnel.Open(ctx, port); err == nil {
-			to = Packets{to}
+			to = packets.Conn{Conn: to}
 		}
 	}
 	if f.to == nil || f.to.toPods(err) {
@@ -102,7 +103,7 @@ func (r *Router) carry(ctx context.Context, f *flow, port Port, answer func([]by
 	defer to.Close()
 	go func() {
 		defer f.cancel()
-		buf := make([]byte, maxPacket)
+		buf := make([]byte, packets.MaxSize)
 		for {
 			n, err := to.Read(buf)
 			if err != nil {

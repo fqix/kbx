@@ -46,7 +46,7 @@ func Ready(ctx context.Context, kc kubernetes.Interface, namespace, service stri
 				return p, nil
 			}
 			var fatal error
-			if state, fatal = podState(p); fatal != nil {
+			if state, fatal = PodState(p); fatal != nil {
 				return nil, fatal
 			}
 		}
@@ -74,8 +74,8 @@ func Ready(ctx context.Context, kc kubernetes.Interface, namespace, service stri
 	}
 }
 
-// podState describes a pod that is not ready, and returns an error if waiting will not help.
-func podState(p *corev1.Pod) (string, error) {
+// PodState describes a pod of a relay that is not ready, and returns an error if waiting will not help.
+func PodState(p *corev1.Pod) (string, error) {
 	for _, c := range p.Status.ContainerStatuses {
 		if w := c.State.Waiting; w != nil && w.Reason != "" {
 			if strings.Contains(w.Reason, "ErrImage") || strings.Contains(w.Reason, "ImagePull") || w.Reason == "InvalidImageName" {

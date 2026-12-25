@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/fqix/theseus/internal/packets"
 )
 
 // connect joins a relay as Theseus does, with what listens on local, or nothing if it is empty.
@@ -119,7 +121,7 @@ func echoUDP(t *testing.T, name string) net.PacketConn {
 	}
 	t.Cleanup(func() { pc.Close() })
 	go func() {
-		buf := make([]byte, maxPacket)
+		buf := make([]byte, packets.MaxSize)
 		for {
 			n, from, err := pc.ReadFrom(buf)
 			if err != nil {
@@ -148,7 +150,7 @@ func TestUDP(t *testing.T) {
 	defer c.Close()
 	ask := func(want, msg string) {
 		t.Helper()
-		buf := make([]byte, maxPacket)
+		buf := make([]byte, packets.MaxSize)
 		for deadline := time.Now().Add(5 * time.Second); ; {
 			_, _ = io.WriteString(c, msg)
 			_ = c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))

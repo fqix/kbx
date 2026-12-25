@@ -90,6 +90,8 @@ theseus/
 │   ├── kmcp/               # 内置的 kubernetes-mcp-server 工具及其权限检查（§8.2.2）
 │   ├── chat/               # AI 对话：模型服务 API 与本机 AI CLI（M12）
 │   ├── devnet/             # 集群网络：解析集群域名、选 Pod、建立连接（§10.2）
+│   ├── access/             # 集群网络的中继 Pod：UDP 和端口转发到不了的地址（§10.2）
+│   ├── packets/            # 在流里传 UDP 数据包
 │   ├── tunctl/             # Theseus 与 theseus-tun 之间的协议
 │   ├── intercept/          # 转到本机：接管 Service、还原和查找残留（§10.3）
 │   ├── relay/              # 中继的转发规则、还原，以及它和 Theseus 之间的隧道（§10.3）
@@ -660,24 +662,27 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 ### 10.2 连接集群网络（本地联调）
 
-右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字访问集群，不用配置代理。第一版只支持 macOS，同一时间只连接一个集群。集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
+右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字访问集群，不用配置代理。第一版只支持 macOS，同一时间只连接一个集群。只用 TCP 访问有 Pod 的 Service 时，集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
 
 ```
 程序 ──DNS──▶ 系统解析 ──/etc/resolver──▶ Theseus（internal/devnet）──▶ 虚拟地址 198.19.x.x
 程序 ──TCP──▶ utun ──▶ theseus-tun ──本地套接字──▶ Theseus ──▶ 选 Pod ──端口转发──▶ Pod
+程序 ──UDP──▶ utun ──▶ theseus-tun ──本地套接字──▶ Theseus ──端口转发──▶ 中继 Pod ──▶ Service 或 Pod
 ```
 
 - 分工：`cmd/theseus-tun` 是 root 运行的 launchd 服务，只管虚拟网卡、路由和 `/etc/resolver`，不接触集群凭据；解析名字、选 Pod、建立连接都在 Theseus 里（`internal/devnet`，由 `DevService` 开关）。网络协议栈用 tun2socks，只编进 `theseus-tun`。
 - 名字：`order`（面板选中的 namespace）、`order.dev`、`order.dev.svc`、`order.dev.svc.cluster.local`，以及 StatefulSet 的 `mysql-0.mysql.dev`。和公网顶级域重名的 namespace（`dev`、`app`、`data` 等，用 `golang.org/x/net/publicsuffix` 判断）除了当前选中的，要用户勾选才接管 `order.dev` 这种写法，避免集群里的服务冒充公网网站。不是集群的名字转给系统原来的 DNS（UDP 和 TCP 都支持）。浏览器只用 HTTPS 打开 `.dev`、`.app`，所以界面给浏览器用的地址一律写 `.svc` 结尾的。
 - 地址：每个名字分到 `198.19.0.0/16`（可改）里的一个虚拟地址，只给这一段加路由，不碰默认路由。用户可以另外接管集群自己的 Pod / Service 网段（Nacos、Dubbo 会直接连 Pod IP），和现有路由重叠，或包含 API server、它前面的代理或 SSH 主机时拒绝。虚拟地址在切换集群后不会改给别的 Service，因为程序会缓存解析结果。
 - 查询集群：按 namespace 用普通的 List，结果用 5 秒；查询可能触发登录，所以不随 DNS 请求的 5 秒超时一起取消；不用 informer，因为经 Teleport 时它的首次同步不会结束。连不上的 Pod 会重新查一次再换一个 Pod。
+- 中继（`internal/access`，程序是 §10.3 的 `theseus-relay`，以 `--token-hash` 运行）：端口转发只支持 TCP、只能到 Pod，其余的经中继 Pod 走：UDP（始终支持，没有开关）；没有 selector 的 Service 和 ExternalName；接管网段里不属于任何 Pod 或 Service 的地址；只监听 Pod IP 的程序（端口转发被拒绝过一次后，5 分钟内改走中继）。第一次用到时才在所选 namespace 里创建，名字是 `theseus-network-<用户名>-<随机>`，用户需要创建和删除 Pod 的权限；没有权限或起不来时只有这些连接失败，30 秒后再试，其他 TCP 不受影响。中继只服务知道随机口令的人，Pod 里只有口令的 SHA-256。断开和切换时删除；Theseus 被强制结束时，中继空闲 10 分钟后自己退出，下次用到时清掉。UDP 在本地套接字和隧道里都是「两字节长度 + 数据包」，60 秒没有数据就结束。
+- 切换集群：先只检查新集群（登录、读 namespace 和 Service），不改本机设置，不通就留在旧集群；通过后断开旧的，确认网卡已撤掉、中继 Pod 已删除，再连新的，任何时候都没有两个集群的设置同时存在。旧集群有东西没清掉时不连新的，记在 `DevStatus.Left` 里，可以用 `CleanUp` 重试；用户看过以后再次切换，只要本机已清理干净就继续。「转到本机」不受切换影响。
 - 协议（`internal/tunctl`）：一条本地套接字，每条消息是一行 JSON。发起会话的那条连接一断，无论 Theseus 怎么退出，服务都撤销网卡、路由和 DNS 设置。服务只监听、从不主动连接别处：有新连接时它通知 Theseus，由 Theseus 连过来接走，这样普通程序不能借它以 root 身份连接别的套接字。
 - 服务的限制：只接受安装它的那个用户；只接受私有网段（前缀 12 到 28 位），拒绝 `com`、`local` 等域名；不覆盖已有的 `/etc/resolver` 文件，也不删除不是自己建的文件和目录。被强制结束后，launchd 约 10 秒内重启它，启动时先清理残留。
 - 命令行用 Cobra，每个子命令一个文件：`install --uid UID`、`uninstall`、`serve --uid UID`。参数绑定到 Viper，也可以用环境变量 `THESEUS_TUN_UID`；不读任何配置文件，因为它以 root 运行，普通用户能改的文件不能决定谁可以使用服务。
 - 安装：首次使用时用系统的密码框授权一次，把程序复制到只有 root 能改的 `/Library/PrivilegedHelperTools`。`tunctl.Version` 是它和协议的版本，两者有改动时加一，只有版本变了才要用户再授权一次。面板里可以卸载，不留文件（包括日志）。
 - 自检：开启后用一个集群里不存在的名字 `theseus-check.svc.cluster.local` 走一遍系统解析和连接，不通就全部撤销，并说明可能是 VPN 或代理软件接管了 DNS 或路由。开着系统代理时提示把 `*.svc` 加入排除列表。
 - 只读约束：生产和 `ssh-kubectl` 连接不能开启；开启期间连接被改成生产时，新连接立即拒绝，会话在 2 秒内断开。断开连接和退出 Theseus 会先撤销网络再关闭集群连接。MCP、AI 对话和插件都不能开启它。
-- 限制：只支持 TCP；端口转发连的是 Pod 里的 `localhost`，只监听 Pod IP 的程序连不上；没有 selector 的 Service（包括 ExternalName）没有 Pod 可转发，连接会报错；不经过 Service，所以 NetworkPolicy 不生效；`dig` 等不走系统解析的程序查不到集群域名。
+- 限制：不支持 ICMP，所以 `ping` 不通；UDP 包在 TCP 里传输，不适合测延迟和丢包；TCP 连接不经过 Service，所以 NetworkPolicy 不生效；`dig` 等不走系统解析的程序查不到集群域名。
 
 ### 10.3 转到本机
 

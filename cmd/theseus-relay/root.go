@@ -26,6 +26,7 @@ type options struct {
 	Service    string        `mapstructure:"service"`
 	Owner      string        `mapstructure:"owner"`
 	Grace      time.Duration `mapstructure:"grace"`
+	TokenHash  string        `mapstructure:"token-hash"`
 }
 
 // newRootCommand returns the command line. Viper takes each option from its
@@ -65,14 +66,19 @@ creates it there; it is not meant to be run by hand.`,
 	f.String("service", "", "Service whose selector is put back in the end")
 	f.String("owner", "", "ServiceAccount to delete in the end, which owns everything of the relay; without it nothing is put back")
 	f.Duration("grace", 10*time.Minute, "how long to go on when nobody is connected")
+	f.String("token-hash", "", "open connections in the cluster for whom knows the token with this SHA-256, instead of passing on those to --ports")
 	return cmd
 }
 
 func run(ctx context.Context, o options) error {
-	if len(o.Ports) == 0 || o.TunnelPort == 0 || o.HealthPort == 0 {
-		return errors.New("--ports, --tunnel-port and --health-port are required")
+	if (len(o.Ports) == 0) == (o.TokenHash == "") || o.TunnelPort == 0 || o.HealthPort == 0 {
+		return errors.New("--tunnel-port, --health-port, and either --ports or --token-hash are required")
 	}
-	r := relay.NewRouter(o.Origin)
+	r, g := relay.NewRouter(o.Origin), relay.NewGateway(o.TokenHash)
+	tunnels := r.ServeTunnels
+	if o.TokenHash != "" {
+		tunnels = g.ServeTunnels
+	}
 	failed := make(chan error, len(o.Ports)+2)
 	serve := func(addr string, f func(net.Listener) error) error {
 		l, err := net.Listen("tcp", addr)
@@ -100,7 +106,7 @@ func run(ctx context.Context, o options) error {
 		}
 		go func() { failed <- fmt.Errorf("%s: %w", s, r.ServeUDP(pc, p.Number)) }()
 	}
-	if err := serve(net.JoinHostPort("127.0.0.1", strconv.Itoa(o.TunnelPort)), r.ServeTunnels); err != nil {
+	if err := serve(net.JoinHostPort("127.0.0.1", strconv.Itoa(o.TunnelPort)), tunnels); err != nil {
 		return err
 	}
 	// last, as it says that the others are ready
@@ -108,6 +114,20 @@ func run(ctx context.Context, o options) error {
 		return (&http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})}).Serve(l)
 	}); err != nil {
 		return err
+	}
+	if o.TokenHash != "" {
+		check := time.NewTicker(time.Second)
+		defer check.Stop()
+		for g.Idle() < o.Grace {
+			select {
+			case <-ctx.Done():
+				return nil
+			case err := <-failed:
+				return err
+			case <-check.C:
+			}
+		}
+		return nil
 	}
 	var cl relay.Cluster
 	if o.Owner != "" {

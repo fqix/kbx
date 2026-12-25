@@ -33,6 +33,13 @@ export function AllowIntercepts(connID: string, on: boolean): $CancellablePromis
 }
 
 /**
+ * CleanUp tries again to remove what earlier networks have left behind.
+ */
+export function CleanUp(): $CancellablePromise<void> {
+    return $Call.ByID(1520017540);
+}
+
+/**
  * InstallService installs the background service or replaces an older one. The
  * system asks the user for an administrator's password.
  */
@@ -85,9 +92,12 @@ export function RestoreService(connID: string, $namespace: string, service: stri
 }
 
 /**
- * Start connects a cluster's network to this computer, in place of the one
- * that may be connected, and keeps the settings for the next time. Being
- * stopped meanwhile is not an error.
+ * Start connects a cluster's network to this computer, and keeps the settings
+ * for the next time. One that is connected goes on until the new one was
+ * found to be reachable, and stays if it is not. It is then cleaned up before
+ * the new one is connected: two are never there at once, and if the old one
+ * leaves something behind, the new one is not connected until Start is called
+ * again. Being stopped meanwhile is not an error.
  */
 export function Start(d: $models.DevNetwork): $CancellablePromise<void> {
     return $Call.ByID(2952723172, d);

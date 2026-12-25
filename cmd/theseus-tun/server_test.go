@@ -23,7 +23,9 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 
+	"github.com/fqix/theseus/internal/packets"
 	"github.com/fqix/theseus/internal/tunctl"
 )
 
@@ -43,7 +45,7 @@ func newMemNetwork(h adapter.TransportHandler) (*memNetwork, error) {
 	if n.service, err = core.CreateStack(&core.Config{LinkEndpoint: ours, TransportHandler: h}); err != nil {
 		return nil, err
 	}
-	n.programs = stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol}})
+	n.programs = stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol}})
 	if err := n.programs.CreateNIC(1, theirs); err != nil {
 		return nil, errors.New(err.String())
 	}
@@ -126,7 +128,7 @@ func startServer(t *testing.T, check error) (s *server, socket string, latest fu
 
 var config = tunctl.Config{CIDR: netip.MustParsePrefix("198.19.0.0/16"), Zones: []string{"dev", "com", "svc"}, DNSPort: 5353}
 
-func hangUp(_ netip.AddrPort, c net.Conn) { c.Close() }
+func hangUp(_ tunctl.Open, c net.Conn) { c.Close() }
 
 func TestSession(t *testing.T) {
 	s, socket, latest := startServer(t, nil)
@@ -134,8 +136,19 @@ func TestSession(t *testing.T) {
 		t.Fatalf("status before: %+v %v", r, err)
 	}
 	stalled := make(chan struct{})
-	sess, skipped, err := tunctl.Start(socket, config, func(dst netip.AddrPort, c net.Conn) {
+	sess, skipped, err := tunctl.Start(socket, config, func(o tunctl.Open, c net.Conn) {
 		defer c.Close()
+		dst := o.Dst
+		if o.UDP {
+			p, buf := packets.Conn{Conn: c}, make([]byte, packets.MaxSize)
+			for {
+				n, err := p.Read(buf)
+				if err != nil {
+					return
+				}
+				_, _ = p.Write(append([]byte(dst.String()+" "), buf[:n]...))
+			}
+		}
 		switch dst.Port() {
 		case 80: // an echo that begins with where it was called
 			_, _ = io.WriteString(c, dst.String()+"\n")
@@ -169,6 +182,27 @@ func TestSession(t *testing.T) {
 			_ = c.CloseWrite()
 			if b, err := io.ReadAll(c); err != nil || string(b) != "198.19.0.10:80\n"+body {
 				t.Errorf("got %d bytes, want %d more than the address: %v", len(b), len(body), err)
+			}
+		})
+	}
+	wg.Wait()
+
+	// packets, of several programs at once
+	for range 5 {
+		wg.Go(func() {
+			c, err := gonet.DialUDP(n.programs, nil, &tcpip.FullAddress{NIC: 1, Addr: tcpip.AddrFrom4([4]byte{198, 19, 0, 10}), Port: 53}, ipv4.ProtocolNumber)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer c.Close()
+			buf := make([]byte, 2000)
+			for _, m := range []string{"a", strings.Repeat("b", 1200), "c"} {
+				_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+				_, _ = io.WriteString(c, m)
+				if n, err := c.Read(buf); err != nil || string(buf[:n]) != "198.19.0.10:53 "+m {
+					t.Errorf("udp: got %.40q, %v", buf[:n], err)
+				}
 			}
 		})
 	}

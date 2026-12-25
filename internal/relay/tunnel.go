@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/xtaci/smux"
+
+	"github.com/fqix/theseus/internal/packets"
 )
 
 // Version is that of the protocol between Theseus and theseus-relay. Raise it
@@ -47,7 +49,8 @@ type hello struct {
 	Version int    `json:"version"`
 	Claim   *Claim `json:"claim,omitempty"`
 	Leave   string `json:"leave,omitempty"` // the ID of a claim that ends
-	// with neither, only the status is asked for
+	Token   string `json:"token,omitempty"` // for a Gateway
+	// with none of them, only the status is asked for
 }
 
 type welcome struct {
@@ -278,32 +281,16 @@ func serveStream(st *smux.Stream, dial func(port Port) (net.Conn, error)) {
 		return
 	}
 	_ = st.SetDeadline(time.Time{})
-	if port.UDP {
-		pipePackets(c, Packets{st})
+	carryStream(st, c, port.UDP)
+}
+
+// carryStream copies between a stream and the connection that was opened for it.
+func carryStream(st *smux.Stream, c net.Conn, udp bool) {
+	if udp { // the side that knows the client ends it when no packets come
+		packets.Pipe(c, packets.Conn{Conn: st})
 		return
 	}
 	pipe(c, st)
-}
-
-// pipePackets copies packets between two connections until one fails or is
-// closed. The relay closes its end when none come any more.
-func pipePackets(a, b net.Conn) {
-	one := func(dst, src net.Conn) {
-		defer a.Close()
-		defer b.Close()
-		buf := make([]byte, maxPacket)
-		for {
-			n, err := src.Read(buf)
-			if err != nil {
-				return
-			}
-			if _, err := dst.Write(buf[:n]); err != nil {
-				return
-			}
-		}
-	}
-	go one(a, b)
-	one(b, a)
 }
 
 // Close ends the tunnel, and with it the connections in it.
