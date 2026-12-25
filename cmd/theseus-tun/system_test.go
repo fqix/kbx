@@ -106,15 +106,42 @@ func TestSystem(t *testing.T) {
 	for _, host := range []string{"order.team-a.svc.cluster.local", "10.213.0.6"} {
 		for range 10 {
 			var wg sync.WaitGroup
+			var mu sync.Mutex
+			var resolve, connect, answer []time.Duration
 			for range 50 {
 				wg.Go(func() {
 					began := time.Now()
-					if got, err := fetch(host, "8080"); got != "team-a" {
-						t.Errorf("one of many to %s answered %q after %s: %v", host, got, time.Since(began), err)
+					ips, err := net.DefaultResolver.LookupNetIP(context.Background(), "ip4", host)
+					resolved := time.Now()
+					if err != nil {
+						t.Errorf("DIAG resolve %s after %s: %v", host, time.Since(began), err)
+						return
 					}
+					c, err := net.DialTimeout("tcp4", netip.AddrPortFrom(ips[0].Unmap(), 8080).String(), 15*time.Second)
+					connected := time.Now()
+					if err != nil {
+						t.Errorf("DIAG connect %s after %s: %v", host, time.Since(resolved), err)
+						return
+					}
+					defer c.Close()
+					b, err := io.ReadAll(c)
+					if string(b) != "team-a" {
+						t.Errorf("DIAG read %s after %s: %q %v", host, time.Since(connected), b, err)
+					}
+					mu.Lock()
+					defer mu.Unlock()
+					resolve, connect, answer = append(resolve, resolved.Sub(began)), append(connect, connected.Sub(resolved)), append(answer, time.Since(connected))
 				})
 			}
 			wg.Wait()
+			top := func(d []time.Duration) []time.Duration {
+				slices.Sort(d)
+				for i := range d {
+					d[i] = d[i].Round(time.Millisecond)
+				}
+				return []time.Duration{d[len(d)/2], d[len(d)-5], d[len(d)-3], d[len(d)-1]}
+			}
+			t.Logf("DIAG %s resolve %v connect %v answer %v", host, top(resolve), top(connect), top(answer))
 		}
 	}
 	if t.Failed() {
