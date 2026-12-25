@@ -122,6 +122,29 @@ func (s *BrowseService) startForward(ctx context.Context, r PortForwardRequest, 
 		f.mu.Unlock()
 		s.core.opts.Emit(EventForwards, ForwardsEvent{})
 	}
+	var refused string // the last refusal, guarded by f.mu
+	// allowed checks for each connection whether the cluster is read-only by
+	// now, and takes the refusal back once it is not
+	allowed := func() bool {
+		err := s.checkWritable(r.ConnID)
+		if err != nil {
+			f.mu.Lock()
+			refused = err.Error()
+			f.mu.Unlock()
+			fail(err)
+			return false
+		}
+		f.mu.Lock()
+		over := refused != "" && f.view.LastError == refused
+		if over {
+			f.view.LastError = ""
+		}
+		f.mu.Unlock()
+		if over {
+			s.core.opts.Emit(EventForwards, ForwardsEvent{})
+		}
+		return true
+	}
 	go func() {
 		for {
 			conn, err := ln.Accept()
@@ -136,6 +159,9 @@ func (s *BrowseService) startForward(ctx context.Context, r PortForwardRequest, 
 					f.active.Add(-1)
 					s.core.opts.Emit(EventForwards, ForwardsEvent{})
 				}()
+				if !allowed() {
+					return
+				}
 				// a fresh client each time: the connection may have been edited or its session restarted
 				cl, err := s.clients(fctx, r.ConnID)
 				if err != nil {
@@ -145,6 +171,9 @@ func (s *BrowseService) startForward(ctx context.Context, r PortForwardRequest, 
 				pod, port, err := forwardTarget(fctx, cl.Kube, r, int(f.turn.Add(1)-1))
 				if err != nil {
 					fail(err)
+					return
+				}
+				if !allowed() { // connecting may have waited for a login
 					return
 				}
 				if err := cl.PortForward(fctx, pod, port, conn); err != nil && fctx.Err() == nil {
