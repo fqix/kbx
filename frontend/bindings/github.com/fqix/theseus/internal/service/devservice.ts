@@ -41,7 +41,8 @@ export function CleanUp(): $CancellablePromise<void> {
 
 /**
  * InstallService installs the background service or replaces an older one. The
- * system asks the user for an administrator's password.
+ * system asks the user for an administrator's password; the error is
+ * "cancelled" if they do not give it.
  */
 export function InstallService(): $CancellablePromise<void> {
     return $Call.ByID(2435681230);

@@ -294,7 +294,8 @@ func (s *DevService) program() string {
 }
 
 // InstallService installs the background service or replaces an older one. The
-// system asks the user for an administrator's password.
+// system asks the user for an administrator's password; the error is
+// "cancelled" if they do not give it.
 func (s *DevService) InstallService(ctx context.Context) error {
 	user, err := tunUser()
 	if err != nil {
@@ -316,9 +317,16 @@ func (s *DevService) runService(ctx context.Context, args ...string) error {
 	}
 	s.change.Lock()
 	defer s.change.Unlock()
-	s.stop()
 	defer s.changed()
-	return s.elevate(ctx, p, args...)
+	// the network stays connected until the user has typed the password, as they may cancel
+	if err := s.elevate(ctx, p, args...); err != nil {
+		return err
+	}
+	s.stop() // the service has taken everything away already
+	s.mu.Lock()
+	s.failed = "" // that it ended was asked for
+	s.mu.Unlock()
+	return nil
 }
 
 // Options returns what can be chosen for a connection.

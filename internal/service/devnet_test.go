@@ -470,6 +470,25 @@ func TestDevServiceState(t *testing.T) {
 	if err := s.InstallService(context.Background()); err != nil || len(ran) != 4 || ran[0] != program || ran[1] != "install" || ran[2] != "--uid" {
 		t.Errorf("install ran %q: %v", ran, err)
 	}
+	// a network stays connected if the user cancels, and ends without a complaint if not
+	tun.version = tunctl.Version
+	if err := s.Start(context.Background(), DevNetwork{ConnID: "c1", Namespace: "team-a"}); err != nil {
+		t.Fatal(err)
+	}
+	elevate := s.elevate
+	s.elevate = func(context.Context, string, ...string) error { return errors.New("cancelled") }
+	if err := s.UninstallService(context.Background()); err == nil || s.Status().State != "on" {
+		t.Errorf("cancelled: %v, %+v", err, s.Status())
+	}
+	s.elevate = func(ctx context.Context, p string, args ...string) error {
+		tun.mu.Lock()
+		tun.ctl.Close()
+		tun.mu.Unlock()
+		return elevate(ctx, p, args...)
+	}
+	if err := s.UninstallService(context.Background()); err != nil || s.Status().State != "off" || s.Status().Error != "" {
+		t.Errorf("uninstalled while connected: %v, %+v", err, s.Status())
+	}
 	if err := s.UninstallService(context.Background()); err != nil || !slices.Equal(ran, []string{program, "uninstall"}) {
 		t.Errorf("uninstall ran %q: %v", ran, err)
 	}

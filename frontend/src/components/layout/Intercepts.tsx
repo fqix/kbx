@@ -119,6 +119,12 @@ export function useTakenServices(conn: ConnectionView, on: boolean, namespaces: 
   return taken;
 }
 
+/** Whether something of local development is on: the network, or requests that come to this computer. */
+export function useDeveloping(networkOn: boolean): boolean {
+  const { list } = useIntercepts();
+  return networkOn || list.some((v) => v.state !== "ended");
+}
+
 /** What a Service's row says about it, or null. */
 export function InterceptTag(props: { connID: string; namespace: string; service: string; taken?: TakenService }) {
   const t = useT();
