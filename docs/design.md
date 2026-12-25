@@ -697,7 +697,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 |---|---|---|---|
 | 网卡 | utun | TUN，固定叫 `theseus0` | Wintun，固定叫 `Theseus`，GUID 也固定，免得每次都被当成新网络 |
 | DNS 分流 | `/etc/resolver` 下每个域名一个文件 | systemd-resolved 给这块网卡的 DNS 服务器和域名（`resolvectl`） | NRPT 规则（注册表，每条最多 50 个域名） |
-| 只写服务名（`order`） | 每个 Service 一个域名 | 搜索域 `<namespace>.svc.cluster.local`（`tunctl.Config.Search`） | 同 Linux，设为网卡的 DNS 后缀 |
+| 只写服务名（`order`） | 每个 Service 一个域名 | 搜索域 `<namespace>.svc.cluster.local`（`tunctl.Config.Search`） | 同 Linux，设为网卡的 DNS 后缀；网卡的 DNS 服务器也指向 Theseus，否则要等 2.7 秒（见下） |
 | 后台服务 | launchd | systemd，`theseus-tun.service` | Windows 服务 `theseus-tun` |
 | 程序位置 | `/Library/PrivilegedHelperTools` | `/usr/local/sbin/theseus-tun` | `%ProgramFiles%\theseus-tun`（含 `wintun.dll`、日志和套接字） |
 | 授权 | `osascript` 的密码框 | `pkexec` | UAC |
@@ -709,6 +709,8 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - UDP：发给广播和组播地址的包（Windows 会在每块网卡上找打印机等设备）由 `theseus-tun` 直接丢掉，不交给 Theseus，否则会为它们在集群里建中继 Pod。macOS 上要给网卡写明虚拟网段的掩码：不写时系统按地址的类别取 /24，NetBIOS 广播就发到 `198.19.0.255`，认不出来，面板的错误列表里会一直有它（2026-12-25 在 0.12.0-beta.2 上见到）。回给程序的大包要拆成几个 IP 分片，gVisor 默认给它们的编号都是 0，同时到达时会被系统拼错，所以 `newStack`（`stack.go`）改掉了这个设置。
 - 端口重用：系统会把已结束的连接用过的本地端口再分给新连接。gVisor 默认把结束的连接再记 60 秒（TIME_WAIT），这段时间里同一端口到同一地址的新连接得不到回应，程序会一直等到超时；短时间内连接很多时三个系统都会碰到（2026-12-25 在 Windows CI 上 5000 个连接里有 4 个）。所以 `newStack` 把这个时间设成 0：包只在本机内部传递，不会有迟到的旧包，不需要等。
 - Windows 的 DNS 服务器只能用 53 端口，所以规则指向虚拟网段里的第 3 个地址，`theseus-tun` 把发到那里的查询转给 Theseus（`dnsrelay.go`），不占用本机的 53 端口。
+- Windows 上只写服务名（`order`）靠网卡的 DNS 后缀补全。只设后缀、不给网卡设 DNS 服务器时，Windows 不会马上用这个后缀去查，要先等广播方式的解析（LLMNR、NetBIOS）超时，不在缓存里的名字每次约 2.7 秒，带 namespace 的写法不受影响（2026-12-26 在 Windows 11 上测得）。所以网卡的 DNS 服务器也设成规则指向的那个地址，`order` 降到 50 毫秒以内。有了 DNS 服务器，Windows 会把所有名字也发给这块网卡，并且等跃点数最小的网卡先回答；新建的网卡跃点数是 5，公网域名因此要 2 到 5 秒，所以把这块网卡 IPv4 的跃点数设成 9000，排在所有网卡后面（路由不受影响，别的网卡没有到这些网段的路由）。IPv6 的跃点数不能一起改：也设成 9000 后只写服务名又回到 2.7 秒，原因没查到，是实测出来的。有了 DNS 服务器，加入域的电脑会把这块网卡的地址登记到域的 DNS 里，所以同时关掉这块网卡的登记。系统测试在 Windows 上要求不在缓存里的名字 1.5 秒内解析出来。Theseus 把不是集群的名字转给原来的 DNS 时要跳过这块网卡（`tunctl.InterfaceID`），否则会转回自己。试过但没用的：只调跃点数、关掉这块网卡的 NetBIOS 都不变快；全局搜索后缀列表也能变快，但它会顶掉域环境里的后缀，不用。
+- 只有一个系统的 `theseus-tun` 有改动时，只让那个系统的 `tunctl.Version` 加一（`internal/tunctl/version_windows.go`），其他系统的用户不用为没有变化的服务重新授权。
 - Theseus 和 `theseus-tun` 之间的本地套接字（AF_UNIX）在 Windows 上有两处不同（2026-12-25 在 Windows Server 2025 上测得）：同时连进来的太多时，系统直接拒绝而不是排队，所以遇到 `WSAENOBUFS` 要重试；一方发完数据马上关闭时，另一方偶尔（约千分之四）永远收不到关闭的通知，程序会一直等，所以在 Windows 上数据分段发送、用空的一段表示结束（`tunctl.Stream`），不依赖关闭通知。
 - Windows 上只要有 NRPT 的组策略（注册表键存在，哪怕是空的），系统就忽略其他规则，这时拒绝开启并说明原因，不去改组策略。别人的规则已经用了的域名不接管；只删除带自己标记的规则。只写服务名需要 Windows 10 2004 以上。
 - 转发给原来 DNS 的查询，在 Linux 上读 `/run/systemd/resolve/resolv.conf`，在 Windows 上读各网卡的设置：再问系统会绕回 Theseus。

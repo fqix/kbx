@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -73,12 +74,20 @@ func serviceLog() string {
 	return fmt.Sprintf("%s\n%s", b, why)
 }
 
-// otherPrograms resolves names as programs that use .NET do.
+// otherPrograms resolves names as programs that use .NET do. A name that
+// Windows does not remember has to be found at once: with a setting missing,
+// Windows first waits 2.7 seconds for answers by broadcast before it completes
+// a bare name with the interface's DNS suffix.
 func otherPrograms(names ...string) error {
 	for _, n := range names {
-		out, err := exec.Command("powershell.exe", "-NoProfile", "-Command", "[Net.Dns]::GetHostAddresses('"+n+"')[0].ToString()").CombinedOutput()
-		if err != nil || !strings.HasPrefix(string(out), "198.19.") {
+		out, err := exec.Command("powershell.exe", "-NoProfile", "-Command",
+			"Clear-DnsClientCache; $t = [Diagnostics.Stopwatch]::StartNew(); $a = [Net.Dns]::GetHostAddresses('"+n+"')[0].ToString(); \"$a $($t.ElapsedMilliseconds)\"").CombinedOutput()
+		addr, took, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+		if err != nil || !strings.HasPrefix(addr, "198.19.") {
 			return fmt.Errorf("%s: %s %w", n, out, err)
+		}
+		if ms, err := strconv.Atoi(took); err != nil || ms > 1500 {
+			return fmt.Errorf("%s was found after %s ms", n, took)
 		}
 	}
 	return nil

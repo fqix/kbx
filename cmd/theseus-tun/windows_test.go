@@ -19,7 +19,17 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/fqix/theseus/internal/tunctl"
 )
+
+// Theseus knows the interface by tunctl.InterfaceID, to keep its DNS server
+// out of those it forwards other names to.
+func TestInterfaceID(t *testing.T) {
+	if id, err := windows.GUIDFromString(tunctl.InterfaceID); err != nil || id != interfaceID {
+		t.Errorf("tunctl.InterfaceID = %s (%v), the interface has %s", tunctl.InterfaceID, err, interfaceID)
+	}
+}
 
 func TestCommandLine(t *testing.T) {
 	if windows.GetCurrentProcessToken().IsElevated() {

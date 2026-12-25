@@ -22,8 +22,10 @@ import (
 
 // Version is that of theseus-tun and of what it is asked. Raise it whenever
 // cmd/theseus-tun or this package change: Theseus then asks the user for
-// permission to replace the installed service, and only then.
-const Version = 6
+// permission to replace the installed service, and only then. A change that
+// is for one system only raises it there alone (version_windows.go), so that
+// users of the others are not asked for nothing.
+const Version = 6 + systemVersion
 
 // What a Request can ask for.
 const (
