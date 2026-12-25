@@ -2,9 +2,11 @@
 // network of one cluster, so that its programs reach Services by name. It also
 // installs the background service that this needs.
 import { useEffect, useState } from "react";
+import { System } from "@wailsio/runtime";
 import { DevService, errorMessage, onDevNetwork, type ConnectionView, type DevOptions, type DevStatus } from "@/api";
 import { Field, Notice } from "@/components/common";
 import { Copyable } from "@/components/common/Copy";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -12,6 +14,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import { connLabel, isReadOnly } from "@/utils/connection";
+
+/** What has not been tried yet where this is experimental. */
+const UNTRIED = System.IsWindows() ? "devnet.untriedWindows" : System.IsLinux() ? "devnet.untriedLinux" : null;
 
 const DEFAULT_CIDR = "198.19.0.0/16"; // devnet.DefaultCIDR
 
@@ -51,8 +56,12 @@ export function DevNetworkPanel(props: { status: DevStatus | null; connections: 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 text-[13px]">
       <div className="flex flex-col gap-1">
-        <h2 className="text-sm font-medium">{t("devnet.title")}</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-medium">{t("devnet.title")}</h2>
+          {UNTRIED && <Badge variant="warning">{t("devnet.experimental")}</Badge>}
+        </div>
         <p className="text-xs text-muted-foreground">{t("devnet.intro")}</p>
+        {UNTRIED && <p className="text-xs text-muted-foreground">{t(UNTRIED)}</p>}
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       {st.error && <Notice kind="warning">{t("devnet.stopped", { error: st.error })}</Notice>}
