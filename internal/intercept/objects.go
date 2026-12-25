@@ -238,10 +238,14 @@ func PodSpec(image string, args []string, ports []corev1.ContainerPort) corev1.P
 		},
 		Containers: []corev1.Container{{
 			Name: "relay", Image: image, Args: args, Ports: ports, ImagePullPolicy: corev1.PullIfNotPresent,
+			// measured on kind: 4 MiB and 1m when idle, 18 MiB under load, and
+			// 153 MiB with 150 clients that do not read, 87 of it in the kernel's
+			// socket buffers, which Go's limit does not count
 			Resources: corev1.ResourceRequirements{
-				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("32Mi")},
+				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("5m"), corev1.ResourceMemory: resource.MustParse("16Mi")},
 				Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")},
 			},
+			Env:            []corev1.EnvVar{{Name: "GOMEMLIMIT", Value: "144MiB"}},
 			ReadinessProbe: &corev1.Probe{PeriodSeconds: 1, ProbeHandler: corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{Path: "/", Port: intstr.FromString(healthPort)}}},
 			SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: new(false), ReadOnlyRootFilesystem: new(true),
 				Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}},

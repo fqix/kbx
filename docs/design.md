@@ -674,7 +674,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - 名字：`order`（面板选中的 namespace）、`order.dev`、`order.dev.svc`、`order.dev.svc.cluster.local`，以及 StatefulSet 的 `mysql-0.mysql.dev`。和公网顶级域重名的 namespace（`dev`、`app`、`data` 等，用 `golang.org/x/net/publicsuffix` 判断）除了当前选中的，要用户勾选才接管 `order.dev` 这种写法，避免集群里的服务冒充公网网站。不是集群的名字转给系统原来的 DNS（UDP 和 TCP 都支持）。浏览器只用 HTTPS 打开 `.dev`、`.app`，所以界面给浏览器用的地址一律写 `.svc` 结尾的。
 - 地址：每个名字分到 `198.19.0.0/16`（可改）里的一个虚拟地址，只给这一段加路由，不碰默认路由。用户可以另外接管集群自己的 Pod / Service 网段（Nacos、Dubbo 会直接连 Pod IP），和现有路由重叠，或包含 API server、它前面的代理或 SSH 主机时拒绝。虚拟地址在切换集群后不会改给别的 Service，因为程序会缓存解析结果。
 - 查询集群：按 namespace 用普通的 List，结果用 5 秒；查询可能触发登录，所以不随 DNS 请求的 5 秒超时一起取消；不用 informer，因为经 Teleport 时它的首次同步不会结束。连不上的 Pod 会重新查一次再换一个 Pod。
-- 中继（`internal/access`，程序是 §10.3 的 `theseus-relay`，以 `--token-hash` 运行）：端口转发只支持 TCP、只能到 Pod，其余的经中继 Pod 走：UDP（始终支持，没有开关）；没有 selector 的 Service 和 ExternalName；接管网段里不属于任何 Pod 或 Service 的地址；只监听 Pod IP 的程序（端口转发被拒绝过一次后，5 分钟内改走中继）。第一次用到时才在所选 namespace 里创建，名字是 `theseus-network-<用户名>-<随机>`，用户需要创建和删除 Pod 的权限；没有权限或起不来时只有这些连接失败，30 秒后再试，其他 TCP 不受影响。中继只服务知道随机口令的人，Pod 里只有口令的 SHA-256。断开和切换时删除；Theseus 被强制结束时，中继空闲 10 分钟后自己退出，下次用到时清掉。UDP 在本地套接字和隧道里都是「两字节长度 + 数据包」，60 秒没有数据就结束。
+- 中继（`internal/access`，程序是 §10.3 的 `theseus-relay`，以 `--token-hash` 运行）：端口转发只支持 TCP、只能到 Pod，其余的经中继 Pod 走：UDP（始终支持，没有开关）；没有 selector 的 Service 和 ExternalName；接管网段里不属于任何 Pod 或 Service 的地址；只监听 Pod IP 的程序（端口转发被拒绝过一次后，5 分钟内改走中继）。第一次用到时才在所选 namespace 里创建，名字是 `theseus-network-<用户名>-<随机>`，用户需要创建和删除 Pod 的权限；没有权限或起不来时只有这些连接失败，30 秒后再试，其他 TCP 不受影响。中继只服务知道随机口令的人，Pod 里只有口令的 SHA-256。没有连接在用 5 分钟后删除，再用到时重建（要等几秒）；删除后 30 分钟内又用到，就把这个时间加倍，最长 1 小时，隔得更久才用到则恢复成 5 分钟，避免周期性的小流量让它反复删建。断开和切换时也删除；Theseus 被强制结束时，中继空闲 10 分钟后自己退出，下次用到时清掉。UDP 在本地套接字和隧道里都是「两字节长度 + 数据包」，60 秒没有数据就结束。
 - 切换集群：先只检查新集群（登录、读 namespace 和 Service），不改本机设置，不通就留在旧集群；通过后断开旧的，确认网卡已撤掉、中继 Pod 已删除，再连新的，任何时候都没有两个集群的设置同时存在。旧集群有东西没清掉时不连新的，记在 `DevStatus.Left` 里，可以用 `CleanUp` 重试；用户看过以后再次切换，只要本机已清理干净就继续。「转到本机」不受切换影响。
 - 协议（`internal/tunctl`）：一条本地套接字，每条消息是一行 JSON。发起会话的那条连接一断，无论 Theseus 怎么退出，服务都撤销网卡、路由和 DNS 设置。服务只监听、从不主动连接别处：有新连接时它通知 Theseus，由 Theseus 连过来接走，这样普通程序不能借它以 root 身份连接别的套接字。
 - 服务的限制：只接受安装它的那个用户；只接受私有网段（前缀 12 到 28 位），拒绝 `com`、`local` 等域名；不覆盖已有的 `/etc/resolver` 文件，也不删除不是自己建的文件和目录。被强制结束后，launchd 约 10 秒内重启它，启动时先清理残留。
@@ -736,6 +736,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - 拒绝：headless、ExternalName、没有 selector、含 SCTP 端口、流量策略为 `Local`（中继只在一个节点上）的 Service；各 Pod 里同名端口号不同的；已有中继但 Service 的端口变了的（先恢复）。提醒：Argo CD 或 Flux 管理、有 NetworkPolicy、有服务网格、开了会话保持。
 - 只读约束：生产和 `ssh-kubectl` 连接全部拒绝；其他连接也要用户先允许一次（`config.json` 的 `intercepts`；`preview` 不改已有的对象，不用），撤销时停掉该连接的全部接管。MCP、AI 对话和插件都不能使用。
 - 限制：接管前建立的长连接留在原 Pod；原 Pod 看到的来源 IP 是中继的；请求头要由上游服务一路传下来。
+- 资源：申请 5m CPU、16 MiB 内存，上限 256 MiB，`GOMEMLIMIT` 为 144 MiB。2026-12-25 在 kind 上实测：空闲 4 MiB、1m；5000 个请求（100 并发）或 10 个 100 MB 的下载 18 MiB；150 个不读数据的客户端 153 MiB，其中约 87 MiB 是内核的套接字缓冲区。
 - 镜像 `ghcr.io/fqix/theseus-relay`，标签跟随 Theseus 版本，设置里可改（`relay_image`）。非 root、只读文件系统、去掉全部 capabilities，符合 restricted 标准。协议版本（`relay.Version`）不同时拒绝连接。
 
 ---
