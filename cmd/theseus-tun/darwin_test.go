@@ -36,9 +36,6 @@ func TestResolverFiles(t *testing.T) {
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("our directory was left behind")
 	}
-	if left := list(filepath.Dir(dir)); left != "" {
-		t.Errorf("left behind: %s", left)
-	}
 	if l := writeOrder(map[string]bool{"svc": true, "cluster.local": true, "dev": true}); !slices.Equal(l, []string{"dev", "svc", "cluster.local"}) {
 		t.Errorf("written in the order %q", l)
 	}

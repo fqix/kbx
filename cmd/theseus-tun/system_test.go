@@ -220,6 +220,7 @@ func TestSystem(t *testing.T) {
 
 // allNamesAtOnce connects again and again: as soon as CheckName is found, which
 // is when Theseus says that it is connected, every other name must be found too.
+// A domain that is given back afterwards must be gone soon.
 func allNamesAtOnce(t *testing.T, start func(*devnet.Network, tunctl.Config) *tunctl.Session) {
 	t.Helper()
 	var namespaces, names []string
@@ -259,7 +260,17 @@ func allNamesAtOnce(t *testing.T, start func(*devnet.Network, tunctl.Config) *tu
 			}
 			t.Errorf("connection %d: %s was found after %s, but not %q, the first of them only after %s", i+1, devnet.CheckName, first, missing, time.Since(began))
 		}
+		if _, err := s.SetZones(slices.DeleteFunc(slices.Clone(cfg.Zones), func(z string) bool { return z == "many-1" || z == "many-7" })); err != nil {
+			t.Error(err)
+		}
+		for began := time.Now(); found("order.many-7"); time.Sleep(20 * time.Millisecond) {
+			if time.Since(began) > 5*time.Second {
+				t.Errorf("connection %d: a domain that was given back is still used", i+1)
+				break
+			}
+		}
 		s.Close()
+		waitFor(t, "the cluster's names to be gone", func() bool { return !found(devnet.CheckName) }) // or the next connection finds the ones of this one
 	}
 }
 

@@ -170,12 +170,14 @@ func (r *resolverFiles) set(zones []string) (skipped []string, err error) {
 		}
 		r.madeDir = err == nil
 	}
+	body := fmt.Sprintf("%snameserver 127.0.0.1\nport %d\n", marker, r.port)
 	for _, z := range writeOrder(want) {
 		if r.zones[z] {
 			continue
 		}
-		err := r.write(z)
-		if errors.Is(err, fs.ErrExist) { // someone else's
+		// O_EXCL: a file that is there already is someone else's
+		f, err := os.OpenFile(r.path(z), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if errors.Is(err, fs.ErrExist) {
 			skipped = append(skipped, z)
 			continue
 		}
@@ -183,35 +185,24 @@ func (r *resolverFiles) set(zones []string) (skipped []string, err error) {
 			return nil, err
 		}
 		r.zones[z] = true
+		_, err = f.WriteString(body)
+		if err := errors.Join(err, f.Close()); err != nil {
+			return nil, err
+		}
 	}
 	return skipped, nil
 }
 
 // writeOrder returns the domains with the cluster's own last. macOS reads the
-// directory whenever it changes, so also when only some of the files are there,
-// and Theseus takes a name in the cluster's domain (devnet.CheckName) that is
-// found for the sign that all are.
+// directory at the first change and then at most every 0.1 seconds, so also
+// when only some of the files are there. Theseus takes a name in the cluster's
+// domain (devnet.CheckName) that is found for the sign that all of them are.
 func writeOrder(zones map[string]bool) []string {
 	l := slices.Sorted(maps.Keys(zones))
 	if i := slices.Index(l, clusterZone); i >= 0 {
 		l = append(slices.Delete(l, i, i+1), clusterZone)
 	}
 	return l
-}
-
-// write makes a domain's file, unless there is one. It appears with its
-// content: macOS does not notice what is written to a file afterwards.
-func (r *resolverFiles) write(zone string) error {
-	f, err := os.CreateTemp(filepath.Dir(r.dir), ".theseus-resolver-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = fmt.Fprintf(f, "%snameserver 127.0.0.1\nport %d\n", marker, r.port)
-	if err := errors.Join(err, f.Chmod(0o644), f.Close()); err != nil {
-		return err
-	}
-	return os.Link(f.Name(), r.path(zone))
 }
 
 func (r *resolverFiles) remove() {
