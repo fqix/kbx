@@ -99,6 +99,22 @@ func TestSystem(t *testing.T) {
 			wg.Wait()
 		}
 	}
+	// from the same port again, as the system does when it has used them all
+	from := &net.TCPAddr{}
+	for i := range 5 {
+		c, err := (&net.Dialer{Timeout: 5 * time.Second, LocalAddr: from}).Dial("tcp4", "10.213.0.6:8080")
+		if err != nil {
+			t.Errorf("connection %d from port %d: %v", i+1, from.Port, err)
+			break
+		}
+		from.Port = c.LocalAddr().(*net.TCPAddr).Port
+		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+		if b, err := io.ReadAll(c); string(b) != "team-a" || err != nil {
+			t.Errorf("connection %d from port %d answered %q: %v", i+1, from.Port, b, err)
+		}
+		c.Close()
+		time.Sleep(200 * time.Millisecond) // until it has ended
+	}
 	if t.Failed() {
 		t.Logf("the service's log:\n%s", serviceLog())
 	}
