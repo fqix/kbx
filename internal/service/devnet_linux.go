@@ -23,7 +23,7 @@ func elevate(ctx context.Context, program string, args ...string) error {
 		return nil
 	}
 	if e, ok := errors.AsType[*exec.ExitError](err); ok && e.ExitCode() == 126 { // see pkexec(1)
-		return errors.New("cancelled")
+		return errors.New("cancelled") // which the frontend knows
 	}
 	return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
 }

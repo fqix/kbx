@@ -63,7 +63,7 @@ func elevate(ctx context.Context, program string, args ...string) error {
 	info.size = uint32(unsafe.Sizeof(info))
 	if ok, _, err := shellExecuteEx.Call(uintptr(unsafe.Pointer(&info))); ok == 0 {
 		if errors.Is(err, windows.ERROR_CANCELLED) {
-			return errors.New("cancelled")
+			return errors.New("cancelled") // which the frontend knows
 		}
 		return fmt.Errorf("run theseus-tun as an administrator: %w", err)
 	}
