@@ -51,6 +51,7 @@ export const devnet: Messages["devnet"] = {
   addresses: "可以使用的地址（以名为 order 的 Service 为例）",
   bareName: "{namespace} 里的 Service",
   fullName: "任意 namespace，浏览器里也用这种",
+  bareNameSlow: "只写 order 时，Windows 每次不记得这个名字都要等 3 秒左右才能找到；写成 order.{namespace}.svc 立刻就能找到。",
   browserHint: "浏览器只用 HTTPS 打开 .dev 和 .app 结尾的地址，所以在浏览器里请使用 .svc 结尾的地址。",
   takenOver: "可以直接访问的集群 IP",
   takenOverNone: "没有，请使用服务名。",
