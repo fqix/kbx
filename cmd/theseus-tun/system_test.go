@@ -133,7 +133,11 @@ func TestSystem(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	// what goes to all computers in a network is not for the cluster
+	// what goes to all computers in a network is not for the cluster; the system
+	// sends that to the last address of the network that it has for the interface
+	if got := interfaceNetwork(t, s.Interface, cfg.CIDR.Addr().Next()); got != cfg.CIDR {
+		t.Errorf("the interface has the network %s, want %s", got, cfg.CIDR)
+	}
 	_, _ = echo("198.19.255.255", "137", "who is there?")
 	if l := n.Errors(); len(l) > 0 {
 		t.Errorf("connections failed: %+v", l)
@@ -380,6 +384,26 @@ func echo(host, port, m string) (string, error) {
 		}
 	}
 	return "", err
+}
+
+// interfaceNetwork returns the network that the system has for an address of an interface.
+func interfaceNetwork(t *testing.T, name string, addr netip.Addr) netip.Prefix {
+	t.Helper()
+	ifc, err := net.InterfaceByName(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addrs, err := ifc.Addrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr() == addr {
+			return p.Masked()
+		}
+	}
+	t.Fatalf("interface %s does not have the address %s: %v", name, addr, addrs)
+	return netip.Prefix{}
 }
 
 // checkState checks that the computer is as it was. It may take a moment, as

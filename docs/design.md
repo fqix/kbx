@@ -706,7 +706,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 - Linux 只支持 systemd 加 systemd-resolved，并且 `/etc/resolv.conf` 要指向它。不满足时直接报错并说明怎么启用，不去改 `/etc/resolv.conf`。systemd-resolved 不会把不带点的名字原样发给 DNS 服务器，所以要用搜索域；它每块网卡最多收 256 个域名（换域名时旧的也算在内），超出的 namespace 列为没有接管，`*.svc` 和 `*.cluster.local` 总是保留。
 - Linux 上关闭时要先让网络协议栈停止读网卡，再关设备，否则内核会一直留着网卡；还要先 `resolvectl revert`，因为网卡消失时 systemd-resolved 不会重写它生成的 resolv.conf。
-- UDP：发给广播和组播地址的包（Windows 会在每块网卡上找打印机等设备）由 `theseus-tun` 直接丢掉，不交给 Theseus，否则会为它们在集群里建中继 Pod。回给程序的大包要拆成几个 IP 分片，gVisor 默认给它们的编号都是 0，同时到达时会被系统拼错，所以 `newStack`（`stack.go`）改掉了这个设置。
+- UDP：发给广播和组播地址的包（Windows 会在每块网卡上找打印机等设备）由 `theseus-tun` 直接丢掉，不交给 Theseus，否则会为它们在集群里建中继 Pod。macOS 上要给网卡写明虚拟网段的掩码：不写时系统按地址的类别取 /24，NetBIOS 广播就发到 `198.19.0.255`，认不出来，面板的错误列表里会一直有它（2026-12-25 在 0.12.0-beta.2 上见到）。回给程序的大包要拆成几个 IP 分片，gVisor 默认给它们的编号都是 0，同时到达时会被系统拼错，所以 `newStack`（`stack.go`）改掉了这个设置。
 - 端口重用：系统会把已结束的连接用过的本地端口再分给新连接。gVisor 默认把结束的连接再记 60 秒（TIME_WAIT），这段时间里同一端口到同一地址的新连接得不到回应，程序会一直等到超时；短时间内连接很多时三个系统都会碰到（2026-12-25 在 Windows CI 上 5000 个连接里有 4 个）。所以 `newStack` 把这个时间设成 0：包只在本机内部传递，不会有迟到的旧包，不需要等。
 - Windows 的 DNS 服务器只能用 53 端口，所以规则指向虚拟网段里的第 3 个地址，`theseus-tun` 把发到那里的查询转给 Theseus（`dnsrelay.go`），不占用本机的 53 端口。
 - Theseus 和 `theseus-tun` 之间的本地套接字（AF_UNIX）在 Windows 上有两处不同（2026-12-25 在 Windows Server 2025 上测得）：同时连进来的太多时，系统直接拒绝而不是排队，所以遇到 `WSAENOBUFS` 要重试；一方发完数据马上关闭时，另一方偶尔（约千分之四）永远收不到关闭的通知，程序会一直等，所以在 Windows 上数据分段发送、用空的一段表示结束（`tunctl.Stream`），不依赖关闭通知。

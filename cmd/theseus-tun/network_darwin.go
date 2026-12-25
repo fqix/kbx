@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log"
 	"maps"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -63,7 +64,10 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 		return nil, fmt.Errorf("create the network stack: %w", err)
 	}
 	addr := cfg.CIDR.Addr().Next().String()
-	if err := run("/sbin/ifconfig", n.name, "inet", addr, addr, "up"); err != nil {
+	// with the mask of the virtual addresses: left to itself, macOS takes the one of the address's
+	// class, and what it sends to all computers of that network would not be recognized as such
+	mask := net.IP(net.CIDRMask(cfg.CIDR.Bits(), 32)).String()
+	if err := run("/sbin/ifconfig", n.name, "inet", addr, addr, "netmask", mask, "up"); err != nil {
 		return nil, err
 	}
 	for _, p := range want {

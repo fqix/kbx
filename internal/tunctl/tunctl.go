@@ -23,7 +23,7 @@ import (
 // Version is that of theseus-tun and of what it is asked. Raise it whenever
 // cmd/theseus-tun or this package change: Theseus then asks the user for
 // permission to replace the installed service, and only then.
-const Version = 5
+const Version = 6
 
 // What a Request can ask for.
 const (
