@@ -87,7 +87,10 @@ func otherPrograms(names ...string) error {
 			return fmt.Errorf("%s: %s %w", n, out, err)
 		}
 		if ms, err := strconv.Atoi(took); err != nil || ms > 1500 {
-			return fmt.Errorf("%s was found after %s ms", n, took)
+			// how long it takes depends on the order Windows has the interfaces in
+			state, _ := exec.Command("powershell.exe", "-NoProfile", "-Command",
+				"Get-NetIPInterface | Where-Object ConnectionState -eq Connected | Sort-Object InterfaceMetric | Format-Table -AutoSize InterfaceAlias,AddressFamily,InterfaceMetric | Out-String -Width 200; Get-DnsClient | Format-Table -AutoSize InterfaceAlias,ConnectionSpecificSuffix,RegisterThisConnectionsAddress | Out-String -Width 200; Get-DnsClientServerAddress | Where-Object ServerAddresses | Format-Table -AutoSize InterfaceAlias,AddressFamily,ServerAddresses | Out-String -Width 200; (Get-DnsClientGlobalSetting | Format-List | Out-String).Trim()").CombinedOutput()
+			return fmt.Errorf("%s was found after %s ms; the interfaces:\n%s", n, took, state)
 		}
 	}
 	return nil
