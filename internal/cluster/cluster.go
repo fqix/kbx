@@ -32,6 +32,7 @@ import (
 	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
 
 	"github.com/fqix/theseus/internal/conncmd"
+	"github.com/fqix/theseus/internal/kstream"
 	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/remote"
 	"github.com/fqix/theseus/internal/store"
@@ -136,6 +137,8 @@ type Clients struct {
 	tunnel  *remote.Tunnel   // in ssh-tunnel mode
 	connect *conncmd.Connect // nil without a connect command
 	kubectl *remote.Kubectl  // in ssh-kubectl mode
+
+	forwarder *kstream.Forwarder
 }
 
 // HostKubeconfig returns the kubeconfig on the SSH host that an ssh-kubectl
@@ -472,6 +475,7 @@ func (t *tunnelTransport) WrappedRoundTripper() http.RoundTripper { return t.rt 
 
 // retire lets go of clients whose connection changed or was deleted. Called with f.mu held.
 func (f *Factory) retire(cl *Clients) {
+	cl.forwarder.Close()
 	if cl.tunnel != nil {
 		f.retired = append(f.retired, cl.tunnel)
 		go cl.tunnel.Retire()
@@ -491,6 +495,7 @@ func (f *Factory) Disconnect(id string) (closeConns func()) {
 	delete(f.clients, id)
 	cl := cached.clients
 	return func() {
+		cl.forwarder.Close()
 		if cl.conns != nil {
 			cl.conns.close()
 		}
@@ -589,5 +594,6 @@ func newClients(rc *rest.Config, connect *conncmd.Connect) (*Clients, error) {
 		Metrics:   met,
 		HTTP:      hc,
 		connect:   connect,
+		forwarder: kstream.NewForwarder(rc),
 	}, nil
 }

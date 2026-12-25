@@ -10,8 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
-	"sync"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/httpstream"
@@ -100,80 +98,6 @@ func (q sizeQueue) Next() *remotecommand.TerminalSize {
 		return nil
 	}
 	return &remotecommand.TerminalSize{Width: s.Width, Height: s.Height}
-}
-
-// PortForward forwards one connection to a pod's port until either side
-// closes it or ctx ends.
-func PortForward(ctx context.Context, rc *rest.Config, namespace, pod string, port int, conn io.ReadWriteCloser) error {
-	kc, err := kubernetes.NewForConfig(rc)
-	if err != nil {
-		return err
-	}
-	u := kc.CoreV1().RESTClient().Post().Resource("pods").Namespace(namespace).Name(pod).SubResource("portforward").URL()
-	dialer, err := dialerFor(rc, u)
-	if err != nil {
-		return err
-	}
-	sc, _, err := dialer.Dial(portforward.PortForwardProtocolV1Name)
-	if err != nil {
-		return fmt.Errorf("connect to pod %s/%s: %w", namespace, pod, err)
-	}
-	defer sc.Close()
-
-	headers := http.Header{}
-	headers.Set(corev1.PortHeader, strconv.Itoa(port))
-	headers.Set(corev1.PortForwardRequestIDHeader, "0")
-	headers.Set(corev1.StreamType, corev1.StreamTypeError)
-	errStream, err := sc.CreateStream(headers)
-	if err != nil {
-		return fmt.Errorf("create error stream: %w", err)
-	}
-	errStream.Close() // nothing is sent on it
-	remoteErr := make(chan error, 1)
-	go func() {
-		msg, err := io.ReadAll(errStream)
-		switch {
-		case err != nil:
-			remoteErr <- fmt.Errorf("read error stream: %w", err)
-		case len(msg) > 0:
-			remoteErr <- fmt.Errorf("port %d of pod %s/%s: %s", port, namespace, pod, msg)
-		default:
-			remoteErr <- nil
-		}
-	}()
-
-	headers.Set(corev1.StreamType, corev1.StreamTypeData)
-	data, err := sc.CreateStream(headers)
-	if err != nil {
-		return fmt.Errorf("create data stream: %w", err)
-	}
-	var wg sync.WaitGroup
-	wg.Go(func() { // pod -> local
-		_, _ = io.Copy(conn, data)
-		conn.Close()
-	})
-	go func() { // local -> pod; closing the write side tells the pod the client is done
-		_, _ = io.Copy(data, conn)
-		data.Close()
-	}()
-	done := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-ctx.Done():
-		conn.Close()
-		return ctx.Err()
-	case err := <-remoteErr:
-		if err != nil {
-			conn.Close()
-			return err
-		}
-		<-done
-	}
-	return nil
 }
 
 // dialerFor tries SPDY tunneled over WebSocket first, then plain SPDY.

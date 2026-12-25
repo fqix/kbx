@@ -189,7 +189,7 @@ func TestPodWorkload(t *testing.T) {
 			t.Errorf("%s: %s/%s %v", pod, kind, name, err)
 		}
 	}
-	if p, err := workloadPod(ctx, kc, "d", "Deployment", "web"); err != nil || p != "web-abc-2" {
+	if p, err := workloadPod(ctx, kc, "d", "Deployment", "web"); err != nil || p.Name != "web-abc-2" {
 		t.Errorf("running pod: %s %v", p, err)
 	}
 	_ = kc.CoreV1().Pods("d").Delete(ctx, "web-abc-2", metav1.DeleteOptions{})
