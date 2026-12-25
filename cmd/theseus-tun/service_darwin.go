@@ -108,7 +108,7 @@ func plistFor(uid int) []byte {
 	<array>
 		<string>%s</string>
 		<string>serve</string>
-		<string>-uid</string>
+		<string>--uid</string>
 		<string>%d</string>
 	</array>
 	<key>RunAtLoad</key>

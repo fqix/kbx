@@ -351,7 +351,7 @@ func TestDevServiceState(t *testing.T) {
 		ran = append([]string{p}, args...)
 		return nil
 	}
-	if err := s.InstallService(context.Background()); err != nil || len(ran) != 4 || ran[0] != program || ran[1] != "install" || ran[2] != "-uid" {
+	if err := s.InstallService(context.Background()); err != nil || len(ran) != 4 || ran[0] != program || ran[1] != "install" || ran[2] != "--uid" {
 		t.Errorf("install ran %q: %v", ran, err)
 	}
 	if err := s.UninstallService(context.Background()); err != nil || !slices.Equal(ran, []string{program, "uninstall"}) {

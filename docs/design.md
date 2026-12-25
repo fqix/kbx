@@ -670,6 +670,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - 查询集群：按 namespace 用普通的 List，结果用 5 秒；查询可能触发登录，所以不随 DNS 请求的 5 秒超时一起取消；不用 informer，因为经 Teleport 时它的首次同步不会结束。连不上的 Pod 会重新查一次再换一个 Pod。
 - 协议（`internal/tunctl`）：一条本地套接字，每条消息是一行 JSON。发起会话的那条连接一断，无论 Theseus 怎么退出，服务都撤销网卡、路由和 DNS 设置。服务只监听、从不主动连接别处：有新连接时它通知 Theseus，由 Theseus 连过来接走，这样普通程序不能借它以 root 身份连接别的套接字。
 - 服务的限制：只接受安装它的那个用户；只接受私有网段（前缀 12 到 28 位），拒绝 `com`、`local` 等域名；不覆盖已有的 `/etc/resolver` 文件，也不删除不是自己建的文件和目录。被强制结束后，launchd 约 10 秒内重启它，启动时先清理残留。
+- 命令行用 Cobra，每个子命令一个文件：`install --uid UID`、`uninstall`、`serve --uid UID`。参数绑定到 Viper，也可以用环境变量 `THESEUS_TUN_UID`；不读任何配置文件，因为它以 root 运行，普通用户能改的文件不能决定谁可以使用服务。
 - 安装：首次使用时用系统的密码框授权一次，把程序复制到只有 root 能改的 `/Library/PrivilegedHelperTools`。`tunctl.Version` 是它和协议的版本，两者有改动时加一，只有版本变了才要用户再授权一次。面板里可以卸载，不留文件（包括日志）。
 - 自检：开启后用一个集群里不存在的名字 `theseus-check.svc.cluster.local` 走一遍系统解析和连接，不通就全部撤销，并说明可能是 VPN 或代理软件接管了 DNS 或路由。开着系统代理时提示把 `*.svc` 加入排除列表。
 - 只读约束：生产和 `ssh-kubectl` 连接不能开启；开启期间连接被改成生产时，新连接立即拒绝，会话在 2 秒内断开。断开连接和退出 Theseus 会先撤销网络再关闭集群连接。MCP、AI 对话和插件都不能开启它。
@@ -762,6 +763,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | `k8s.io/client-go` `k8s.io/apimachinery` | v0.38.0（本机 kind 集群为 v1.37.0，相差一个次版本；集成测试已验证可用） | K8s 客户端 | 已加入 |
 | `github.com/zalando/go-keyring` | v0.2.9 | 系统密钥库 | 已加入 |
 | `golang.org/x/net` | v0.65.0 | `http2`（h2c 通道）；集群网络的 DNS 报文、公共域名列表和 macOS 路由表 | 已加入 |
+| `github.com/spf13/cobra`、`github.com/spf13/viper` | v1.10.2（原来就是间接依赖）、v1.21.0 | `theseus-tun` 的命令行和参数；Theseus 和 theseus-mcp 不使用 viper | 2026-12-25 |
 | `github.com/xjasonlyu/tun2socks/v2` | v2.7.0（MIT；带入 gVisor 和 wireguard-go） | `theseus-tun` 的虚拟网卡和网络协议栈；Theseus 和 theseus-mcp 不依赖 | 2026-12-25 |
 | `github.com/wailsapp/wails/v3` | v3.1.0 | 桌面框架 | 已加入 |
 | 前端：react 19、vite 8、typescript 7、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |

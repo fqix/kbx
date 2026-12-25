@@ -177,7 +177,7 @@ func (s *DevService) program() string {
 // InstallService installs the background service or replaces an older one. The
 // system asks the user for an administrator's password.
 func (s *DevService) InstallService(ctx context.Context) error {
-	return s.runService(ctx, "install", "-uid", strconv.Itoa(os.Getuid()))
+	return s.runService(ctx, "install", "--uid", strconv.Itoa(os.Getuid()))
 }
 
 // UninstallService removes the background service without a trace. The system
