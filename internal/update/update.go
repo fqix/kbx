@@ -35,6 +35,12 @@ const ManifestName = "theseus-update.json"
 // published (non-draft, non-prerelease) GitHub release.
 const DefaultURL = "https://github.com/fqix/theseus/releases/latest/download/" + ManifestName
 
+// ReleaseURL is where the manifest of one release is, whether or not it is the
+// latest.
+func ReleaseURL(version string) string {
+	return "https://github.com/fqix/theseus/releases/download/v" + version + "/" + ManifestName
+}
+
 // versionRE matches the versions releases are tagged with.
 var versionRE = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$`)
 
@@ -167,6 +173,15 @@ func FilesFrom(metadata map[string]any, platform, arch string) ([]File, error) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, fmt.Errorf("update manifest: files: %w", err)
 	}
+	return m.files(platform, arch)
+}
+
+// Files returns the files of a manifest for the given platform and architecture.
+func (m *Manifest) Files(platform, arch string) ([]File, error) {
+	return m.Metadata.files(platform, arch)
+}
+
+func (m Metadata) files(platform, arch string) ([]File, error) {
 	var out []File
 	for _, f := range slices.Concat(m.Files, m.MoreFiles) {
 		if f.Platform != "" && f.Platform != platform || f.Arch != "" && f.Arch != arch {
@@ -178,6 +193,18 @@ func FilesFrom(metadata map[string]any, platform, arch string) ([]File, error) {
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+// Programs lists the files a release keeps next to the executable on a
+// platform: none on macOS, where they are inside the app.
+func Programs(platform string) []string {
+	var out []string
+	for _, a := range releaseAssets("") {
+		if !a.artifact && a.platform == platform && !slices.Contains(out, a.path) {
+			out = append(out, a.path)
+		}
+	}
+	return out
 }
 
 // asset is a release file the manifest covers.

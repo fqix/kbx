@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -191,6 +192,9 @@ func run(dir string) error {
 	}), transfers, devSvc)
 	setDockIcon(app)
 	service.CheckPendingUpdate(updSvc, dir)
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		service.RemoveReplaced(real)
+	}
 	setupUpdates(app, updSvc, bundle, logger)
 	return app.Run()
 }
@@ -230,7 +234,9 @@ func setupUpdates(app *application.App, svc *service.UpdateService, bundle strin
 		service.AttachUpdater(svc, nil, nil, "this build has no update signing key")
 		return
 	}
-	feed, err := endpoint.New(endpoint.Config{URL: update.DefaultURL})
+	// the feed's own client gives up after 30 seconds, also on the download of
+	// the update: too soon for tens of megabytes on a slow connection
+	feed, err := endpoint.New(endpoint.Config{URL: update.DefaultURL, HTTPClient: &http.Client{Timeout: 30 * time.Minute}})
 	if err == nil {
 		err = app.Updater.Init(updater.Config{
 			CurrentVersion: version,
@@ -251,6 +257,16 @@ func setupUpdates(app *application.App, svc *service.UpdateService, bundle strin
 		}
 	})
 	go service.RunUpdateChecks(context.Background(), svc)
+	go func() {
+		// after an update by Theseus up to v0.11.0, which leaves theseus-tun out;
+		// not by itself for who turned the daily check off: the panel has a button
+		if !svc.Status().AutoCheck {
+			return
+		}
+		if err := svc.CompleteFiles(); err != nil {
+			logger.Printf("complete the programs next to Theseus: %v", err)
+		}
+	}()
 }
 
 // packagedByFile marks a copy installed from a .deb or .rpm: it holds the
