@@ -1,9 +1,5 @@
 // theseus-mcp is the MCP server for Theseus: it serves Kubernetes tools, read-only by default, over
 // stdio, using the connections and permissions configured in Theseus.
-//
-// Environment:
-//
-//	THESEUS_DATA_DIR  Theseus data directory (default: os.UserConfigDir()/theseus)
 package main
 
 import (
@@ -28,21 +24,14 @@ import (
 var version = "dev"
 
 func main() {
-	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version") {
-		fmt.Println(version)
-		return
-	}
-	logger := log.New(os.Stderr, "theseus-mcp: ", log.LstdFlags)
-	if err := run(logger); err != nil {
-		logger.Fatal(err)
+	if err := newRootCommand(serve).Execute(); err != nil {
+		os.Exit(1)
 	}
 }
 
-func run(logger *log.Logger) error {
-	dir, err := store.DefaultDir()
-	if err != nil {
-		return err
-	}
+// serve answers MCP requests on standard input and output until the client closes them.
+func serve(dir string) error {
+	logger := log.New(os.Stderr, "theseus-mcp: ", log.LstdFlags)
 	srv := mcpserver.New(mcpserver.Options{
 		Config:  store.New(dir, nil),
 		Secrets: &lazySecrets{dir: dir},

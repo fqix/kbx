@@ -20,7 +20,7 @@
 | 桌面应用 | `theseus`（macOS 下为 `Theseus.app`；界面上的应用名是 Theseus） |
 | MCP server | `theseus-mcp`，安装到 `~/.theseus/bin/theseus-mcp`（Windows 加 `.exe`） |
 | MCP 工具前缀 | `theseus_`（如 `theseus_get`、`theseus_logs`） |
-| 数据目录 | `os.UserConfigDir()/theseus`（各平台路径见 §5.1），可用 `THESEUS_DATA_DIR` 覆盖 |
+| 数据目录 | `os.UserConfigDir()/theseus`（各平台路径见 §5.1），可用 `--data-dir` 或 `THESEUS_DATA_DIR` 覆盖 |
 | 系统密钥库服务名 | `theseus.secret-store.v1` |
 | Go module | `github.com/fqix/theseus` |
 
@@ -299,7 +299,7 @@ type SavedForward struct {
 - 每次调用默认超时 15s，可通过参数调大，上限 60s。
 - ssh 用 `BatchMode=yes`，不会卡在交互提示上。
 - 实现要点（M2）：
-  - 环境变量：`THESEUS_DATA_DIR`（数据目录）。
+  - 命令行：Cobra + Viper。MCP 客户端不带参数启动它，这时标准输出只有协议内容，报错都写到标准错误。`--data-dir`（或环境变量 `THESEUS_DATA_DIR`）是数据目录；`version` 只输出版本号，Theseus 靠它判断已安装的版本。
   - 主密钥按需读取：只有用到 Theseus 保管的凭据时才访问系统密钥库；还没有主密钥时报 `THESEUS_KEYRING_ACCESS_FAILED` 并提示先打开一次 Theseus。
   - namespace 参数为空时用连接的默认 namespace，再没有就用 `default`；`all_namespaces=true` 才跨全部 namespace。
   - 只读靠不注册写工具和写工具自己的检查，以及 RBAC。
@@ -763,7 +763,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | `k8s.io/client-go` `k8s.io/apimachinery` | v0.38.0（本机 kind 集群为 v1.37.0，相差一个次版本；集成测试已验证可用） | K8s 客户端 | 已加入 |
 | `github.com/zalando/go-keyring` | v0.2.9 | 系统密钥库 | 已加入 |
 | `golang.org/x/net` | v0.65.0 | `http2`（h2c 通道）；集群网络的 DNS 报文、公共域名列表和 macOS 路由表 | 已加入 |
-| `github.com/spf13/cobra`、`github.com/spf13/viper` | v1.10.2（原来就是间接依赖）、v1.21.0 | `theseus-tun` 的命令行和参数；Theseus 和 theseus-mcp 不使用 viper | 2026-12-25 |
+| `github.com/spf13/cobra`、`github.com/spf13/viper` | v1.10.2（原来就是间接依赖）、v1.21.0 | 三个程序的命令行和参数（`cmd/*/root.go`；Theseus 和 theseus-mcp 共用 `internal/cli`）。Theseus 忽略 macOS 自己加的单横线参数 | 2026-12-25 |
 | `github.com/xjasonlyu/tun2socks/v2` | v2.7.0（MIT；带入 gVisor 和 wireguard-go） | `theseus-tun` 的虚拟网卡和网络协议栈；Theseus 和 theseus-mcp 不依赖 | 2026-12-25 |
 | `github.com/wailsapp/wails/v3` | v3.1.0 | 桌面框架 | 已加入 |
 | 前端：react 19、vite 8、typescript 7、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |

@@ -3,10 +3,6 @@
 //
 // When ssh runs this binary as SSH_ASKPASS, it acts as the askpass client
 // instead and forwards the prompt to the running GUI (see internal/askpass).
-//
-// Environment:
-//
-//	THESEUS_DATA_DIR  Theseus data directory (default: os.UserConfigDir()/theseus)
 package main
 
 import (
@@ -58,18 +54,14 @@ func main() {
 	if askpass.ClientMode() {
 		os.Exit(askpass.RunClient(os.Args[1:], os.Stdout, os.Stderr))
 	}
-	if err := run(); err != nil {
-		log.Fatal(err)
+	if err := newRootCommand(os.Args[1:], run).Execute(); err != nil {
+		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(dir string) error {
 	logger := log.New(os.Stderr, "theseus: ", log.LstdFlags)
 	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	dir, err := store.DefaultDir()
 	if err != nil {
 		return err
 	}

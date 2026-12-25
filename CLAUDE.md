@@ -11,7 +11,7 @@ Theseus is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP s
 | Dev with hot reload | `wails3 dev` (uses `build/config.yml` → `scripts/dev.sh`; builds `bin/Theseus` without the `production` tag) |
 | Build the GUI | `scripts/build-gui.sh [version] [out]` → `dist/theseus` |
 | Regenerate frontend bindings | `wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/theseus` |
-| Go unit tests (as CI) | `go vet ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun && go test -race ./internal/... ./plugins/... ./cmd/theseus-tun` |
+| Go unit tests (as CI) | `go vet ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun && go test -race ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun` |
 | Single Go test | `go test ./internal/policy -run TestName -v` |
 | Frontend type check | `cd frontend && npm run typecheck` |
 | Integration tests | `test/integration/run.sh [kind-cluster]` (default cluster `k8s`, i.e. context `kind-k8s`; needs podman + kind) |
@@ -27,7 +27,7 @@ Theseus is a Kubernetes desktop app (Wails v3 + React/TS) with a companion MCP s
 
 ## Architecture
 
-Two binaries share `internal/*` and a data directory (`os.UserConfigDir()/theseus` or `THESEUS_DATA_DIR`: `config.json` + AES-GCM-encrypted `secrets.json`, master key in the system keyring). The GUI is the only writer; files are written atomically (temp file + rename) because `theseus-mcp` reads them concurrently. The GUI and `theseus-mcp` are separate processes that never talk to each other.
+Two binaries share `internal/*` and a data directory (`os.UserConfigDir()/theseus` or `--data-dir` / `THESEUS_DATA_DIR`: `config.json` + AES-GCM-encrypted `secrets.json`, master key in the system keyring). The GUI is the only writer; files are written atomically (temp file + rename) because `theseus-mcp` reads them concurrently. The GUI and `theseus-mcp` are separate processes that never talk to each other.
 
 - **`cmd/theseus`** (GUI): Wails services in `internal/service` (`ConnectionService`, `BrowseService`, `MCPService`, `AppService`, `PluginService`, `ChatService`, `DevService`, `AskpassService`, `UpdateService`, registered in `cmd/theseus/main.go`) are called from React through the generated bindings, re-exported with typed event subscriptions in `frontend/src/api/index.ts`. Streams (watch, logs, exec, progress) go to the frontend as Wails events.
 - **`cmd/theseus-mcp`** (stdio MCP, `internal/mcpserver`): re-reads the policy from `config.json` on every call; tools pass through `internal/policy` then `internal/sanitize` (truncation, Secret masking). Write tools are only registered when the policy allows them, and each change is confirmed by the user through MCP elicitation (`confirm.go`) unless they turned that off; a new write tool goes through `addWriteTool` and needs a `dry_run` that shows the change.
