@@ -19,6 +19,9 @@ import * as policy$0 from "../policy/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as prom$0 from "../prom/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as relay$0 from "../relay/models.js";
 
 /**
  * ActionOption is something to choose before an action runs.
@@ -65,6 +68,11 @@ export interface AppSettingsView {
      * no daily check for new versions
      */
     "update_check_off"?: boolean;
+
+    /**
+     * of theseus-relay, if not the one that belongs to this version
+     */
+    "relay_image"?: string;
     "default_node_shell_image": string;
 
     /**
@@ -1019,6 +1027,159 @@ export interface HelmUpgradeRequest {
 }
 
 /**
+ * InterceptOptions are the defaults for a request.
+ */
+export interface InterceptOptions {
+    /**
+     * the user has allowed intercepts for the connection
+     */
+    "allowed": boolean;
+    "user": string;
+    "header": string;
+
+    /**
+     * of the relay
+     */
+    "image": string;
+}
+
+/**
+ * InterceptPort is a port of a Service and what gets its connections.
+ */
+export interface InterceptPort {
+    /**
+     * of the Service
+     */
+    "port": number;
+
+    /**
+     * on this computer
+     */
+    "local": number;
+    "udp"?: boolean;
+}
+
+/**
+ * InterceptRequest asks for requests to a Service to be sent to this computer.
+ */
+export interface InterceptRequest {
+    "conn_id": string;
+    "namespace": string;
+
+    /**
+     * for InterceptPreview a new name
+     */
+    "service": string;
+
+    /**
+     * InterceptHeader, InterceptAll or InterceptPreview
+     */
+    "kind": string;
+    "ports": InterceptPort[] | null;
+
+    /**
+     * shown to others; see InterceptOptions
+     */
+    "user": string;
+
+    /**
+     * for InterceptHeader
+     */
+    "header"?: string;
+
+    /**
+     * for InterceptHeader
+     */
+    "value"?: string;
+
+    /**
+     * EventProgress steps while it starts
+     */
+    "op"?: string;
+}
+
+/**
+ * InterceptView is an intercept of this Theseus.
+ */
+export interface InterceptView {
+    "id": string;
+    "conn_id": string;
+    "namespace": string;
+
+    /**
+     * for InterceptPreview a new name
+     */
+    "service": string;
+
+    /**
+     * InterceptHeader, InterceptAll or InterceptPreview
+     */
+    "kind": string;
+    "ports": InterceptPort[] | null;
+
+    /**
+     * shown to others; see InterceptOptions
+     */
+    "user": string;
+
+    /**
+     * for InterceptHeader
+     */
+    "header"?: string;
+
+    /**
+     * for InterceptHeader
+     */
+    "value"?: string;
+
+    /**
+     * EventProgress steps while it starts
+     */
+    "op"?: string;
+
+    /**
+     * State is starting, on, reconnecting (the pods get all requests
+     * meanwhile), stopping, or ended, which it did by itself.
+     */
+    "state": string;
+
+    /**
+     * why it reconnects or has ended
+     */
+    "error"?: string;
+
+    /**
+     * from the cluster so far
+     */
+    "connections": number;
+    "local_error"?: string;
+
+    /**
+     * the relay puts the Service back by itself
+     */
+    "restores": boolean;
+
+    /**
+     * RFC 3339
+     */
+    "started": string;
+}
+
+/**
+ * LocalPort says whether a program listens on a port of this computer.
+ */
+export interface LocalPort {
+    "port": number;
+    "udp"?: boolean;
+    "state": string;
+
+    /**
+     * its name, where the system tells
+     */
+    "process"?: string;
+}
+
+/**
  * LogEvent carries new lines of a followed log, or its end.
  */
 export interface LogEvent {
@@ -1548,6 +1709,42 @@ export interface TableView {
      * the limit was reached
      */
     "more": boolean;
+}
+
+/**
+ * TakenService is a Service with a relay, of this or another Theseus.
+ */
+export interface TakenService {
+    "namespace": string;
+    "service": string;
+    "preview": boolean;
+    "created_by"?: string;
+    "created": string;
+
+    /**
+     * Active says that the Service points to the relay.
+     */
+    "active": boolean;
+
+    /**
+     * Broken says that it does, and that the relay is gone: nothing answers.
+     */
+    "broken": boolean;
+
+    /**
+     * who is connected
+     */
+    "users": relay$0.User[] | null;
+
+    /**
+     * requests and connections that went to the pods
+     */
+    "others": number;
+
+    /**
+     * why the relay does not tell
+     */
+    "error"?: string;
 }
 
 /**

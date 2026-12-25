@@ -43,6 +43,7 @@ type Config struct {
 	Chat          model.ChatSettings                   `json:"chat"`
 	PortForwards  []model.SavedForward                 `json:"port_forwards,omitempty"`
 	DevNetworks   []model.DevNetwork                   `json:"dev_networks,omitempty"`
+	Intercepts    []string                             `json:"intercepts,omitempty"` // IDs of the connections where requests to Services may be sent to this computer
 }
 
 // markProduction marks the connections of production environments as production.
@@ -62,6 +63,7 @@ func (c *Config) ForgetConnection(id string) {
 	is := func(x string) bool { return x == id }
 	c.PortForwards = slices.DeleteFunc(c.PortForwards, func(f model.SavedForward) bool { return f.ConnID == id })
 	c.DevNetworks = slices.DeleteFunc(c.DevNetworks, func(d model.DevNetwork) bool { return d.ConnID == id })
+	c.Intercepts = slices.DeleteFunc(c.Intercepts, is)
 	c.MCP.AllowedConnections = slices.DeleteFunc(c.MCP.AllowedConnections, is)
 	delete(c.MCP.Connections, id)
 	c.Chat.AllowedConnections = slices.DeleteFunc(c.Chat.AllowedConnections, is)

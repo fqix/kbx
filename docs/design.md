@@ -76,6 +76,7 @@ theseus/
 ├── frontend/               # React + TS + Vite（M3）
 ├── cmd/theseus-mcp/        # MCP server（M2）
 ├── cmd/theseus-tun/        # 集群网络的后台服务：虚拟网卡、路由和 DNS（§10.2）
+├── cmd/theseus-relay/      # 集群中继，在集群里代替 Service 的 Pod（§10.3）
 ├── internal/
 │   ├── model/              # Connection 等共享类型
 │   ├── secret/             # 主密钥（KeyStore 接口）与 AES-GCM
@@ -90,6 +91,8 @@ theseus/
 │   ├── chat/               # AI 对话：模型服务 API 与本机 AI CLI（M12）
 │   ├── devnet/             # 集群网络：解析集群域名、选 Pod、建立连接（§10.2）
 │   ├── tunctl/             # Theseus 与 theseus-tun 之间的协议
+│   ├── intercept/          # 转到本机：接管 Service、还原和查找残留（§10.3）
+│   ├── relay/              # 中继的转发规则、还原，以及它和 Theseus 之间的隧道（§10.3）
 ├── test/integration/       # build tag: integration
 └── docs/design.md
 ```
@@ -676,6 +679,35 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - 只读约束：生产和 `ssh-kubectl` 连接不能开启；开启期间连接被改成生产时，新连接立即拒绝，会话在 2 秒内断开。断开连接和退出 Theseus 会先撤销网络再关闭集群连接。MCP、AI 对话和插件都不能开启它。
 - 限制：只支持 TCP；端口转发连的是 Pod 里的 `localhost`，只监听 Pod IP 的程序连不上；没有 selector 的 Service（包括 ExternalName）没有 Pod 可转发，连接会报错；不经过 Service，所以 NetworkPolicy 不生效；`dig` 等不走系统解析的程序查不到集群域名。
 
+### 10.3 转到本机
+
+把集群里发给一个 Service 的请求送到本机，对应 kt-connect 的 mesh、exchange 和 preview。不依赖 §10.2 的集群网络，可以在多个集群同时用，也不需要管理员权限。目前只有后端（`DevService`，`internal/service/intercept.go`），界面随后加入。
+
+| 方式 | 到本机的请求 | 协议 |
+|---|---|---|
+| `header` | 带指定请求头（默认 `X-Theseus-Route`）或 `baggage: theseus-route=<值>` 的 | HTTP/1.1、明文 HTTP/2、gRPC、WebSocket |
+| `all` | 全部；别人用 `header` 转走的除外 | 任意 TCP、UDP |
+| `preview` | 新建的 Service 的全部请求 | 任意 TCP、UDP |
+
+```
+调用方 ──▶ Service（selector 改为指向中继）──▶ theseus-relay ──┬─ 隧道（端口转发 + smux）──▶ Theseus ──▶ 本机程序
+                                                          └─ <service>-theseus-origin ──▶ 原来的 Pod
+```
+
+- 接管（`internal/intercept`）：建中继和指向原 Pod 的 `<service>-theseus-origin`，中继就绪并接受本用户后才改 selector，原值写进注解 `theseus.fqix.io/original-selector`。中继声明和原 Pod 相同的端口名和端口号，所以 Service 的端口不变。所有新建对象归一个 ServiceAccount 所有，删它就全部清除；不归 Deployment，是因为有人手动删 Deployment 时，中继还要用 Role 还原 Service。
+- 隧道（`internal/relay`）：中继的隧道端口只监听 Pod 内的 `127.0.0.1`，能连的人由 `pods/portforward` 权限决定。一条端口转发上用 smux 传双向的流，每个流有自己的窗口，一个连接卡住不影响其他。smux 在连接断开时不会自己关闭，所以中继一直等在 `AcceptStream` 上。每个流先确认本机程序连得上再传数据，此前断线的请求可以安全地转给原 Pod；已经交给本机的请求，只有 GET、HEAD、OPTIONS 会重试。
+- 判断协议：看连接开头的 8 个字节，像 HTTP 就逐个请求转发，否则整条连接原样转发，所以给 MySQL 端口开 `header` 也不会弄坏它。服务端先发数据的协议因此每次建连会多等 1 秒（`all` 是 0.1 秒）。UDP 按客户端地址分成流，60 秒没有数据就结束。
+- 本机没有程序监听：`header` 返回 502；`all` 转回原来的 Pod，界面提示。`all` 在没有程序时不能开始。Windows 上无法判断 UDP 端口有没有程序。
+- 断线：本机程序退出时立即转回原 Pod；睡眠或断网时每个请求最多等 5 秒，10 秒判定断线。10 分钟没有重连，中继用带 `test` 的 JSON Patch 还原 selector，被别人改过就整个失败、不覆盖，然后删掉自己的 ServiceAccount。中继被正常停止（节点排空、被删除）时先还原再退出，新的中继 Pod 起来后 Theseus 重新接管。中继崩溃时约 1 秒内新连接会失败。
+- 停止、断开连接、退出 Theseus：告诉中继自己离开，最后一个人离开时由中继还原，所以退出不用等。
+- 自己结束的情况：别人恢复了、selector 被 Helm 或 Argo CD 改了、连接被标为生产（这时会还原）、断开太久。状态保留到用户看过。
+- 没有创建 Role 的权限时也能用，但中继不能自己还原：Theseus 正常停止时由它还原，否则要手动恢复。清理失败时记录留在列表里并写明原因。
+- 残留：`TakenServices` 按标签列出每个中继和在线的人，以及指向已不存在的中继的 Service；`RestoreService` 恢复，有人在线或状态未知时要强制。
+- 拒绝：headless、ExternalName、没有 selector、含 SCTP 端口、流量策略为 `Local`（中继只在一个节点上）的 Service；各 Pod 里同名端口号不同的；已有中继但 Service 的端口变了的（先恢复）。提醒：Argo CD 或 Flux 管理、有 NetworkPolicy、有服务网格、开了会话保持。
+- 只读约束：生产和 `ssh-kubectl` 连接全部拒绝；其他连接也要用户先允许一次（`config.json` 的 `intercepts`），撤销时停掉该连接的全部接管。MCP、AI 对话和插件都不能使用。
+- 限制：接管前建立的长连接留在原 Pod；原 Pod 看到的来源 IP 是中继的；请求头要由上游服务一路传下来。
+- 镜像 `ghcr.io/fqix/theseus-relay`，标签跟随 Theseus 版本，设置里可改（`relay_image`）。非 root、只读文件系统、去掉全部 capabilities，符合 restricted 标准。协议版本（`relay.Version`）不同时拒绝连接。
+
 ---
 
 ## 11. 决策记录
@@ -763,8 +795,9 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | `k8s.io/client-go` `k8s.io/apimachinery` | v0.38.0（本机 kind 集群为 v1.37.0，相差一个次版本；集成测试已验证可用） | K8s 客户端 | 已加入 |
 | `github.com/zalando/go-keyring` | v0.2.9 | 系统密钥库 | 已加入 |
 | `golang.org/x/net` | v0.65.0 | `http2`（h2c 通道）；集群网络的 DNS 报文、公共域名列表和 macOS 路由表 | 已加入 |
-| `github.com/spf13/cobra`、`github.com/spf13/viper` | v1.10.2（原来就是间接依赖）、v1.21.0 | 三个程序的命令行和参数（`cmd/*/root.go`；Theseus 和 theseus-mcp 共用 `internal/cli`）。Theseus 忽略 macOS 自己加的单横线参数 | 2026-12-25 |
+| `github.com/spf13/cobra`、`github.com/spf13/viper` | v1.10.2（原来就是间接依赖）、v1.21.0 | 四个程序的命令行和参数（`cmd/*/root.go`；Theseus 和 theseus-mcp 共用 `internal/cli`）。Theseus 忽略 macOS 自己加的单横线参数 | 2026-12-25 |
 | `github.com/xjasonlyu/tun2socks/v2` | v2.7.0（MIT；带入 gVisor 和 wireguard-go） | `theseus-tun` 的虚拟网卡和网络协议栈；Theseus 和 theseus-mcp 不依赖 | 2026-12-25 |
+| `github.com/xtaci/smux` | v1.5.63（MIT；带入 xlib-go、xsync、pion/transport） | 中继隧道里的多路复用（§10.3）；只有 GUI 和 `theseus-relay` 引入 | 2026-12-25 |
 | `github.com/wailsapp/wails/v3` | v3.1.0 | 桌面框架 | 已加入 |
 | 前端：react 19、vite 8、typescript 7、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |
 | 前端：recharts 3.11（及 peer 依赖 react-is 19） | 见 frontend/package-lock.json | 概览页图表 | M7 |

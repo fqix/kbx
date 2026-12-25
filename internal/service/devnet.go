@@ -36,7 +36,9 @@ type DevNetworkEvent struct{}
 // DevNetwork is how to connect a cluster's network to this computer; see model.DevNetwork.
 type DevNetwork = model.DevNetwork
 
-// DevService connects this computer to the network of a cluster, for one
+// DevService is for developing on this computer against a cluster. It sends
+// requests to Services to this computer (intercept.go), and connects the
+// computer to the network of a cluster, for one
 // cluster at a time: its programs then reach Services by name. The names and
 // connections are handled here (internal/devnet); theseus-tun, a background
 // service with root's permissions, brings them here.
@@ -56,6 +58,9 @@ type DevService struct {
 	failed string            // why the last one ended by itself
 	emit   *time.Timer
 	watch  func(cluster string) // see WatchDevNetwork
+
+	intercepts interceptor
+	emitTaken  *time.Timer // guarded by mu
 }
 
 // devSession is a connected cluster network.

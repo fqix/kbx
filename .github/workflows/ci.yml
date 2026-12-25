@@ -17,11 +17,11 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go vet
-        run: go vet ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun
+        run: go vet ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun ./cmd/theseus-relay
       - name: go test
-        run: go test -race ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun
+        run: go test -race ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun ./cmd/theseus-relay
 
-  # theseus-mcp ships for every platform, so it must build without cgo; so must theseus-tun
+  # theseus-mcp ships for every platform, so it must build without cgo; so must theseus-tun and theseus-relay
   cross:
     strategy:
       fail-fast: false
@@ -33,10 +33,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: cross-compile theseus-mcp and theseus-tun
+      - name: cross-compile theseus-mcp, theseus-tun and theseus-relay
         run: |
           for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=$arch go build ./cmd/theseus-mcp ./cmd/theseus-tun
+            CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=$arch go build ./cmd/theseus-mcp ./cmd/theseus-tun ./cmd/theseus-relay
           done
 
   gui:

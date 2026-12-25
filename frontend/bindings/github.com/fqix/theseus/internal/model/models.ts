@@ -25,6 +25,11 @@ export interface AppSettings {
      * no daily check for new versions
      */
     "update_check_off"?: boolean;
+
+    /**
+     * of theseus-relay, if not the one that belongs to this version
+     */
+    "relay_image"?: string;
 }
 
 /**

@@ -1,0 +1,7 @@
+# The image of theseus-relay, from binaries built before as linux/<arch>/theseus-relay
+# (scripts/build-relay.sh).
+FROM scratch
+ARG TARGETARCH
+COPY linux/${TARGETARCH}/theseus-relay /theseus-relay
+USER 65532:65532
+ENTRYPOINT ["/theseus-relay"]
