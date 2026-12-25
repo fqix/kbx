@@ -959,10 +959,11 @@ func (s *DevService) keep(ctx context.Context, ses *devSession, tun *tunctl.Sess
 				networks <- &f
 			}()
 		case f := <-networks:
-			if f != nil {
-				s.takeOver(ses, tun, *f)
-				s.changed()
+			if f == nil { // the cluster does not answer, but other routes may have changed, and be why
+				f = &ses.found
 			}
+			s.takeOver(ses, tun, *f)
+			s.changed()
 			again.Reset(ses.found.findAgainAfter())
 		case now := <-found:
 			finding = false

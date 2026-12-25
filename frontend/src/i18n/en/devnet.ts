@@ -44,7 +44,7 @@ export const devnet = {
   apply: "Apply",
   disconnect: "Disconnect",
   connecting: "Connecting…",
-  on: "Connected to {name}. All programs on this computer can reach its Services and pods.",
+  on: "Connected to {name}. All programs on this computer can reach its Services.",
   addresses: "Addresses to use, where order is a Service",
   bareName: "for Services in {namespace}",
   fullName: "for any namespace, and in browsers",

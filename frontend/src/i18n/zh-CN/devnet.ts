@@ -44,7 +44,7 @@ export const devnet: Messages["devnet"] = {
   apply: "应用",
   disconnect: "断开",
   connecting: "正在连接…",
-  on: "已连接到 {name}，本机所有程序都能访问其中的 Service 和 Pod。",
+  on: "已连接到 {name}，本机所有程序都能访问其中的 Service。",
   addresses: "可以使用的地址（以名为 order 的 Service 为例）",
   bareName: "{namespace} 里的 Service",
   fullName: "任意 namespace，浏览器里也用这种",

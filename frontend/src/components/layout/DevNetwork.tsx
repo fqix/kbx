@@ -319,7 +319,7 @@ function Missing({ st }: { st: DevStatus }) {
     <>
       {forward.length > 0 && <Notice kind="warning">{t("devnet.missingForward", { namespaces: forward.join(", ") })}</Notice>}
       {relay.length > 0 && st.relay.state !== "failed" && (
-        <Notice kind="info">{t("devnet.missingRelay", { namespace: relay[0].namespace, verbs: relay.map((m) => m.verb).join(", ") })}</Notice>
+        <Notice kind="info">{t("devnet.missingRelay", { namespace: relay[0].namespace, verbs: relay.map((m) => m.verb).join(" / ") })}</Notice>
       )}
     </>
   );
