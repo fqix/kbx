@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -160,7 +159,7 @@ type DevOptions struct {
 // NewDevService creates a DevService. It ends the cluster network when its
 // connection is disconnected and when b shuts down.
 func NewDevService(c *Core, b *BrowseService) *DevService {
-	return &DevService{core: c, browse: b, supported: runtime.GOOS == "darwin", socket: tunctl.Socket, elevate: elevate, check: checkDevNetwork}
+	return &DevService{core: c, browse: b, supported: slices.Contains([]string{"darwin", "linux", "windows"}, runtime.GOOS), socket: tunctl.Socket, elevate: elevate, check: checkDevNetwork}
 }
 
 // WatchDev calls f whenever Status or Intercepts may have changed.
@@ -295,9 +294,14 @@ func (s *DevService) program() string {
 }
 
 // InstallService installs the background service or replaces an older one. The
-// system asks the user for an administrator's password.
+// system asks the user for an administrator's password; the error is
+// "cancelled" if they do not give it.
 func (s *DevService) InstallService(ctx context.Context) error {
-	return s.runService(ctx, "install", "--uid", strconv.Itoa(os.Getuid()))
+	user, err := tunUser()
+	if err != nil {
+		return err
+	}
+	return s.runService(ctx, append([]string{"install"}, user...)...)
 }
 
 // UninstallService removes the background service without a trace. The system
@@ -313,9 +317,16 @@ func (s *DevService) runService(ctx context.Context, args ...string) error {
 	}
 	s.change.Lock()
 	defer s.change.Unlock()
-	s.stop()
 	defer s.changed()
-	return s.elevate(ctx, p, args...)
+	// the network stays connected until the user has typed the password, as they may cancel
+	if err := s.elevate(ctx, p, args...); err != nil {
+		return err
+	}
+	s.stop() // the service has taken everything away already
+	s.mu.Lock()
+	s.failed = "" // that it ended was asked for
+	s.mu.Unlock()
+	return nil
 }
 
 // Options returns what can be chosen for a connection.
@@ -564,7 +575,7 @@ func (s *DevService) prepare(ctx context.Context, d DevNetwork, cidr netip.Prefi
 		Cluster: func(ctx context.Context) (access.Cluster, error) { return clients(ctx) }})
 	p.network = devnet.New(devnet.Options{
 		Namespace: d.Namespace, PublicNamespaces: d.PublicNamespaces, Addresses: addrs, Scope: d.ConnID, Hosts: hosts,
-		Upstream: devnet.SystemDNS, OnChange: s.changedSoon,
+		SearchDomain: runtime.GOOS != "darwin", Upstream: devnet.SystemDNS, OnChange: s.changedSoon,
 		Cluster: func(ctx context.Context) (devnet.Cluster, error) { return clients(ctx) },
 		Relay: func(ctx context.Context, network, addr string, conn io.ReadWriteCloser) error {
 			if err := s.browse.checkWritable(d.ConnID); err != nil {
@@ -663,7 +674,8 @@ func (s *DevService) start(ctx context.Context, p *devPlan) (err error) {
 	undo = append(undo, func() { pc.Close(); l.Close() })
 	go ses.network.ServeDNS(pc)
 	go ses.network.ServeDNSOverTCP(l)
-	tun, skipped, err := tunctl.Start(s.socket, tunctl.Config{CIDR: p.routes[0], Routes: p.routes[1:], Zones: p.zones, DNSPort: pc.LocalAddr().(*net.UDPAddr).Port},
+	tun, skipped, err := tunctl.Start(s.socket, tunctl.Config{CIDR: p.routes[0], Routes: p.routes[1:], Zones: p.zones, DNSPort: pc.LocalAddr().(*net.UDPAddr).Port,
+		Search: ses.settings.Namespace + ".svc.cluster.local"},
 		func(o tunctl.Open, c net.Conn) { _ = ses.network.Connect(sctx, o.Network(), o.Dst, c) })
 	if err != nil {
 		return err

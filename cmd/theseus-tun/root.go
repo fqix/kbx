@@ -1,9 +1,6 @@
 package main
 
 import (
-	"errors"
-	"fmt"
-	"os"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -36,28 +33,9 @@ Theseus installs, updates and removes it when asked to in its side panel.`,
 	return cmd
 }
 
-func addUIDFlag(cmd *cobra.Command) {
-	cmd.Flags().Int("uid", 0, "ID of the only user who may use the service (required) [$THESEUS_TUN_UID]")
-}
-
-func uidOption(v *viper.Viper) (int, error) {
-	// not GetInt, which makes something of any value
-	uid, err := strconv.Atoi(v.GetString("uid"))
-	if err != nil {
-		return 0, fmt.Errorf("--uid: %w", err)
-	}
-	if uid <= 0 {
-		return 0, errors.New("--uid is required and must be the ID of a user other than root")
-	}
-	return uid, nil
-}
-
 // requireRoot is the last check of the command line: errors from there on are
 // not about how the command is used, so they come without the usage.
 func requireRoot(cmd *cobra.Command) error {
 	cmd.SilenceUsage = true
-	if os.Geteuid() != 0 {
-		return errors.New("this command needs root; run it with sudo")
-	}
-	return nil
+	return checkRoot()
 }

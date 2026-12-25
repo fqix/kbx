@@ -6,12 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
-	"net"
 	"os"
 	"os/exec"
-	"os/signal"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -33,63 +29,6 @@ var (
 	binary = "/Library/PrivilegedHelperTools/" + label
 	plist  = "/Library/LaunchDaemons/" + label + ".plist"
 )
-
-// serve answers Theseus until launchd stops the service.
-func serve(uid int) error {
-	cleanUp(resolverDir)
-	if err := os.Remove(tunctl.Socket); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	old := syscall.Umask(0o177) // nobody else gets in before the mode is set
-	l, err := net.Listen("unix", tunctl.Socket)
-	syscall.Umask(old)
-	if err != nil {
-		return err
-	}
-	if err := os.Chown(tunctl.Socket, uid, -1); err != nil {
-		return err
-	}
-	s := &server{setUp: setUp, check: func(c net.Conn) error { return checkUser(c, uid) }}
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
-	failed := make(chan error, 1)
-	go func() { failed <- s.serve(l) }()
-	log.Printf("version %d started for user %d", tunctl.Version, uid)
-	select {
-	case <-stop:
-		err = nil
-	case err = <-failed:
-	}
-	s.close()
-	l.Close()
-	return err
-}
-
-// checkUser refuses connections from other users, whatever the socket's mode.
-func checkUser(c net.Conn, uid int) error {
-	uc, ok := c.(*net.UnixConn)
-	if !ok {
-		return errors.New("not a local connection")
-	}
-	rc, err := uc.SyscallConn()
-	if err != nil {
-		return err
-	}
-	var cred *unix.Xucred
-	var cerr error
-	if err := rc.Control(func(fd uintptr) {
-		cred, cerr = unix.GetsockoptXucred(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERCRED)
-	}); err != nil {
-		return err
-	}
-	if cerr != nil {
-		return cerr
-	}
-	if int(cred.Uid) != uid {
-		return fmt.Errorf("it is from user %d", cred.Uid)
-	}
-	return nil
-}
 
 func plistFor(uid int) []byte {
 	var b bytes.Buffer
@@ -121,6 +60,15 @@ func plistFor(uid int) []byte {
 </plist>
 `, esc(label), esc(binary), uid, esc(logFile))
 	return b.Bytes()
+}
+
+// peerUser returns the user of the program at the other end of a socket.
+func peerUser(fd int) (user, error) {
+	cred, err := unix.GetsockoptXucred(fd, unix.SOL_LOCAL, unix.LOCAL_PEERCRED)
+	if err != nil {
+		return 0, err
+	}
+	return int(cred.Uid), nil
 }
 
 // install copies this program to where only root can change it and has launchd
@@ -156,31 +104,7 @@ func install(uid int) error {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	for range 40 {
-		if fi, err := os.Stat(tunctl.Socket); err == nil && fi.Mode()&fs.ModeSocket != 0 {
-			return nil
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	return fmt.Errorf("the service was installed but does not start; see %s", logFile)
-}
-
-// writeFile replaces a file in one step. It gets a new inode: macOS remembers
-// the signature of a program by it.
-func writeFile(path string, data []byte, mode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(data)
-	if err := errors.Join(err, tmp.Chmod(mode), tmp.Chown(0, 0), tmp.Close()); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return waitForSocket(logFile)
 }
 
 func loaded() bool {

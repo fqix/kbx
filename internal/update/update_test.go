@@ -68,6 +68,10 @@ func release(t *testing.T) (dir string, newExe []byte) {
 	write("theseus-mcp-"+newVersion+"-linux-arm64", []byte("theseus-mcp linux arm64"))
 	write("theseus-mcp-"+newVersion+"-windows-amd64.exe", []byte("theseus-mcp windows"))
 	write("theseus-mcp-"+newVersion+"-windows-arm64.exe", []byte("theseus-mcp windows arm64"))
+	for _, name := range []string{"theseus-tun-" + newVersion + "-linux-amd64", "theseus-tun-" + newVersion + "-linux-arm64", "theseus-tun-" + newVersion + "-windows-amd64.exe",
+		"theseus-tun-" + newVersion + "-windows-arm64.exe", "wintun-" + newVersion + "-windows-amd64.dll", "wintun-" + newVersion + "-windows-arm64.dll"} {
+		write(name, []byte(name))
+	}
 	return dir, newExe
 }
 
@@ -143,7 +147,7 @@ func TestUpdateEndToEnd(t *testing.T) {
 	}
 
 	files, err := FilesFrom(rel.Metadata, "linux", "amd64")
-	if err != nil || len(files) != 1 {
+	if err != nil || len(files) != 2 {
 		t.Fatalf("FilesFrom = %+v, %v", files, err)
 	}
 	app := t.TempDir()
@@ -152,6 +156,7 @@ func TestUpdateEndToEnd(t *testing.T) {
 	}
 	for path, want := range map[string]string{
 		"theseus-mcp": "theseus-mcp linux",
+		"theseus-tun": "theseus-tun-" + newVersion + "-linux-amd64",
 	} {
 		got, err := os.ReadFile(filepath.Join(app, path))
 		if err != nil || string(got) != want {
@@ -164,7 +169,7 @@ func TestUpdateEndToEnd(t *testing.T) {
 }
 
 // TestManifestCoversEveryPlatform checks that every platform the release
-// workflow builds gets an artifact and its theseus-mcp.
+// workflow builds gets an artifact and its theseus-mcp and theseus-tun.
 func TestManifestCoversEveryPlatform(t *testing.T) {
 	_, priv := newKey(t)
 	dir, _ := release(t)
@@ -188,6 +193,19 @@ func TestManifestCoversEveryPlatform(t *testing.T) {
 	for pa, want := range map[string]string{"linux/amd64": "theseus-mcp", "linux/arm64": "theseus-mcp", "windows/amd64": "theseus-mcp.exe", "windows/arm64": "theseus-mcp.exe"} {
 		if files[pa] != want {
 			t.Errorf("theseus-mcp for %s: got %q, want %q", pa, files[pa], want)
+		}
+	}
+	// versions up to v0.11.0 refuse to update when there is anything else
+	if len(m.Metadata.Files) != 4 {
+		t.Errorf("metadata.files must have only theseus-mcp: %+v", m.Metadata.Files)
+	}
+	more := map[string][]string{}
+	for _, f := range m.Metadata.MoreFiles {
+		more[f.Platform+"/"+f.Arch] = append(more[f.Platform+"/"+f.Arch], f.Path)
+	}
+	for pa, want := range map[string]string{"linux/amd64": "theseus-tun", "linux/arm64": "theseus-tun", "windows/amd64": "theseus-tun.exe wintun.dll", "windows/arm64": "theseus-tun.exe wintun.dll"} {
+		if strings.Join(more[pa], " ") != want {
+			t.Errorf("more files for %s: got %q, want %q", pa, more[pa], want)
 		}
 	}
 }

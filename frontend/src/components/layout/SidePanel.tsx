@@ -1,16 +1,17 @@
-// The side panel at the right of the main area: the AI chat, the port
-// forwards, the file transfers and the cluster network, one at a time,
+// The side panel at the right of the main area: the AI chat, local
+// development, the port forwards and the file transfers, one at a time,
 // switched by its tabs. Resizable by its left edge (the width is remembered), or in place of
 // the main area when maximized. What it shows stays mounted while hidden.
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowRightLeftIcon, BotMessageSquareIcon, LoaderCircleIcon, Maximize2Icon, Minimize2Icon, NetworkIcon, UploadIcon, XIcon } from "lucide-react";
+import { useDeveloping } from "@/components/layout/Intercepts";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
 import { cn } from "@/utils";
 
 export type PanelView = "chat" | "forwards" | "transfers" | "devnet";
-export const PANEL_VIEWS: PanelView[] = ["chat", "forwards", "transfers", "devnet"];
+export const PANEL_VIEWS: PanelView[] = ["chat", "devnet", "forwards", "transfers"];
 
 const WIDTH_KEY = "theseus.panel.width";
 const MIN_WIDTH = 340;
@@ -29,6 +30,7 @@ export function SidePanel(props: {
   children: ReactNode;
 }) {
   const t = useT();
+  const developing = useDeveloping(props.connected);
   const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 480);
   const panel = useRef<HTMLElement>(null);
   const startResize = (e: ReactPointerEvent) => {
@@ -51,9 +53,9 @@ export function SidePanel(props: {
   };
   const tabs: { view: PanelView; label: string; icon: ReactNode; count?: number; dot?: boolean }[] = [
     { view: "chat", label: t("shell.panel.chat"), icon: <BotMessageSquareIcon /> },
+    { view: "devnet", label: t("shell.panel.devnet"), icon: <NetworkIcon />, dot: developing },
     { view: "forwards", label: t("shell.panel.forwards"), icon: <ArrowRightLeftIcon />, count: props.counts.forwards },
     { view: "transfers", label: t("shell.panel.transfers"), icon: props.busy ? <LoaderCircleIcon className="animate-spin" /> : <UploadIcon />, count: props.counts.transfers },
-    { view: "devnet", label: t("shell.panel.devnet"), icon: <NetworkIcon />, dot: props.connected },
   ];
   return (
     <aside

@@ -7,6 +7,7 @@ import {
   BotMessageSquareIcon,
   FileDownIcon,
   MoonIcon,
+  NetworkIcon,
   PanelLeftOpenIcon,
   PlusIcon,
   SearchIcon,
@@ -17,6 +18,7 @@ import {
 import type { ConnectionView, Environment, MCPStatus } from "@/api";
 import { UpdateButton } from "@/components/common/Updates";
 import { AppTabBar } from "@/components/layout/AppTabBar";
+import { useDeveloping } from "@/components/layout/Intercepts";
 import { TOGGLE_SHORTCUT } from "@/components/layout/TerminalPanel";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -48,6 +50,7 @@ export function AppToolbar(props: {
   termCount: number;
   onToggleTerminal: () => void;
   activity: number; // running port forwards and file transfers
+  networkOn: boolean; // connected to a cluster's network
   onTogglePanel: (v: PanelView) => void;
   dark: boolean;
   onToggleTheme: () => void;
@@ -58,6 +61,7 @@ export function AppToolbar(props: {
   onUpdates: () => void;
 }) {
   const t = useT();
+  const developing = useDeveloping(props.networkOn);
   // a switch for one tab of the side panel: pressed while the panel shows it
   const panelButton = (v: PanelView, label: string, icon: ReactNode, dot: boolean) => {
     const on = props.panelOpen && props.panelView === v;
@@ -134,6 +138,7 @@ export function AppToolbar(props: {
         <UpdateButton mcp={props.mcp} onClick={props.onUpdates} />
 
         {panelButton("chat", t("chat.toggle", { shortcut: CHAT_SHORTCUT }), <BotMessageSquareIcon />, false)}
+        {panelButton("devnet", t("shell.toolbar.devnet"), <NetworkIcon />, developing)}
         <Tip label={t("shell.toolbar.terminal", { shortcut: TOGGLE_SHORTCUT })}>
           <Button
             variant="ghost"

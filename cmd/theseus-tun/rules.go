@@ -53,3 +53,6 @@ var neverZones = []string{"arpa", "cn", "com", "edu", "gov", "io", "lan", "local
 func allowedZone(z string) bool {
 	return z == "cluster.local" || zoneRE.MatchString(z) && !slices.Contains(neverZones, z)
 }
+
+// searchRE matches the domain of a namespace's Services.
+var searchRE = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\.svc\.cluster\.local$`)

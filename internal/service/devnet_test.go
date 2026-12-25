@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -184,7 +185,11 @@ func TestDevNetwork(t *testing.T) {
 		t.Errorf("status: %+v", st)
 	}
 	cfg := tun.config()
-	if cfg.CIDR != devnet.DefaultCIDR || len(cfg.Routes) != 1 || !slices.Equal(cfg.Zones, []string{"cluster.local", "order", "svc", "team-a"}) {
+	zones := []string{"cluster.local", "svc", "team-a"}
+	if runtime.GOOS == "darwin" { // elsewhere, Search is for the names of Services
+		zones = []string{"cluster.local", "order", "svc", "team-a"}
+	}
+	if cfg.CIDR != devnet.DefaultCIDR || len(cfg.Routes) != 1 || !slices.Equal(cfg.Zones, zones) || cfg.Search != "team-a.svc.cluster.local" {
 		t.Errorf("config: %+v", cfg)
 	}
 	// queries and connections are answered here
@@ -464,6 +469,25 @@ func TestDevServiceState(t *testing.T) {
 	}
 	if err := s.InstallService(context.Background()); err != nil || len(ran) != 4 || ran[0] != program || ran[1] != "install" || ran[2] != "--uid" {
 		t.Errorf("install ran %q: %v", ran, err)
+	}
+	// a network stays connected if the user cancels, and ends without a complaint if not
+	tun.version = tunctl.Version
+	if err := s.Start(context.Background(), DevNetwork{ConnID: "c1", Namespace: "team-a"}); err != nil {
+		t.Fatal(err)
+	}
+	elevate := s.elevate
+	s.elevate = func(context.Context, string, ...string) error { return errors.New("cancelled") }
+	if err := s.UninstallService(context.Background()); err == nil || s.Status().State != "on" {
+		t.Errorf("cancelled: %v, %+v", err, s.Status())
+	}
+	s.elevate = func(ctx context.Context, p string, args ...string) error {
+		tun.mu.Lock()
+		tun.ctl.Close()
+		tun.mu.Unlock()
+		return elevate(ctx, p, args...)
+	}
+	if err := s.UninstallService(context.Background()); err != nil || s.Status().State != "off" || s.Status().Error != "" {
+		t.Errorf("uninstalled while connected: %v, %+v", err, s.Status())
 	}
 	if err := s.UninstallService(context.Background()); err != nil || !slices.Equal(ran, []string{program, "uninstall"}) {
 		t.Errorf("uninstall ran %q: %v", ran, err)

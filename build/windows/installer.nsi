@@ -1,9 +1,11 @@
 ; Theseus installer for Windows, built by scripts/package-windows.sh.
 ; Installs for the current user under %LOCALAPPDATA%\Programs\theseus: no
-; administrator rights, and the folder stays writable for in-app updates.
+; administrator rights, and the folder stays writable for in-app updates. Only
+; removing the background service of the cluster network, which Theseus installs
+; when the user asks for it, takes an administrator.
 ;
 ; Defines (makensis -D...): VERSION, VIVERSION (a.b.c.d), ARCH (amd64|arm64),
-; SRC (folder with theseus.exe and theseus-mcp.exe), OUTFILE, and optionally ICON.
+; SRC (folder with theseus.exe, theseus-mcp.exe, theseus-tun.exe and wintun.dll), OUTFILE, and optionally ICON.
 
 Unicode true
 !include "MUI2.nsh"
@@ -77,6 +79,8 @@ Section "Theseus"
   SetOutPath "$INSTDIR"
   File "${SRC}\theseus.exe"
   File "${SRC}\theseus-mcp.exe"
+  File "${SRC}\theseus-tun.exe"
+  File "${SRC}\wintun.dll"
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
   ; Windows ignores case: overwriting an older theseus.lnk would keep its name
@@ -100,8 +104,14 @@ SectionEnd
 ; keeps them, like the theseus-mcp copy installed under ~/.theseus.
 Section "Uninstall"
   !insertmacro WaitForExit
+  ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\theseus-tun" "ImagePath"
+  ${If} $0 != ""
+    ExecShellWait "runas" "$INSTDIR\theseus-tun.exe" "uninstall" SW_HIDE
+  ${EndIf}
   Delete "$INSTDIR\theseus.exe"
   Delete "$INSTDIR\theseus-mcp.exe"
+  Delete "$INSTDIR\theseus-tun.exe"
+  Delete "$INSTDIR\wintun.dll"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Theseus.lnk"

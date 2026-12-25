@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !linux && !windows
 
 package main
 
@@ -9,6 +9,6 @@ import (
 
 var errUnsupported = errors.New("connecting to a cluster's network does not work on " + runtime.GOOS + " yet")
 
-func serve(int) error   { return errUnsupported }
-func install(int) error { return errUnsupported }
-func uninstall() error  { return errUnsupported }
+func serve(user) error   { return errUnsupported }
+func install(user) error { return errUnsupported }
+func uninstall() error   { return errUnsupported }

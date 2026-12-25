@@ -7,20 +7,20 @@ import (
 
 func newServeCommand(v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "serve --uid UID",
+		Use:   "serve " + userArg,
 		Short: "Run the service in the foreground, as the system does once it is installed",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			uid, err := uidOption(v)
+			u, err := userOption(v)
 			if err != nil {
 				return err
 			}
 			if err := requireRoot(cmd); err != nil {
 				return err
 			}
-			return serve(uid)
+			return serve(u)
 		},
 	}
-	addUIDFlag(cmd)
+	addUserFlag(cmd)
 	return cmd
 }

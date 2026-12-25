@@ -7,21 +7,21 @@ import (
 
 func newInstallCommand(v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "install --uid UID",
+		Use:     "install " + userArg,
 		Short:   "Install the service for a user, or replace an older one",
-		Example: `  sudo theseus-tun install --uid "$(id -u)"`,
+		Example: "  " + installExample,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			uid, err := uidOption(v)
+			u, err := userOption(v)
 			if err != nil {
 				return err
 			}
 			if err := requireRoot(cmd); err != nil {
 				return err
 			}
-			return install(uid)
+			return install(u)
 		},
 	}
-	addUIDFlag(cmd)
+	addUserFlag(cmd)
 	return cmd
 }

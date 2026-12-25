@@ -40,7 +40,7 @@ English | [简体中文](README.zh-CN.md) | [Website](https://fqix.github.io/the
 | **Observe** | A health check of a cluster, or of all clusters of an environment: what is not healthy, certificates about to expire and firing alerts; node health, requests and limits against capacity, workloads by status; GPUs by node, from device plugins and DRA drivers, with those that are unhealthy or tainted and the pods that hold or wait for them, and their utilization and memory from NVIDIA's DCGM exporter; live usage from metrics-server and charts from the cluster's own Prometheus, found automatically |
 | **Change** | Edit YAML with a diff preview, apply YAML or templates, scale, restart, roll back to an earlier revision, delete in bulk, cordon and drain nodes, run or suspend CronJobs |
 | **Files** | Upload and download files and folders between this computer and a container, with progress, checksums, and resuming of single files |
-| **Cluster network** (macOS) | Connect your computer to a cluster's network and use its Services by name from any program, such as `order.dev.svc:8080`, over TCP and UDP and with no proxy settings; switch to another cluster with a click |
+| **Cluster network** | Connect your computer to a cluster's network and use its Services by name from any program, such as `order.dev.svc:8080`, over TCP and UDP and with no proxy settings; switch to another cluster with a click; [experimental](#project-status) on Windows and Linux |
 | **Local development** | Have requests to a Service arrive at a program on your computer: only those with your header, or all of them; or expose a program as a new Service. When your computer goes away, the pods answer again and the Service is put back by itself |
 | **Terminals** | A shell in a container, or in a debug container added to a running pod whose image has none, a root shell on a node, port forwards you can save and start with the connection, and a local terminal whose `kubectl` and `helm` already reach the cluster, with no credentials on disk |
 | **Helm** | Values, manifests, history and diffs read from the cluster; upgrade, roll back, uninstall and install with the `helm` on your computer |
@@ -166,6 +166,8 @@ Plugins add pages, details panels, actions and commands for your own resources. 
 ## Project status
 
 Theseus is at an early stage; settings and the plugin protocol can still change. All connection modes are covered by integration tests against a real cluster. The app on Windows and Linux has been used less, so reports are especially welcome.
+
+The cluster network is experimental on Windows and Linux. There it has only passed automated tests, on Windows Server 2025 and Ubuntu 24.04. Not tried yet: Windows 10 and 11, other Linux distributions, ARM computers, sleep and wake, use together with other VPNs, and the system dialogs that ask for an administrator's permission.
 
 ## Contributing
 

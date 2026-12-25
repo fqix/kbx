@@ -3,17 +3,23 @@
 // the Services whose requests come here (Intercepts.tsx). It also installs the
 // background service that the network needs.
 import { useEffect, useState } from "react";
+import { System } from "@wailsio/runtime";
 import { DevService, errorMessage, onDevNetwork, type ConnectionView, type DevOptions, type DevStatus } from "@/api";
 import { Field, Notice } from "@/components/common";
 import { Copyable } from "@/components/common/Copy";
 import { InterceptSections } from "@/components/layout/Intercepts";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import { connLabel, isReadOnly } from "@/utils/connection";
+
+/** What has not been tried yet where this is experimental. */
+const UNTRIED = System.IsWindows() ? "devnet.untriedWindows" : System.IsLinux() ? "devnet.untriedLinux" : null;
 
 const DEFAULT_CIDR = "198.19.0.0/16"; // devnet.DefaultCIDR
 
@@ -28,13 +34,13 @@ export function useDevNetwork(): DevStatus | null {
   return status;
 }
 
-export function DevNetworkPanel(props: { status: DevStatus | null; connections: ConnectionView[]; selected?: string }) {
+export function DevNetworkPanel(props: { status: DevStatus | null; connections: ConnectionView[]; selected?: string; onUninstall: () => void }) {
   const t = useT();
   const { status: st, connections } = props;
   const selected = connections.find((c) => c.id === props.selected);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false); // the background service is being changed
-  const [confirm, setConfirm] = useState(false);
+  const [installing, setInstalling] = useState(false);
   if (!st) return null;
 
   const usable = connections.filter((c) => !isReadOnly(c));
@@ -44,18 +50,27 @@ export function DevNetworkPanel(props: { status: DevStatus | null; connections: 
     try {
       await p;
     } catch (e) {
-      setError(errorMessage(e));
+      if (errorMessage(e) !== CANCELLED) setError(errorMessage(e));
     } finally {
       setBusy(false);
-      setConfirm(false);
     }
+  };
+
+  const install = async () => {
+    setInstalling(true);
+    await change(DevService.InstallService());
+    setInstalling(false);
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 text-[13px]">
       <div className="flex flex-col gap-1">
-        <h2 className="text-sm font-medium">{t("devnet.title")}</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-medium">{t("devnet.title")}</h2>
+          {UNTRIED && <Badge variant="warning">{t("devnet.experimental")}</Badge>}
+        </div>
         <p className="text-xs text-muted-foreground">{t("devnet.intro")}</p>
+        {UNTRIED && <p className="text-xs text-muted-foreground">{t(UNTRIED)}</p>}
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       {st.error && <Notice kind="warning">{t("devnet.stopped", { error: st.error })}</Notice>}
@@ -76,8 +91,8 @@ export function DevNetworkPanel(props: { status: DevStatus | null; connections: 
       ) : st.service !== "ready" ? (
         <>
           <Notice kind="info">{t(st.service === "outdated" ? "devnet.service.outdated" : "devnet.service.missing")}</Notice>
-          <Button size="sm" className="self-start" disabled={busy} onClick={() => void change(DevService.InstallService())}>
-            {t(st.service === "outdated" ? "devnet.service.update" : "devnet.service.install")}
+          <Button size="sm" className="self-start" disabled={busy} onClick={() => void install()}>
+            {installing ? t("devnet.service.waiting") : t(st.service === "outdated" ? "devnet.service.update" : "devnet.service.install")}
           </Button>
         </>
       ) : usable.length === 0 ? (
@@ -110,14 +125,56 @@ export function DevNetworkPanel(props: { status: DevStatus | null; connections: 
           variant="ghost"
           size="xs"
           className="mt-auto self-start text-muted-foreground"
-          disabled={busy}
-          onClick={() => (confirm ? void change(DevService.UninstallService()) : setConfirm(true))}
-          onBlur={() => setConfirm(false)}
+          disabled={busy || st.state === "starting" || !!st.next /* uninstalling would wait for that */}
+          onClick={props.onUninstall}
         >
-          {t(confirm ? "devnet.service.uninstallConfirm" : "devnet.service.uninstall")}
+          {t("devnet.service.uninstall")}
         </Button>
       )}
     </div>
+  );
+}
+
+const CANCELLED = "cancelled"; // the user did not type the password; see DevService.InstallService
+
+/** Asks before the background service is removed, and stays until that is done, also when the panel is closed. */
+export function UninstallServiceDialog(props: { status: DevStatus | null; connections: ConnectionView[]; onDone: () => void; onClose: () => void }) {
+  const t = useT();
+  const { status: st, connections } = props;
+  // as it was when the dialog was opened: uninstalling disconnects
+  const [connected] = useState(() => (st?.state === "on" ? nameOf(connections, st.settings?.conn_id) : ""));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const uninstall = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await DevService.UninstallService();
+      props.onDone();
+    } catch (e) {
+      if (errorMessage(e) !== CANCELLED) setError(errorMessage(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && props.onClose()}>
+      <DialogContent showClose={false}>
+        <DialogHeader>
+          <DialogTitle>{t("devnet.service.uninstallTitle")}</DialogTitle>
+          <DialogDescription>{t("devnet.service.uninstallText")}</DialogDescription>
+        </DialogHeader>
+        {connected && <Notice kind="warning">{t("devnet.service.uninstallConnected", { name: connected })}</Notice>}
+        {error && <Notice kind="error">{error}</Notice>}
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={props.onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button variant="destructive" disabled={busy} onClick={() => void uninstall()}>
+            {t(busy ? "devnet.service.waiting" : "devnet.service.uninstallNow")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

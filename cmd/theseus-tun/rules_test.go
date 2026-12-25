@@ -33,6 +33,12 @@ func TestValidate(t *testing.T) {
 	if validate(tunctl.Config{CIDR: netip.MustParsePrefix("198.19.0.0/16"), DNSPort: 53}) == nil {
 		t.Error("DNS port 53 was allowed")
 	}
+	for search, ok := range map[string]bool{"": true, "team-a.svc.cluster.local": true, "example.com": false, "svc.cluster.local": false,
+		"a.b.svc.cluster.local": false, "a.svc.cluster.local ~.": false, "-a.svc.cluster.local": false} {
+		if err := validate(tunctl.Config{CIDR: netip.MustParsePrefix("198.19.0.0/16"), DNSPort: 5353, Search: search}); (err == nil) != ok {
+			t.Errorf("search %q: %v", search, err)
+		}
+	}
 }
 
 func TestConflict(t *testing.T) {
@@ -55,5 +61,20 @@ func TestAllowedZone(t *testing.T) {
 		if allowedZone(z) != ok {
 			t.Errorf("%q: %v", z, !ok)
 		}
+	}
+}
+
+func TestToMany(t *testing.T) {
+	cidr := netip.MustParsePrefix("198.19.0.0/16")
+	for ip, want := range map[string]bool{
+		"198.19.255.255": true, "255.255.255.255": true, "224.0.0.251": true, "239.255.255.250": true,
+		"198.19.0.10": false, "198.19.1.255": false, "10.213.0.6": false,
+	} {
+		if toMany(netip.MustParseAddr(ip), cidr) != want {
+			t.Errorf("%s: want %v", ip, want)
+		}
+	}
+	if !toMany(netip.MustParseAddr("198.19.0.127"), netip.MustParsePrefix("198.19.0.0/25")) {
+		t.Error("the broadcast address of a smaller network was not recognized")
 	}
 }

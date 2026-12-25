@@ -116,14 +116,15 @@ jobs:
           THESEUS_MCP_DIR=rel scripts/package-linux.sh "$VERSION" "${{ matrix.arch }}"
           name="dist/package/theseus-$VERSION-linux-${{ matrix.arch }}"
           gh release upload "$GITHUB_REF_NAME" "$name.deb" "$name.rpm" "$name.tar.gz" "$name-update.tar.gz" \
-            "dist/package/theseus-mcp-$VERSION-linux-${{ matrix.arch }}"
+            dist/package/theseus-{mcp,tun}-"$VERSION-linux-${{ matrix.arch }}"
       - name: Windows packages
         if: matrix.target == 'windows'
         run: |
           THESEUS_MCP_DIR=rel scripts/package-windows.sh "$VERSION" "${{ matrix.arch }}"
           name="dist/package/theseus-$VERSION-windows-${{ matrix.arch }}"
           gh release upload "$GITHUB_REF_NAME" "$name-setup.exe" "$name.zip" "$name-update.zip" \
-            "dist/package/theseus-mcp-$VERSION-windows-${{ matrix.arch }}.exe"
+            dist/package/theseus-{mcp,tun}-"$VERSION-windows-${{ matrix.arch }}.exe" \
+            "dist/package/wintun-$VERSION-windows-${{ matrix.arch }}.dll"
 
   # SHA256SUMS of the app packages, which scripts/install.sh and install.ps1
   # check their downloads against.
@@ -166,7 +167,7 @@ jobs:
           mkdir -p rel
           gh release download "$GITHUB_REF_NAME" -D rel \
             -p "theseus-$VERSION-*-update.*" -p "theseus-$VERSION-macos-*.app.zip" \
-            -p "theseus-mcp-$VERSION-*"
+            -p "theseus-mcp-$VERSION-*" -p "theseus-tun-$VERSION-*" -p "wintun-$VERSION-*"
           gh release view "$GITHUB_REF_NAME" --json body -q .body > notes.md
           go run ./scripts/update-manifest manifest -version "$VERSION" -dir rel -notes notes.md \
             -url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" -out theseus-update.json

@@ -23,7 +23,7 @@ import (
 // Version is that of theseus-tun and of what it is asked. Raise it whenever
 // cmd/theseus-tun or this package change: Theseus then asks the user for
 // permission to replace the installed service, and only then.
-const Version = 2
+const Version = 3
 
 // What a Request can ask for.
 const (
@@ -47,6 +47,10 @@ type Config struct {
 	Routes  []netip.Prefix `json:"routes,omitempty"` // networks of the cluster to take over as well
 	Zones   []string       `json:"zones"`            // DNS domains to ask Theseus for
 	DNSPort int            `json:"dns_port"`         // where Theseus answers, on 127.0.0.1
+	// Search is the domain that completes bare names, such as
+	// dev.svc.cluster.local, on Linux and Windows: they send no such name to a
+	// DNS server as it is. macOS does, for the Zones that are the names of Services.
+	Search string `json:"search,omitempty"`
 }
 
 // Reply is a message from the service: the answer to a request, or after
@@ -87,6 +91,10 @@ const callTimeout = 20 * time.Second
 // call opens a connection to the service with a request.
 func call(socket string, r Request) (net.Conn, error) {
 	c, err := net.DialTimeout("unix", socket, callTimeout)
+	for start := time.Now(); err != nil && busy(err) && time.Since(start) < callTimeout; {
+		time.Sleep(10 * time.Millisecond)
+		c, err = net.DialTimeout("unix", socket, callTimeout)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w (%v)", ErrNotRunning, err)
 	}
@@ -176,7 +184,7 @@ func (s *Session) serve(br *bufio.Reader, handle func(Open, net.Conn)) {
 		}
 		go func() {
 			if c, err := call(s.socket, Request{Op: OpAccept, ID: r.Open.ID}); err == nil {
-				handle(*r.Open, c)
+				handle(*r.Open, Stream(c, bufio.NewReader(c)))
 			}
 		}()
 	}

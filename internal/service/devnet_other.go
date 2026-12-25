@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !linux && !windows
 
 package service
 
@@ -8,7 +8,7 @@ import (
 )
 
 func elevate(context.Context, string, ...string) error {
-	return errors.New("connecting to a cluster's network works only on macOS yet")
+	return errors.New("connecting to a cluster's network does not work on this operating system")
 }
 
 func systemProxy() bool { return false }

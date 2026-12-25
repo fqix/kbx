@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xjasonlyu/tun2socks/v2/core"
 	"github.com/xjasonlyu/tun2socks/v2/core/adapter"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
@@ -42,7 +41,7 @@ func newMemNetwork(h adapter.TransportHandler) (*memNetwork, error) {
 	ours, theirs := pipe.New("\x02\x00\x00\x00\x00\x01", "\x02\x00\x00\x00\x00\x02", 1500)
 	n := &memNetwork{}
 	var err error
-	if n.service, err = core.CreateStack(&core.Config{LinkEndpoint: ours, TransportHandler: h}); err != nil {
+	if n.service, err = newStack(ours, h); err != nil {
 		return nil, err
 	}
 	n.programs = stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol}})

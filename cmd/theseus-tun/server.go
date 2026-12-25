@@ -122,7 +122,7 @@ func (s *server) session(c net.Conn, br *bufio.Reader, cfg *tunctl.Config) error
 		return errors.New("the virtual network is already in use by another Theseus")
 	}
 	defer s.starting.Unlock()
-	cur := &session{ctl: c, ready: make(chan struct{}), waiting: map[string]net.Conn{}, open: map[io.Closer]struct{}{}}
+	cur := &session{cidr: cfg.CIDR, ctl: c, ready: make(chan struct{}), waiting: map[string]net.Conn{}, open: map[io.Closer]struct{}{}}
 	n, err := s.setUp(*cfg, cur)
 	if err != nil {
 		return err
@@ -171,6 +171,7 @@ func (s *server) session(c net.Conn, br *bufio.Reader, cfg *tunctl.Config) error
 // session hands the connections to the interface over to Theseus.
 type session struct {
 	name  string
+	cidr  netip.Prefix  // of the interface
 	ready chan struct{} // closed when Theseus knows that the session has started
 
 	sendMu sync.Mutex
@@ -196,7 +197,25 @@ func (s *session) HandleTCP(c adapter.TCPConn) { s.offer(c, c.ID(), false) }
 
 // HandleUDP implements adapter.TransportHandler. c has the packets between
 // one port of a program and one address.
-func (s *session) HandleUDP(c adapter.UDPConn) { s.offer(c, c.ID(), true) }
+func (s *session) HandleUDP(c adapter.UDPConn) {
+	dst := c.ID().LocalAddress
+	if ip, _ := netip.AddrFromSlice(dst.AsSlice()); toMany(ip, s.cidr) {
+		c.Close()
+		return
+	}
+	s.offer(c, c.ID(), true)
+}
+
+// toMany reports whether an address stands for all computers in a network, as
+// those do where Windows and others look for printers and the like on each
+// interface. Nothing in the cluster is meant by them.
+func toMany(ip netip.Addr, cidr netip.Prefix) bool {
+	last := cidr.Masked().Addr().As4()
+	for i := cidr.Bits(); i < 32; i++ {
+		last[i/8] |= 0x80 >> (i % 8)
+	}
+	return ip.IsMulticast() || ip == netip.AddrFrom4([4]byte{255, 255, 255, 255}) || ip == netip.AddrFrom4(last)
+}
 
 // offer asks Theseus to take over a connection.
 func (s *session) offer(c net.Conn, dst stack.TransportEndpointID, udp bool) {
@@ -233,8 +252,10 @@ func (s *session) take(id string) net.Conn {
 }
 
 // accept carries a connection between the program and Theseus. br has read
-// from theirs already.
-func (s *session) accept(id string, theirs net.Conn, br *bufio.Reader) {
+// from conn already.
+func (s *session) accept(id string, conn net.Conn, br *bufio.Reader) {
+	theirs := tunctl.Stream(conn, br)
+	defer theirs.Close()
 	c := s.take(id)
 	if c == nil {
 		return
@@ -254,7 +275,7 @@ func (s *session) accept(id string, theirs net.Conn, br *bufio.Reader) {
 		s.mu.Unlock()
 	}()
 	if _, ok := c.(adapter.UDPConn); ok {
-		packets.Pipe(idleConn{c}, packets.Conn{Conn: readerConn{theirs, br}})
+		packets.Pipe(idleConn{c}, packets.Conn{Conn: theirs})
 		return
 	}
 	var wg sync.WaitGroup
@@ -269,18 +290,10 @@ func (s *session) accept(id string, theirs net.Conn, br *bufio.Reader) {
 			_ = h.CloseWrite()
 		}
 	}
-	wg.Go(func() { carry(c, br) })
+	wg.Go(func() { carry(c, theirs) })
 	wg.Go(func() { carry(theirs, c) })
 	wg.Wait()
 }
-
-// readerConn is a connection that something has read from already.
-type readerConn struct {
-	net.Conn
-	r io.Reader
-}
-
-func (c readerConn) Read(b []byte) (int, error) { return c.r.Read(b) }
 
 // idleConn is a UDP connection that ends when no packet has come for a while in either direction.
 type idleConn struct{ net.Conn }
@@ -318,6 +331,9 @@ func validate(cfg tunctl.Config) error {
 		if err := validateNetwork(p); err != nil {
 			return err
 		}
+	}
+	if cfg.Search != "" && !searchRE.MatchString(cfg.Search) {
+		return fmt.Errorf("%q cannot complete names", cfg.Search)
 	}
 	return nil
 }
