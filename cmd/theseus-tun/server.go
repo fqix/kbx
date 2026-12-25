@@ -277,15 +277,35 @@ func (s *session) accept(id string, theirs net.Conn, br *bufio.Reader) {
 		return
 	}
 	var wg sync.WaitGroup
+	began := time.Now()
+	var dmu sync.Mutex
+	diag := map[string]string{}
+	note := func(k, v string) {
+		dmu.Lock()
+		defer dmu.Unlock()
+		diag[k] += fmt.Sprintf("[%s %s]", time.Since(began).Round(100*time.Microsecond), v)
+	}
+	defer time.AfterFunc(4*time.Second, func() {
+		dmu.Lock()
+		defer dmu.Unlock()
+		log.Printf("DIAG stuck %v %v: %v", c.RemoteAddr(), c.LocalAddr(), diag)
+	}).Stop()
 	carry := func(dst net.Conn, src io.Reader) {
-		if _, err := io.Copy(dst, src); err != nil {
+		way := "to program"
+		if dst == theirs {
+			way = "to theseus"
+		}
+		n, err := io.Copy(dst, src)
+		note(way, fmt.Sprintf("copied %d, %v", n, err))
+		defer func() { note(way, "end") }()
+		if err != nil {
 			// one side is gone: without this, the other would wait for it
 			c.Close()
 			theirs.Close()
 			return
 		}
 		if h, ok := dst.(interface{ CloseWrite() error }); ok {
-			_ = h.CloseWrite()
+			note(way, fmt.Sprintf("closewrite %v", h.CloseWrite()))
 		}
 	}
 	wg.Go(func() { carry(c, br) })

@@ -106,9 +106,10 @@ func TestSystem(t *testing.T) {
 						return
 					}
 					defer c.Close()
+					_ = c.SetReadDeadline(time.Now().Add(8 * time.Second))
 					b, err := io.ReadAll(c)
-					if string(b) != "team-a" {
-						t.Errorf("DIAG read %s after %s: %q %v", host, time.Since(connected), b, err)
+					if string(b) != "team-a" || err != nil {
+						t.Errorf("DIAG read %s %s after %s: %q %v", c.LocalAddr(), host, time.Since(connected), b, err)
 					}
 					mu.Lock()
 					defer mu.Unlock()
