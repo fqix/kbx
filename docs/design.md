@@ -75,6 +75,7 @@ theseus/
 ├── main.go 等              # Wails v3 模板入口（M3）
 ├── frontend/               # React + TS + Vite（M3）
 ├── cmd/theseus-mcp/        # MCP server（M2）
+├── cmd/theseus-tun/        # 集群网络的后台服务：虚拟网卡、路由和 DNS（§10.2）
 ├── internal/
 │   ├── model/              # Connection 等共享类型
 │   ├── secret/             # 主密钥（KeyStore 接口）与 AES-GCM
@@ -87,6 +88,8 @@ theseus/
 │   ├── policy/  sanitize/  mcpserver/  service/   # M2 / M3
 │   ├── kmcp/               # 内置的 kubernetes-mcp-server 工具及其权限检查（§8.2.2）
 │   ├── chat/               # AI 对话：模型服务 API 与本机 AI CLI（M12）
+│   ├── devnet/             # 集群网络：解析集群域名、选 Pod、建立连接（§10.2）
+│   ├── tunctl/             # Theseus 与 theseus-tun 之间的协议
 ├── test/integration/       # build tag: integration
 └── docs/design.md
 ```
@@ -435,7 +438,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 技术：Wails v3（2026-10-26 发布 v3.0.0，当前 Latest 为 v3.1.0）+ React + TS + Vite；最初的布局与风格借鉴 DBX（Apache-2.0，不拷贝其代码与品牌元素），现在改为 Linear / Raycast 式的工作区布局；技术栈同 shadcn/ui（Tailwind v4、Radix、lucide-react、Geist 字体），默认配色为偏靛蓝的灰阶。
 
 布局（2026-12-21 起向 Claude Code 桌面版靠拢）：左侧是通高的侧栏，宽度可拖动，也可收起（连接树的展开状态保留）：顶部为收起按钮（macOS 上留出红绿灯按钮的位置）和通栏的「新建连接」入口（菜单里还有导入 kubeconfig、新建环境），中间是搜索和按环境分组的连接树（双击集群后换成这个集群的菜单，见「进入集群」），底部为 MCP 状态、刷新、亮 / 暗切换和设置。右侧是圆角的工作区卡片：顶栏放标签页（放不下时先缩窄再横向滚动，当前标签始终可见）、命令面板入口、更新中心，以及终端面板和右侧面板的开关（终端、AI 对话、端口转发）；下面是主区（没有标签页时为欢迎页：统计、Quick Start、Shortcuts、MCP 注册命令），主区底部停靠终端面板（可拖高、收起时只留标签栏、可最大化占满主区），右边是右侧面板，两者可以同时打开。不再有状态栏。侧栏收起时，展开、新建、亮 / 暗切换和设置按钮移到顶栏。
-- 右侧面板（`components/layout/SidePanel.tsx`）：一个面板放 AI 对话、端口转发、文件传输三个页签，一次显示一个；可拖宽（宽度记在 localStorage）、最大化（代替主区）、关闭，打开状态、当前页签和最大化也记住。对话在隐藏时保持挂载，回答不中断；`⇧⌘L` 切到对话页签，已经显示时再按则关闭面板。页签上显示正在运行的转发数和传输数。终端（2026-12-21 一度并进右侧面板，后又移回）停靠在主区底部，``Ctrl+` `` 打开或收起，打开 Shell、调试容器、Create resource 时自动展开；终端会话在收起时也保持挂载。
+- 右侧面板（`components/layout/SidePanel.tsx`）：一个面板放 AI 对话、端口转发、文件传输、本地联调（§10.2）四个页签，一次显示一个；可拖宽（宽度记在 localStorage）、最大化（代替主区）、关闭，打开状态、当前页签和最大化也记住。对话在隐藏时保持挂载，回答不中断；`⇧⌘L` 切到对话页签，已经显示时再按则关闭面板。页签上显示正在运行的转发数和传输数。终端（2026-12-21 一度并进右侧面板，后又移回）停靠在主区底部，``Ctrl+` `` 打开或收起，打开 Shell、调试容器、Create resource 时自动展开；终端会话在收起时也保持挂载。
 - 对象详情抽屉和页面内容并排，挤窄内容而不盖住它；页面宽度放不下「详情最小宽度 + 内容 240px」时改为盖在内容上。Helm release 抽屉上再打开的对象抽屉仍叠放在它上面。抽屉归各个标签页自己，切换标签页时各自保留。
 - 配色：默认 Clay Light / Clay Dark（暖色纸张底、陶土色强调、大标题用衬线字体，`--display-font`），没选过主题时按系统浅色 / 深色二选一；亮暗切换按钮在一对主题之间切换。共 10 套主题，浅色深色两两成对（`themes.ts` 的 `pair`）。连接对话框为 Basic / Access / Cluster & TLS / MCP credentials 标签页，底部 Test Connection 可测试未保存的草稿；MCP 权限在设置对话框里。
 
@@ -652,6 +655,26 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 条款（2026-12-18 查阅）：Google 的 [FAQ](https://antigravity.google/docs/faq) 明确允许用第三方界面包装未修改的 CLI，不允许提取凭据或当作裸模型代理。Anthropic 的[条款](https://code.claude.com/docs/en/legal-and-compliance)不允许第三方应用提供 claude.ai 登录或转发凭据，允许最终用户用自己的订阅登录未修改的 Claude Code；由桌面应用启动它没有明说。
 
+### 10.2 连接集群网络（本地联调）
+
+右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字访问集群，不用配置代理。第一版只支持 macOS，同一时间只连接一个集群。集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
+
+```
+程序 ──DNS──▶ 系统解析 ──/etc/resolver──▶ Theseus（internal/devnet）──▶ 虚拟地址 198.19.x.x
+程序 ──TCP──▶ utun ──▶ theseus-tun ──本地套接字──▶ Theseus ──▶ 选 Pod ──端口转发──▶ Pod
+```
+
+- 分工：`cmd/theseus-tun` 是 root 运行的 launchd 服务，只管虚拟网卡、路由和 `/etc/resolver`，不接触集群凭据；解析名字、选 Pod、建立连接都在 Theseus 里（`internal/devnet`，由 `DevService` 开关）。网络协议栈用 tun2socks，只编进 `theseus-tun`。
+- 名字：`order`（面板选中的 namespace）、`order.dev`、`order.dev.svc`、`order.dev.svc.cluster.local`，以及 StatefulSet 的 `mysql-0.mysql.dev`。和公网顶级域重名的 namespace（`dev`、`app`、`data` 等，用 `golang.org/x/net/publicsuffix` 判断）除了当前选中的，要用户勾选才接管 `order.dev` 这种写法，避免集群里的服务冒充公网网站。不是集群的名字转给系统原来的 DNS（UDP 和 TCP 都支持）。浏览器只用 HTTPS 打开 `.dev`、`.app`，所以界面给浏览器用的地址一律写 `.svc` 结尾的。
+- 地址：每个名字分到 `198.19.0.0/16`（可改）里的一个虚拟地址，只给这一段加路由，不碰默认路由。用户可以另外接管集群自己的 Pod / Service 网段（Nacos、Dubbo 会直接连 Pod IP），和现有路由重叠，或包含 API server、它前面的代理或 SSH 主机时拒绝。虚拟地址在切换集群后不会改给别的 Service，因为程序会缓存解析结果。
+- 查询集群：按 namespace 用普通的 List，结果用 5 秒；查询可能触发登录，所以不随 DNS 请求的 5 秒超时一起取消；不用 informer，因为经 Teleport 时它的首次同步不会结束。连不上的 Pod 会重新查一次再换一个 Pod。
+- 协议（`internal/tunctl`）：一条本地套接字，每条消息是一行 JSON。发起会话的那条连接一断，无论 Theseus 怎么退出，服务都撤销网卡、路由和 DNS 设置。服务只监听、从不主动连接别处：有新连接时它通知 Theseus，由 Theseus 连过来接走，这样普通程序不能借它以 root 身份连接别的套接字。
+- 服务的限制：只接受安装它的那个用户；只接受私有网段（前缀 12 到 28 位），拒绝 `com`、`local` 等域名；不覆盖已有的 `/etc/resolver` 文件，也不删除不是自己建的文件和目录。被强制结束后，launchd 约 10 秒内重启它，启动时先清理残留。
+- 安装：首次使用时用系统的密码框授权一次，把程序复制到只有 root 能改的 `/Library/PrivilegedHelperTools`。`tunctl.Version` 是它和协议的版本，两者有改动时加一，只有版本变了才要用户再授权一次。面板里可以卸载，不留文件（包括日志）。
+- 自检：开启后用一个集群里不存在的名字 `theseus-check.svc.cluster.local` 走一遍系统解析和连接，不通就全部撤销，并说明可能是 VPN 或代理软件接管了 DNS 或路由。开着系统代理时提示把 `*.svc` 加入排除列表。
+- 只读约束：生产和 `ssh-kubectl` 连接不能开启；开启期间连接被改成生产时，新连接立即拒绝，会话在 2 秒内断开。断开连接和退出 Theseus 会先撤销网络再关闭集群连接。MCP、AI 对话和插件都不能开启它。
+- 限制：只支持 TCP；端口转发连的是 Pod 里的 `localhost`，只监听 Pod IP 的程序连不上；没有 selector 的 Service（包括 ExternalName）没有 Pod 可转发，连接会报错；不经过 Service，所以 NetworkPolicy 不生效；`dig` 等不走系统解析的程序查不到集群域名。
+
 ---
 
 ## 11. 决策记录
@@ -703,6 +726,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | ssh-tunnel | 单元测试用假的 ssh 覆盖重启、出错和随 Theseus 退出；集成测试用真实 sshd 覆盖 exec、port-forward、Helm、ControlMaster 和断线恢复 |
 | 集成环境里的观测组件 | `test/integration/run.sh` 第 2 步在 kind 里装 metrics-server（`--kubelet-insecure-tls`）和精简版 Prometheus（prometheus-community chart，只留 server），已装则跳过；helm 用临时的空仓库配置，不碰用户自己的。kind 上 cAdvisor 指标的节点名在 `instance` 标签 |
 | 老版本与多节点 | `TestOldCluster` 需要设置 `THESEUS_IT_OLD_KUBECONFIG` / `THESEUS_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
+| 集群网络 | `internal/devnet` 单元测试覆盖每种名字、换 Pod 和缓存；`cmd/theseus-tun` 用两个内存里的网络协议栈代替虚拟网卡，覆盖会话、并发、半关闭和清理；集成测试在 direct 和 ssh-tunnel 上按名字和地址访问 kind 里的服务，本机装了 `theseus-tun` 时再用真实网卡走一遍。安装、睡眠唤醒、与其他 VPN 共存要在真机上手动测 |
 | Pod 文件传输 | `internal/podfile` 单元测试覆盖路径穿越、链接逃逸、归档截断；`internal/service` 用本机的 sh 和 tar 代替容器，覆盖只读拒绝、冲突、续传、截断、取消、断开和退出；集成测试在 direct 和 ssh-tunnel 上对 BusyBox、GNU、没有 tar 和 distroless 的容器跑 |
 | 平台工具 | `internal/kmcp`、`internal/mcpserver` 单元测试用模拟的 API server 覆盖权限、打码、预演不落库、确认和后端发现。2026-12-23 在 Google Cloud Shell 的 kind 1.37 上对真实组件手工测过：Tekton、KubeVirt 1.10（软件模拟）、Istio 1.32 + Kiali 2.34、官方 chart 装的 Loki 3.6 和 Tempo 2.9；没测 Loki / Tempo operator 管理的实例和 SSH 连接 |
 | 插件 | `internal/plugin` 单元测试编译示例插件，走完整协议（面板、回调 kube.list、写动作只在确认期间可写、只读连接拒绝、权限外资源拒绝、命令、重启）；集成测试在 kind 上安装、批准、渲染、执行写动作、生产连接拒绝 |
@@ -737,7 +761,8 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 |---|---|---|---|
 | `k8s.io/client-go` `k8s.io/apimachinery` | v0.38.0（本机 kind 集群为 v1.37.0，相差一个次版本；集成测试已验证可用） | K8s 客户端 | 已加入 |
 | `github.com/zalando/go-keyring` | v0.2.9 | 系统密钥库 | 已加入 |
-| `golang.org/x/net` | v0.65.0 | `http2`（h2c 通道） | 已加入 |
+| `golang.org/x/net` | v0.65.0 | `http2`（h2c 通道）；集群网络的 DNS 报文、公共域名列表和 macOS 路由表 | 已加入 |
+| `github.com/xjasonlyu/tun2socks/v2` | v2.7.0（MIT；带入 gVisor 和 wireguard-go） | `theseus-tun` 的虚拟网卡和网络协议栈；Theseus 和 theseus-mcp 不依赖 | 2026-12-25 |
 | `github.com/wailsapp/wails/v3` | v3.1.0 | 桌面框架 | 已加入 |
 | 前端：react 19、vite 8、typescript 7、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |
 | 前端：recharts 3.11（及 peer 依赖 react-is 19） | 见 frontend/package-lock.json | 概览页图表 | M7 |

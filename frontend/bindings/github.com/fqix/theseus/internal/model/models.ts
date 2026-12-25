@@ -249,6 +249,36 @@ export interface Connection {
 }
 
 /**
+ * DevNetwork is how a connection's cluster network was last connected to this
+ * computer. It is not part of the Connection, whose clients would be made anew
+ * with every change.
+ */
+export interface DevNetwork {
+    "conn_id": string;
+
+    /**
+     * whose Services are known by their bare names
+     */
+    "namespace": string;
+
+    /**
+     * PublicNamespaces are namespaces with the name of a public domain, such
+     * as dev, that are known all the same.
+     */
+    "public_namespaces"?: string[] | null;
+
+    /**
+     * Networks are the cluster's own pod and Service networks to take over.
+     */
+    "networks"?: string[] | null;
+
+    /**
+     * of the virtual addresses, if not the default
+     */
+    "cidr"?: string;
+}
+
+/**
  * EnvVar is an environment variable for an exec plugin.
  */
 export interface EnvVar {

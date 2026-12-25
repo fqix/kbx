@@ -79,6 +79,20 @@ type SavedForward struct {
 	AutoStart bool   `json:"auto_start,omitempty"` // started when the connection is first used
 }
 
+// DevNetwork is how a connection's cluster network was last connected to this
+// computer. It is not part of the Connection, whose clients would be made anew
+// with every change.
+type DevNetwork struct {
+	ConnID    string `json:"conn_id"`
+	Namespace string `json:"namespace"` // whose Services are known by their bare names
+	// PublicNamespaces are namespaces with the name of a public domain, such
+	// as dev, that are known all the same.
+	PublicNamespaces []string `json:"public_namespaces,omitempty"`
+	// Networks are the cluster's own pod and Service networks to take over.
+	Networks []string `json:"networks,omitempty"`
+	CIDR     string   `json:"cidr,omitempty"` // of the virtual addresses, if not the default
+}
+
 // AppSettings are Theseus's own settings.
 type AppSettings struct {
 	NodeShellImages []string               `json:"node_shell_images,omitempty"` // to choose from for node shells and debug containers, the default first; none uses DefaultNodeShellImages

@@ -1,0 +1,282 @@
+// The cluster network tab of the side panel: connects this computer to the
+// network of one cluster, so that its programs reach Services by name. It also
+// installs the background service that this needs.
+import { useEffect, useState } from "react";
+import { DevService, errorMessage, onDevNetwork, type ConnectionView, type DevOptions, type DevStatus } from "@/api";
+import { Field, Notice } from "@/components/common";
+import { Copyable } from "@/components/common/Copy";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useT } from "@/i18n";
+import { connLabel, isReadOnly } from "@/utils/connection";
+
+const DEFAULT_CIDR = "198.19.0.0/16"; // devnet.DefaultCIDR
+
+/** The state of the cluster network, kept current. */
+export function useDevNetwork(): DevStatus | null {
+  const [status, setStatus] = useState<DevStatus | null>(null);
+  useEffect(() => {
+    const load = () => void DevService.Status().then(setStatus, () => {});
+    load();
+    return onDevNetwork(load);
+  }, []);
+  return status;
+}
+
+export function DevNetworkPanel(props: { status: DevStatus | null; connections: ConnectionView[]; selected?: string }) {
+  const t = useT();
+  const { status: st, connections } = props;
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false); // the background service is being changed
+  const [confirm, setConfirm] = useState(false);
+  if (!st) return null;
+
+  const usable = connections.filter((c) => !isReadOnly(c));
+  const change = async (p: Promise<unknown>) => {
+    setError("");
+    setBusy(true);
+    try {
+      await p;
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 text-[13px]">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-sm font-medium">{t("devnet.title")}</h2>
+        <p className="text-xs text-muted-foreground">{t("devnet.intro")}</p>
+      </div>
+      {error && <Notice kind="error">{error}</Notice>}
+      {st.error && <Notice kind="warning">{t("devnet.stopped", { error: st.error })}</Notice>}
+      {!st.supported ? (
+        <Notice kind="info">{t("devnet.unsupported")}</Notice>
+      ) : st.service === "unavailable" ? (
+        <Notice kind="info">{t("devnet.service.unavailable")}</Notice>
+      ) : st.service !== "ready" ? (
+        <>
+          <Notice kind="info">{t(st.service === "outdated" ? "devnet.service.outdated" : "devnet.service.missing")}</Notice>
+          <Button size="sm" className="self-start" disabled={busy} onClick={() => void change(DevService.InstallService())}>
+            {t(st.service === "outdated" ? "devnet.service.update" : "devnet.service.install")}
+          </Button>
+        </>
+      ) : usable.length === 0 ? (
+        <Notice kind="info">{t("devnet.noConnections")}</Notice>
+      ) : (
+        <>
+          {st.state === "on" && <Connected st={st} connections={connections} />}
+          <Settings st={st} connections={usable} selected={props.selected} onError={setError} />
+          {st.state === "on" && <Traffic st={st} />}
+        </>
+      )}
+      {(st.service === "ready" || st.service === "outdated") && (
+        <Button
+          variant="ghost"
+          size="xs"
+          className="mt-auto self-start text-muted-foreground"
+          disabled={busy}
+          onClick={() => (confirm ? void change(DevService.UninstallService()) : setConfirm(true))}
+          onBlur={() => setConfirm(false)}
+        >
+          {t(confirm ? "devnet.service.uninstallConfirm" : "devnet.service.uninstall")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** What is connected, and how to use it. */
+function Connected({ st, connections }: { st: DevStatus; connections: ConnectionView[] }) {
+  const t = useT();
+  const conn = connections.find((c) => c.id === st.settings?.conn_id);
+  const ns = st.settings?.namespace ?? "";
+  return (
+    <>
+      <Notice kind="success">{t("devnet.on", { name: conn ? connLabel(conn) : "?" })}</Notice>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs text-muted-foreground">{t("devnet.addresses")}</span>
+        {[
+          { address: "order", use: t("devnet.bareName", { namespace: ns }) },
+          { address: `order.${ns}.svc`, use: t("devnet.fullName") },
+        ].map((a) => (
+          <div key={a.address} className="flex flex-wrap items-center gap-x-2">
+            <Copyable value={a.address}>
+              <span className="font-mono text-xs">{a.address}</span>
+            </Copyable>
+            <span className="text-xs text-muted-foreground">{a.use}</span>
+          </div>
+        ))}
+        <p className="text-xs text-muted-foreground">{t("devnet.browserHint")}</p>
+      </div>
+      {st.system_proxy && <Notice kind="warning">{t("devnet.systemProxy")}</Notice>}
+      {!!st.skipped?.length && <Notice kind="info">{t("devnet.skipped", { names: st.skipped.join(", ") })}</Notice>}
+    </>
+  );
+}
+
+function Settings(props: { st: DevStatus; connections: ConnectionView[]; selected?: string; onError: (e: string) => void }) {
+  const t = useT();
+  const { st, connections, onError } = props;
+  const [connID, setConnID] = useState(() => {
+    const first = [st.settings?.conn_id, props.selected].find((id) => connections.some((c) => c.id === id));
+    return first ?? "";
+  });
+  const [options, setOptions] = useState<DevOptions | null>(null);
+  const [namespace, setNamespace] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [networks, setNetworks] = useState("");
+  const [cidr, setCIDR] = useState("");
+  const starting = st.state === "starting";
+
+  useEffect(() => {
+    setOptions(null);
+    if (!connID) return;
+    let current = true;
+    DevService.Options(connID)
+      .then((o) => {
+        if (!current) return;
+        const s = o.settings;
+        setOptions(o);
+        setNamespace(s.namespace || connections.find((c) => c.id === connID)?.default_namespace || "default");
+        setPicked(s.public_namespaces ?? []);
+        setNetworks((s.networks ?? []).join(", "));
+        setCIDR(s.cidr ?? "");
+      })
+      .catch((e) => current && onError(errorMessage(e)));
+    return () => {
+      current = false;
+    };
+  }, [connID]); // eslint-disable-line react-hooks/exhaustive-deps -- only another connection loads other settings
+
+  const start = () => {
+    onError("");
+    DevService.Start({
+      conn_id: connID,
+      namespace: namespace.trim(),
+      public_namespaces: picked,
+      networks: networks.split(/[\s,，]+/).filter(Boolean),
+      cidr: cidr.trim(),
+    }).catch((e) => onError(errorMessage(e)));
+  };
+  const namespaces = options?.namespaces ?? [];
+  const publicNames = (options?.public ?? []).filter((n) => n !== namespace);
+
+  return (
+    <>
+      <Field label={t("devnet.connection")}>
+        <Select value={connID} onValueChange={setConnID} disabled={starting}>
+          <SelectTrigger>
+            <SelectValue placeholder={t("devnet.chooseConnection")} />
+          </SelectTrigger>
+          <SelectContent>
+            {connections.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {connLabel(c)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {options && (
+        <>
+          <Field label={t("devnet.namespace")} hint={t("devnet.namespaceHint")}>
+            {namespaces.length > 0 ? (
+              <Select value={namespace} onValueChange={setNamespace} disabled={starting}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {namespaces.map((n) => (
+                    <SelectItem key={n} value={n}>
+                      {n}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input value={namespace} disabled={starting} onChange={(e) => setNamespace(e.target.value)} />
+            )}
+          </Field>
+          {publicNames.length > 0 && (
+            <Field label={t("devnet.public")} hint={t("devnet.publicHint")}>
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                {publicNames.map((n) => (
+                  <Label key={n} className="font-normal">
+                    <Checkbox checked={picked.includes(n)} disabled={starting} onCheckedChange={(v) => setPicked(v === true ? [...picked, n] : picked.filter((p) => p !== n))} />
+                    {n}
+                  </Label>
+                ))}
+              </div>
+            </Field>
+          )}
+          <details open={!!networks || !!cidr || undefined}>
+            <summary className="cursor-pointer text-xs text-muted-foreground">{t("devnet.advanced")}</summary>
+            <div className="mt-3 flex flex-col gap-3">
+              <Field label={t("devnet.networks")} hint={t("devnet.networksHint")}>
+                <Input value={networks} disabled={starting} onChange={(e) => setNetworks(e.target.value)} />
+              </Field>
+              <Field label={t("devnet.cidr")} hint={t("devnet.cidrHint", { default: DEFAULT_CIDR })}>
+                <Input value={cidr} disabled={starting} placeholder={DEFAULT_CIDR} onChange={(e) => setCIDR(e.target.value)} />
+              </Field>
+            </div>
+          </details>
+        </>
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" variant={st.state === "on" ? "outline" : "default"} disabled={!options || starting || !namespace.trim()} onClick={start}>
+          {t(starting ? "devnet.connecting" : st.state === "on" ? "devnet.apply" : "devnet.connect")}
+        </Button>
+        {st.state !== "off" && (
+          <Button size="sm" variant="outline" onClick={() => void DevService.Stop()}>
+            {t(starting ? "common.cancel" : "devnet.disconnect")}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The connections of programs on this computer, and those that failed. */
+function Traffic({ st }: { st: DevStatus }) {
+  const t = useT();
+  const connections = st.connections ?? [];
+  const failures = st.failures ?? [];
+  // many connections to the same pod are one line
+  const groups = new Map<string, number>();
+  for (const c of connections) {
+    const k = `${c.target} → ${c.pod}`;
+    groups.set(k, (groups.get(k) ?? 0) + 1);
+  }
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <span className="text-xs text-muted-foreground">{t("devnet.connections")}</span>
+        {groups.size === 0 && <span className="text-xs text-muted-foreground">{t("devnet.noOpen")}</span>}
+        {[...groups].map(([k, n]) => (
+          <span key={k} className="font-mono text-xs break-all">
+            {k}
+            {n > 1 && <span className="text-muted-foreground"> ×{n}</span>}
+          </span>
+        ))}
+      </div>
+      {failures.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">{t("devnet.failures")}</span>
+          {failures.map((f, i) => (
+            <div key={i} className="text-xs break-words">
+              <span className="text-muted-foreground">{new Date(f.time).toLocaleTimeString()}</span> <span className="font-mono">{f.target}</span>
+              <div className="text-warning">{f.error}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}

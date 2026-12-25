@@ -10,6 +10,7 @@ export type {
     ClusterAccess,
     ConnPolicy,
     Connection,
+    DevNetwork,
     EnvVar,
     ExecConfig,
     KubectlTarget,

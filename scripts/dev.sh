@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Helper for `wails3 dev` (see build/config.yml). Not meant to be run by hand.
-#   scripts/dev.sh build     generate bindings and build bin/Theseus (dev build, no `production` tag)
+#   scripts/dev.sh build     generate bindings and build bin/Theseus (dev build, no `production` tag) and bin/theseus-tun
 #   scripts/dev.sh frontend  run the Vite dev server
 #   scripts/dev.sh run       run bin/Theseus
 set -euo pipefail
@@ -16,6 +16,7 @@ case "${1:-}" in
     # the Dock shows the file name; where case is ignored, an old bin/theseus would keep its name
     ls bin 2>/dev/null | grep -qx Theseus || rm -f bin/theseus
     go build -buildvcs=false -gcflags=all="-l" -o bin/Theseus ./cmd/theseus
+    go build -buildvcs=false -o bin/theseus-tun ./cmd/theseus-tun
     ;;
   frontend)
     exec npm --prefix frontend run dev

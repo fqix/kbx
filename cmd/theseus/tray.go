@@ -9,6 +9,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"github.com/fqix/theseus/internal/service"
 )
 
 // mainWindow is the app window, which closes to the tray: Theseus keeps running,
@@ -21,9 +23,11 @@ type mainWindow struct {
 // setupTray adds the tray icon and makes closing win hide it. Where the
 // desktop shows no tray icons, closing the window still quits Theseus; while
 // transfers run, it stays open until the user has agreed (see confirmQuit).
-func setupTray(app *application.App, win *application.WebviewWindow, transfers func() int) *mainWindow {
+func setupTray(app *application.App, win *application.WebviewWindow, transfers func() int, dev *service.DevService) *mainWindow {
 	m := &mainWindow{win: win}
 	menu := app.NewMenu()
+	// while it is connected, every program on the computer reaches the cluster
+	network := menu.Add("").SetEnabled(false).SetHidden(true)
 	menu.Add("Open Theseus").OnClick(func(*application.Context) { m.show() })
 	menu.AddSeparator()
 	menu.Add("Quit Theseus").OnClick(func(*application.Context) { app.Quit() })
@@ -32,6 +36,10 @@ func setupTray(app *application.App, win *application.WebviewWindow, transfers f
 	tray.SetTooltip("Theseus")
 	tray.SetMenu(menu)
 	setTrayIcon(tray)
+	service.WatchDevNetwork(dev, func(cluster string) {
+		network.SetLabel("Connected to the network of " + cluster).SetHidden(cluster == "")
+		menu.Update()
+	})
 	if runtime.GOOS != "darwin" {
 		// a click opens the app and a right click the menu; on macOS both open the menu
 		tray.OnClick(m.show)

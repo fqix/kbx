@@ -18,6 +18,7 @@ import { AppToolbar } from "@/components/layout/AppToolbar";
 import { ConnectionNotice } from "@/components/layout/ConnectionNotice";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
+import { DevNetworkPanel, useDevNetwork } from "@/components/layout/DevNetwork";
 import { ForwardsList, useForwards } from "@/components/layout/PortForwards";
 import { ASK_AI_EVENT } from "@/utils/askAI";
 import { PANEL_VIEWS, SidePanel, type PanelView } from "@/components/layout/SidePanel";
@@ -134,6 +135,7 @@ export default function App() {
   }, []);
   const forwards = useForwards();
   const transfers = useTransfers();
+  const devnet = useDevNetwork();
   const [settingsRev, setSettingsRev] = useState(0); // counts saved settings
   useEffect(() => {
     if (!notice) return;
@@ -715,7 +717,7 @@ export default function App() {
               termOpen={termOpen}
               termCount={terms.length}
               onToggleTerminal={toggleTerminal}
-              activity={forwards.running.length + transfers.filter((v) => v.state === "running").length}
+              activity={forwards.running.length + transfers.filter((v) => v.state === "running").length + (devnet?.state === "on" ? 1 : 0)}
               onTogglePanel={togglePanel}
               dark={dark}
               onToggleTheme={toggle}
@@ -779,6 +781,7 @@ export default function App() {
                 view={panelView}
                 maximized={panelMax}
                 counts={{ forwards: forwards.running.length, transfers: transfers.length }}
+                connected={devnet?.state === "on"}
                 busy={transfers.some((v) => v.state === "running")}
                 onView={setPanelView}
                 onToggleMaximized={() => setPanelMax((m) => !m)}
@@ -794,6 +797,7 @@ export default function App() {
                 />
                 {panelView === "forwards" && <ForwardsList connections={conns} running={forwards.running} saved={forwards.saved} />}
                 {panelView === "transfers" && <TransfersList list={transfers} connections={conns} />}
+                {panelView === "devnet" && <DevNetworkPanel status={devnet} connections={conns} selected={selected?.id} />}
               </SidePanel>
             </div>
           </div>

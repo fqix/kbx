@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Package Theseus for macOS: for each architecture (arm64 for Apple silicon, amd64
-# for Intel) a Theseus.app with theseus-mcp inside, a .dmg, and the zipped .app that
-# in-app updates install.
+# for Intel) a Theseus.app with theseus-mcp and theseus-tun inside, a .dmg, and the
+# zipped .app that in-app updates install.
 #
 # Usage: scripts/package-macos.sh [version, default dev] [arch ..., default: arm64 amd64]
 # Output: dist/package/theseus-<version>-macos-<arch>.dmg, theseus-<version>-macos-<arch>.app.zip,
@@ -45,7 +45,7 @@ for arch in $ARCHS; do
   name="theseus-$VERSION-macos-$arch"
   APP=$OUT/$name/Theseus.app # the Dock and Finder show the file name
 
-  step "Theseus and theseus-mcp ($arch)"
+  step "Theseus, theseus-mcp and theseus-tun ($arch)"
   rm -rf "${OUT:?}/$name" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -tags production -trimpath -ldflags "$LDFLAGS" -o "$APP/Contents/MacOS/theseus" ./cmd/theseus
   if [ -n "${THESEUS_MCP_DIR:-}" ]; then
@@ -53,7 +53,8 @@ for arch in $ARCHS; do
   else
     CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$APP/Contents/Resources/theseus-mcp" ./cmd/theseus-mcp
   fi
-  ok "Theseus and theseus-mcp ($arch)"
+  CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$APP/Contents/Resources/theseus-tun" ./cmd/theseus-tun
+  ok "Theseus, theseus-mcp and theseus-tun ($arch)"
 
   step "assemble and sign Theseus.app ($arch)"
   cp build/icon/icon.icns "$APP/Contents/Resources/icon.icns"
@@ -78,6 +79,7 @@ EOF
   # Ad hoc: Apple silicon only runs signed code; without a Developer ID, Gatekeeper still blocks
   # the first launch of a downloaded copy.
   codesign --force -s - "$APP/Contents/Resources/theseus-mcp"
+  codesign --force -s - "$APP/Contents/Resources/theseus-tun"
   codesign --force -s - "$APP"
   codesign --verify --strict "$APP"
   ok "assemble and sign Theseus.app ($arch)"

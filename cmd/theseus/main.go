@@ -43,6 +43,7 @@ func init() {
 	application.RegisterEvent[service.LogEvent](service.EventLog)
 	application.RegisterEvent[service.TermEvent](service.EventTerm)
 	application.RegisterEvent[service.ForwardsEvent](service.EventForwards)
+	application.RegisterEvent[service.DevNetworkEvent](service.EventDevNetwork)
 	application.RegisterEvent[service.TransfersEvent](service.EventTransfers)
 	application.RegisterEvent[service.ConnectionsEvent](service.EventConnections)
 	application.RegisterEvent[service.PluginProgressEvent](service.EventPluginProgress)
@@ -127,6 +128,7 @@ func run() error {
 	})
 
 	browse := service.NewBrowseService(core)
+	devSvc := service.NewDevService(core, browse)
 	appSvc := service.NewAppService(core)
 	mcpSvc := service.NewMCPService(core)
 	updSvc := service.NewUpdateService(core)
@@ -146,6 +148,7 @@ func run() error {
 		Services: []application.Service{
 			application.NewService(service.NewConnectionService(core)),
 			application.NewService(browse),
+			application.NewService(devSvc),
 			application.NewService(mcpSvc),
 			application.NewService(appSvc),
 			application.NewService(service.NewPluginService(core, browse)),
@@ -188,7 +191,7 @@ func run() error {
 			TitleBar:                application.MacTitleBarHiddenInset,
 			InvisibleTitleBarHeight: 40,
 		},
-	}), transfers)
+	}), transfers, devSvc)
 	setDockIcon(app)
 	service.CheckPendingUpdate(updSvc, dir)
 	setupUpdates(app, updSvc, bundle, logger)

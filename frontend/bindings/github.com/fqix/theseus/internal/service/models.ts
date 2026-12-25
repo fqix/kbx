@@ -670,6 +670,109 @@ export interface DebugRequest {
 }
 
 /**
+ * DevConnection is a connection from a program on this computer to the cluster.
+ */
+export interface DevConnection {
+    "target": string;
+    "pod": string;
+
+    /**
+     * RFC 3339
+     */
+    "started": string;
+}
+
+/**
+ * DevFailure is a connection that did not reach the cluster.
+ */
+export interface DevFailure {
+    "target": string;
+    "error": string;
+
+    /**
+     * RFC 3339
+     */
+    "time": string;
+}
+
+/**
+ * DevNetwork is how to connect a cluster's network to this computer; see model.DevNetwork.
+ */
+export type DevNetwork = model$0.DevNetwork;
+
+/**
+ * DevNetworkEvent is emitted with EventDevNetwork.
+ */
+export interface DevNetworkEvent {
+}
+
+/**
+ * DevOptions are the choices for a connection.
+ */
+export interface DevOptions {
+    /**
+     * those of the last time, or the defaults
+     */
+    "settings": DevNetwork;
+
+    /**
+     * Namespaces is empty when the user may not list them.
+     */
+    "namespaces": string[] | null;
+
+    /**
+     * Public are the namespaces with the name of a public domain, which are
+     * left out unless the user picks them.
+     */
+    "public": string[] | null;
+}
+
+/**
+ * DevStatus is the state of the cluster network.
+ */
+export interface DevStatus {
+    /**
+     * on this operating system
+     */
+    "supported": boolean;
+
+    /**
+     * Service is "ready", "missing", "outdated" (this version of Theseus
+     * needs another), or "unavailable" when it is missing and this copy of
+     * Theseus has none to install.
+     */
+    "service": string;
+
+    /**
+     * off, starting or on
+     */
+    "state": string;
+    "settings"?: DevNetwork | null;
+    "interface"?: string;
+
+    /**
+     * domains that were left out, as others use them
+     */
+    "skipped"?: string[] | null;
+
+    /**
+     * programs that use it do not get here
+     */
+    "system_proxy"?: boolean;
+    "connections": DevConnection[] | null;
+
+    /**
+     * the latest first
+     */
+    "failures": DevFailure[] | null;
+
+    /**
+     * why it went off by itself
+     */
+    "error"?: string;
+}
+
+/**
  * Diagnosis says why a pod or a workload is not healthy; see kube.Diagnosis.
  */
 export type Diagnosis = kube$0.Diagnosis;
