@@ -91,7 +91,8 @@ EOF
   # The size hdiutil works out for itself is sometimes too small ("No space left on device").
   # What stays empty is compressed away.
   SIZE_MB=$(( $(du -sk "$WORK/$name" | cut -f1) / 1024 * 5 / 4 + 64 ))
-  hdiutil create -volname "Theseus $VERSION" -srcfolder "$WORK/$name" -size "${SIZE_MB}m" -ov -format UDZO "$DMG" >/dev/null
+  hdiutil create -volname "Theseus $VERSION" -srcfolder "$WORK/$name" -size "${SIZE_MB}m" -ov -format UDZO "$DMG" >"$WORK/hdiutil.log" ||
+    { cat "$WORK/hdiutil.log"; df -h "$WORK" "$OUT"; exit 1; }
   ok "dmg ($arch): $DMG ($(( $(wc -c < "$DMG") / 1024 / 1024 ))MB)"
 
   step "update archive ($arch)"
