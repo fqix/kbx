@@ -109,6 +109,8 @@ Section "Uninstall"
     ExecShellWait "runas" "$INSTDIR\theseus-tun.exe" "uninstall" SW_HIDE
   ${EndIf}
   Delete "$INSTDIR\theseus.exe"
+  Delete "$INSTDIR\theseus.exe.old.*" ; what an in-app update could not delete while Theseus ran
+  Delete "$INSTDIR\.*.update-*" ; downloads that Theseus did not live to finish
   Delete "$INSTDIR\theseus-mcp.exe"
   Delete "$INSTDIR\theseus-tun.exe"
   Delete "$INSTDIR\wintun.dll"

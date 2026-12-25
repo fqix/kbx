@@ -25,6 +25,16 @@ export function Check(): $CancellablePromise<$models.UpdateStatus> {
 }
 
 /**
+ * CompleteFiles downloads the programs of this version that belong next to
+ * Theseus and are not there, and checks them as it does those of an update.
+ * Theseus up to v0.11.0 only brings theseus-mcp along when it updates itself,
+ * so the copy it leaves has no theseus-tun.
+ */
+export function CompleteFiles(): $CancellablePromise<void> {
+    return $Call.ByID(1186257016);
+}
+
+/**
  * Install downloads the update found by Check, verifies it, installs the
  * files Theseus keeps next to its executable (Linux, Windows) and restarts into
  * the new version. Theseus quits on success.

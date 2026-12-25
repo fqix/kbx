@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -300,6 +301,47 @@ func TestFilesFrom(t *testing.T) {
 	}
 	if files, err := FilesFrom(map[string]any{}, "linux", "amd64"); err != nil || files != nil {
 		t.Errorf("FilesFrom(no files) = %v, %v", files, err)
+	}
+}
+
+func TestPrograms(t *testing.T) {
+	for platform, want := range map[string][]string{
+		"linux":   {"theseus-mcp", "theseus-tun"},
+		"windows": {"theseus-mcp.exe", "theseus-tun.exe", "wintun.dll"},
+		"darwin":  nil,
+	} {
+		if got := Programs(platform); !slices.Equal(got, want) {
+			t.Errorf("Programs(%s) = %v, want %v", platform, got, want)
+		}
+	}
+}
+
+func TestFetchManifest(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ok":
+			_, _ = w.Write([]byte(`{"schemaVersion":1,"version":"1.2.3","metadata":{"moreFiles":[{"path":"theseus-tun","platform":"linux"}]}}`))
+		case "/big":
+			_, _ = w.Write(bytes.Repeat([]byte(" "), maxManifestSize+1))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	m, err := FetchManifest(context.Background(), srv.Client(), srv.URL+"/ok")
+	if err != nil || m.Version != "1.2.3" {
+		t.Fatalf("FetchManifest = %+v, %v", m, err)
+	}
+	if files, err := m.Files("linux", "arm64"); err != nil || len(files) != 1 || files[0].Path != "theseus-tun" {
+		t.Errorf("Files = %+v, %v", files, err)
+	}
+	for _, bad := range []string{"/big", "/missing"} {
+		if _, err := FetchManifest(context.Background(), srv.Client(), srv.URL+bad); err == nil {
+			t.Errorf("FetchManifest(%s) worked", bad)
+		}
+	}
+	if got := ReleaseURL("1.2.3"); got != "https://github.com/fqix/theseus/releases/download/v1.2.3/theseus-update.json" {
+		t.Errorf("ReleaseURL = %s", got)
 	}
 }
 

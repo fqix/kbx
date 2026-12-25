@@ -4,7 +4,7 @@
 // background service that the network needs.
 import { useEffect, useState } from "react";
 import { System } from "@wailsio/runtime";
-import { DevService, errorMessage, onDevNetwork, type ConnectionView, type DevLeftOut, type DevOptions, type DevStatus } from "@/api";
+import { DevService, UpdateService, errorMessage, onDevNetwork, type ConnectionView, type DevLeftOut, type DevOptions, type DevStatus } from "@/api";
 import { Field, Notice } from "@/components/common";
 import { Copyable } from "@/components/common/Copy";
 import { InterceptSections } from "@/components/layout/Intercepts";
@@ -43,6 +43,12 @@ export function DevNetworkPanel(props: { status: DevStatus | null; connections: 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false); // the background service is being changed
   const [installing, setInstalling] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  // whether this copy can fetch a theseus-tun that is missing: one that updates itself, and not on macOS, where it is inside the app
+  const [canDownload, setCanDownload] = useState(false);
+  useEffect(() => {
+    void UpdateService.Status().then((u) => setCanDownload(u.enabled && !System.IsMac()), () => {});
+  }, []);
   if (!st) return null;
 
   const usable = connections.filter((c) => !isReadOnly(c));
@@ -62,6 +68,12 @@ export function DevNetworkPanel(props: { status: DevStatus | null; connections: 
     setInstalling(true);
     await change(DevService.InstallService());
     setInstalling(false);
+  };
+
+  const download = async () => {
+    setDownloading(true);
+    await change(UpdateService.CompleteFiles());
+    setDownloading(false);
   };
 
   return (
@@ -89,7 +101,16 @@ export function DevNetworkPanel(props: { status: DevStatus | null; connections: 
       {!st.supported ? (
         <Notice kind="info">{t("devnet.unsupported")}</Notice>
       ) : st.service === "unavailable" ? (
-        <Notice kind="info">{t("devnet.service.unavailable")}</Notice>
+        canDownload ? (
+          <>
+            <Notice kind="info">{t("devnet.service.incomplete")}</Notice>
+            <Button size="sm" className="self-start" disabled={busy} onClick={() => void download()}>
+              {downloading ? t("devnet.service.downloading") : t("devnet.service.download")}
+            </Button>
+          </>
+        ) : (
+          <Notice kind="info">{t("devnet.service.unavailable")}</Notice>
+        )
       ) : st.service !== "ready" ? (
         <>
           <Notice kind="info">{t(st.service === "outdated" ? "devnet.service.outdated" : "devnet.service.missing")}</Notice>

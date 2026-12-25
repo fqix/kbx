@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,38 @@ import (
 
 // maxFileSize bounds one downloaded file; theseus-mcp is tens of megabytes.
 const maxFileSize = 512 << 20
+
+// maxManifestSize bounds a manifest, which is a few kilobytes.
+const maxManifestSize = 1 << 20
+
+// FetchManifest reads the manifest at a URL. Nothing vouches for the manifest
+// itself: what it lists is only installed after its signature has been checked.
+func FetchManifest(ctx context.Context, client *http.Client, url string) (*Manifest, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("update manifest: HTTP %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("update manifest: %w", err)
+	}
+	if len(b) > maxManifestSize {
+		return nil, errors.New("update manifest is larger than expected")
+	}
+	var m Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("update manifest: %w", err)
+	}
+	return &m, nil
+}
 
 // InstallFiles downloads files into dir (the executable's directory), checks
 // each against its digest and signature, and only then moves it into place,

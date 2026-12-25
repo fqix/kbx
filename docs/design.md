@@ -573,12 +573,12 @@ namespace / 资源类型命中限制 ──▶ DENIED
 
 应用内更新（M11）：
 - 基于 Wails v3.1 自带的 `pkg/updater`（下载、校验、经辅助进程替换并重启、失败回滚），Theseus 只补发布清单、签名和附带文件，不引入新的直接依赖。
-- 更新源：最新正式 release 的 `theseus-update.json`（`releases/latest/download/`，草稿和预发布不会被看到）。格式是 Wails 的 update manifest（schema 1），由 `scripts/update-manifest` 生成。
+- 更新源：最新正式 release 的 `theseus-update.json`（`releases/latest/download/`，草稿和预发布不会被看到）。格式是 Wails 的 update manifest（schema 1），由 `scripts/update-manifest` 生成。 更新源自己的 HTTP 客户端 30 秒就放弃，连下载更新包也算在内，网速低于约 1 MB/s 就更新不了（2026-12-26 在 Ubuntu 24.04 的虚拟机里碰到），所以传给它一个总超时 30 分钟的。
 - 签名：每个更新包和附带文件都带 SHA-256 和对该摘要的 ed25519 签名。公钥编译进 Theseus（`internal/update/update_key.pub`），私钥只在 Actions secret `THESEUS_UPDATE_SIGNING_KEY` 里。配置了公钥后，没有签名的清单一律拒绝；没有公钥的构建和开发版不开放更新。
 - 更新包（每个平台都是 amd64、arm64 各一份，按运行中的 Theseus 的架构选）：macOS 是 `theseus-<ver>-macos-<arch>.app.zip`（`ditto --norsrc --noextattr`，否则 `._` 文件会破坏包签名），替换整个 .app，Resources 里的 theseus-mcp 随之更新；Linux 和 Windows 是只含可执行文件的 `-update.tar.gz` / `.zip`。deb / rpm 安装的副本不走应用内更新。
-- 附带文件：Linux 和 Windows 上 theseus-mcp、theseus-tun（Windows 还有 `wintun.dll`）放在可执行文件旁边，updater 不会替换它们。所以清单的 `metadata.files` 列出 theseus-mcp，`metadata.moreFiles` 列出其余的（路径只允许这几个文件名；分成两个字段，是因为 v0.11.0 及以前的版本遇到 `files` 里有别的文件会拒绝更新），Theseus 在重启前校验签名后放到位。`~/.theseus/bin/theseus-mcp` 已安装且版本不一致时自动重新安装。
+- 附带文件：Linux 和 Windows 上 theseus-mcp、theseus-tun（Windows 还有 `wintun.dll`）放在可执行文件旁边，updater 不会替换它们。所以清单的 `metadata.files` 列出 theseus-mcp，`metadata.moreFiles` 列出其余的（路径只允许这几个文件名；分成两个字段，是因为 v0.11.0 及以前的版本遇到 `files` 里有别的文件会拒绝更新），Theseus 在重启前校验签名后放到位。`~/.theseus/bin/theseus-mcp` 已安装且版本不一致时自动重新安装。 v0.11.0 及以前的版本不认 `moreFiles`，从它们更新上来的副本没有 theseus-tun（Windows 上还缺 `wintun.dll`），0.12.0 只是提示重新安装。所以新版本启动时看一眼该有的附带文件（`update.Programs`）在不在，缺了就取本版本自己的清单（`releases/download/v<版本>/theseus-update.json`，版本号要对得上），只下载缺的那几个，校验和更新时一样（`UpdateService.CompleteFiles`）；没下成时「本地联调」面板里有「下载」按钮可以再试；关掉了自动检查更新的用户启动时不自动下载，只有这个按钮。先下别的、最后下 theseus-tun，面板以它在不在为准。更新自己时装附带文件和这里用同一把锁，免得本版本的文件盖掉刚装好的新版本的。不更新自己的副本（deb / rpm、开发版）不下载，面板照旧提示重新安装。没下完就退出时留下的 `.<名字>.update-*` 在下次启动时删掉。
 - 时机：启动 15 秒后检查一次，之后每 24 小时检查一次，设置 → About 可以关闭。发现新版本只提示，用户点「Update and restart」后才下载、安装并重启。工具栏的云下载图标打开更新中心，有可更新的内容时变成「Update」按钮；更新中心分 Theseus、MCP（已安装的 `theseus-mcp` 与本版本不一致时可更新）和更新日志三页，「Update all」先更新 theseus-mcp 再更新 Theseus，更新过程中关闭弹窗不会中断。
-- 失败处理：替换前先确认安装目录可写（例如从只读的 dmg 里直接运行时会提示先移到 Applications）。新版本校验或启动失败时 updater 会还原旧版本，Theseus 用重启前写下的 `update-pending.json` 在下次启动时提示「未安装」，并给出 updater 的日志路径。
+- 失败处理：替换前先确认安装目录可写（例如从只读的 dmg 里直接运行时会提示先移到 Applications）。新版本校验或启动失败时 updater 会还原旧版本，Theseus 用重启前写下的 `update-pending.json` 在下次启动时提示「未安装」，并给出 updater 的日志路径。 Windows 上 updater 删不掉还在运行的旧 exe，把它改名成 `theseus.exe.old.<时间>`，要到下一次更新才清理；Theseus 每次启动时删掉它们（`RemoveReplaced`），卸载程序也删，否则安装目录删不干净。
 - macOS 用 ad-hoc 签名时，每个版本的代码签名都不同，更新后第一次读取钥匙串里的主密钥，系统可能会再问一次密码。用 Developer ID 签名则不会。
 
 开发：`wails3 dev` 读取 `build/config.yml` 的 `dev_mode`，经 `scripts/dev.sh` 生成绑定、构建 `bin/Theseus`、启动 Vite；正式构建用 `scripts/build-gui.sh`（带 `production` 标签）。

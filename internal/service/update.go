@@ -1,15 +1,18 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -85,8 +88,10 @@ type UpdateService struct {
 	client   *http.Client
 	platform string
 	arch     string
-	pending  string // file recording an update in progress across the restart; "" when unknown
-	auto     bool   // check automatically (cached: progress events read the status often)
+	pending  string                      // file recording an update in progress across the restart; "" when unknown
+	manifest func(version string) string // where the manifest of a release is
+	files    sync.Mutex                  // held while CompleteFiles runs
+	auto     bool                        // check automatically (cached: progress events read the status often)
 
 	transfers func() int // file transfers that restarting would cancel; nil: none
 }
@@ -99,9 +104,10 @@ func NewUpdateService(c *Core) *UpdateService {
 		core:     c,
 		every:    24 * time.Hour,
 		disabled: "the updater is not set up",
-		client:   &http.Client{Timeout: 10 * time.Minute},
+		client:   &http.Client{Timeout: 30 * time.Minute}, // per file; the update itself gets as long (cmd/theseus)
 		platform: runtime.GOOS,
 		arch:     runtime.GOARCH,
+		manifest: update.ReleaseURL,
 	}
 }
 
@@ -289,6 +295,10 @@ func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.P
 	// updater offers no way to drop it earlier.
 	if s.platform != "darwin" && len(files) > 0 {
 		s.setStage("files")
+		// not while CompleteFiles puts this version's files there, which would
+		// then replace the new ones; held until Theseus quits
+		s.files.Lock()
+		defer s.files.Unlock()
 		if err := update.InstallFiles(ctx, s.client, files, s.core.opts.BundleDir, pub); err != nil {
 			return fmt.Errorf("update the programs next to Theseus: %w", err)
 		}
@@ -302,6 +312,61 @@ func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.P
 		s.clearPending()
 		return fmt.Errorf("restart into the new version: %w", err)
 	}
+	return nil
+}
+
+// CompleteFiles downloads the programs of this version that belong next to
+// Theseus and are not there, and checks them as it does those of an update.
+// Theseus up to v0.11.0 only brings theseus-mcp along when it updates itself,
+// so the copy it leaves has no theseus-tun.
+func (s *UpdateService) CompleteFiles() error {
+	s.files.Lock()
+	defer s.files.Unlock()
+	dir, version := s.core.opts.BundleDir, s.core.opts.Version
+	var missing []string
+	for _, name := range update.Programs(s.platform) {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name))); errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, name)
+		}
+	}
+	if dir == "" || len(missing) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	on, pub, disabled := s.upd != nil, s.pub, s.disabled
+	s.mu.Unlock()
+	if !on {
+		return fmt.Errorf("Theseus cannot download %s here (%s); download and install Theseus again", strings.Join(missing, " and "), disabled)
+	}
+	ctx := context.Background() // the client bounds each download
+	m, err := update.FetchManifest(ctx, s.client, s.manifest(version))
+	if err != nil {
+		return fmt.Errorf("download %s: %w", strings.Join(missing, " and "), err)
+	}
+	if m.Version != version {
+		return fmt.Errorf("download %s: the manifest of Theseus %s is that of %s", strings.Join(missing, " and "), version, m.Version)
+	}
+	files, err := m.Files(s.platform, s.arch)
+	if err != nil {
+		return err
+	}
+	files = slices.DeleteFunc(files, func(f update.File) bool { return !slices.Contains(missing, f.Path) })
+	if len(files) != len(missing) {
+		return fmt.Errorf("Theseus %s has no %s for this computer; download and install Theseus again", version, strings.Join(missing, " and "))
+	}
+	// theseus-tun last: the panel offers the download for as long as it is
+	// missing, so what it needs (wintun.dll) has to be there before it
+	last := func(f update.File) int {
+		if strings.HasPrefix(f.Path, "theseus-tun") {
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(files, func(a, b update.File) int { return cmp.Compare(last(a), last(b)) })
+	if err := update.InstallFiles(ctx, s.client, files, dir, pub); err != nil {
+		return fmt.Errorf("download %s: %w", strings.Join(missing, " and "), err)
+	}
+	s.core.opts.Emit(EventDevNetwork, DevNetworkEvent{}) // theseus-tun is there now
 	return nil
 }
 
@@ -346,6 +411,24 @@ func CheckPendingUpdate(s *UpdateService, dataDir string) {
 		return
 	}
 	s.status.Failed = fmt.Sprintf("The update to Theseus %s was not installed and Theseus %s was started again. The updater's log is %s.", p.To, s.core.opts.Version, p.Log)
+}
+
+// RemoveReplaced deletes what earlier updates left next to the executable. On
+// Windows the updater cannot delete the executable that is still running: it
+// renames it to theseus.exe.old.<time> and only sweeps those up at the next
+// update. A download that Theseus did not live to finish stays as
+// .<name>.update-<random> (update.InstallFiles).
+func RemoveReplaced(exe string) {
+	entries, err := os.ReadDir(filepath.Dir(exe))
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.Type().IsRegular() && (strings.HasPrefix(name, filepath.Base(exe)+".old.") || strings.HasPrefix(name, ".") && strings.Contains(name, ".update-")) {
+			_ = os.Remove(filepath.Join(filepath.Dir(exe), name)) // an executable is still mapped right after the update: gone at the next start
+		}
+	}
 }
 
 func (s *UpdateService) setStage(stage string) {

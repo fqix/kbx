@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -166,6 +168,108 @@ func TestUpdateCheckAndInstall(t *testing.T) {
 	}
 }
 
+// Theseus up to v0.11.0 updates itself without theseus-tun: the new version
+// fetches what is missing, and nothing that is there.
+func TestCompleteFiles(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	var srv *httptest.Server
+	file := func(path, platform, content string) update.File {
+		digest, sig, size, err := update.Sign(priv, strings.NewReader(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return update.File{Path: path, URL: srv.URL + "/" + platform + "/" + path, Size: size, Platform: platform, Arch: "amd64", Digest: digest, Signature: sig}
+	}
+	var requests []string
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.URL.Path)
+		switch r.URL.Path {
+		case "/v1.1.0/theseus-update.json":
+			_ = json.NewEncoder(w).Encode(update.Manifest{SchemaVersion: 1, Version: "1.1.0", Metadata: update.Metadata{
+				Files:     []update.File{file("theseus-mcp.exe", "windows", "new theseus-mcp"), file("theseus-mcp", "linux", "linux theseus-mcp")},
+				MoreFiles: []update.File{file("theseus-tun.exe", "windows", "theseus-tun"), file("wintun.dll", "windows", "wintun"), file("theseus-tun", "linux", "linux theseus-tun")},
+			}})
+		case "/windows/theseus-tun.exe":
+			_, _ = w.Write([]byte("theseus-tun"))
+		case "/windows/wintun.dll":
+			_, _ = w.Write([]byte("wintun"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	bundle := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bundle, "theseus-mcp.exe"), []byte("theseus-mcp as it is"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var told int
+	c, _ := newCore(t, func(o *Options) {
+		o.Version = "1.1.0"
+		o.BundleDir = bundle
+		o.Emit = func(name string, _ any) {
+			if name == EventDevNetwork {
+				told++
+			}
+		}
+	})
+	s := NewUpdateService(c)
+	s.platform, s.arch = "windows", "amd64"
+	s.manifest = func(version string) string { return srv.URL + "/v" + version + "/theseus-update.json" }
+
+	// a copy that does not update itself cannot fetch them either, and says what to do
+	AttachUpdater(s, nil, nil, "development build")
+	if err := s.CompleteFiles(); err == nil || !strings.Contains(err.Error(), "theseus-tun.exe") || !strings.Contains(err.Error(), "development build") {
+		t.Fatalf("CompleteFiles with updates off = %v", err)
+	}
+	if len(requests) != 0 {
+		t.Fatalf("requests with updates off: %v", requests)
+	}
+
+	AttachUpdater(s, &fakeUpdater{}, pub, "")
+	if err := s.CompleteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"theseus-tun.exe": "theseus-tun", "wintun.dll": "wintun", "theseus-mcp.exe": "theseus-mcp as it is"} {
+		if got, err := os.ReadFile(filepath.Join(bundle, name)); err != nil || string(got) != want {
+			t.Errorf("%s = %q, %v; want %q", name, got, err, want)
+		}
+	}
+	if told != 1 {
+		t.Errorf("told the cluster network panel %d times", told)
+	}
+
+	if i, j := slices.Index(requests, "/windows/wintun.dll"), slices.Index(requests, "/windows/theseus-tun.exe"); i < 0 || j < i {
+		t.Errorf("theseus-tun.exe was not fetched last: %v", requests)
+	}
+
+	// with everything there, Theseus asks nobody
+	requests = nil
+	if err := s.CompleteFiles(); err != nil || len(requests) != 0 {
+		t.Errorf("CompleteFiles again = %v, requests %v", err, requests)
+	}
+
+	// the manifest of another version is not this copy's
+	if err := os.Remove(filepath.Join(bundle, "wintun.dll")); err != nil {
+		t.Fatal(err)
+	}
+	s.manifest = func(string) string { return srv.URL + "/v1.1.0/theseus-update.json" }
+	c.opts.Version = "1.2.0"
+	if err := s.CompleteFiles(); err == nil || !strings.Contains(err.Error(), "1.1.0") {
+		t.Errorf("CompleteFiles with another version's manifest = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(bundle, "wintun.dll")); err == nil {
+		t.Error("installed a file of another version")
+	}
+
+	// macOS carries them inside the app
+	s.platform = "darwin"
+	requests = nil
+	if err := s.CompleteFiles(); err != nil || len(requests) != 0 {
+		t.Errorf("CompleteFiles on macOS = %v, requests %v", err, requests)
+	}
+}
+
 // Restarting would cancel file transfers, and Theseus asks before it does that.
 func TestUpdateWaitsForTransfers(t *testing.T) {
 	c, _ := newCore(t, nil)
@@ -193,6 +297,27 @@ func TestUpdateWaitsForTransfers(t *testing.T) {
 	fu.calls = nil
 	if err := s.Install(); err != nil || strings.Join(fu.calls, ",") != "download,restart" {
 		t.Fatalf("Install = %v, calls %v", err, fu.calls)
+	}
+}
+
+func TestRemoveReplaced(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"theseus.exe", "theseus.exe.old.1798214794663489500", "theseus.exe.old.1", "theseus-mcp.exe", "theseus.exe.older", ".theseus-tun.exe.update-123", ".hidden"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "theseus.exe.old.dir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	RemoveReplaced(filepath.Join(dir, "theseus.exe"))
+	entries, _ := os.ReadDir(dir)
+	var left []string
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	if got, want := strings.Join(left, " "), ".hidden theseus-mcp.exe theseus.exe theseus.exe.old.dir theseus.exe.older"; got != want {
+		t.Errorf("left %q, want %q", got, want)
 	}
 }
 
