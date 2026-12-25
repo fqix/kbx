@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -161,6 +164,47 @@ func TestSavedForwards(t *testing.T) {
 	}
 	if cfg, _ := st.LoadConfig(); len(cfg.PortForwards) != 0 {
 		t.Errorf("left %+v", cfg.PortForwards)
+	}
+}
+
+// A running port forward refuses new connections once its connection is read-only.
+func TestForwardOnProduction(t *testing.T) {
+	b, _ := newForwardTest(t)
+	conns := NewConnectionService(b.core)
+	if err := conns.SaveEnvironment("", Environment{Name: "live"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := conns.MoveConnection("c1", "live"); err != nil {
+		t.Fatal(err)
+	}
+	v, err := b.StartPortForward(context.Background(), PortForwardRequest{ConnID: "c1", Namespace: "d", Kind: "Service", Name: "web", Port: 80})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// connect returns the forward's error after a new connection, which the test's API server always fails
+	connect := func() string {
+		t.Helper()
+		c, err := net.Dial("tcp", v.Address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		if _, err := c.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+			t.Fatalf("the connection should be closed: %v", err)
+		}
+		return b.PortForwards()[0].LastError
+	}
+	if e := connect(); e == "" || strings.Contains(e, "read-only") {
+		t.Fatalf("while writable: %q", e)
+	}
+	for _, production := range []bool{true, false} {
+		if err := conns.SaveEnvironment("live", Environment{Name: "live", EnvironmentSettings: model.EnvironmentSettings{Production: production}}); err != nil {
+			t.Fatal(err)
+		}
+		if e := connect(); strings.Contains(e, "read-only") != production {
+			t.Errorf("production %v: %q", production, e)
+		}
 	}
 }
 

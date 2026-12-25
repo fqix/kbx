@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -186,6 +187,55 @@ func TestSavedForwards(t *testing.T) {
 			}
 			if running != 2 {
 				t.Fatalf("%d forwards run, want 2: %+v", running, b.PortForwards())
+			}
+
+			// once the connection is production, they refuse new connections; an open one goes on
+			kept := &http.Client{Transport: &http.Transport{MaxConnsPerHost: 1}, Timeout: 10 * time.Second}
+			defer kept.CloseIdleConnections()
+			get := func(c *http.Client) error {
+				resp, err := c.Get("http://" + addr + "/")
+				if err != nil {
+					return err
+				}
+				defer resp.Body.Close()
+				_, err = io.Copy(io.Discard, resp.Body)
+				return err
+			}
+			if err := get(kept); err != nil {
+				t.Fatal(err)
+			}
+			env := "live-" + conn.Mode
+			setProduction := func(on bool) {
+				t.Helper()
+				if err := conns.SaveEnvironment(env, service.Environment{Name: env, EnvironmentSettings: model.EnvironmentSettings{Production: on}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := conns.SaveEnvironment("", service.Environment{Name: env}); err != nil {
+				t.Fatal(err)
+			}
+			if err := conns.MoveConnection(conn.ID, env); err != nil {
+				t.Fatal(err)
+			}
+			setProduction(true)
+			if err := get(client); err == nil {
+				t.Error("a new connection got through on production")
+			}
+			refused := func(f service.PortForwardView) bool {
+				return f.LocalPort == svc.LocalPort && strings.Contains(f.LastError, "read-only")
+			}
+			if fs := b.PortForwards(); !slices.ContainsFunc(fs, refused) {
+				t.Errorf("the forward should say why: %+v", fs)
+			}
+			if err := get(kept); err != nil {
+				t.Errorf("the open connection should go on: %v", err)
+			}
+			setProduction(false)
+			if got := podBehind(addr); got != next {
+				t.Errorf("writable again, forwarded to %q, want %s", got, next)
+			}
+			if fs := b.PortForwards(); slices.ContainsFunc(fs, refused) {
+				t.Errorf("writable again, the refusal should be gone: %+v", fs)
 			}
 
 			// disconnecting stops them; the saved ones stay, to start again
