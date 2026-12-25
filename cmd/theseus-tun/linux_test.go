@@ -20,7 +20,7 @@ func TestResolvConf(t *testing.T) {
 		"search lan\nnameserver 127.0.0.54": {true, false},
 		"":                                  {false, false},
 	} {
-		if got := [2]bool{usesResolved(conf), searchesCluster(conf)}; got != want {
+		if got := [2]bool{isResolved(nameserver(conf)), searchesCluster(conf)}; got != want {
 			t.Errorf("%q: got %v, want %v", conf, got, want)
 		}
 	}

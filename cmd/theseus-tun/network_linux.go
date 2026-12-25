@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -43,9 +42,9 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 	if err != nil {
 		return nil, err
 	}
-	if !usesResolved(string(conf)) {
-		return nil, errors.New("this computer does not use systemd-resolved, which is needed to send only the cluster's names to Theseus: " +
-			"enable the systemd-resolved service and make /etc/resolv.conf a link to /run/systemd/resolve/stub-resolv.conf")
+	if server := nameserver(string(conf)); !isResolved(server) {
+		return nil, fmt.Errorf("programs on this computer ask the DNS server %q, not systemd-resolved, which is needed to send only the cluster's names to Theseus: "+
+			"enable the systemd-resolved service and make /etc/resolv.conf a link to /run/systemd/resolve/stub-resolv.conf", server)
 	}
 	existing, err := routes()
 	if err != nil {
@@ -186,15 +185,20 @@ func exists() bool {
 	return err == nil
 }
 
-// usesResolved reports whether programs ask systemd-resolved, by the contents
-// of /etc/resolv.conf.
-func usesResolved(resolvConf string) bool {
+// isResolved reports whether a DNS server is systemd-resolved.
+func isResolved(server string) bool {
+	return slices.Contains([]string{"127.0.0.53", "127.0.0.54"}, server)
+}
+
+// nameserver returns the DNS server that programs ask first, by the contents
+// of /etc/resolv.conf, or "".
+func nameserver(resolvConf string) string {
 	for line := range strings.Lines(resolvConf) {
 		if f := strings.Fields(line); len(f) >= 2 && f[0] == "nameserver" {
-			return slices.Contains([]string{"127.0.0.53", "127.0.0.54"}, f[1])
+			return f[1]
 		}
 	}
-	return false
+	return ""
 }
 
 // routes returns the networks in the computer's IPv4 routing tables, also in

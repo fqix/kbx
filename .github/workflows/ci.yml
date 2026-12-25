@@ -63,6 +63,9 @@ jobs:
           echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  wintun.zip" | sha256sum -c
           # Git Bash on the runner has no unzip; the tar of Windows reads zip files.
           /c/Windows/System32/tar.exe -xf wintun.zip -C dist/tun --strip-components=3 wintun/bin/amd64/wintun.dll
+      - name: DNS settings
+        if: runner.os == 'Linux'
+        run: ls -l /etc/resolv.conf /run/systemd/resolve; cat /etc/resolv.conf; resolvectl status
       - name: go test
         run: |
           program="$PWD/dist/tun/theseus-tun${{ runner.os == 'Windows' && '.exe' || '' }}"
