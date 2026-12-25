@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -178,84 +177,60 @@ func TestSocket(t *testing.T) {
 	}
 }
 
-// DIAG: which way of ending a connection always arrives?
-func TestSocketEnd(t *testing.T) {
-	for _, name := range []string{"close", "closewrite+close", "closewrite+wait", "sleep+close", "nodeadline"} {
-		l, err := net.Listen("unix", filepath.Join(t.TempDir(), "s"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		const count = 5000
-		results := make(chan string, count)
-		go func() {
-			for {
-				c, err := l.Accept()
-				if err != nil {
-					return
-				}
-				go func() {
-					defer c.Close()
-					br := bufio.NewReader(c)
-					if name != "nodeadline" {
-						_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
-					}
-					line, err := br.ReadBytes('\n')
-					if err != nil {
-						results <- fmt.Sprintf("first %q %v", line, err)
-						return
-					}
-					if name != "nodeadline" {
-						_ = c.SetReadDeadline(time.Time{})
-					}
-					done := make(chan string, 1)
-					go func() {
-						b, err := io.ReadAll(br)
-						if err != nil || string(b) != "hello" {
-							done <- fmt.Sprintf("got %q %v", b, err)
-						} else {
-							done <- "ok"
-						}
-					}()
-					select {
-					case r := <-done:
-						results <- r
-					case <-time.After(5 * time.Second):
-						_, werr := c.Write([]byte("x"))
-						results <- fmt.Sprintf("stuck; write then: %v", werr)
-					}
-				}()
+// Theseus closes a connection as soon as the cluster's side has: what it sent
+// must arrive all the same, and the check must still find out who it was.
+func TestSocketBurst(t *testing.T) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("unix", filepath.Join(t.TempDir(), "s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	const count = 500
+	results := make(chan error, 2*count)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
 			}
-		}()
-		limit := make(chan struct{}, 50)
-		for range count {
-			limit <- struct{}{}
 			go func() {
-				defer func() { <-limit }()
-				c, err := net.Dial("unix", l.Addr().String())
-				if err != nil {
-					results <- "dial " + err.Error()
+				defer c.Close()
+				if err := checkUser(c, u.User.Sid); err != nil {
+					results <- err
 					return
 				}
-				_, _ = io.WriteString(c, "{}\n")
-				_, _ = io.WriteString(c, "hello")
-				switch name {
-				case "closewrite+close":
-					_ = c.(*net.UnixConn).CloseWrite()
-				case "closewrite+wait":
-					_ = c.(*net.UnixConn).CloseWrite()
-					_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
-					_, _ = io.Copy(io.Discard, c)
-				case "sleep+close":
-					time.Sleep(5 * time.Millisecond)
+				if b, err := io.ReadAll(c); err != nil || string(b) != "hello" {
+					results <- fmt.Errorf("got %q: %w", b, err)
+					return
 				}
-				c.Close()
+				results <- nil
 			}()
 		}
-		sum := map[string]int{}
-		for range count {
-			sum[<-results]++
+	}()
+	for range count {
+		go func() {
+			c, err := net.Dial("unix", l.Addr().String())
+			if err == nil {
+				_, err = io.WriteString(c, "hello")
+				c.Close()
+			}
+			if err != nil {
+				results <- fmt.Errorf("connect: %w", err)
+			}
+		}()
+	}
+	for range count {
+		select {
+		case err := <-results:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("a connection never arrived")
 		}
-		t.Logf("DIAG %s: %v", name, sum)
-		l.Close()
 	}
 }
