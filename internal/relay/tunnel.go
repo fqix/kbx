@@ -22,7 +22,8 @@ import (
 // Theseus opens the first one and says hello with a line of JSON; the relay
 // answers with another. From then on the relay opens a stream for each
 // connection: a byte for the protocol and two with the port, which Theseus
-// answers with one that tells whether it could connect.
+// answers with one that tells whether it could connect. The relay answers a
+// stream that Theseus opens later with its status.
 const Version = 1
 
 const (
@@ -48,8 +49,9 @@ var ErrVersion = errors.New("the relay in the cluster is from another version of
 type hello struct {
 	Version int    `json:"version"`
 	Claim   *Claim `json:"claim,omitempty"`
-	Leave   string `json:"leave,omitempty"` // the ID of a claim that ends
-	Token   string `json:"token,omitempty"` // for a Gateway
+	Leave   string `json:"leave,omitempty"`   // the ID of a claim that ends
+	Creator bool   `json:"creator,omitempty"` // with Leave: this user created the relay
+	Token   string `json:"token,omitempty"`   // for a Gateway
 	// with none of them, only the status is asked for
 }
 
@@ -104,7 +106,7 @@ func (r *Router) serveTunnel(c io.ReadWriteCloser) {
 	case h.Version != Version:
 		w.Error = ErrVersion.Error()
 	case h.Leave != "":
-		w.Ending = r.Leave(h.Leave)
+		w.Ending = r.Leave(h.Leave, h.Creator)
 	case h.Claim == nil:
 		s := r.Status()
 		w.Status = &s
@@ -124,7 +126,17 @@ func (r *Router) serveTunnel(c io.ReadWriteCloser) {
 	}
 	_ = st.Close()
 	// smux does not close by itself when the connection breaks, but this tells
-	_, _ = m.AcceptStream()
+	for {
+		st, err := m.AcceptStream()
+		if err != nil {
+			return
+		}
+		go func() { // Session.Status
+			defer st.Close()
+			_ = st.SetDeadline(time.Now().Add(helloTimeout))
+			_ = json.NewEncoder(st).Encode(r.Status())
+		}()
+	}
 }
 
 // muxTunnel is a Tunnel over the connection of a Theseus.
@@ -195,11 +207,24 @@ func AskStatus(ctx context.Context, c io.ReadWriteCloser) (Status, error) {
 	return *w.Status, nil
 }
 
-// Leave ends the claim with an ID, and closes the connection. It reports
-// whether nobody else is connected. The relay then puts the Service back and
-// removes itself, if it may.
-func Leave(ctx context.Context, c io.ReadWriteCloser, id string) (ending bool, err error) {
-	m, w, err := greet(ctx, c, hello{Leave: id})
+// Status asks the relay for its status.
+func (s *Session) Status() (Status, error) {
+	var out Status
+	st, err := s.m.OpenStream()
+	if err != nil {
+		return out, err
+	}
+	defer st.Close()
+	_ = st.SetDeadline(time.Now().Add(openTimeout))
+	return out, json.NewDecoder(io.LimitReader(st, 1<<20)).Decode(&out)
+}
+
+// Leave ends the claim with an ID, also one that never was if this user
+// created the relay, and closes the connection. It reports whether nobody
+// else takes part. The relay then puts the Service back and removes itself,
+// if it may.
+func Leave(ctx context.Context, c io.ReadWriteCloser, id string, creator bool) (ending bool, err error) {
+	m, w, err := greet(ctx, c, hello{Leave: id, Creator: creator})
 	if err != nil {
 		return false, err
 	}

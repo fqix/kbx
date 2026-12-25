@@ -265,6 +265,9 @@ func TestRefused(t *testing.T) {
 	if code, got := get(t, addr, false); code != 200 || !strings.HasPrefix(got, "pod") || !strings.HasSuffix(got, "body=hi") {
 		t.Errorf("all: got %d %q", code, got)
 	}
+	if st := r.Status(); st.Users[0].Hits != 1 || st.Users[1].Hits != 0 || st.Others != 1 {
+		t.Errorf("counts %+v", st)
+	}
 }
 
 func TestNoPods(t *testing.T) {
@@ -304,8 +307,29 @@ func TestConflicts(t *testing.T) {
 	if n := len(r.Status().Users); n != 3 {
 		t.Errorf("%d users", n)
 	}
-	if r.Leave("ann") {
+	if r.Leave("ann", true) {
 		t.Error("ends although others are connected")
+	}
+}
+
+func TestLeaving(t *testing.T) {
+	r := NewRouter("")
+	if r.Leave("nobody", false) {
+		t.Error("somebody who was never connected ended a new relay")
+	}
+	ann, bob := &computer{done: make(chan struct{})}, &computer{done: make(chan struct{})}
+	join(t, r, Claim{User: "ann", Ports: tcp(80), Header: "X", Value: "ann"}, ann)
+	join(t, r, Claim{User: "bob", Ports: tcp(80), Header: "X", Value: "bob"}, bob)
+	close(ann.done) // it sleeps
+	for len(r.Status().Users) > 1 {
+		time.Sleep(time.Millisecond)
+	}
+	if r.Leave("bob", true) {
+		t.Error("ended although ann may come back")
+	}
+	join(t, r, Claim{User: "ann", Ports: tcp(80), Header: "X", Value: "ann"}, &computer{done: make(chan struct{})})
+	if !r.Leave("ann", false) {
+		t.Error("does not end although nobody is left")
 	}
 }
 

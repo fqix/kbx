@@ -136,15 +136,18 @@ type Router struct {
 	sessions []*session
 	closing  bool
 	servers  []*http.Server
-	last     time.Time              // when somebody was connected
-	sniff    map[Port]time.Duration // how long to wait for a client to speak first
-	others   int                    // requests and connections that went to the pods
+	last     time.Time // when somebody was connected
+	// away are the IDs of users whose computers went away without a word.
+	// They may come back, so the relay does not end early when others leave.
+	away   map[string]bool
+	sniff  map[Port]time.Duration // how long to wait for a client to speak first
+	others int                    // requests and connections that went to the pods
 }
 
 // NewRouter creates a Router. origin is empty for a Service of its own.
 func NewRouter(origin string) *Router {
 	d := &net.Dialer{Timeout: dialTimeout}
-	r := &Router{origin: origin, last: time.Now(), sniff: map[Port]time.Duration{}}
+	r := &Router{origin: origin, last: time.Now(), sniff: map[Port]time.Duration{}, away: map[string]bool{}}
 	r.h1, r.h2 = transports(d.DialContext)
 	return r
 }
@@ -192,6 +195,7 @@ func (r *Router) Join(c Claim, t Tunnel) error {
 		}
 	}
 	r.leaveLocked(c.ID)
+	delete(r.away, c.ID)
 	r.sessions = append(r.sessions, s)
 	wait := sniffWait
 	if c.all() {
@@ -203,7 +207,10 @@ func (r *Router) Join(c Claim, t Tunnel) error {
 	go func() {
 		<-t.Done()
 		r.mu.Lock()
-		r.sessions = slices.DeleteFunc(r.sessions, func(o *session) bool { return o == s })
+		if i := slices.Index(r.sessions, s); i >= 0 { // it did not leave
+			r.sessions = slices.Delete(r.sessions, i, i+1)
+			r.away[s.ID] = true
+		}
 		r.last = time.Now()
 		r.mu.Unlock()
 		s.h1.CloseIdleConnections()
@@ -212,7 +219,8 @@ func (r *Router) Join(c Claim, t Tunnel) error {
 	return nil
 }
 
-func (r *Router) leaveLocked(id string) {
+func (r *Router) leaveLocked(id string) bool {
+	n := len(r.sessions)
 	r.sessions = slices.DeleteFunc(r.sessions, func(s *session) bool {
 		if s.ID != id {
 			return false
@@ -220,15 +228,19 @@ func (r *Router) leaveLocked(id string) {
 		s.tunnel.Close()
 		return true
 	})
+	return len(r.sessions) < n
 }
 
-// Leave ends a user's part. If nobody else is connected, Close returns true
-// from now on, without waiting. It reports whether that is so.
-func (r *Router) Leave(id string) bool {
+// Leave ends a user's part. If nobody else is connected or may come back,
+// Close returns true from now on, without waiting. It reports whether that is
+// so. Somebody who has not been connected does not end the relay of others,
+// unless they created it.
+func (r *Router) Leave(id string, creator bool) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.leaveLocked(id)
-	if len(r.sessions) == 0 {
+	known := r.leaveLocked(id) || r.away[id]
+	delete(r.away, id)
+	if (known || creator) && len(r.sessions) == 0 && len(r.away) == 0 {
 		r.closing = true
 	}
 	return r.closing
@@ -309,6 +321,15 @@ func (r *Router) count(s *session) {
 	}
 }
 
+// miss counts a request for the pods that pick counted for a user, whose
+// computer could not be reached.
+func (r *Router) miss(s *session) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s.hits--
+	r.others++
+}
+
 // pick is find for a request that is counted.
 func (r *Router) pick(port Port, h http.Header) *session {
 	s := r.find(port, h)
@@ -386,6 +407,9 @@ func (r *Router) raw(port Port, c net.Conn) {
 		to, err = s.tunnel.Open(context.Background(), port)
 	}
 	if (s == nil || s.toPods(err)) && r.origin != "" {
+		if s != nil {
+			r.miss(s)
+		}
 		to, err = net.DialTimeout("tcp", net.JoinHostPort(r.origin, strconv.Itoa(port.Number)), dialTimeout)
 	}
 	if err != nil {
@@ -444,7 +468,7 @@ func (r *Router) handler(port Port) http.Handler {
 			if r.origin == "" {
 				transport = version(s.h1, s.h2)
 			} else {
-				transport = fallback{to: version(s.h1, s.h2), session: s, origin: transport, host: origin}
+				transport = fallback{to: version(s.h1, s.h2), session: s, miss: r.miss, origin: transport, host: origin}
 			}
 		}
 		(&httputil.ReverseProxy{
@@ -474,6 +498,7 @@ func (r *Router) handler(port Port) http.Handler {
 type fallback struct {
 	to, origin http.RoundTripper
 	session    *session
+	miss       func(*session)
 	host       string // of the origin
 }
 
@@ -494,6 +519,7 @@ func (f fallback) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !f.session.toPods(err) && (!reads || f.session.alive() || req.Context().Err() != nil) {
 		return nil, err
 	}
+	f.miss(f.session)
 	req = req.Clone(req.Context())
 	req.URL.Host = f.host
 	return f.origin.RoundTrip(req)

@@ -26,7 +26,7 @@ import * as $models from "./models.js";
 /**
  * AllowIntercepts sets whether requests of a connection's cluster may be sent
  * to this computer. That changes Services that others use too, so it is off
- * until the user allows it. Turning it off stops the connection's intercepts.
+ * until the user allows it. Turning it off stops those of the connection.
  */
 export function AllowIntercepts(connID: string, on: boolean): $CancellablePromise<void> {
     return $Call.ByID(1834034566, connID, on);
@@ -135,11 +135,26 @@ export function StopIntercept(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * StopIntercepts ends all intercepts, and returns when the Services are back to normal.
+ */
+export function StopIntercepts(): $CancellablePromise<void> {
+    return $Call.ByID(646286215);
+}
+
+/**
  * TakenServices returns the Services with a relay in a namespace, or in all
  * of them with "".
  */
 export function TakenServices(connID: string, $namespace: string): $CancellablePromise<$models.TakenService[] | null> {
     return $Call.ByID(3878094355, connID, $namespace);
+}
+
+/**
+ * TestIntercept sends an HTTP request to the first TCP port of an intercept
+ * where others in the cluster would, and tells whether it came here.
+ */
+export function TestIntercept(id: string): $CancellablePromise<$models.InterceptTest> {
+    return $Call.ByID(1869443546, id);
 }
 
 /**

@@ -46,7 +46,7 @@ func TestInterceptRequest(t *testing.T) {
 func TestInterceptsAreRefused(t *testing.T) {
 	ctx := context.Background()
 	s, _, core := newDevService(t)
-	r := InterceptRequest{ConnID: "c1", Namespace: "team-a", Service: "order", Kind: InterceptPreview, Ports: []InterceptPort{{Port: 80, Local: 8080}}}
+	r := InterceptRequest{ConnID: "c1", Namespace: "team-a", Service: "order", Kind: InterceptHeader, Header: "X", Value: "x", Ports: []InterceptPort{{Port: 80, Local: 8080}}}
 	if _, err := s.StartIntercept(ctx, r); err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Errorf("before the user allowed it: %v", err)
 	}
@@ -76,6 +76,20 @@ func TestInterceptsAreRefused(t *testing.T) {
 	}
 	if len(s.Intercepts()) != 0 {
 		t.Errorf("left: %+v", s.Intercepts())
+	}
+}
+
+func TestHeaderValue(t *testing.T) {
+	for user, want := range map[string]string{"ann": "ann", "John Smith": "John-Smith", "Jörg": "J-rg", "a_b.c-1": "a_b.c-1"} {
+		if got := headerValue(user); got != want {
+			t.Errorf("%s: %s", user, got)
+		}
+	}
+	for _, user := range []string{"", "张三"} {
+		v := headerValue(user)
+		if err := (InterceptRequest{Service: "order", Kind: InterceptHeader, Header: "X", Value: v, Ports: []InterceptPort{{Port: 1, Local: 1}}}).check(); err != nil || !strings.HasPrefix(v, "user-") {
+			t.Errorf("%q: %q, %v", user, v, err)
+		}
 	}
 }
 

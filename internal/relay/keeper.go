@@ -31,6 +31,9 @@ const (
 type Cluster interface {
 	// Restore gives the Service its selector back, or returns ErrChanged.
 	Restore(ctx context.Context) error
+	// Repair takes the relay out of a selector that is Mixed. It reports
+	// whether it had to.
+	Repair(ctx context.Context) (bool, error)
 	// Remove deletes everything that was created for the relay, and so ends it.
 	Remove(ctx context.Context) error
 }
@@ -69,6 +72,12 @@ func Keep(ctx context.Context, r *Router, cl Cluster, grace time.Duration) {
 		case <-time.After(wait):
 		}
 		if !r.Close(grace) {
+			// all the time, as nothing answers while the selector is like that
+			if repaired, err := cl.Repair(ctx); err != nil {
+				report("look after the service", err)
+			} else if repaired {
+				log.Print("something else brought back the service's own selector, the relay was taken out of it")
+			}
 			continue
 		}
 		if !restored {
@@ -131,18 +140,29 @@ func (a *API) init() error {
 	return nil
 }
 
+// Repair implements Cluster.
+func (a *API) Repair(ctx context.Context) (bool, error) {
+	return a.restore(ctx, func(selector map[string]string) bool { return Mixed(a.Service, selector) })
+}
+
 // Restore implements Cluster.
 func (a *API) Restore(ctx context.Context) error {
+	_, err := a.restore(ctx, func(map[string]string) bool { return true })
+	return err
+}
+
+// restore reports whether it changed the Service, which it does when the selector is wanted.
+func (a *API) restore(ctx context.Context, wanted func(selector map[string]string) bool) (bool, error) {
 	if a.Service == "" {
-		return nil
+		return false, nil
 	}
 	path := "services/" + url.PathEscape(a.Service)
 	b, err := a.do(ctx, http.MethodGet, path, nil)
 	if isStatus(err, http.StatusNotFound) {
-		return nil // it was deleted, so there is nothing to put back
+		return false, nil // it was deleted, so there is nothing to put back
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	var svc struct {
 		Metadata struct {
@@ -153,14 +173,17 @@ func (a *API) Restore(ctx context.Context) error {
 		} `json:"spec"`
 	}
 	if err := json.Unmarshal(b, &svc); err != nil {
-		return err
+		return false, err
+	}
+	if !wanted(svc.Spec.Selector) {
+		return false, nil
 	}
 	patch, err := RestorePatch(a.Service, svc.Spec.Selector, svc.Metadata.Annotations)
 	if err != nil {
-		return err
+		return false, err
 	}
 	_, err = a.do(ctx, http.MethodPatch, path, patch)
-	return err
+	return err == nil, err
 }
 
 // Remove implements Cluster. Kubernetes deletes what the ServiceAccount owns.

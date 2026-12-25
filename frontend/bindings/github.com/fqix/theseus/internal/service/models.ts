@@ -1072,6 +1072,11 @@ export interface InterceptOptions {
      */
     "allowed": boolean;
     "user": string;
+
+    /**
+     * of the header, from the user's name
+     */
+    "value": string;
     "header": string;
 
     /**
@@ -1136,6 +1141,21 @@ export interface InterceptRequest {
 }
 
 /**
+ * InterceptTest is what became of a test request.
+ */
+export interface InterceptTest {
+    /**
+     * it came to this computer
+     */
+    "reached": boolean;
+
+    /**
+     * of the answer, such as "200 OK"; empty if it is not HTTP
+     */
+    "status": string;
+}
+
+/**
  * InterceptView is an intercept of this Theseus.
  */
 export interface InterceptView {
@@ -1186,10 +1206,21 @@ export interface InterceptView {
     "error"?: string;
 
     /**
-     * from the cluster so far
+     * while it reconnects: since when, in RFC 3339
      */
-    "connections": number;
-    "local_error"?: string;
+    "lost"?: string;
+
+    /**
+     * Hits are the requests, connections and UDP packets that came here, and
+     * Others those of everybody that went to the pods, since the relay started.
+     */
+    "hits": number;
+    "others": number;
+
+    /**
+     * Silent is a port of this computer where no program listened, or 0.
+     */
+    "silent"?: number;
 
     /**
      * the relay puts the Service back by itself
@@ -1200,6 +1231,12 @@ export interface InterceptView {
      * RFC 3339
      */
     "started": string;
+}
+
+/**
+ * InterceptsEvent is emitted with EventIntercepts.
+ */
+export interface InterceptsEvent {
 }
 
 /**
@@ -1764,7 +1801,8 @@ export interface TakenService {
     "active": boolean;
 
     /**
-     * Broken says that it does, and that the relay is gone: nothing answers.
+     * Broken says that nothing answers, as the Service points to a relay that
+     * is gone, or to pods that would have to be the relay's and its own.
      */
     "broken": boolean;
 

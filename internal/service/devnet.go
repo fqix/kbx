@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -62,10 +63,9 @@ type DevService struct {
 	addrs  *devnet.Addresses // of the sessions, also those before
 	failed string            // why the last one ended by itself
 	emit   *time.Timer
-	watch  func(cluster string) // see WatchDevNetwork
+	watch  func() // see WatchDev
 
 	intercepts interceptor
-	emitTaken  *time.Timer // guarded by mu
 }
 
 // devSession is a connected cluster network.
@@ -163,12 +163,76 @@ func NewDevService(c *Core, b *BrowseService) *DevService {
 	return &DevService{core: c, browse: b, supported: runtime.GOOS == "darwin", socket: tunctl.Socket, elevate: elevate, check: checkDevNetwork}
 }
 
-// WatchDevNetwork calls f with the name of the connection whose network is
-// connected, or "", whenever that may have changed.
-func WatchDevNetwork(s *DevService, f func(cluster string)) {
+// WatchDev calls f whenever Status or Intercepts may have changed.
+func WatchDev(s *DevService, f func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.watch = f
+}
+
+// networkConnection is the ID and name of the connection whose network is
+// connected, or empty.
+func (s *DevService) networkConnection() (id, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur != nil && s.cur.on {
+		return s.cur.settings.ConnID, s.cur.name
+	}
+	return "", ""
+}
+
+// DevSummary is what the tray shows.
+type DevSummary struct {
+	Network  string // the name of the connection whose network is connected, or ""
+	Clusters []DevCluster
+	Sent     []string // the intercepts, such as "order · my requests (dev)"
+}
+
+// DevCluster is a connection whose network can be connected without choosing anything.
+type DevCluster struct {
+	ID, Name  string
+	Connected bool
+}
+
+// SummarizeDev returns what the tray shows.
+func SummarizeDev(s *DevService) DevSummary {
+	var out DevSummary
+	var id string
+	id, out.Network = s.networkConnection()
+	cfg, err := s.core.load()
+	if err != nil {
+		return out
+	}
+	names := map[string]string{}
+	for i := range cfg.Connections {
+		c := &cfg.Connections[i]
+		names[c.ID] = cmp.Or(c.Alias, c.Name)
+		// with the settings of the last time
+		if s.supported && !c.ReadOnly() && slices.ContainsFunc(cfg.DevNetworks, func(d DevNetwork) bool { return d.ConnID == c.ID }) {
+			out.Clusters = append(out.Clusters, DevCluster{ID: c.ID, Name: names[c.ID], Connected: c.ID == id})
+		}
+	}
+	for _, v := range s.Intercepts() {
+		if v.State == "ended" {
+			continue
+		}
+		what := map[string]string{InterceptHeader: "my requests", InterceptAll: "all requests", InterceptPreview: "exposed"}[v.Kind]
+		out.Sent = append(out.Sent, fmt.Sprintf("%s · %s (%s)", v.Service, what, names[v.ConnID]))
+	}
+	return out
+}
+
+// SwitchDevNetwork connects a connection's network with the settings of the last time.
+func SwitchDevNetwork(ctx context.Context, s *DevService, connID string) error {
+	cfg, err := s.core.load()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(cfg.DevNetworks, func(d DevNetwork) bool { return d.ConnID == connID })
+	if i < 0 {
+		return errNotFound
+	}
+	return s.Start(ctx, cfg.DevNetworks[i])
 }
 
 // Status returns the state of the cluster network and of the background service.
@@ -386,9 +450,10 @@ func (s *DevService) cleanUp(ctx context.Context) error {
 	s.mu.Lock()
 	cur := s.cur
 	s.mu.Unlock()
+	before := s.leftovers()
 	var left []devLeft
 	var errs []error
-	for _, l := range s.leftovers() {
+	for _, l := range before {
 		if _, ok := cfg.Connection(l.connID); l.namespace != "" && (!ok || time.Since(l.since) > access.Lifetime) {
 			continue // nothing can be done about it, or it has ended by now
 		}
@@ -408,7 +473,7 @@ func (s *DevService) cleanUp(ctx context.Context) error {
 		}
 	}
 	s.mu.Lock()
-	s.left = left
+	s.left = append(left, s.left[len(before):]...) // a network may have ended meanwhile, which only adds
 	s.mu.Unlock()
 	return errors.Join(errs...)
 }
@@ -717,14 +782,15 @@ func (s *DevService) stop() {
 
 func (s *DevService) changed() {
 	s.core.opts.Emit(EventDevNetwork, DevNetworkEvent{})
+	s.watched()
+}
+
+func (s *DevService) watched() {
 	s.mu.Lock()
-	watch, name := s.watch, ""
-	if s.cur != nil && s.cur.on {
-		name = s.cur.name
-	}
+	watch := s.watch
 	s.mu.Unlock()
 	if watch != nil {
-		watch(name)
+		watch()
 	}
 }
 

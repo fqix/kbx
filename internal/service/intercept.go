@@ -7,7 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"os"
 	"os/user"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,18 +86,24 @@ type InterceptView struct {
 	InterceptRequest
 	// State is starting, on, reconnecting (the pods get all requests
 	// meanwhile), stopping, or ended, which it did by itself.
-	State       string `json:"state"`
-	Error       string `json:"error,omitempty"` // why it reconnects or has ended
-	Connections int    `json:"connections"`     // from the cluster so far
-	LocalError  string `json:"local_error,omitempty"`
-	Restores    bool   `json:"restores"` // the relay puts the Service back by itself
-	Started     string `json:"started"`  // RFC 3339
+	State string `json:"state"`
+	Error string `json:"error,omitempty"` // why it reconnects or has ended
+	Lost  string `json:"lost,omitempty"`  // while it reconnects: since when, in RFC 3339
+	// Hits are the requests, connections and UDP packets that came here, and
+	// Others those of everybody that went to the pods, since the relay started.
+	Hits   int `json:"hits"`
+	Others int `json:"others"`
+	// Silent is a port of this computer where no program listened, or 0.
+	Silent   int    `json:"silent,omitempty"`
+	Restores bool   `json:"restores"` // the relay puts the Service back by itself
+	Started  string `json:"started"`  // RFC 3339
 }
 
 // InterceptOptions are the defaults for a request.
 type InterceptOptions struct {
 	Allowed bool   `json:"allowed"` // the user has allowed intercepts for the connection
 	User    string `json:"user"`
+	Value   string `json:"value"` // of the header, from the user's name
 	Header  string `json:"header"`
 	Image   string `json:"image"` // of the relay
 }
@@ -114,6 +123,7 @@ type interceptRun struct {
 	local  map[relay.Port]int // the ports of this computer by those of the pods
 	cl     *cluster.Clients
 	plan   *intercept.Plan
+	tunnel *tunnel // the current one; guarded by interceptor.mu
 }
 
 // InterceptOptions returns the defaults for a connection.
@@ -124,8 +134,22 @@ func (s *DevService) InterceptOptions(connID string) (InterceptOptions, error) {
 	}
 	o := InterceptOptions{Allowed: slices.Contains(cfg.Intercepts, connID), Header: DefaultRouteHeader, Image: s.relayImage(cfg)}
 	o.User = localUser()
+	o.Value = headerValue(o.User)
 	return o, nil
 }
+
+// headerValue makes a value for the header of a name, which may have spaces
+// and any letters.
+func headerValue(user string) string {
+	v := strings.Trim(notInValues.ReplaceAllString(user, "-"), "-")
+	if v == "" { // the same each time, for scripts that have it
+		host, _ := os.Hostname()
+		v = "user-" + accessID(user + "@" + host)[:6]
+	}
+	return v
+}
+
+var notInValues = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 // localUser is the name of the user on this computer, or "".
 func localUser() string {
@@ -148,7 +172,7 @@ func (s *DevService) relayImage(cfg *store.Config) string {
 
 // AllowIntercepts sets whether requests of a connection's cluster may be sent
 // to this computer. That changes Services that others use too, so it is off
-// until the user allows it. Turning it off stops the connection's intercepts.
+// until the user allows it. Turning it off stops those of the connection.
 func (s *DevService) AllowIntercepts(connID string, on bool) error {
 	if on {
 		if err := s.browse.checkWritable(connID); err != nil {
@@ -166,14 +190,16 @@ func (s *DevService) AllowIntercepts(connID string, on bool) error {
 	}
 	var errs []error
 	for _, v := range s.Intercepts() {
-		if v.ConnID == connID && v.State != "ended" {
+		if v.ConnID == connID && v.Kind != InterceptPreview && v.State != "ended" {
 			errs = append(errs, s.StopIntercept(v.ID))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func (s *DevService) checkIntercepts(connID string) (*store.Config, error) {
+// checkIntercepts refuses what is not allowed for a connection. A preview
+// changes nothing that was in the cluster, so it only must not be read-only.
+func (s *DevService) checkIntercepts(connID, kind string) (*store.Config, error) {
 	if err := s.browse.checkWritable(connID); err != nil {
 		return nil, err
 	}
@@ -181,7 +207,7 @@ func (s *DevService) checkIntercepts(connID string) (*store.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Contains(cfg.Intercepts, connID) {
+	if kind != InterceptPreview && !slices.Contains(cfg.Intercepts, connID) {
 		return nil, errors.New("sending requests to this computer is not allowed for this connection yet")
 	}
 	return cfg, nil
@@ -260,7 +286,7 @@ func (s *DevService) StartIntercept(ctx context.Context, r InterceptRequest) (In
 	if err := r.check(); err != nil {
 		return InterceptView{}, err
 	}
-	cfg, err := s.checkIntercepts(r.ConnID)
+	cfg, err := s.checkIntercepts(r.ConnID, r.Kind)
 	if err != nil {
 		return InterceptView{}, err
 	}
@@ -374,7 +400,7 @@ func (s *DevService) startIntercept(ctx, rctx context.Context, cfg *store.Config
 		run.local[target] = p.Local
 	}
 	// again: connecting may have waited for a login
-	if _, err := s.checkIntercepts(r.ConnID); err != nil {
+	if _, err := s.checkIntercepts(r.ConnID, r.Kind); err != nil {
 		return nil, err
 	}
 	s.intercepts.mu.Lock()
@@ -413,16 +439,16 @@ func (s *DevService) connectIntercept(ctx, rctx context.Context, run *interceptR
 	if err != nil {
 		return nil, conn.explain(err)
 	}
-	s.intercepts.mu.Lock()
-	run.view.Restores = intercept.Restores(pod)
-	s.intercepts.mu.Unlock()
 	t := &tunnel{Session: session, uid: string(pod.UID), done: make(chan error, 1)}
+	s.intercepts.mu.Lock()
+	run.view.Restores, run.tunnel = intercept.Restores(pod), t
+	s.intercepts.mu.Unlock()
 	go func() {
 		err := session.Serve(func(port relay.Port) (net.Conn, error) { return s.dialLocal(run, port) })
 		t.done <- conn.explain(err)
 	}()
 	if r.Kind != InterceptPreview {
-		if _, err = s.checkIntercepts(r.ConnID); err == nil {
+		if _, err = s.checkIntercepts(r.ConnID, r.Kind); err == nil {
 			err = intercept.Take(ctx, cl.Kube, r.Namespace, r.Service)
 		}
 		if err != nil {
@@ -451,15 +477,17 @@ func (s *DevService) dialLocal(run *interceptRun, port relay.Port) (net.Conn, er
 	if err == nil {
 		c, err = net.DialTimeout(network, net.JoinHostPort(host, strconv.Itoa(local)), 3*time.Second)
 	}
-	msg := ""
+	silent := 0
 	if err != nil {
-		msg = fmt.Sprintf("no program listens on port %d of this computer", local)
+		silent = local
 	}
 	s.intercepts.mu.Lock()
-	run.view.Connections++
-	run.view.LocalError = msg
+	changed := run.view.Silent != silent
+	run.view.Silent = silent
 	s.intercepts.mu.Unlock()
-	s.interceptsSoon()
+	if changed {
+		s.emitIntercepts()
+	}
 	return c, err
 }
 
@@ -488,9 +516,10 @@ func (s *DevService) keepIntercept(ctx context.Context, run *interceptRun, t *tu
 				return nil
 			}
 		case <-check.C:
-			if _, err := s.checkIntercepts(r.ConnID); err != nil {
+			if _, err := s.checkIntercepts(r.ConnID, r.Kind); err != nil {
 				return &notAllowedNow{err}
 			}
+			s.countIntercept(run, t)
 			if err := s.lookIntercept(ctx, run, t); err != nil {
 				return err
 			}
@@ -508,6 +537,45 @@ func (s *DevService) keepIntercept(ctx context.Context, run *interceptRun, t *tu
 		}
 		t = next
 		s.setIntercept(run, "on", nil)
+	}
+}
+
+// counts returns how many requests came to this computer, and to the pods.
+func (t *tunnel) counts(id string) (hits, others int, err error) {
+	st, err := t.Status()
+	for _, u := range st.Users {
+		if u.ID == id {
+			hits = u.Hits
+		}
+	}
+	return hits, st.Others, err
+}
+
+// countIntercept updates how many requests came here, and whether a program
+// listens again on ports where none did.
+func (s *DevService) countIntercept(run *interceptRun, t *tunnel) {
+	hits, others, err := t.counts(run.claim.ID)
+	if err != nil {
+		return // the tunnel breaks soon
+	}
+	s.intercepts.mu.Lock()
+	v := &run.view
+	missing := v.Silent != 0
+	s.intercepts.mu.Unlock()
+	if missing {
+		for _, p := range s.LocalPorts(context.Background(), v.Ports) {
+			missing = missing && p.State != LocalFree
+		}
+	}
+	s.intercepts.mu.Lock()
+	changed := v.Hits != hits || v.Others != others || missing
+	v.Hits, v.Others = hits, others
+	if missing { // they all listen now
+		v.Silent = 0
+	}
+	s.intercepts.mu.Unlock()
+	if changed {
+		s.emitIntercepts()
 	}
 }
 
@@ -529,6 +597,10 @@ func (s *DevService) lookIntercept(ctx context.Context, run *interceptRun, t *tu
 	case errors.Is(err, intercept.ErrEnded):
 		return errEndedElsewhere
 	case errors.Is(err, relay.ErrChanged):
+		// as if it had been restored, except that nothing answers until this is done
+		if err := intercept.Repair(ctx, cl.Kube, r.Namespace, r.Service); err != nil {
+			return nil // tried again
+		}
 		// a relay that stops puts the Service back first; the tunnel breaks soon and another pod takes over
 		pod, perr := intercept.Ready(ctx, cl.Kube, r.Namespace, r.Service, nil)
 		if perr != nil || string(pod.UID) != t.uid {
@@ -550,7 +622,7 @@ func (s *DevService) reconnect(ctx context.Context, run *interceptRun) (*tunnel,
 			return nil, ctx.Err()
 		case <-time.After(wait):
 		}
-		if _, err := s.checkIntercepts(r.ConnID); err != nil {
+		if _, err := s.checkIntercepts(r.ConnID, r.Kind); err != nil {
 			return nil, &notAllowedNow{err}
 		}
 		t, err := func() (*tunnel, error) {
@@ -595,11 +667,18 @@ func (run *interceptRun) leave() error {
 		}
 		return fmt.Errorf("service %s/%s may not be back to normal: %w", r.Namespace, r.Service, err)
 	}
-	wctx, stop := context.WithTimeout(ctx, 3*time.Second)
+	wait := 10 * time.Second // it may start again
+	if run.tunnel == nil {
+		wait = time.Second // it never ran
+	}
+	wctx, stop := context.WithTimeout(ctx, wait)
 	defer stop()
 	pod, err := intercept.Ready(wctx, kc, r.Namespace, r.Service, nil)
 	if errors.Is(err, intercept.ErrEnded) {
 		return nil
+	}
+	if err != nil && !errors.Is(err, intercept.ErrNotReady) {
+		return failed(err)
 	}
 	if err != nil {
 		// nobody is served by a relay that does not run, but the Service may point to it
@@ -615,7 +694,7 @@ func (run *interceptRun) leave() error {
 	lctx, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	conn := forwardConn(lctx, run.cl, podID(pod), port)
-	ending, err := relay.Leave(lctx, conn, run.claim.ID)
+	ending, err := relay.Leave(lctx, conn, run.claim.ID, run.plan.Created)
 	switch {
 	case err != nil && intercept.Restores(pod):
 		return fmt.Errorf("the relay could not be told (%w); it puts service %s/%s back within %s", conn.explain(err), r.Namespace, r.Service, relayGrace)
@@ -675,12 +754,96 @@ func (s *DevService) StopIntercept(id string) error {
 
 func (s *DevService) setIntercept(run *interceptRun, state string, why error) {
 	s.intercepts.mu.Lock()
+	if state != "reconnecting" {
+		run.view.Lost = ""
+	} else if run.view.Lost == "" {
+		run.view.Lost = time.Now().UTC().Format(time.RFC3339)
+	}
 	run.view.State, run.view.Error = state, ""
 	if why != nil {
 		run.view.Error = why.Error()
 	}
 	s.intercepts.mu.Unlock()
 	s.emitIntercepts()
+}
+
+// StopIntercepts ends all intercepts, and returns when the Services are back to normal.
+func (s *DevService) StopIntercepts() error {
+	views := s.Intercepts()
+	errs := make([]error, len(views))
+	var wg sync.WaitGroup
+	for i, v := range views {
+		wg.Go(func() { errs[i] = s.StopIntercept(v.ID) })
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+// InterceptTest is what became of a test request.
+type InterceptTest struct {
+	Reached bool   `json:"reached"` // it came to this computer
+	Status  string `json:"status"`  // of the answer, such as "200 OK"; empty if it is not HTTP
+}
+
+// TestIntercept sends an HTTP request to the first TCP port of an intercept
+// where others in the cluster would, and tells whether it came here.
+func (s *DevService) TestIntercept(ctx context.Context, id string) (InterceptTest, error) {
+	s.intercepts.mu.Lock()
+	run := s.intercepts.runs[id]
+	var v InterceptView
+	var t *tunnel
+	if run != nil {
+		v, t = run.view, run.tunnel
+	}
+	s.intercepts.mu.Unlock()
+	k := slices.IndexFunc(v.Ports, func(p InterceptPort) bool { return !p.UDP })
+	if run == nil || v.State != "on" || k < 0 {
+		return InterceptTest{}, errors.New("there is nothing to test")
+	}
+	if err := s.browse.checkWritable(v.ConnID); err != nil {
+		return InterceptTest{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cl, err := s.browse.clients(ctx, v.ConnID)
+	if err != nil {
+		return InterceptTest{}, err
+	}
+	pod, err := intercept.Ready(ctx, cl.Kube, v.Namespace, v.Service, nil)
+	if err != nil {
+		return InterceptTest{}, err
+	}
+	i := slices.IndexFunc(run.plan.Ports, func(p intercept.Port) bool { return p.Port == v.Ports[k].Port && !p.UDP })
+	before, _, err := t.counts(run.claim.ID)
+	if err != nil {
+		return InterceptTest{}, err
+	}
+	hc := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return forwardConn(ctx, cl, podID(pod), run.plan.Ports[i].Target), nil
+		}}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://%s.%s:%d/", v.Service, v.Namespace, v.Ports[k].Port), nil)
+	if err != nil {
+		return InterceptTest{}, err
+	}
+	if v.Kind == InterceptHeader {
+		req.Header.Set(v.Header, v.Value)
+	}
+	var out InterceptTest
+	res, reqErr := hc.Do(req)
+	if reqErr == nil {
+		_ = res.Body.Close()
+		out.Status = res.Status
+	}
+	after, _, err := t.counts(run.claim.ID)
+	s.intercepts.mu.Lock()
+	out.Reached = err == nil && after > before && run.view.Silent == 0
+	s.intercepts.mu.Unlock()
+	if !out.Reached && reqErr != nil {
+		return out, reqErr
+	}
+	s.countIntercept(run, t)
+	return out, nil
 }
 
 // endIntercept ends a run. It stays in the list only when it ended by itself.
@@ -823,18 +986,7 @@ func (c *podConn) explain(err error) error {
 	return cmp.Or(c.err, err)
 }
 
-func (s *DevService) emitIntercepts() { s.core.opts.Emit(EventIntercepts, InterceptsEvent{}) }
-
-// interceptsSoon tells the frontend of connections, of which there can be hundreds in a second.
-func (s *DevService) interceptsSoon() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.emitTaken == nil {
-		s.emitTaken = time.AfterFunc(500*time.Millisecond, func() {
-			s.mu.Lock()
-			s.emitTaken = nil
-			s.mu.Unlock()
-			s.emitIntercepts()
-		})
-	}
+func (s *DevService) emitIntercepts() {
+	s.core.opts.Emit(EventIntercepts, InterceptsEvent{})
+	s.watched()
 }

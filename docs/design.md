@@ -686,7 +686,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 ### 10.3 转到本机
 
-把集群里发给一个 Service 的请求送到本机，对应 kt-connect 的 mesh、exchange 和 preview。不依赖 §10.2 的集群网络，可以在多个集群同时用，也不需要管理员权限。目前只有后端（`DevService`，`internal/service/intercept.go`），界面随后加入。
+把集群里发给一个 Service 的请求送到本机，对应 kt-connect 的 mesh、exchange 和 preview。不依赖 §10.2 的集群网络，可以在多个集群同时用，也不需要管理员权限。入口在 `DevService`（`internal/service/intercept.go`）。
 
 | 方式 | 到本机的请求 | 协议 |
 |---|---|---|
@@ -699,17 +699,19 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
                                                           └─ <service>-theseus-origin ──▶ 原来的 Pod
 ```
 
+- 界面：从 Service 的右键菜单和详情页发起（`InterceptDialog.tsx`），确认框列出会改什么、提醒、断线后怎样，并显示本机端口上有没有程序（每 2 秒查一次）；每个连接第一次用时在这里勾选允许。「本地联调」页签（`Intercepts.tsx`）只看状态和停止，以及把本机服务暴露给集群。Service 列表标出哪些在转到本机、谁在用；没有人用的中继隔 8 秒再查一次才提示，因为最后一个人离开后中继要几秒才删掉自己。计数由中继给出：HTTP 按请求、其他 TCP 按连接、UDP 按数据包，本机没有程序而由 Pod 应答的算 Pod 的，中继重启后归零。测试请求经端口转发发给中继，和集群里的请求走同一条路。菜单栏图标列出可以切换的集群和正在转到本机的服务，可以全部停止。
 - 接管（`internal/intercept`）：建中继和指向原 Pod 的 `<service>-theseus-origin`，中继就绪并接受本用户后才改 selector，原值写进注解 `theseus.fqix.io/original-selector`。中继声明和原 Pod 相同的端口名和端口号，所以 Service 的端口不变。所有新建对象归一个 ServiceAccount 所有，删它就全部清除；不归 Deployment，是因为有人手动删 Deployment 时，中继还要用 Role 还原 Service。
 - 隧道（`internal/relay`）：中继的隧道端口只监听 Pod 内的 `127.0.0.1`，能连的人由 `pods/portforward` 权限决定。一条端口转发上用 smux 传双向的流，每个流有自己的窗口，一个连接卡住不影响其他。smux 在连接断开时不会自己关闭，所以中继一直等在 `AcceptStream` 上。每个流先确认本机程序连得上再传数据，此前断线的请求可以安全地转给原 Pod；已经交给本机的请求，只有 GET、HEAD、OPTIONS 会重试。
 - 判断协议：看连接开头的 8 个字节，像 HTTP 就逐个请求转发，否则整条连接原样转发，所以给 MySQL 端口开 `header` 也不会弄坏它。服务端先发数据的协议因此每次建连会多等 1 秒（`all` 是 0.1 秒）。UDP 按客户端地址分成流，60 秒没有数据就结束。
 - 本机没有程序监听：`header` 返回 502；`all` 转回原来的 Pod，界面提示。`all` 在没有程序时不能开始。Windows 上无法判断 UDP 端口有没有程序。
 - 断线：本机程序退出时立即转回原 Pod；睡眠或断网时每个请求最多等 5 秒，10 秒判定断线。10 分钟没有重连，中继用带 `test` 的 JSON Patch 还原 selector，被别人改过就整个失败、不覆盖，然后删掉自己的 ServiceAccount。中继被正常停止（节点排空、被删除）时先还原再退出，新的中继 Pod 起来后 Theseus 重新接管。中继崩溃时约 1 秒内新连接会失败。
-- 停止、断开连接、退出 Theseus：告诉中继自己离开，最后一个人离开时由中继还原，所以退出不用等。
+- 接管期间重新应用 Service：`kubectl apply`、`helm upgrade` 和 Argo CD 的三方合并只把原来的标签加回 selector，不删中继的标签，合并后没有 Pod 匹配，服务会中断。中继每秒检查一次并去掉自己的标签（没有 Role 时由 Theseus 每 5 秒做一次），实测约 0.8 秒恢复；之后接管结束，Service 按新的 selector 工作。
+- 停止、断开连接、退出 Theseus：告诉中继自己离开，最后一个人离开时由中继还原，所以退出不用等；有人只是断线、可能回来时不提前还原。
 - 自己结束的情况：别人恢复了、selector 被 Helm 或 Argo CD 改了、连接被标为生产（这时会还原）、断开太久。状态保留到用户看过。
 - 没有创建 Role 的权限时也能用，但中继不能自己还原：Theseus 正常停止时由它还原，否则要手动恢复。清理失败时记录留在列表里并写明原因。
 - 残留：`TakenServices` 按标签列出每个中继和在线的人，以及指向已不存在的中继的 Service；`RestoreService` 恢复，有人在线或状态未知时要强制。
 - 拒绝：headless、ExternalName、没有 selector、含 SCTP 端口、流量策略为 `Local`（中继只在一个节点上）的 Service；各 Pod 里同名端口号不同的；已有中继但 Service 的端口变了的（先恢复）。提醒：Argo CD 或 Flux 管理、有 NetworkPolicy、有服务网格、开了会话保持。
-- 只读约束：生产和 `ssh-kubectl` 连接全部拒绝；其他连接也要用户先允许一次（`config.json` 的 `intercepts`），撤销时停掉该连接的全部接管。MCP、AI 对话和插件都不能使用。
+- 只读约束：生产和 `ssh-kubectl` 连接全部拒绝；其他连接也要用户先允许一次（`config.json` 的 `intercepts`；`preview` 不改已有的对象，不用），撤销时停掉该连接的全部接管。MCP、AI 对话和插件都不能使用。
 - 限制：接管前建立的长连接留在原 Pod；原 Pod 看到的来源 IP 是中继的；请求头要由上游服务一路传下来。
 - 镜像 `ghcr.io/fqix/theseus-relay`，标签跟随 Theseus 版本，设置里可改（`relay_image`）。非 root、只读文件系统、去掉全部 capabilities，符合 restricted 标准。协议版本（`relay.Version`）不同时拒绝连接。
 

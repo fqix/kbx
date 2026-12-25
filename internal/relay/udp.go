@@ -19,11 +19,16 @@ const (
 	udpIdle = time.Minute
 	// udpQueue is how many packets wait for a computer before more are lost.
 	udpQueue = 64
+	// udpRetry is how long the pods get packets for a computer that could not
+	// be reached, before it is tried again.
+	udpRetry = 5 * time.Second
 )
 
 // flow is the packets of one client.
 type flow struct {
 	to     *session // nil for the pods
+	start  time.Time
+	missed atomic.Bool // the pods get the packets, as the computer could not be reached
 	in     chan []byte
 	cancel context.CancelFunc
 	last   atomic.Int64 // when a packet came, in Unix nanoseconds
@@ -54,12 +59,12 @@ func (r *Router) ServeUDP(pc net.PacketConn, number int) error {
 		to := r.find(port, nil)
 		mu.Lock()
 		f := flows[key]
-		if f == nil || f.to != to { // somebody came or went
+		if f == nil || f.to != to || f.missed.Load() && time.Since(f.start) > udpRetry { // or somebody came or went
 			if f != nil {
 				f.cancel()
 			}
 			ctx, cancel := context.WithCancel(context.Background())
-			f = &flow{to: to, in: make(chan []byte, udpQueue), cancel: cancel}
+			f = &flow{to: to, start: time.Now(), in: make(chan []byte, udpQueue), cancel: cancel}
 			flows[key] = f
 			go func() {
 				defer cancel()
@@ -72,6 +77,9 @@ func (r *Router) ServeUDP(pc net.PacketConn, number int) error {
 			}()
 		}
 		mu.Unlock()
+		if f.missed.Load() {
+			to = nil
+		}
 		r.count(to)
 		f.last.Store(time.Now().UnixNano())
 		select {
@@ -94,6 +102,7 @@ func (r *Router) carry(ctx context.Context, f *flow, port Port, answer func([]by
 		if r.origin == "" {
 			return
 		}
+		f.missed.Store(true)
 		to, err = (&net.Dialer{}).DialContext(ctx, "udp", net.JoinHostPort(r.origin, strconv.Itoa(port.Number)))
 	}
 	if err != nil {

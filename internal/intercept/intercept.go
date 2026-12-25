@@ -116,6 +116,9 @@ func Check(ctx context.Context, kc kubernetes.Interface, namespace, name string)
 			return nil, fmt.Errorf("service %s only leads to somebody's computer; there is nothing to take over", name)
 		}
 	}
+	if relay.Mixed(name, svc.Spec.Selector) {
+		delete(svc.Spec.Selector, relay.Label)
+	}
 	if maps.Equal(svc.Spec.Selector, relay.Selector(name)) {
 		var selector map[string]string
 		if err := json.Unmarshal([]byte(svc.Annotations[relay.SelectorAnnotation]), &selector); err != nil {
@@ -403,6 +406,17 @@ func Look(ctx context.Context, kc kubernetes.Interface, namespace, service strin
 	return nil
 }
 
+// Repair takes the relay out of a selector that something else has added to
+// (relay.Mixed), for relays that may not do it themselves.
+func Repair(ctx context.Context, kc kubernetes.Interface, namespace, service string) error {
+	svc, err := kc.CoreV1().Services(namespace).Get(ctx, service, metav1.GetOptions{})
+	if err != nil || !relay.Mixed(service, svc.Spec.Selector) {
+		return err
+	}
+	_, err = restoreSelector(ctx, kc, namespace, service)
+	return err
+}
+
 // Restore gives a Service back to its pods and removes its relay, whoever is
 // connected to it. A Service that Theseus created is deleted.
 func Restore(ctx context.Context, kc kubernetes.Interface, namespace, service string) error {
@@ -475,7 +489,8 @@ type Taken struct {
 	Created   time.Time `json:"created"`
 	// Active says that the Service points to the relay.
 	Active bool `json:"active"`
-	// Broken says that it does, and that the relay is gone: nothing answers.
+	// Broken says that nothing answers, as the Service points to a relay that
+	// is gone, or to pods that would have to be the relay's and its own.
 	Broken bool `json:"broken"`
 }
 
@@ -490,17 +505,20 @@ func List(ctx context.Context, kc kubernetes.Interface, namespace string) ([]Tak
 		return nil, err
 	}
 	type key struct{ namespace, service string }
-	active := map[key]bool{}
+	active, mixed := map[key]bool{}, map[key]bool{}
 	for _, s := range svcs.Items {
 		if maps.Equal(s.Spec.Selector, relay.Selector(s.Name)) {
 			active[key{s.Namespace, s.Name}] = true
+		}
+		if relay.Mixed(s.Name, s.Spec.Selector) {
+			active[key{s.Namespace, s.Name}], mixed[key{s.Namespace, s.Name}] = true, true
 		}
 	}
 	out := []Taken{}
 	for _, sa := range sas.Items {
 		k := key{sa.Namespace, sa.Labels[relay.Label]}
 		out = append(out, Taken{Namespace: k.namespace, Service: k.service, Preview: sa.Annotations[previewAnnotation] != "",
-			CreatedBy: sa.Annotations[userAnnotation], Created: sa.CreationTimestamp.Time, Active: active[k]})
+			CreatedBy: sa.Annotations[userAnnotation], Created: sa.CreationTimestamp.Time, Active: active[k], Broken: mixed[k]})
 		delete(active, k)
 	}
 	for k := range active {

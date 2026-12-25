@@ -18,6 +18,9 @@ import (
 	"github.com/fqix/theseus/internal/relay"
 )
 
+// ErrNotReady says that a relay's pod does not run.
+var ErrNotReady = errors.New("the relay does not run")
+
 // Ready waits for a Service's relay and returns its pod. It returns ErrEnded
 // when the relay is removed meanwhile. progress may be nil.
 func Ready(ctx context.Context, kc kubernetes.Interface, namespace, service string, progress func(string)) (*corev1.Pod, error) {
@@ -58,7 +61,7 @@ func Ready(ctx context.Context, kc kubernetes.Interface, namespace, service stri
 			}
 			for _, c := range d.Status.Conditions {
 				if err == nil && c.Type == appsv1.DeploymentReplicaFailure && c.Status == corev1.ConditionTrue {
-					return nil, fmt.Errorf("the cluster refuses the relay's pod: %s", c.Message)
+					return nil, fmt.Errorf("%w: the cluster refuses its pod: %s", ErrNotReady, c.Message)
 				}
 			}
 		}
@@ -68,7 +71,7 @@ func Ready(ctx context.Context, kc kubernetes.Interface, namespace, service stri
 		}
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("the relay did not get ready (%s): %w", state, ctx.Err())
+			return nil, fmt.Errorf("%w (%s): %w", ErrNotReady, state, ctx.Err())
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
@@ -79,7 +82,7 @@ func PodState(p *corev1.Pod) (string, error) {
 	for _, c := range p.Status.ContainerStatuses {
 		if w := c.State.Waiting; w != nil && w.Reason != "" {
 			if strings.Contains(w.Reason, "ErrImage") || strings.Contains(w.Reason, "ImagePull") || w.Reason == "InvalidImageName" {
-				return "", fmt.Errorf("the relay's image %s cannot be pulled (%s: %s)", c.Image, w.Reason, w.Message)
+				return "", fmt.Errorf("%w: its image %s cannot be pulled (%s: %s)", ErrNotReady, c.Image, w.Reason, w.Message)
 			}
 			return "the relay is " + w.Reason, nil
 		}

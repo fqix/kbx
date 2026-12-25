@@ -40,6 +40,7 @@ func init() {
 	application.RegisterEvent[service.TermEvent](service.EventTerm)
 	application.RegisterEvent[service.ForwardsEvent](service.EventForwards)
 	application.RegisterEvent[service.DevNetworkEvent](service.EventDevNetwork)
+	application.RegisterEvent[service.InterceptsEvent](service.EventIntercepts)
 	application.RegisterEvent[service.TransfersEvent](service.EventTransfers)
 	application.RegisterEvent[service.ConnectionsEvent](service.EventConnections)
 	application.RegisterEvent[service.PluginProgressEvent](service.EventPluginProgress)

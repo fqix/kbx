@@ -163,7 +163,8 @@ func TestDevNetwork(t *testing.T) {
 	s, tun, core := newDevService(t)
 	var mu sync.Mutex
 	var watched []string
-	WatchDevNetwork(s, func(id string) {
+	WatchDev(s, func() {
+		id := SummarizeDev(s).Network
 		mu.Lock()
 		defer mu.Unlock()
 		if len(watched) == 0 || watched[len(watched)-1] != id {

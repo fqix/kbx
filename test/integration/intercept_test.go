@@ -137,7 +137,7 @@ func TestIntercept(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	t.Cleanup(cancel)
 	kc := hostClient(t)
-	names := []string{"header", "all", "restart", "changed", "production", "crash", "limited", "forced", "revoked", "race"}
+	names := []string{"header", "all", "restart", "changed", "production", "crash", "limited", "forced", "revoked", "race", "applied"}
 	setupInterceptNS(ctx, t, kc, names)
 
 	// ask sends a request to a Service, by way of the API server
@@ -202,6 +202,13 @@ func TestIntercept(t *testing.T) {
 			if err := ann.dev.StopIntercept(a.ID); err != nil {
 				t.Error(err)
 			}
+			if r, err := bob.dev.TestIntercept(ctx, b.ID); err != nil || !r.Reached || r.Status != "200 OK" {
+				t.Errorf("test request: %+v, %v", r, err)
+			}
+			until(t, "the counts", func() bool {
+				v := bob.dev.Intercepts()
+				return len(v) == 1 && v[0].Hits >= 2 && v[0].Others >= 2
+			})
 			answers(t, "header", "ann", "pod")
 			answers(t, "header", "bob", "bob")
 			if err := bob.dev.StopIntercept(b.ID); err != nil {
@@ -282,6 +289,24 @@ func TestIntercept(t *testing.T) {
 			if err != nil || s.Spec.Selector["v"] != "2" {
 				t.Errorf("the other's change is gone: %v %v", s.Spec.Selector, err)
 			}
+		})
+		// kubectl apply and helm upgrade keep the relay's label in the selector, with which no pod is left
+		t.Run("the service is applied again", func(t *testing.T) {
+			t.Parallel()
+			ann := newTheseus(t, "ann", false)
+			v := ann.start(ctx, t, "applied", service.InterceptAll, "ann")
+			answers(t, "applied", "", "ann")
+			if _, err := kc.CoreV1().Services(interceptNS).Patch(ctx, "applied", types.StrategicMergePatchType, []byte(`{"spec":{"selector":{"app":"applied"}}}`), metav1.PatchOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			begin := time.Now()
+			answers(t, "applied", "", "pod")
+			t.Logf("answered by the pod after %s", time.Since(begin))
+			if d := time.Since(begin); d > 5*time.Second {
+				t.Errorf("no answer for %s", d)
+			}
+			until(t, "ended", func() bool { st, _ := ann.state(v.ID); return st == "ended" })
+			normal(t, "applied")
 		})
 		t.Run("the connection becomes production", func(t *testing.T) {
 			t.Parallel()

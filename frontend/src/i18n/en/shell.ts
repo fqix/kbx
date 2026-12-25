@@ -185,7 +185,7 @@ export const shell = {
     chat: "AI chat",
     forwards: "Port forwards",
     transfers: "Transfers",
-    devnet: "Cluster network",
+    devnet: "Local development",
     maximize: "Maximize",
     restore: "Restore",
   },

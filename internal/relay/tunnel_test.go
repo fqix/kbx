@@ -69,6 +69,9 @@ func TestTunnel(t *testing.T) {
 	if err != nil || len(st.Users) != 1 || st.Users[0].User != "ann" || st.Users[0].Hits != 2 {
 		t.Errorf("status %+v, %v", st, err)
 	}
+	if st, err := s.Status(); err != nil || len(st.Users) != 1 || st.Users[0].Hits != 2 {
+		t.Errorf("status of the session %+v, %v", st, err)
+	}
 	// connecting again while the relay believes in the first connection
 	s = connect(t, r, Claim{User: "ann", Ports: tcp(port)}, web(t, "ann again").addr)
 	if code, got := get(t, addr, false); code != 200 || !strings.HasPrefix(got, "ann again") {
@@ -94,7 +97,7 @@ func TestLeave(t *testing.T) {
 		user   string
 		ending bool
 	}{{"ann", false}, {"bob", true}} {
-		if ending, err := Leave(t.Context(), tunnelTo(t, r), tt.user); err != nil || ending != tt.ending {
+		if ending, err := Leave(t.Context(), tunnelTo(t, r), tt.user, false); err != nil || ending != tt.ending {
 			t.Errorf("%s leaves: %v, %v", tt.user, ending, err)
 		}
 	}

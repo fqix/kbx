@@ -44,6 +44,8 @@ func (f *fakeCluster) Restore(context.Context) error {
 	return nil
 }
 
+func (f *fakeCluster) Repair(context.Context) (bool, error) { return false, nil }
+
 func (f *fakeCluster) Remove(context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -142,6 +144,14 @@ func TestAPI(t *testing.T) {
 	if len(got) != 3 || !strings.HasPrefix(got[1], "PATCH /api/v1/namespaces/shop/services/order Bearer secret [") ||
 		!strings.HasPrefix(got[2], "DELETE /api/v1/namespaces/shop/serviceaccounts/order-theseus-relay") {
 		t.Errorf("requests %q", got)
+	}
+	got = nil
+	if repaired, err := a.Repair(t.Context()); repaired || err != nil || len(got) != 1 {
+		t.Errorf("repaired what was fine: %v %v %q", repaired, err, got)
+	}
+	svc = `{"spec":{"selector":{"app":"order","theseus.fqix.io/relay":"order"}}}`
+	if repaired, err := a.Repair(t.Context()); !repaired || err != nil || !strings.HasSuffix(got[len(got)-1], `{"op":"replace","path":"/spec/selector","value":{"app":"order"}}]`) {
+		t.Errorf("not repaired: %v %v %q", repaired, err, got)
 	}
 	svc = `{"spec":{"selector":{"app":"order","v":"2"}}}`
 	if err := a.Restore(t.Context()); !errors.Is(err, ErrChanged) {

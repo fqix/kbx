@@ -56,6 +56,12 @@ export type {
   TableView,
   DevOptions,
   DevStatus,
+  InterceptOptions,
+  InterceptPort,
+  InterceptTest,
+  InterceptView,
+  LocalPort,
+  TakenService,
   Diagnosis,
   ConnRef,
   SecretValue,
@@ -110,13 +116,14 @@ export type {
   MCPPolicy,
   SSHTarget,
 } from "../../bindings/github.com/fqix/theseus/internal/model";
+export type { Plan as InterceptPlan } from "../../bindings/github.com/fqix/theseus/internal/intercept";
 export type { Platform } from "../../bindings/github.com/fqix/theseus/internal/policy";
 export type { Model as ChatModel } from "../../bindings/github.com/fqix/theseus/internal/chat";
 export type { Hook as HelmHook, Resource as HelmResource } from "../../bindings/github.com/fqix/theseus/internal/helm";
 export type { Series as MetricSeries, GPUDevice, GPUPodUsage } from "../../bindings/github.com/fqix/theseus/internal/prom";
 export type { GPUNodeResource, GPUPod, HealthProblem, Finding, PodDiagnosis, TaintedDevice } from "../../bindings/github.com/fqix/theseus/internal/kube";
 
-import { TheseusAskpass, TheseusChanged, TheseusChat, TheseusConnections, TheseusDevnetwork, TheseusForwards, TheseusLog, TheseusPluginProgress, TheseusProgress, TheseusTerm, TheseusTransfers, TheseusUpdate } from "../../bindings/events";
+import { TheseusAskpass, TheseusChanged, TheseusChat, TheseusConnections, TheseusDevnetwork, TheseusForwards, TheseusIntercepts, TheseusLog, TheseusPluginProgress, TheseusProgress, TheseusTerm, TheseusTransfers, TheseusUpdate } from "../../bindings/events";
 import type { AskpassEvent, ChatEvent, LogEvent, TermEvent, UpdateStatus } from "../../bindings/github.com/fqix/theseus/internal/service";
 
 /** Subscribes to progress steps of one operation; returns the unsubscribe function. */
@@ -180,6 +187,11 @@ export function onForwards(cb: () => void): () => void {
 /** Subscribes to changes of the cluster network that this computer is connected to. */
 export function onDevNetwork(cb: () => void): () => void {
   return Events.On(TheseusDevnetwork, () => cb());
+}
+
+/** Subscribes to changes of the requests that are sent to this computer. */
+export function onIntercepts(cb: () => void): () => void {
+  return Events.On(TheseusIntercepts, () => cb());
 }
 
 /** Subscribes to changes of the file transfer list, including progress. */

@@ -18,6 +18,7 @@ declare module "@wailsio/runtime" {
             "theseus:connections": service$0.ConnectionsEvent;
             "theseus:devnetwork": service$0.DevNetworkEvent;
             "theseus:forwards": service$0.ForwardsEvent;
+            "theseus:intercepts": service$0.InterceptsEvent;
             "theseus:log": service$0.LogEvent;
             "theseus:plugin-progress": service$0.PluginProgressEvent;
             "theseus:progress": service$0.ProgressEvent;

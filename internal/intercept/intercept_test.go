@@ -204,6 +204,33 @@ func TestRestoreFails(t *testing.T) {
 	}
 }
 
+// kubectl apply and Helm add the Service's own labels to the relay's.
+func TestMixed(t *testing.T) {
+	ctx, kc := t.Context(), cluster("", order(), pod("a", 8080))
+	p, err := Check(ctx, kc, ns, "order")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Create(ctx, kc, testRelay); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(Take(ctx, kc, ns, "order"), Repair(ctx, kc, ns, "order"), Look(ctx, kc, ns, "order")); err != nil {
+		t.Fatal(err)
+	}
+	s := selector(t, kc, ns)
+	s.Spec.Selector["app"], s.Spec.Selector["v"] = "order", "2"
+	_, _ = kc.CoreV1().Services(ns).Update(ctx, s, metav1.UpdateOptions{})
+	if l, err := List(ctx, kc, ns); err != nil || len(l) != 1 || !l[0].Broken {
+		t.Errorf("list %+v, %v", l, err)
+	}
+	if err := Repair(ctx, kc, ns, "order"); err != nil {
+		t.Fatal(err)
+	}
+	if s := selector(t, kc, ns); !maps.Equal(s.Spec.Selector, map[string]string{"app": "order", "v": "2"}) || s.Annotations[relay.SelectorAnnotation] != "" {
+		t.Errorf("after: %v %v", s.Spec.Selector, s.Annotations)
+	}
+}
+
 func TestTakeRefuses(t *testing.T) {
 	setup := func() *fake.Clientset {
 		kc := cluster("", order(), pod("a", 8080))
