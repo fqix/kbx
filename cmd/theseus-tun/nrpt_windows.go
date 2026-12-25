@@ -17,8 +17,8 @@ const (
 	// rulesKey has the rules by which Windows chooses the DNS server for a
 	// name, the Name Resolution Policy Table (see Get-DnsClientNrptRule).
 	rulesKey = `SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig`
-	// policyKey has those of an organization's group policy. When there are
-	// any, Windows ignores the others.
+	// policyKey has those of a group policy. When it exists, Windows ignores
+	// the others.
 	policyKey = `SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig`
 	// ruleComment marks our rules, so that no others are ever removed.
 	ruleComment = "Written by theseus-tun, which removes it again."
@@ -162,10 +162,25 @@ func cleanUp(root registry.Key, path string) {
 	}
 }
 
-// policyRules reports whether a group policy has rules.
-func policyRules() (found bool, err error) {
-	err = eachRule(registry.LOCAL_MACHINE, policyKey, func(string, registry.Key) { found = true })
-	return found, err
+// checkPolicy refuses to go on when a group policy makes Windows ignore our
+// rules. Its key does so even without any rules.
+func checkPolicy(root registry.Key, path string) error {
+	k, err := registry.OpenKey(root, path, registry.ENUMERATE_SUB_KEYS)
+	if errors.Is(err, registry.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the group policy: %w", err)
+	}
+	defer k.Close()
+	names, err := k.ReadSubKeyNames(-1)
+	if err != nil {
+		return fmt.Errorf("read the group policy: %w", err)
+	}
+	if len(names) > 0 {
+		return errors.New("a group policy decides which DNS servers this computer asks (its Name Resolution Policy Table), so that Windows would not ask Theseus")
+	}
+	return fmt.Errorf("a group policy for DNS that has no rules left makes Windows ignore those of Theseus; an administrator can delete the empty registry key HKLM\\%s", path)
 }
 
 var flushDNS = windows.NewLazySystemDLL("dnsapi.dll").NewProc("DnsFlushResolverCache")

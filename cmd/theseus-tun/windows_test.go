@@ -92,6 +92,9 @@ func TestDNSRules(t *testing.T) {
 		t.Error("our key was left behind")
 	}
 
+	if err := checkPolicy(root, path); err != nil {
+		t.Errorf("without a policy: %v", err)
+	}
 	// rules of others stay, and their domains with them
 	k, _, err := registry.CreateKey(root, path+`\{theirs}`, registry.SET_VALUE)
 	if err != nil {
@@ -103,7 +106,13 @@ func TestDNSRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
+		if err := checkPolicy(root, path); err == nil || !strings.Contains(err.Error(), "decides which DNS servers") {
+			t.Errorf("with a policy: %v", err)
+		}
 		_ = registry.DeleteKey(root, path+`\{theirs}`)
+		if err := checkPolicy(root, path); err == nil || !strings.Contains(err.Error(), "empty registry key") {
+			t.Errorf("with an empty policy: %v", err)
+		}
 		_ = registry.DeleteKey(root, path)
 	}()
 	if skipped, err := r.set([]string{"dev", "svc"}); err != nil || !slices.Equal(skipped, []string{"dev"}) || len(state()) != 2 {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -43,10 +42,8 @@ type windowsNetwork struct {
 }
 
 func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error) {
-	if found, err := policyRules(); err != nil {
+	if err := checkPolicy(registry.LOCAL_MACHINE, policyKey); err != nil {
 		return nil, err
-	} else if found {
-		return nil, errors.New("your organization's group policy decides which DNS servers this computer asks (its Name Resolution Policy Table), so that Windows would not ask Theseus")
 	}
 	existing, err := routes()
 	if err != nil {
