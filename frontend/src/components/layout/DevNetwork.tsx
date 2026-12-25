@@ -18,8 +18,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useT } from "@/i18n";
 import { connLabel, isReadOnly } from "@/utils/connection";
 
-/** What has not been tried yet where this is experimental. */
-const UNTRIED = System.IsWindows() ? "devnet.untriedWindows" : System.IsLinux() ? "devnet.untriedLinux" : null;
+/**
+ * What has not been tried yet where this is experimental. Asked when the panel
+ * is drawn, not when this file loads: the runtime learns the operating system
+ * once the page has loaded, which on Windows was too late, so the panel there
+ * said nothing.
+ */
+const untried = () => (System.IsWindows() ? "devnet.untriedWindows" : System.IsLinux() ? "devnet.untriedLinux" : null);
 
 const DEFAULT_CIDR = "198.19.0.0/16"; // devnet.DefaultCIDR
 
@@ -44,6 +49,7 @@ export function DevNetworkPanel(props: { status: DevStatus | null; connections: 
   const [busy, setBusy] = useState(false); // the background service is being changed
   const [installing, setInstalling] = useState(false);
   if (!st) return null;
+  const UNTRIED = untried();
 
   const usable = connections.filter((c) => !isReadOnly(c));
   const change = async (p: Promise<unknown>) => {
