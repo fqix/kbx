@@ -82,10 +82,13 @@ var zoneRE = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 // neverZones are domains that programs depend on outside of any cluster.
 var neverZones = []string{"arpa", "cn", "com", "edu", "gov", "io", "lan", "local", "localhost", "net", "org"}
 
+// clusterZone is the cluster's own DNS domain.
+const clusterZone = "cluster.local"
+
 // allowedZone reports whether a DNS domain can be the cluster's: its own, or
 // the name of a namespace or Service, which have no dots.
 func allowedZone(z string) bool {
-	return z == "cluster.local" || zoneRE.MatchString(z) && !slices.Contains(neverZones, z)
+	return z == clusterZone || zoneRE.MatchString(z) && !slices.Contains(neverZones, z)
 }
 
 // searchRE matches the domain of a namespace's Services.
