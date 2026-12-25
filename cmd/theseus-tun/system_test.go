@@ -86,7 +86,7 @@ func TestSystem(t *testing.T) {
 	}
 	// many at once, with and without DNS
 	for _, host := range []string{"order.team-a.svc.cluster.local", "10.213.0.6"} {
-		for range 10 {
+		for range 50 {
 			var wg sync.WaitGroup
 			for range 50 {
 				wg.Go(func() {
