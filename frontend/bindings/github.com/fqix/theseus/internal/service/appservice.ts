@@ -27,6 +27,14 @@ export function SaveSettings(a: model$0.AppSettings): $CancellablePromise<void> 
 }
 
 /**
+ * SetRelayImage sets the image of theseus-relay, or with "" the one that
+ * belongs to this version of Theseus.
+ */
+export function SetRelayImage(image: string): $CancellablePromise<void> {
+    return $Call.ByID(4044648178, image);
+}
+
+/**
  * Settings returns Theseus's settings.
  */
 export function Settings(): $CancellablePromise<$models.AppSettingsView> {

@@ -65,6 +65,19 @@ func (s *AppService) SaveSettings(a model.AppSettings) error {
 	})
 }
 
+// SetRelayImage sets the image of theseus-relay, or with "" the one that
+// belongs to this version of Theseus.
+func (s *AppService) SetRelayImage(image string) error {
+	image = strings.TrimSpace(image)
+	if err := checkImage(image); err != nil {
+		return err
+	}
+	return s.core.update(func(cfg *store.Config) error {
+		cfg.App.RelayImage = image
+		return nil
+	})
+}
+
 // SyncResult says what a kubeconfig sync changed.
 type SyncResult struct {
 	Added   []string `json:"added"`

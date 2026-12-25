@@ -11,7 +11,7 @@ IMAGE=localhost/theseus-it-sshd:latest
 NAME=theseus-it-sshd
 cd "$(dirname "$0")/../.."
 WORK=$(mktemp -d)
-TOTAL=6
+TOTAL=7
 SSH_PASSWORD=theseus-it-pass # throwaway password for the test container only
 T0=$(date +%s)
 
@@ -89,7 +89,16 @@ for i in $(seq 1 30); do
 done
 ok 5 "sshd container ready"
 
-step 6 "go test -tags integration"
+step 6 "build theseus-relay and load it into $CTX"
+RELAY_IMAGE=localhost/theseus-relay:it
+scripts/build-relay.sh it "$RELAY_IMAGE" | sed 's/^/    /'
+podman save -q "$RELAY_IMAGE" -o "$WORK/relay.tar"
+KIND_EXPERIMENTAL_PROVIDER=podman kind load image-archive "$WORK/relay.tar" --name "$CLUSTER" 2>&1 | sed 's/^/    /'
+ok 6 "theseus-relay loaded"
+
+step 7 "go test -tags integration"
+THESEUS_IT_RELAY_IMAGE="$RELAY_IMAGE" \
+THESEUS_IT_NODE="$NODE" \
 THESEUS_IT_SSH_PORT=$SSH_PORT \
 THESEUS_IT_SSH_PASSWORD="$SSH_PASSWORD" \
 THESEUS_IT_THESEUS_BIN="$WORK/theseus" \
@@ -100,6 +109,6 @@ THESEUS_IT_HOST_KUBECONFIG="$WORK/kubeconfig-host" \
 THESEUS_IT_HOST_CONTEXT="$CTX" \
   go test -tags integration -count=1 -v ./test/integration/ 2>&1 | sed 's/^/    /' && rc=0 || rc=$?
 # with pipefail the pipeline fails when go test does; || keeps set -e from exiting before the summary
-if [ "$rc" = 0 ]; then ok 6 "integration tests passed"; else echo "[6/$TOTAL] ❌ integration tests failed"; fi
+if [ "$rc" = 0 ]; then ok 7 "integration tests passed"; else echo "[7/$TOTAL] ❌ integration tests failed"; fi
 echo "total $(( $(date +%s) - T0 ))s"
 exit "$rc"

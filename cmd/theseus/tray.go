@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"reflect"
 	"runtime"
+	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -18,6 +22,8 @@ import (
 type mainWindow struct {
 	win    *application.WebviewWindow
 	hidden atomic.Bool // closed to the tray
+
+	updateTray func(clicked bool) // shows the current state in the tray's menu
 }
 
 // setupTray adds the tray icon and makes closing win hide it. Where the
@@ -25,21 +31,34 @@ type mainWindow struct {
 // transfers run, it stays open until the user has agreed (see confirmQuit).
 func setupTray(app *application.App, win *application.WebviewWindow, transfers func() int, dev *service.DevService) *mainWindow {
 	m := &mainWindow{win: win}
-	menu := app.NewMenu()
-	// while it is connected, every program on the computer reaches the cluster
-	network := menu.Add("").SetEnabled(false).SetHidden(true)
-	menu.Add("Open Theseus").OnClick(func(*application.Context) { m.show() })
-	menu.AddSeparator()
-	menu.Add("Quit Theseus").OnClick(func(*application.Context) { app.Quit() })
-
 	tray := app.SystemTray.New()
 	tray.SetTooltip("Theseus")
-	tray.SetMenu(menu)
+	tray.SetMenu(m.trayMenu(app, dev))
 	setTrayIcon(tray)
-	service.WatchDevNetwork(dev, func(cluster string) {
-		network.SetLabel("Connected to the network of " + cluster).SetHidden(cluster == "")
-		menu.Update()
-	})
+	last := service.SummarizeDev(dev)
+	var mu sync.Mutex
+	m.updateTray = func(clicked bool) {
+		go func() { // the menu needs the main thread, which may be waiting for dev while quitting
+			mu.Lock()
+			defer mu.Unlock()
+			now := service.SummarizeDev(dev)
+			// counts change all the time; a click has changed the check mark of what was clicked
+			if reflect.DeepEqual(now, last) && !clicked {
+				return
+			}
+			last = now
+			tray.SetMenu(m.trayMenu(app, dev))
+			if runtime.GOOS == "darwin" {
+				// while it is connected, every program on the computer reaches the cluster
+				label := now.Network
+				if n := len(now.Sent); n > 0 {
+					label = strings.TrimSpace(fmt.Sprintf("%s %d", label, n))
+				}
+				tray.SetLabel(label)
+			}
+		}()
+	}
+	service.WatchDev(dev, func() { m.updateTray(false) })
 	if runtime.GOOS != "darwin" {
 		// a click opens the app and a right click the menu; on macOS both open the menu
 		tray.OnClick(m.show)
@@ -59,6 +78,53 @@ func setupTray(app *application.App, win *application.WebviewWindow, transfers f
 	// shown in some other way, e.g. by a click on the Dock icon
 	win.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { m.hidden.Store(false) })
 	return m
+}
+
+// trayMenu is the tray's menu: the cluster networks to connect, what is sent
+// to this computer, and the app itself.
+func (m *mainWindow) trayMenu(app *application.App, dev *service.DevService) *application.Menu {
+	menu := app.NewMenu()
+	// shows the window if it does not work, where the panel says why
+	try := func(f func() error) {
+		go func() {
+			if err := f(); err != nil {
+				m.show()
+				app.Dialog.Error().SetTitle("Theseus").SetMessage(err.Error()).Show()
+			}
+		}()
+	}
+	sum := service.SummarizeDev(dev)
+	if len(sum.Clusters) > 0 {
+		menu.Add("Cluster network").SetEnabled(false)
+		for _, c := range sum.Clusters {
+			menu.AddCheckbox(c.Name, c.Connected).OnClick(func(*application.Context) {
+				if c.Connected {
+					m.updateTray(true)
+					return
+				}
+				try(func() error {
+					defer m.updateTray(true)
+					return service.SwitchDevNetwork(context.Background(), dev, c.ID)
+				})
+			})
+		}
+		if sum.Network != "" {
+			menu.Add("Disconnect").OnClick(func(*application.Context) { go dev.Stop() })
+		}
+		menu.AddSeparator()
+	}
+	if len(sum.Sent) > 0 {
+		menu.Add("Sent to this computer").SetEnabled(false)
+		for _, s := range sum.Sent {
+			menu.Add(s).SetEnabled(false)
+		}
+		menu.Add("Stop all and restore").OnClick(func(*application.Context) { try(dev.StopIntercepts) })
+		menu.AddSeparator()
+	}
+	menu.Add("Open Theseus").OnClick(func(*application.Context) { m.show() })
+	menu.AddSeparator()
+	menu.Add("Quit Theseus").OnClick(func(*application.Context) { app.Quit() })
+	return menu
 }
 
 func (m *mainWindow) show() {

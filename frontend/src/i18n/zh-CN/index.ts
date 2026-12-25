@@ -14,5 +14,6 @@ import { health } from "./health";
 import { helm } from "./helm";
 import { chat } from "./chat";
 import { devnet } from "./devnet";
+import { intercept } from "./intercept";
 
-export const zhCN: Messages = { common, shell, welcome, connection, settings, resource, object, details, overview, gpu, health, helm, chat, devnet };
+export const zhCN: Messages = { common, shell, welcome, connection, settings, resource, object, details, overview, gpu, health, helm, chat, devnet, intercept };

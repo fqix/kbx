@@ -15,6 +15,7 @@ import {
   FilePlus2Icon,
   FolderSyncIcon,
   InfoIcon,
+  LaptopIcon,
   ListIcon,
   LoaderCircleIcon,
   RadioIcon,
@@ -24,6 +25,7 @@ import {
   ScrollTextIcon,
   SearchIcon,
   SquareTerminalIcon,
+  SquareIcon,
   Trash2Icon,
 } from "lucide-react";
 import { BrowseService, errorMessage, isUnreachable, newOpId, onChanged, type ConnectionView, type GPUNode, type ObjectRef, type TableView, type UsageList } from "@/api";
@@ -40,6 +42,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tip } from "@/components/ui/tooltip";
+import { InterceptTag, useIntercepts, useTakenServices } from "@/components/layout/Intercepts";
 import { useTerminals } from "@/components/layout/TerminalPanel";
 import { useT } from "@/i18n";
 import { ObjectDrawer, canDiagnose, hasLogs, RESTARTABLE, SCALABLE } from "@/pages/object/ObjectDrawer";
@@ -49,6 +52,7 @@ import { ColumnPicker } from "./ColumnPicker";
 import { availableColumns, isShown, loadColumns, orderColumns, saveColumns, type ColumnSettings, type TableColumns } from "@/utils/columns";
 import { cellTone, formatBytes, formatCores, targetKey, TONE_TEXT, type DrawerTab, type ObjectTarget } from "@/utils/k8s";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
+import { interceptOf } from "@/utils/intercept";
 
 /** A row of the merged table. */
 interface Row {
@@ -121,6 +125,12 @@ export function ResourceListPage(props: {
   const usageKind = USAGE_KINDS[resource];
   const scope = props.namespaced ? selectedNS : []; // namespaces to request; [] is all
   const scopeKey = scope.join(",");
+  // Services whose requests go to a computer
+  const isService = resource === "services";
+  const intercepts = useIntercepts();
+  const taken = useTakenServices(conn, isService, scope);
+  const unused = [...taken.values()].filter((s) => !s.broken && !s.users?.length && !s.error && !interceptOf(intercepts.list, conn.id, s.namespace, s.service));
+  const broken = [...taken.values()].filter((s) => s.broken);
 
   useEffect(() => {
     if (!props.namespaced) return;
@@ -396,6 +406,14 @@ export function ResourceListPage(props: {
         </div>
       </div>
       {error && <Notice kind="error" className="m-3">{error}</Notice>}
+      {unused.length + broken.length > 0 && (
+        <Notice kind="warning" className="m-3 mb-0">
+          {broken.length > 0 ? t("intercept.clean.barBroken", { count: broken.length }) : t("intercept.clean.bar", { count: unused.length })}
+          <Button variant="outline" size="xs" className="ml-3" onClick={() => intercepts.clean(conn)}>
+            {t("intercept.clean.show")}
+          </Button>
+        </Notice>
+      )}
       {/* the drawer is beside the list and its footer, down to the bottom */}
       <div className="relative flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
@@ -462,6 +480,11 @@ export function ResourceListPage(props: {
                                     />
                                     {c}
                                   </span>
+                                ) : i === 0 && isService ? (
+                                  <span className="flex items-center gap-2">
+                                    {c}
+                                    <InterceptTag connID={conn.id} namespace={r.namespace} service={r.name} taken={taken.get(rowKey(r))} />
+                                  </span>
                                 ) : (
                                   c
                                 )}
@@ -499,6 +522,16 @@ export function ResourceListPage(props: {
                             <FolderSyncIcon /> {t("resource.list.files")}
                           </ContextMenuItem>
                         )}
+                        {isService &&
+                          (interceptOf(intercepts.list, conn.id, r.namespace, r.name) ? (
+                            <ContextMenuItem onSelect={() => intercepts.stop(interceptOf(intercepts.list, conn.id, r.namespace, r.name)?.id ?? "")}>
+                              <SquareIcon /> {t("intercept.stopAction")}
+                            </ContextMenuItem>
+                          ) : (
+                            <ContextMenuItem disabled={readOnly} onSelect={() => intercepts.start(conn, r.namespace, r.name)}>
+                              <LaptopIcon /> {t("intercept.action")}
+                            </ContextMenuItem>
+                          ))}
                         <ContextMenuItem onSelect={() => setDrawer([target(r, "yaml")])}>
                           <FileCode2Icon /> YAML
                         </ContextMenuItem>

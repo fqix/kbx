@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/xjasonlyu/tun2socks/v2/core/adapter"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
 
+	"github.com/fqix/theseus/internal/packets"
 	"github.com/fqix/theseus/internal/tunctl"
 )
 
@@ -23,6 +25,9 @@ const (
 	requestTimeout = 10 * time.Second
 	// acceptTimeout is how long Theseus may take to take over a connection.
 	acceptTimeout = 10 * time.Second
+	// udpIdle is how long packets between a program and an address belong
+	// together, as long as none of them comes.
+	udpIdle = time.Minute
 )
 
 // network is what a session has set up on the computer.
@@ -117,7 +122,7 @@ func (s *server) session(c net.Conn, br *bufio.Reader, cfg *tunctl.Config) error
 		return errors.New("the virtual network is already in use by another Theseus")
 	}
 	defer s.starting.Unlock()
-	cur := &session{ctl: c, ready: make(chan struct{}), waiting: map[string]adapter.TCPConn{}, open: map[io.Closer]struct{}{}}
+	cur := &session{ctl: c, ready: make(chan struct{}), waiting: map[string]net.Conn{}, open: map[io.Closer]struct{}{}}
 	n, err := s.setUp(*cfg, cur)
 	if err != nil {
 		return err
@@ -173,8 +178,8 @@ type session struct {
 
 	mu      sync.Mutex
 	closed  bool
-	waiting map[string]adapter.TCPConn // for Theseus to take them over
-	open    map[io.Closer]struct{}     // taken over
+	waiting map[string]net.Conn    // for Theseus to take them over
+	open    map[io.Closer]struct{} // taken over
 }
 
 func (s *session) send(r tunctl.Reply) {
@@ -187,7 +192,14 @@ func (s *session) send(r tunctl.Reply) {
 }
 
 // HandleTCP implements adapter.TransportHandler.
-func (s *session) HandleTCP(c adapter.TCPConn) {
+func (s *session) HandleTCP(c adapter.TCPConn) { s.offer(c, c.ID(), false) }
+
+// HandleUDP implements adapter.TransportHandler. c has the packets between
+// one port of a program and one address.
+func (s *session) HandleUDP(c adapter.UDPConn) { s.offer(c, c.ID(), true) }
+
+// offer asks Theseus to take over a connection.
+func (s *session) offer(c net.Conn, dst stack.TransportEndpointID, udp bool) {
 	id := rand.Text()
 	s.mu.Lock()
 	if s.closed {
@@ -202,21 +214,17 @@ func (s *session) HandleTCP(c adapter.TCPConn) {
 			c.Close()
 		}
 	})
-	dst := c.ID()
 	ip, _ := netip.AddrFromSlice(dst.LocalAddress.AsSlice())
 	go func() {
 		select {
 		case <-s.ready: // programs may already try while the network is set up
-			s.send(tunctl.Reply{Open: &tunctl.Open{ID: id, Dst: netip.AddrPortFrom(ip, dst.LocalPort)}})
+			s.send(tunctl.Reply{Open: &tunctl.Open{ID: id, Dst: netip.AddrPortFrom(ip, dst.LocalPort), UDP: udp}})
 		case <-time.After(acceptTimeout):
 		}
 	}()
 }
 
-// HandleUDP implements adapter.TransportHandler. Port forwarding carries only TCP.
-func (s *session) HandleUDP(c adapter.UDPConn) { c.Close() }
-
-func (s *session) take(id string) adapter.TCPConn {
+func (s *session) take(id string) net.Conn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.waiting[id]
@@ -245,6 +253,10 @@ func (s *session) accept(id string, theirs net.Conn, br *bufio.Reader) {
 		delete(s.open, theirs)
 		s.mu.Unlock()
 	}()
+	if _, ok := c.(adapter.UDPConn); ok {
+		packets.Pipe(idleConn{c}, packets.Conn{Conn: readerConn{theirs, br}})
+		return
+	}
 	var wg sync.WaitGroup
 	carry := func(dst net.Conn, src io.Reader) {
 		if _, err := io.Copy(dst, src); err != nil {
@@ -260,6 +272,27 @@ func (s *session) accept(id string, theirs net.Conn, br *bufio.Reader) {
 	wg.Go(func() { carry(c, br) })
 	wg.Go(func() { carry(theirs, c) })
 	wg.Wait()
+}
+
+// readerConn is a connection that something has read from already.
+type readerConn struct {
+	net.Conn
+	r io.Reader
+}
+
+func (c readerConn) Read(b []byte) (int, error) { return c.r.Read(b) }
+
+// idleConn is a UDP connection that ends when no packet has come for a while in either direction.
+type idleConn struct{ net.Conn }
+
+func (c idleConn) Read(b []byte) (int, error) {
+	_ = c.SetReadDeadline(time.Now().Add(udpIdle))
+	return c.Conn.Read(b)
+}
+
+func (c idleConn) Write(b []byte) (int, error) {
+	_ = c.SetReadDeadline(time.Now().Add(udpIdle))
+	return c.Conn.Write(b)
 }
 
 func (s *session) closeAll() {

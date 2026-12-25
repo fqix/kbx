@@ -1,7 +1,10 @@
 package service
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +22,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/kubernetes"
 
+	"github.com/fqix/theseus/internal/access"
 	"github.com/fqix/theseus/internal/cluster"
 	"github.com/fqix/theseus/internal/devnet"
 	"github.com/fqix/theseus/internal/model"
@@ -35,7 +39,9 @@ type DevNetworkEvent struct{}
 // DevNetwork is how to connect a cluster's network to this computer; see model.DevNetwork.
 type DevNetwork = model.DevNetwork
 
-// DevService connects this computer to the network of a cluster, for one
+// DevService is for developing on this computer against a cluster. It sends
+// requests to Services to this computer (intercept.go), and connects the
+// computer to the network of a cluster, for one
 // cluster at a time: its programs then reach Services by name. The names and
 // connections are handled here (internal/devnet); theseus-tun, a background
 // service with root's permissions, brings them here.
@@ -51,10 +57,14 @@ type DevService struct {
 	change sync.Mutex // held while starting or stopping
 	mu     sync.Mutex
 	cur    *devSession
-	addrs  *devnet.Addresses // of all sessions
+	next   *devPlan // that is checked before it takes the place of cur
+	left   []devLeft
+	addrs  *devnet.Addresses // of the sessions, also those before
 	failed string            // why the last one ended by itself
 	emit   *time.Timer
-	watch  func(cluster string) // see WatchDevNetwork
+	watch  func() // see WatchDev
+
+	intercepts interceptor
 }
 
 // devSession is a connected cluster network.
@@ -62,12 +72,32 @@ type devSession struct {
 	settings DevNetwork
 	name     string // the connection's
 	network  *devnet.Network
+	access   *access.Access
 	cancel   context.CancelFunc
-	done     chan struct{} // closed when everything is undone
+	done     chan struct{} // closed when everything is undone, or in DevService.left
 	on       bool          // false while starting
 	iface    string
 	skipped  []string
 	proxy    bool
+	addrs    *devnet.Addresses
+	routes   []netip.Prefix // that go to the cluster
+}
+
+// devPlan is a cluster network that can be connected, as far as is known
+// without changing anything on this computer.
+type devPlan struct {
+	devSession
+	conn  *liveConn
+	ctx   context.Context // ends with the session
+	zones []string
+}
+
+// devLeft is what could not be cleaned up after a session.
+type devLeft struct {
+	connID, name string
+	namespace    string // of the relay's pod; empty if it is on this computer
+	since        time.Time
+	err          error
 }
 
 // DevStatus is the state of the cluster network.
@@ -85,18 +115,33 @@ type DevStatus struct {
 	Connections []DevConnection `json:"connections"`
 	Failures    []DevFailure    `json:"failures"`        // the latest first
 	Error       string          `json:"error,omitempty"` // why it went off by itself
+	// Next is the network that is checked, to replace the one that is on.
+	Next *DevNetwork `json:"next,omitempty"`
+	// Relay is the pod for what port forwarding cannot carry, such as UDP.
+	Relay access.Status `json:"relay"`
+	// Left is what is still there of earlier networks; see CleanUp.
+	Left []DevLeft `json:"left"`
+}
+
+// DevLeft is something that could not be cleaned up.
+type DevLeft struct {
+	ConnID string `json:"conn_id"`
+	Name   string `json:"name"` // the connection's
+	Error  string `json:"error"`
 }
 
 // DevConnection is a connection from a program on this computer to the cluster.
 type DevConnection struct {
 	Target  string `json:"target"`
-	Pod     string `json:"pod"`
+	UDP     bool   `json:"udp,omitempty"`
+	Pod     string `json:"pod"`     // empty when it goes through the relay
 	Started string `json:"started"` // RFC 3339
 }
 
 // DevFailure is a connection that did not reach the cluster.
 type DevFailure struct {
 	Target string `json:"target"`
+	UDP    bool   `json:"udp,omitempty"`
 	Error  string `json:"error"`
 	Time   string `json:"time"` // RFC 3339
 }
@@ -117,33 +162,108 @@ func NewDevService(c *Core, b *BrowseService) *DevService {
 	return &DevService{core: c, browse: b, supported: slices.Contains([]string{"darwin", "linux", "windows"}, runtime.GOOS), socket: tunctl.Socket, elevate: elevate, check: checkDevNetwork}
 }
 
-// WatchDevNetwork calls f with the name of the connection whose network is
-// connected, or "", whenever that may have changed.
-func WatchDevNetwork(s *DevService, f func(cluster string)) {
+// WatchDev calls f whenever Status or Intercepts may have changed.
+func WatchDev(s *DevService, f func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.watch = f
 }
 
+// networkConnection is the ID and name of the connection whose network is
+// connected, or empty.
+func (s *DevService) networkConnection() (id, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur != nil && s.cur.on {
+		return s.cur.settings.ConnID, s.cur.name
+	}
+	return "", ""
+}
+
+// DevSummary is what the tray shows.
+type DevSummary struct {
+	Network  string // the name of the connection whose network is connected, or ""
+	Clusters []DevCluster
+	Sent     []string // the intercepts, such as "order · my requests (dev)"
+}
+
+// DevCluster is a connection whose network can be connected without choosing anything.
+type DevCluster struct {
+	ID, Name  string
+	Connected bool
+}
+
+// SummarizeDev returns what the tray shows.
+func SummarizeDev(s *DevService) DevSummary {
+	var out DevSummary
+	var id string
+	id, out.Network = s.networkConnection()
+	cfg, err := s.core.load()
+	if err != nil {
+		return out
+	}
+	names := map[string]string{}
+	for i := range cfg.Connections {
+		c := &cfg.Connections[i]
+		names[c.ID] = cmp.Or(c.Alias, c.Name)
+		// with the settings of the last time
+		if s.supported && !c.ReadOnly() && slices.ContainsFunc(cfg.DevNetworks, func(d DevNetwork) bool { return d.ConnID == c.ID }) {
+			out.Clusters = append(out.Clusters, DevCluster{ID: c.ID, Name: names[c.ID], Connected: c.ID == id})
+		}
+	}
+	for _, v := range s.Intercepts() {
+		if v.State == "ended" {
+			continue
+		}
+		what := map[string]string{InterceptHeader: "my requests", InterceptAll: "all requests", InterceptPreview: "exposed"}[v.Kind]
+		out.Sent = append(out.Sent, fmt.Sprintf("%s · %s (%s)", v.Service, what, names[v.ConnID]))
+	}
+	return out
+}
+
+// SwitchDevNetwork connects a connection's network with the settings of the last time.
+func SwitchDevNetwork(ctx context.Context, s *DevService, connID string) error {
+	cfg, err := s.core.load()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(cfg.DevNetworks, func(d DevNetwork) bool { return d.ConnID == connID })
+	if i < 0 {
+		return errNotFound
+	}
+	return s.Start(ctx, cfg.DevNetworks[i])
+}
+
 // Status returns the state of the cluster network and of the background service.
 func (s *DevService) Status() DevStatus {
-	st := DevStatus{Supported: s.supported, State: "off", Service: s.serviceState(), Connections: []DevConnection{}, Failures: []DevFailure{}}
+	st := DevStatus{Supported: s.supported, State: "off", Service: s.serviceState(), Connections: []DevConnection{}, Failures: []DevFailure{},
+		Relay: access.Status{State: access.Off}, Left: []DevLeft{}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st.Error = s.failed
+	for _, l := range s.left {
+		st.Left = append(st.Left, DevLeft{ConnID: l.connID, Name: l.name, Error: l.err.Error()})
+	}
 	d := s.cur
 	if d == nil {
+		if s.next != nil {
+			st.State, st.Settings = "starting", &s.next.settings
+		}
 		return st
 	}
+	if s.next != nil {
+		st.Next = &s.next.settings
+	}
+	st.Relay = d.access.Status()
 	st.State, st.Settings = "starting", &d.settings
 	if d.on {
 		st.State, st.Interface, st.Skipped, st.SystemProxy = "on", d.iface, d.skipped, d.proxy
 	}
 	for _, c := range d.network.Connections() {
-		st.Connections = append(st.Connections, DevConnection{Target: c.Target, Pod: c.Pod, Started: c.Started.UTC().Format(time.RFC3339)})
+		st.Connections = append(st.Connections, DevConnection{Target: c.Target, UDP: c.UDP, Pod: c.Pod, Started: c.Started.UTC().Format(time.RFC3339)})
 	}
 	for _, f := range d.network.Errors() {
-		st.Failures = append(st.Failures, DevFailure{Target: f.Target, Error: f.Error, Time: f.Time.UTC().Format(time.RFC3339)})
+		st.Failures = append(st.Failures, DevFailure{Target: f.Target, UDP: f.UDP, Error: f.Error, Time: f.Time.UTC().Format(time.RFC3339)})
 	}
 	return st
 }
@@ -230,9 +350,12 @@ func (s *DevService) Options(ctx context.Context, connID string) (DevOptions, er
 	return o, nil
 }
 
-// Start connects a cluster's network to this computer, in place of the one
-// that may be connected, and keeps the settings for the next time. Being
-// stopped meanwhile is not an error.
+// Start connects a cluster's network to this computer, and keeps the settings
+// for the next time. One that is connected goes on until the new one was
+// found to be reachable, and stays if it is not. It is then cleaned up before
+// the new one is connected: two are never there at once, and if the old one
+// leaves something behind, the new one is not connected until Start is called
+// again. Being stopped meanwhile is not an error.
 func (s *DevService) Start(ctx context.Context, d DevNetwork) error {
 	if err := s.browse.checkWritable(d.ConnID); err != nil {
 		return err
@@ -251,16 +374,125 @@ func (s *DevService) Start(ctx context.Context, d DevNetwork) error {
 	default:
 		return errors.New("the background service is not installed or does not run")
 	}
+	s.change.Lock()
+	defer s.change.Unlock()
+	defer s.changed()
+	if err := s.stopIfInTheWay(ctx, d.ConnID); err != nil {
+		return err
+	}
+	p, err := s.prepare(ctx, d, cidr, networks)
+	if err != nil {
+		if p != nil && p.ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
 	if err := s.core.update(func(cfg *store.Config) error {
 		cfg.DevNetworks = append(slices.DeleteFunc(cfg.DevNetworks, func(x DevNetwork) bool { return x.ConnID == d.ConnID }), d)
 		return nil
 	}); err != nil {
+		p.cancel()
 		return err
 	}
+	known := s.leftovers()
+	s.stop()
+	err = s.cleanUp(ctx)
+	for _, l := range s.leftovers() {
+		// the user has seen one in the cluster before; it must not keep them from working
+		if l.namespace == "" || !slices.ContainsFunc(known, func(k devLeft) bool { return k.connID == l.connID && k.namespace == l.namespace }) {
+			p.cancel()
+			return fmt.Errorf("the network of the last cluster was disconnected, but not everything was cleaned up, so the new one was not connected: %w", err)
+		}
+	}
+	return s.start(ctx, p)
+}
+
+// stopIfInTheWay disconnects the current network if it has taken over the
+// address of another connection's cluster, which can then not be checked first.
+func (s *DevService) stopIfInTheWay(ctx context.Context, connID string) error {
+	s.mu.Lock()
+	cur := s.cur
+	s.mu.Unlock()
+	if cur == nil || cur.settings.ConnID == connID {
+		return nil
+	}
+	cfg, err := s.core.load()
+	if err != nil {
+		return err
+	}
+	if c, ok := cfg.Connection(connID); ok {
+		if _, err := devHosts(ctx, c, cur.routes); err != nil {
+			s.stop()
+		}
+	}
+	return nil
+}
+
+func (s *DevService) leftovers() []devLeft {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.left)
+}
+
+// CleanUp tries again to remove what earlier networks have left behind.
+func (s *DevService) CleanUp(ctx context.Context) error {
 	s.change.Lock()
 	defer s.change.Unlock()
-	s.stop()
-	return s.start(ctx, d, cidr, networks)
+	defer s.changed()
+	return s.cleanUp(ctx)
+}
+
+// cleanUp is CleanUp with s.change held.
+func (s *DevService) cleanUp(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	cfg, err := s.core.load()
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	cur := s.cur
+	s.mu.Unlock()
+	before := s.leftovers()
+	var left []devLeft
+	var errs []error
+	for _, l := range before {
+		if _, ok := cfg.Connection(l.connID); l.namespace != "" && (!ok || time.Since(l.since) > access.Lifetime) {
+			continue // nothing can be done about it, or it has ended by now
+		}
+		if cur != nil && (l.namespace == "" || cur.settings.ConnID == l.connID && cur.settings.Namespace == l.namespace) {
+			continue // what is there now is in use, and took the place of what was left
+		}
+		if l.namespace == "" {
+			l.err = s.checkGone()
+		} else if cl, err := s.browse.clients(ctx, l.connID); err != nil {
+			l.err = fmt.Errorf("a pod of theseus-relay may still run in %s, for 10 minutes at most: %w", l.namespace, err)
+		} else {
+			l.err = access.Remove(ctx, cl.Kube, l.namespace, accessID(l.connID))
+		}
+		if l.err != nil {
+			left = append(left, l)
+			errs = append(errs, l.err)
+		}
+	}
+	s.mu.Lock()
+	s.left = append(left, s.left[len(before):]...) // a network may have ended meanwhile, which only adds
+	s.mu.Unlock()
+	return errors.Join(errs...)
+}
+
+// checkGone returns an error if the background service still has an interface.
+func (s *DevService) checkGone() error {
+	if r, err := tunctl.Status(s.socket); err == nil && r.Interface != "" {
+		return fmt.Errorf("the background service still has the network interface %s", r.Interface)
+	}
+	return nil // without the service, there is no interface either
+}
+
+// accessID tells the relay's pods of this Theseus and connection from others'.
+func accessID(connID string) string {
+	sum := sha256.Sum256([]byte(connID))
+	return hex.EncodeToString(sum[:8])
 }
 
 func devPrefixes(d DevNetwork) (cidr netip.Prefix, networks []netip.Prefix, err error) {
@@ -295,65 +527,114 @@ type devCluster struct{ *cluster.Clients }
 
 func (c devCluster) Kube() kubernetes.Interface { return c.Clients.Kube }
 
-// start is Start with s.change held and nothing connected.
-func (s *DevService) start(ctx context.Context, d DevNetwork, cidr netip.Prefix, networks []netip.Prefix) (err error) {
+// prepare finds out whether a network can be connected, with s.change held.
+// It changes nothing on this computer. With an error, it returns the plan as
+// well if that was stopped.
+func (s *DevService) prepare(ctx context.Context, d DevNetwork, cidr netip.Prefix, networks []netip.Prefix) (*devPlan, error) {
 	cfg, err := s.core.load()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	conn, ok := cfg.Connection(d.ConnID)
 	if !ok {
-		return errNotFound
+		return nil, errNotFound
 	}
 	hosts, err := devHosts(ctx, conn, append([]netip.Prefix{cidr}, networks...))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if s.addrs == nil || s.addrs.CIDR != cidr {
-		s.addrs = devnet.NewAddresses(cidr)
+	addrs := s.addrs
+	if addrs == nil || addrs.CIDR != cidr {
+		addrs = devnet.NewAddresses(cidr)
 	}
 	lc := s.browse.live(d.ConnID)
 	sctx, cancel := context.WithCancel(lc.ctx)
-	ses := &devSession{settings: d, name: conn.Name, cancel: cancel, done: make(chan struct{})}
-	ses.network = devnet.New(devnet.Options{
-		Namespace: d.Namespace, PublicNamespaces: d.PublicNamespaces, Addresses: s.addrs, Scope: d.ConnID, Hosts: hosts,
+	p := &devPlan{conn: lc, ctx: sctx,
+		devSession: devSession{settings: d, name: conn.Name, cancel: cancel, done: make(chan struct{}),
+			addrs: addrs, routes: append([]netip.Prefix{cidr}, networks...)}}
+	clients := func(ctx context.Context) (devCluster, error) {
+		if sctx.Err() != nil { // or it would connect again
+			return devCluster{}, errDisconnected
+		}
+		// each time: the connection may be production by now
+		if err := s.browse.checkWritable(d.ConnID); err != nil {
+			return devCluster{}, err
+		}
+		cl, err := s.browse.clients(ctx, d.ConnID)
+		return devCluster{cl}, err
+	}
+	p.access = access.New(access.Options{Namespace: d.Namespace, Image: s.relayImage(cfg), User: localUser(), ID: accessID(d.ConnID), OnChange: s.changedSoon,
+		Cluster: func(ctx context.Context) (access.Cluster, error) { return clients(ctx) }})
+	p.network = devnet.New(devnet.Options{
+		Namespace: d.Namespace, PublicNamespaces: d.PublicNamespaces, Addresses: addrs, Scope: d.ConnID, Hosts: hosts,
 		SearchDomain: runtime.GOOS != "darwin", Upstream: devnet.SystemDNS, OnChange: s.changedSoon,
-		Cluster: func(ctx context.Context) (devnet.Cluster, error) {
-			if sctx.Err() != nil { // or it would connect again
-				return nil, errDisconnected
-			}
-			// each time: the connection may be production by now
+		Cluster: func(ctx context.Context) (devnet.Cluster, error) { return clients(ctx) },
+		Relay: func(ctx context.Context, network, addr string, conn io.ReadWriteCloser) error {
 			if err := s.browse.checkWritable(d.ConnID); err != nil {
-				return nil, err
+				return err
 			}
-			cl, err := s.browse.clients(ctx, d.ConnID)
-			if err != nil {
-				return nil, err
-			}
-			return devCluster{cl}, nil
+			return p.access.Carry(ctx, network, addr, conn)
 		}})
 
+	s.mu.Lock()
+	s.next = p
+	if s.cur == nil {
+		s.failed = ""
+	}
+	s.mu.Unlock()
+	s.changed()
+	defer func() {
+		s.mu.Lock()
+		s.next = nil
+		s.mu.Unlock()
+	}()
+	tctx, stopTimeout := context.WithTimeout(ctx, 3*time.Minute) // as long as a login may take
+	defer stopTimeout()
+	defer context.AfterFunc(sctx, stopTimeout)()
+	if p.zones, err = p.network.Zones(tctx); err != nil {
+		if sctx.Err() == nil {
+			cancel()
+			return nil, err
+		}
+		return p, err
+	}
+	return p, nil
+}
+
+// start connects a network that was prepared, with s.change held and nothing connected.
+func (s *DevService) start(ctx context.Context, p *devPlan) (err error) {
+	ses, sctx, lc := &p.devSession, p.ctx, p.conn
 	s.browse.mu.Lock()
 	if lc.ctx.Err() != nil {
 		s.browse.mu.Unlock()
-		cancel()
+		p.cancel()
 		return errDisconnected
 	}
 	lc.cleanups.Add(1) // Disconnect and quitting wait until the interface is gone
 	s.browse.mu.Unlock()
+	s.addrs = ses.addrs
 	s.mu.Lock()
 	s.cur, s.failed = ses, ""
 	s.mu.Unlock()
 	s.changed()
 
+	started := false // the background service had an interface for this session
 	var undo []func()
 	end := func(why error) {
-		cancel()
+		ses.cancel()
 		for _, f := range slices.Backward(undo) {
 			f()
 		}
+		var left []devLeft
+		if err := s.checkGone(); started && err != nil {
+			left = append(left, devLeft{connID: ses.settings.ConnID, name: ses.name, since: time.Now(), err: err})
+		}
+		if err := ses.access.Close(); err != nil {
+			left = append(left, devLeft{connID: ses.settings.ConnID, name: ses.name, namespace: ses.settings.Namespace, since: time.Now(), err: err})
+		}
 		s.mu.Lock()
 		s.cur = nil
+		s.left = append(s.left, left...)
 		if why != nil {
 			s.failed = why.Error()
 		}
@@ -372,11 +653,10 @@ func (s *DevService) start(ctx context.Context, d DevNetwork, cidr netip.Prefix,
 		}
 	}()
 
-	tctx, stopTimeout := context.WithTimeout(ctx, 3*time.Minute) // as long as a login may take
+	tctx, stopTimeout := context.WithTimeout(ctx, time.Minute)
 	defer stopTimeout()
 	defer context.AfterFunc(sctx, stopTimeout)()
-	zones, err := ses.network.Zones(tctx)
-	if err != nil {
+	if err := sctx.Err(); err != nil {
 		return err
 	}
 	pc, l, err := listenDNS()
@@ -386,11 +666,13 @@ func (s *DevService) start(ctx context.Context, d DevNetwork, cidr netip.Prefix,
 	undo = append(undo, func() { pc.Close(); l.Close() })
 	go ses.network.ServeDNS(pc)
 	go ses.network.ServeDNSOverTCP(l)
-	tun, skipped, err := tunctl.Start(s.socket, tunctl.Config{CIDR: cidr, Routes: networks, Zones: zones, DNSPort: pc.LocalAddr().(*net.UDPAddr).Port, Search: d.Namespace + ".svc.cluster.local"},
-		func(dst netip.AddrPort, c net.Conn) { _ = ses.network.Connect(sctx, dst, c) })
+	tun, skipped, err := tunctl.Start(s.socket, tunctl.Config{CIDR: p.routes[0], Routes: p.routes[1:], Zones: p.zones, DNSPort: pc.LocalAddr().(*net.UDPAddr).Port,
+		Search: ses.settings.Namespace + ".svc.cluster.local"},
+		func(o tunctl.Open, c net.Conn) { _ = ses.network.Connect(sctx, o.Network(), o.Dst, c) })
 	if err != nil {
 		return err
 	}
+	started = true
 	undo = append(undo, tun.Close)
 	if err := s.check(tctx); err != nil {
 		return err
@@ -400,7 +682,7 @@ func (s *DevService) start(ctx context.Context, d DevNetwork, cidr netip.Prefix,
 	ses.on, ses.iface, ses.skipped, ses.proxy = true, tun.Interface, skipped, proxy
 	s.mu.Unlock()
 	s.changed()
-	go func() { end(s.keep(sctx, ses, tun, zones)) }()
+	go func() { end(s.keep(sctx, ses, tun, p.zones)) }()
 	return nil
 }
 
@@ -478,6 +760,9 @@ func (s *DevService) Stop() {
 	if s.cur != nil {
 		s.cur.cancel() // also one that is starting, which holds s.change
 	}
+	if s.next != nil {
+		s.next.cancel()
+	}
 	s.mu.Unlock()
 	s.change.Lock()
 	defer s.change.Unlock()
@@ -501,14 +786,15 @@ func (s *DevService) stop() {
 
 func (s *DevService) changed() {
 	s.core.opts.Emit(EventDevNetwork, DevNetworkEvent{})
+	s.watched()
+}
+
+func (s *DevService) watched() {
 	s.mu.Lock()
-	watch, name := s.watch, ""
-	if s.cur != nil && s.cur.on {
-		name = s.cur.name
-	}
+	watch := s.watch
 	s.mu.Unlock()
 	if watch != nil {
-		watch(name)
+		watch()
 	}
 }
 

@@ -100,6 +100,7 @@ type AppSettings struct {
 	KubeconfigSync  []string               `json:"kubeconfig_sync,omitempty"`   // kubeconfig files or folders whose contexts become connections
 	Plugins         map[string]PluginState `json:"plugins,omitempty"`
 	UpdateCheckOff  bool                   `json:"update_check_off,omitempty"` // no daily check for new versions
+	RelayImage      string                 `json:"relay_image,omitempty"`      // of theseus-relay, if not the one that belongs to this version
 }
 
 // PluginState is what the user decided about an installed plugin.

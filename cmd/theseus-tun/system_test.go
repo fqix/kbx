@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/netip"
@@ -16,11 +17,13 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/fqix/theseus/internal/devnet"
 	"github.com/fqix/theseus/internal/kstream"
+	"github.com/fqix/theseus/internal/packets"
 	"github.com/fqix/theseus/internal/tunctl"
 )
 
@@ -54,39 +57,18 @@ func TestSystem(t *testing.T) {
 	waitFor(t, "the service", serviceRuns)
 	installed := systemState(t)
 
-	c := &madeUpCluster{kc: fake.NewClientset(
-		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "team-a"}}, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "team-b"}},
-		madeUpService("team-a"), madeUpPod("team-a"), madeUpService("team-b"), madeUpPod("team-b"))}
-	n := devnet.New(devnet.Options{Namespace: "team-a", SearchDomain: true, Upstream: devnet.SystemDNS,
-		Cluster: func(context.Context) (devnet.Cluster, error) { return c, nil }})
-	zones, err := n.Zones(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pc.Close()
-	l, err := net.Listen("tcp4", pc.LocalAddr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	go n.ServeDNS(pc)
-	go n.ServeDNSOverTCP(l)
-	cfg := tunctl.Config{CIDR: devnet.DefaultCIDR, Routes: []netip.Prefix{netip.MustParsePrefix("10.213.0.0/16")}, Zones: zones,
-		DNSPort: pc.LocalAddr().(*net.UDPAddr).Port, Search: "team-a.svc.cluster.local"}
-	start := func() *tunctl.Session {
+	addrs := devnet.NewAddresses(devnet.DefaultCIDR)
+	n, cfg := serveCluster(t, "", addrs, "team-a", "team-b")
+	start := func(n *devnet.Network, cfg tunctl.Config) *tunctl.Session {
 		t.Helper()
-		s, skipped, err := tunctl.Start(tunctl.Socket, cfg, func(dst netip.AddrPort, c net.Conn) { _ = n.Connect(context.Background(), dst, c) })
+		s, skipped, err := tunctl.Start(tunctl.Socket, cfg, func(o tunctl.Open, c net.Conn) { _ = n.Connect(context.Background(), o.Network(), o.Dst, c) })
 		if err != nil || len(skipped) > 0 {
 			t.Fatalf("start: skipped %q: %v", skipped, err)
 		}
 		return s
 	}
 
-	s := start()
+	s := start(n, cfg)
 	waitFor(t, "the cluster's names", func() bool { return get(devnet.CheckName, "80") == devnet.CheckReply })
 	for name, want := range map[string]string{
 		"order.team-a.svc.cluster.local": "team-a", "order.team-b.svc.cluster.local": "team-b",
@@ -151,6 +133,24 @@ func TestSystem(t *testing.T) {
 		t.Errorf("a large answer has %d bytes, want %d", got, bigAnswer)
 	}
 
+	// UDP, by several programs at once
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			for _, m := range []string{"a", strings.Repeat("b", 1200), strings.Repeat("c", 6000)} {
+				if got, err := echo("echo.team-a.svc", "5300", fmt.Sprint(i, m)); got != "echo.team-a.svc.cluster.local.:5300 "+fmt.Sprint(i, m) {
+					t.Errorf("udp, %d bytes: got %.60q, %v", len(m), got, err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	// what goes to all computers in a network is not for the cluster
+	_, _ = echo("198.19.255.255", "137", "who is there?")
+	if l := n.Errors(); len(l) > 0 {
+		t.Errorf("connections failed: %+v", l)
+	}
+
 	// namespaces come and go
 	if skipped, err := s.SetZones([]string{"cluster.local", "svc", "team-b", "com"}); err != nil || !slices.Equal(skipped, []string{"com"}) {
 		t.Errorf("zones: %q %v", skipped, err)
@@ -177,8 +177,36 @@ func TestSystem(t *testing.T) {
 		t.Errorf("still connected after closing: %q", got)
 	}
 
+	// another cluster, and back: names must not lead to the one before
+	other, otherCfg := serveCluster(t, "other ", addrs, "team-c", "team-a")
+	for _, v := range []struct {
+		n     *devnet.Network
+		cfg   tunctl.Config
+		names map[string]string
+	}{
+		{other, otherCfg, map[string]string{"order": "other team-c", "order.team-a.svc": "other team-a", "order.team-b.svc": ""}},
+		{n, cfg, map[string]string{"order": "team-a", "order.team-a.svc": "team-a", "order.team-b.svc": "team-b", "order.team-c.svc": ""}},
+		{other, otherCfg, map[string]string{"order": "other team-c", "order.team-a.svc": "other team-a"}},
+	} {
+		s = start(v.n, v.cfg)
+		waitFor(t, "the cluster's names", func() bool { return get(devnet.CheckName, "80") == devnet.CheckReply })
+		for name, want := range v.names {
+			ok := func() bool { return get(name, "8080") == want }
+			if name == "order" { // on Linux, Go looks only every 5 seconds which domains to search
+				waitFor(t, "the bare name in the other cluster", ok)
+			} else if !ok() {
+				t.Errorf("after changing over, %s answered %q, want %q", name, get(name, "8080"), want)
+			}
+		}
+		if err := otherPrograms("order"); err != nil {
+			t.Errorf("after changing over, a program with the system's own resolver: %v", err)
+		}
+		s.Close()
+		checkState(t, "after changing over", installed)
+	}
+
 	// killed in the middle, the service comes back and removes what it left
-	s = start()
+	s = start(n, cfg)
 	waitFor(t, "the cluster's names", func() bool { return get(devnet.CheckName, "80") == devnet.CheckReply })
 	killService(t)
 	select {
@@ -191,10 +219,82 @@ func TestSystem(t *testing.T) {
 	checkState(t, "after the service was killed", installed)
 
 	// uninstalling in the middle
-	s = start()
+	s = start(n, cfg)
 	admin("uninstall")
 	s.Close()
 	checkState(t, "after uninstalling", clean)
+}
+
+// serveCluster makes up a cluster whose pods say its name and their namespace,
+// and answers DNS queries for it. The first namespace is the current one.
+func serveCluster(t *testing.T, name string, addrs *devnet.Addresses, namespaces ...string) (*devnet.Network, tunctl.Config) {
+	t.Helper()
+	c := &madeUpCluster{name: name, kc: fake.NewClientset()}
+	for _, ns := range namespaces {
+		for _, o := range []runtime.Object{&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}}, madeUpService(ns), madeUpPod(ns), madeUpUDPService(ns)} {
+			if err := c.kc.Tracker().Add(o); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	n := devnet.New(devnet.Options{Namespace: namespaces[0], SearchDomain: true, Upstream: devnet.SystemDNS, Addresses: addrs, Scope: name, Relay: answerPackets,
+		Cluster: func(context.Context) (devnet.Cluster, error) { return c, nil }})
+	zones, err := n.Zones(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pc.Close() })
+	l, err := net.Listen("tcp4", pc.LocalAddr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go n.ServeDNS(pc)
+	go n.ServeDNSOverTCP(l)
+	return n, tunctl.Config{CIDR: addrs.CIDR, Routes: []netip.Prefix{netip.MustParsePrefix("10.213.0.0/16")}, Zones: zones,
+		DNSPort: pc.LocalAddr().(*net.UDPAddr).Port, Search: namespaces[0] + ".svc.cluster.local"}
+}
+
+// answerPackets is a relay that sends each packet back, after where it went.
+func answerPackets(_ context.Context, network, addr string, conn io.ReadWriteCloser) error {
+	if network != "udp" {
+		return fmt.Errorf("%s to %s does not need a relay", network, addr)
+	}
+	c, buf := packets.Conn{Conn: conn.(net.Conn)}, make([]byte, packets.MaxSize)
+	for {
+		n, err := c.Read(buf)
+		if err != nil {
+			return nil
+		}
+		if _, err := c.Write(append([]byte(addr+" "), buf[:n]...)); err != nil {
+			return nil
+		}
+	}
+}
+
+// echo sends a packet and returns the answer. It tries again, as UDP may lose some.
+func echo(host, port, m string) (string, error) {
+	c, err := net.DialTimeout("udp4", net.JoinHostPort(host, port), 5*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	buf := make([]byte, packets.MaxSize)
+	for range 3 {
+		if _, err = io.WriteString(c, m); err != nil {
+			return "", err
+		}
+		_ = c.SetReadDeadline(time.Now().Add(time.Second))
+		var n int
+		if n, err = c.Read(buf); err == nil {
+			return string(buf[:n]), nil
+		}
+	}
+	return "", err
 }
 
 // checkState checks that the computer is as it was. It may take a moment, as
@@ -248,12 +348,15 @@ const bigAnswer = 20 << 20
 
 // madeUpCluster has pods that send the name of their namespace, or on port
 // 9000 a lot.
-type madeUpCluster struct{ kc *fake.Clientset }
+type madeUpCluster struct {
+	name string
+	kc   *fake.Clientset
+}
 
 func (c *madeUpCluster) Kube() kubernetes.Interface { return c.kc }
 
 func (c *madeUpCluster) PortForward(_ context.Context, pod kstream.Pod, port int, conn io.ReadWriteCloser) error {
-	body := pod.Namespace
+	body := c.name + pod.Namespace
 	if port == 9000 {
 		body = strings.Repeat("x", bigAnswer)
 	}
@@ -264,6 +367,11 @@ func (c *madeUpCluster) PortForward(_ context.Context, pod kstream.Pod, port int
 func madeUpService(ns string) *corev1.Service {
 	return &corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "order"}, Spec: corev1.ServiceSpec{
 		ClusterIP: "10.96.0.1", Selector: map[string]string{"app": "order"}, Ports: []corev1.ServicePort{{Name: "http", Port: 8080}, {Name: "big", Port: 9000}}}}
+}
+
+func madeUpUDPService(ns string) *corev1.Service {
+	return &corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "echo"}, Spec: corev1.ServiceSpec{
+		ClusterIP: "10.96.0.2", Selector: map[string]string{"app": "order"}, Ports: []corev1.ServicePort{{Name: "echo", Port: 5300, Protocol: corev1.ProtocolUDP}}}}
 }
 
 func madeUpPod(ns string) *corev1.Pod {

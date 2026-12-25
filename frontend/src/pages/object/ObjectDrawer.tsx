@@ -3,7 +3,7 @@
 // scale, restart, port forward, file transfer, a shell in the terminal panel and delete where they apply. Links to other objects push them
 // on a stack, so Back returns to the previous one.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { BugIcon, StethoscopeIcon, ChevronDownIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
+import { BugIcon, StethoscopeIcon, ChevronDownIcon, ArrowDownToLineIcon, ArrowLeftIcon, ArrowRightLeftIcon, SquareTerminalIcon, PuzzleIcon, DownloadIcon, FolderSyncIcon, SearchIcon, EyeIcon, LaptopIcon, LoaderCircleIcon, PauseIcon, PencilIcon, PinIcon, PlayIcon, RefreshCwIcon, RotateCwIcon, ScalingIcon, Trash2Icon, XIcon } from "lucide-react";
 import { AppService, BrowseService, PluginService, errorMessage, newOpId, onLog, type PluginAction, type Change, type ConnectionView, type ContainerInfo, type EventView, type ObjectRef, type WorkloadLogStatus } from "@/api";
 import { ChangeList, Notice } from "@/components/common";
 import { CopyButton } from "@/components/common/Copy";
@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { YamlEditor } from "@/components/common/YamlEditor";
 import { Tip } from "@/components/ui/tooltip";
 import { useT } from "@/i18n";
+import { useIntercepts } from "@/components/layout/Intercepts";
 import { useTerminals } from "@/components/layout/TerminalPanel";
 import { useAnnounceObject } from "@/utils/openObject";
 import { cn } from "@/utils";
@@ -30,6 +31,7 @@ import { ObjectDetails } from "./details";
 import { RolloutView } from "./RolloutView";
 import { DiagnoseDialog } from "./DiagnoseDialog";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
+import { interceptOf } from "@/utils/intercept";
 
 export const SCALABLE = ["Deployment", "StatefulSet", "ReplicaSet", "ReplicationController"];
 export const RESTARTABLE = ["Deployment", "StatefulSet", "DaemonSet"];
@@ -371,6 +373,7 @@ function DrawerBody(props: {
               </span>
             </Tip>
           )}
+          {target.kind === "Service" && <InterceptButton conn={props.conn} namespace={target.namespace} service={target.name} />}
           {pluginActions.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -457,6 +460,23 @@ function DrawerBody(props: {
         )}
       </Tabs>
     </div>
+  );
+}
+
+/** Sends the requests to a Service to this computer, or stops that. */
+function InterceptButton({ conn, namespace, service }: { conn: ConnectionView; namespace: string; service: string }) {
+  const t = useT();
+  const { list, start, stop } = useIntercepts();
+  const mine = interceptOf(list, conn.id, namespace, service);
+  const readOnly = isReadOnly(conn);
+  return (
+    <Tip label={readOnly ? readOnlyReason(conn) : t(mine ? "intercept.stopAction" : "intercept.actionTip")}>
+      <span>
+        <Button variant="ghost" size="xs" disabled={(readOnly && !mine) || mine?.state === "stopping"} onClick={() => (mine ? stop(mine.id) : start(conn, namespace, service))}>
+          <LaptopIcon /> {t(mine ? "intercept.panel.stop" : "intercept.actionShort")}
+        </Button>
+      </span>
+    </Tip>
   );
 }
 

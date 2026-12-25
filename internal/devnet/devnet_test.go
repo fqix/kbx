@@ -227,7 +227,7 @@ func TestConnect(t *testing.T) {
 	connect := func(addr string, port uint16) error {
 		t.Helper()
 		var conn nopConn
-		err := n.Connect(ctx, netip.AddrPortFrom(netip.MustParseAddr(addr), port), &conn)
+		err := n.Connect(ctx, "tcp", netip.AddrPortFrom(netip.MustParseAddr(addr), port), &conn)
 		if !conn.closed.Load() {
 			t.Error("the connection was left open")
 		}
@@ -269,7 +269,7 @@ func TestConnectAgain(t *testing.T) {
 	c := &fakeCluster{kc: fake.NewClientset(service("shop", "order", nil), pod("shop", "old", "order", "10.244.0.5", nil))}
 	n := New(Options{Namespace: "shop", Cluster: func(context.Context) (Cluster, error) { return c, nil }})
 	dst := netip.MustParseAddrPort("10.96.0.1:8080")
-	if err := n.Connect(ctx, dst, &nopConn{}); err != nil {
+	if err := n.Connect(ctx, "tcp", dst, &nopConn{}); err != nil {
 		t.Fatal(err)
 	}
 	c.forward = func(p kstream.Pod, _ int) error {
@@ -289,13 +289,13 @@ func TestConnectAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.went = nil
-	if err := n.Connect(ctx, dst, &nopConn{}); err != nil || strings.Join(c.went, ",") != "old:3000,new:3000" {
+	if err := n.Connect(ctx, "tcp", dst, &nopConn{}); err != nil || strings.Join(c.went, ",") != "old:3000,new:3000" {
 		t.Errorf("went to %v: %v", c.went, err)
 	}
 	// the same pod is not tried twice
 	c.forward = func(p kstream.Pod, _ int) error { return &kstream.ConnectError{Pod: p, Err: errors.New("down")} }
 	c.went = nil
-	if err := n.Connect(ctx, dst, &nopConn{}); err == nil || len(c.went) != 1 {
+	if err := n.Connect(ctx, "tcp", dst, &nopConn{}); err == nil || len(c.went) != 1 {
 		t.Errorf("went to %v: %v", c.went, err)
 	}
 }
@@ -307,7 +307,7 @@ func TestByIPAsksOnce(t *testing.T) {
 	c.kc.ClearActions()
 	for _, dst := range []string{"10.244.0.7:3000", "10.96.0.9:80", "10.244.9.9:80"} {
 		for range 20 {
-			_ = n.Connect(ctx, netip.MustParseAddrPort(dst), &nopConn{})
+			_ = n.Connect(ctx, "tcp", netip.MustParseAddrPort(dst), &nopConn{})
 		}
 	}
 	// two at most for the owner of each address, and two for the Services and pods of backend
@@ -328,7 +328,7 @@ func TestByIPAsksOnce(t *testing.T) {
 		return nil
 	}
 	c.went = nil
-	if err := n.Connect(ctx, netip.MustParseAddrPort("10.244.0.7:3000"), &nopConn{}); err != nil || strings.Join(c.went, ",") != "order-dev:3000,moved:3000" {
+	if err := n.Connect(ctx, "tcp", netip.MustParseAddrPort("10.244.0.7:3000"), &nopConn{}); err != nil || strings.Join(c.went, ",") != "order-dev:3000,moved:3000" {
 		t.Errorf("went to %v: %v", c.went, err)
 	}
 }
@@ -404,7 +404,7 @@ func TestAddressesOfAnotherCluster(t *testing.T) {
 	if now := resolve(t, second, "order", dnsmessage.TypeA); now == old {
 		t.Errorf("both clusters use %s", now)
 	}
-	err := second.Connect(context.Background(), netip.AddrPortFrom(netip.MustParseAddr(old), 8080), &nopConn{})
+	err := second.Connect(context.Background(), "tcp", netip.AddrPortFrom(netip.MustParseAddr(old), 8080), &nopConn{})
 	if err == nil || !strings.Contains(err.Error(), "another cluster") || len(c.went) != 0 {
 		t.Errorf("%v, went to %v", err, c.went)
 	}
@@ -425,7 +425,7 @@ func TestByIPForbidden(t *testing.T) {
 	for addr, want := range map[string]string{"10.244.0.5:3000": "order-1:3000", "10.96.0.1:8080": "order-2:3000", "10.244.0.7:3000": "no running pod or service has the address"} {
 		c.went = nil
 		n.turn.Store(1)
-		err := n.Connect(context.Background(), netip.MustParseAddrPort(addr), &nopConn{})
+		err := n.Connect(context.Background(), "tcp", netip.MustParseAddrPort(addr), &nopConn{})
 		if got := strings.Join(c.went, ","); err == nil && got != want || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%s went to %q: %v", addr, got, err)
 		}
@@ -475,5 +475,111 @@ func TestServeDNS(t *testing.T) {
 	ips, err := r.LookupHost(context.Background(), "order.shop.svc.cluster.local")
 	if err != nil || len(ips) != 1 || !strings.HasPrefix(ips[0], "198.19.") {
 		t.Errorf("%v %v", ips, err)
+	}
+}
+
+// What port forwarding cannot carry goes through the relay, by the name that the cluster knows.
+func TestRelayed(t *testing.T) {
+	ctx := context.Background()
+	n, c, _ := newNetwork(t)
+	for _, s := range []*corev1.Service{
+		service("backend", "dns", func(s *corev1.Service) {
+			s.Spec.Ports = []corev1.ServicePort{{Port: 53, Protocol: corev1.ProtocolUDP}}
+		}),
+		service("backend", "other", func(s *corev1.Service) {
+			s.Spec.Type, s.Spec.ExternalName, s.Spec.Selector, s.Spec.Ports, s.Spec.ClusterIP = corev1.ServiceTypeExternalName, "db.example.com", nil, nil, ""
+		}),
+	} {
+		if _, err := c.kc.CoreV1().Services("backend").Create(ctx, s, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var went []string
+	n.opts.Relay = func(_ context.Context, network, addr string, _ io.ReadWriteCloser) error {
+		went = append(went, network+" "+addr)
+		return nil
+	}
+	for _, tt := range []struct {
+		network, name string
+		port          uint16
+		want          string // where it goes, or the error
+	}{
+		{"udp", "dns.backend", 53, "udp dns.backend.svc.cluster.local.:53"},
+		{"tcp", "dns.backend", 53, "pod"}, // as before: the pods may have it
+		{"udp", "order", 8080, "service order has no port 8080 for UDP"},
+		{"udp", "mysql-0.mysql.backend", 53, "udp mysql-0.mysql.backend.svc.cluster.local.:53"},
+		{"tcp", "outside.backend", 8080, "tcp outside.backend.svc.cluster.local.:8080"},
+		{"tcp", "outside.backend", 1, "service outside has no port 1 for TCP"},
+		{"tcp", "other.backend", 5432, "tcp other.backend.svc.cluster.local.:5432"},
+		{"udp", "10.244.0.5", 5000, "udp 10.244.0.5:5000"},
+		{"tcp", "10.244.0.5", 5000, "pod"},
+		{"tcp", "10.96.0.9", 8080, "tcp outside.backend.svc.cluster.local.:8080"},
+		{"tcp", "10.50.0.1", 22, "tcp 10.50.0.1:22"}, // such as a database next to the cluster
+	} {
+		ip := tt.name
+		if _, err := netip.ParseAddr(ip); err != nil {
+			ip = resolve(t, n, tt.name, dnsmessage.TypeA)
+		}
+		went = nil
+		err := n.Connect(ctx, tt.network, netip.AddrPortFrom(netip.MustParseAddr(ip), tt.port), &nopConn{})
+		got := strings.Join(went, ",")
+		if got == "" {
+			got = "pod"
+			if err != nil && strings.Contains(tt.want, " has no port ") {
+				got = err.Error()
+			}
+		}
+		if got != tt.want {
+			t.Errorf("%s %s:%d went to %s, want %s (%v)", tt.network, tt.name, tt.port, got, tt.want, err)
+		}
+	}
+
+	// an address from before, when another Theseus gave it out
+	went = nil
+	if err := n.Connect(ctx, "udp", netip.MustParseAddrPort("198.19.200.1:53"), &nopConn{}); err == nil || len(went) != 0 || !strings.Contains(err.Error(), "no name has this address") {
+		t.Errorf("an unknown virtual address: %v %v", err, went)
+	}
+	// a pod with a name of its own but without the Service for it
+	if _, err := c.kc.CoreV1().Pods("backend").Create(ctx, pod("backend", "db-0", "db", "10.244.0.9", func(p *corev1.Pod) { p.Spec.Hostname, p.Spec.Subdomain = "db-0", "db" }), metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	n.cache = memo[string, contents]{load: n.list}
+	ip := resolve(t, n, "db-0.db.backend", dnsmessage.TypeA)
+	if err := n.Connect(ctx, "udp", netip.AddrPortFrom(netip.MustParseAddr(ip), 53), &nopConn{}); err != nil || strings.Join(went, ",") != "udp 10.244.0.9:53" {
+		t.Errorf("a pod without a Service: %v %v", err, went)
+	}
+
+	// the cluster is away for a moment, which says nothing about the pod
+	dst := netip.AddrPortFrom(netip.MustParseAddr("10.244.0.7"), 3000)
+	c.forward = func(p kstream.Pod, _ int) error {
+		return &kstream.ConnectError{Pod: p, Err: errors.New("dial tcp 10.0.0.1:6443: connect: connection refused")}
+	}
+	went = nil
+	for range 2 {
+		if err := n.Connect(ctx, "tcp", dst, &nopConn{}); err == nil || len(went) != 0 {
+			t.Errorf("without the cluster: %v %v", err, went)
+		}
+	}
+
+	// a program that only listens on the pod's address
+	c.forward = func(kstream.Pod, int) error {
+		return errors.New("port 3000 of pod: failed to connect to localhost:3000: connection refused")
+	}
+	if err := n.Connect(ctx, "tcp", dst, &nopConn{}); err == nil || len(went) != 0 {
+		t.Errorf("the first time: %v %v", err, went)
+	}
+	if err := n.Connect(ctx, "tcp", dst, &nopConn{}); err != nil || strings.Join(went, ",") != "tcp 10.244.0.7:3000" {
+		t.Errorf("the second time: %v %v", err, went)
+	}
+	// without a relay, port forwarding is tried again
+	n.opts.Relay = func(context.Context, string, string, io.ReadWriteCloser) error {
+		return errors.New("not allowed to create pods")
+	}
+	c.forward = nil
+	if err := n.Connect(ctx, "tcp", dst, &nopConn{}); err == nil {
+		t.Error("no error from the relay")
+	}
+	if err := n.Connect(ctx, "tcp", dst, &nopConn{}); err != nil {
+		t.Errorf("after the relay failed: %v", err)
 	}
 }

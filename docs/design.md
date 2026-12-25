@@ -76,6 +76,7 @@ theseus/
 ├── frontend/               # React + TS + Vite（M3）
 ├── cmd/theseus-mcp/        # MCP server（M2）
 ├── cmd/theseus-tun/        # 集群网络的后台服务：虚拟网卡、路由和 DNS（§10.2）
+├── cmd/theseus-relay/      # 集群中继，在集群里代替 Service 的 Pod（§10.3）
 ├── internal/
 │   ├── model/              # Connection 等共享类型
 │   ├── secret/             # 主密钥（KeyStore 接口）与 AES-GCM
@@ -89,7 +90,11 @@ theseus/
 │   ├── kmcp/               # 内置的 kubernetes-mcp-server 工具及其权限检查（§8.2.2）
 │   ├── chat/               # AI 对话：模型服务 API 与本机 AI CLI（M12）
 │   ├── devnet/             # 集群网络：解析集群域名、选 Pod、建立连接（§10.2）
+│   ├── access/             # 集群网络的中继 Pod：UDP 和端口转发到不了的地址（§10.2）
+│   ├── packets/            # 在流里传 UDP 数据包
 │   ├── tunctl/             # Theseus 与 theseus-tun 之间的协议
+│   ├── intercept/          # 转到本机：接管 Service、还原和查找残留（§10.3）
+│   ├── relay/              # 中继的转发规则、还原，以及它和 Theseus 之间的隧道（§10.3）
 ├── test/integration/       # build tag: integration
 └── docs/design.md
 ```
@@ -657,24 +662,27 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 ### 10.2 连接集群网络（本地联调）
 
-右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字访问集群，不用配置代理。支持 macOS、Linux 和 Windows，同一时间只连接一个集群。Linux 和 Windows 是实验性支持（2026-12-25）：只在 CI 的 Ubuntu 24.04 和 Windows Server 2025 上跑过 `TestSystem`，界面上有标记并写明没试过的情况，在真机上测过后再去掉。集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
+右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字访问集群，不用配置代理。支持 macOS、Linux 和 Windows，同一时间只连接一个集群。Linux 和 Windows 是实验性支持（2026-12-25）：只在 CI 的 Ubuntu 24.04 和 Windows Server 2025 上跑过 `TestSystem`，界面上有标记并写明没试过的情况，在真机上测过后再去掉。只用 TCP 访问有 Pod 的 Service 时，集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
 
 ```
 程序 ──DNS──▶ 系统解析 ──按域名分流──▶ Theseus（internal/devnet）──▶ 虚拟地址 198.19.x.x
 程序 ──TCP──▶ 虚拟网卡 ──▶ theseus-tun ──本地套接字──▶ Theseus ──▶ 选 Pod ──端口转发──▶ Pod
+程序 ──UDP──▶ 虚拟网卡 ──▶ theseus-tun ──本地套接字──▶ Theseus ──端口转发──▶ 中继 Pod ──▶ Service 或 Pod
 ```
 
 - 分工：`cmd/theseus-tun` 是以 root（Windows 上是 LocalSystem）运行的后台服务，只管虚拟网卡、路由和 DNS 分流，不接触集群凭据；解析名字、选 Pod、建立连接都在 Theseus 里（`internal/devnet`，由 `DevService` 开关）。网络协议栈用 tun2socks，只编进 `theseus-tun`。
 - 名字：`order`（面板选中的 namespace）、`order.dev`、`order.dev.svc`、`order.dev.svc.cluster.local`，以及 StatefulSet 的 `mysql-0.mysql.dev`。和公网顶级域重名的 namespace（`dev`、`app`、`data` 等，用 `golang.org/x/net/publicsuffix` 判断）除了当前选中的，要用户勾选才接管 `order.dev` 这种写法，避免集群里的服务冒充公网网站。不是集群的名字转给系统原来的 DNS（UDP 和 TCP 都支持）。浏览器只用 HTTPS 打开 `.dev`、`.app`，所以界面给浏览器用的地址一律写 `.svc` 结尾的。
 - 地址：每个名字分到 `198.19.0.0/16`（可改）里的一个虚拟地址，只给这一段加路由，不碰默认路由。用户可以另外接管集群自己的 Pod / Service 网段（Nacos、Dubbo 会直接连 Pod IP），和现有路由重叠，或包含 API server、它前面的代理或 SSH 主机时拒绝。虚拟地址在切换集群后不会改给别的 Service，因为程序会缓存解析结果。
 - 查询集群：按 namespace 用普通的 List，结果用 5 秒；查询可能触发登录，所以不随 DNS 请求的 5 秒超时一起取消；不用 informer，因为经 Teleport 时它的首次同步不会结束。连不上的 Pod 会重新查一次再换一个 Pod。
+- 中继（`internal/access`，程序是 §10.3 的 `theseus-relay`，以 `--token-hash` 运行）：端口转发只支持 TCP、只能到 Pod，其余的经中继 Pod 走：UDP（始终支持，没有开关）；没有 selector 的 Service 和 ExternalName；接管网段里不属于任何 Pod 或 Service 的地址；只监听 Pod IP 的程序（端口转发被拒绝过一次后，5 分钟内改走中继）。第一次用到时才在所选 namespace 里创建，名字是 `theseus-network-<用户名>-<随机>`，用户需要创建和删除 Pod 的权限；没有权限或起不来时只有这些连接失败，30 秒后再试，其他 TCP 不受影响。中继只服务知道随机口令的人，Pod 里只有口令的 SHA-256。断开和切换时删除；Theseus 被强制结束时，中继空闲 10 分钟后自己退出，下次用到时清掉。UDP 在本地套接字和隧道里都是「两字节长度 + 数据包」，60 秒没有数据就结束。
+- 切换集群：先只检查新集群（登录、读 namespace 和 Service），不改本机设置，不通就留在旧集群；通过后断开旧的，确认网卡已撤掉、中继 Pod 已删除，再连新的，任何时候都没有两个集群的设置同时存在。旧集群有东西没清掉时不连新的，记在 `DevStatus.Left` 里，可以用 `CleanUp` 重试；用户看过以后再次切换，只要本机已清理干净就继续。「转到本机」不受切换影响。
 - 协议（`internal/tunctl`）：一条本地套接字，每条消息是一行 JSON。发起会话的那条连接一断，无论 Theseus 怎么退出，服务都撤销网卡、路由和 DNS 设置。服务只监听、从不主动连接别处：有新连接时它通知 Theseus，由 Theseus 连过来接走，这样普通程序不能借它以 root 身份连接别的套接字。
 - 服务的限制：只接受安装它的那个用户；只接受私有网段（前缀 12 到 28 位），拒绝 `com`、`local` 等域名；不覆盖已有的 `/etc/resolver` 文件，也不删除不是自己建的文件和目录。被强制结束后，launchd 约 10 秒内重启它，启动时先清理残留。
 - 命令行用 Cobra，每个子命令一个文件：`install --uid UID`、`uninstall`、`serve --uid UID`。参数绑定到 Viper，也可以用环境变量 `THESEUS_TUN_UID`；不读任何配置文件，因为它以 root 运行，普通用户能改的文件不能决定谁可以使用服务。
 - 安装：首次使用时用系统的密码框授权一次，把程序复制到只有 root 能改的 `/Library/PrivilegedHelperTools`。`tunctl.Version` 是它和协议的版本，两者有改动时加一，只有版本变了才要用户再授权一次。面板里可以卸载，不留文件（包括日志）。
 - 自检：开启后用一个集群里不存在的名字 `theseus-check.svc.cluster.local` 走一遍系统解析和连接，不通就全部撤销，并说明可能是 VPN 或代理软件接管了 DNS 或路由。开着系统代理时提示把 `*.svc` 加入排除列表。
 - 只读约束：生产和 `ssh-kubectl` 连接不能开启；开启期间连接被改成生产时，新连接立即拒绝，会话在 2 秒内断开。断开连接和退出 Theseus 会先撤销网络再关闭集群连接。MCP、AI 对话和插件都不能开启它。
-- 限制：只支持 TCP；端口转发连的是 Pod 里的 `localhost`，只监听 Pod IP 的程序连不上；没有 selector 的 Service（包括 ExternalName）没有 Pod 可转发，连接会报错；不经过 Service，所以 NetworkPolicy 不生效；`dig` 等不走系统解析的程序查不到集群域名。
+- 限制：不支持 ICMP，所以 `ping` 不通；UDP 包在 TCP 里传输，不适合测延迟和丢包；TCP 连接不经过 Service，所以 NetworkPolicy 不生效；`dig` 等不走系统解析的程序查不到集群域名。
 
 各系统的做法（以上没有注明的地方按 macOS 写）：
 
@@ -691,10 +699,42 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 - Linux 只支持 systemd 加 systemd-resolved，并且 `/etc/resolv.conf` 要指向它。不满足时直接报错并说明怎么启用，不去改 `/etc/resolv.conf`。systemd-resolved 不会把不带点的名字原样发给 DNS 服务器，所以要用搜索域；它每块网卡最多收 256 个域名（换域名时旧的也算在内），超出的 namespace 列为没有接管，`*.svc` 和 `*.cluster.local` 总是保留。
 - Linux 上关闭时要先让网络协议栈停止读网卡，再关设备，否则内核会一直留着网卡；还要先 `resolvectl revert`，因为网卡消失时 systemd-resolved 不会重写它生成的 resolv.conf。
+- UDP：发给广播和组播地址的包（Windows 会在每块网卡上找打印机等设备）由 `theseus-tun` 直接丢掉，不交给 Theseus，否则会为它们在集群里建中继 Pod。回给程序的大包要拆成几个 IP 分片，gVisor 默认给它们的编号都是 0，同时到达时会被系统拼错，所以 `newStack`（`stack.go`）改掉了这个设置。
 - Windows 的 DNS 服务器只能用 53 端口，所以规则指向虚拟网段里的第 3 个地址，`theseus-tun` 把发到那里的查询转给 Theseus（`dnsrelay.go`），不占用本机的 53 端口。
 - Windows 上只要有 NRPT 的组策略（注册表键存在，哪怕是空的），系统就忽略其他规则，这时拒绝开启并说明原因，不去改组策略。别人的规则已经用了的域名不接管；只删除带自己标记的规则。只写服务名需要 Windows 10 2004 以上。
 - 转发给原来 DNS 的查询，在 Linux 上读 `/run/systemd/resolve/resolv.conf`，在 Windows 上读各网卡的设置：再问系统会绕回 Theseus。
 - 卸载 Theseus 时，deb、rpm 和 Windows 安装程序会一并卸载后台服务；tar.gz、zip 和 macOS 需要先在面板里卸载。
+
+### 10.3 转到本机
+
+把集群里发给一个 Service 的请求送到本机，对应 kt-connect 的 mesh、exchange 和 preview。不依赖 §10.2 的集群网络，可以在多个集群同时用，也不需要管理员权限。入口在 `DevService`（`internal/service/intercept.go`）。
+
+| 方式 | 到本机的请求 | 协议 |
+|---|---|---|
+| `header` | 带指定请求头（默认 `X-Theseus-Route`）或 `baggage: theseus-route=<值>` 的 | HTTP/1.1、明文 HTTP/2、gRPC、WebSocket |
+| `all` | 全部；别人用 `header` 转走的除外 | 任意 TCP、UDP |
+| `preview` | 新建的 Service 的全部请求 | 任意 TCP、UDP |
+
+```
+调用方 ──▶ Service（selector 改为指向中继）──▶ theseus-relay ──┬─ 隧道（端口转发 + smux）──▶ Theseus ──▶ 本机程序
+                                                          └─ <service>-theseus-origin ──▶ 原来的 Pod
+```
+
+- 界面：从 Service 的右键菜单和详情页发起（`InterceptDialog.tsx`），确认框列出会改什么、提醒、断线后怎样，并显示本机端口上有没有程序（每 2 秒查一次）；每个连接第一次用时在这里勾选允许。「本地联调」页签（`Intercepts.tsx`）只看状态和停止，以及把本机服务暴露给集群。Service 列表标出哪些在转到本机、谁在用；没有人用的中继隔 8 秒再查一次才提示，因为最后一个人离开后中继要几秒才删掉自己。计数由中继给出：HTTP 按请求、其他 TCP 按连接、UDP 按数据包，本机没有程序而由 Pod 应答的算 Pod 的，中继重启后归零。测试请求经端口转发发给中继，和集群里的请求走同一条路。菜单栏图标列出可以切换的集群和正在转到本机的服务，可以全部停止。
+- 接管（`internal/intercept`）：建中继和指向原 Pod 的 `<service>-theseus-origin`，中继就绪并接受本用户后才改 selector，原值写进注解 `theseus.fqix.io/original-selector`。中继声明和原 Pod 相同的端口名和端口号，所以 Service 的端口不变。所有新建对象归一个 ServiceAccount 所有，删它就全部清除；不归 Deployment，是因为有人手动删 Deployment 时，中继还要用 Role 还原 Service。
+- 隧道（`internal/relay`）：中继的隧道端口只监听 Pod 内的 `127.0.0.1`，能连的人由 `pods/portforward` 权限决定。一条端口转发上用 smux 传双向的流，每个流有自己的窗口，一个连接卡住不影响其他。smux 在连接断开时不会自己关闭，所以中继一直等在 `AcceptStream` 上。每个流先确认本机程序连得上再传数据，此前断线的请求可以安全地转给原 Pod；已经交给本机的请求，只有 GET、HEAD、OPTIONS 会重试。
+- 判断协议：看连接开头的 8 个字节，像 HTTP 就逐个请求转发，否则整条连接原样转发，所以给 MySQL 端口开 `header` 也不会弄坏它。服务端先发数据的协议因此每次建连会多等 1 秒（`all` 是 0.1 秒）。UDP 按客户端地址分成流，60 秒没有数据就结束。
+- 本机没有程序监听：`header` 返回 502；`all` 转回原来的 Pod，界面提示。`all` 在没有程序时不能开始。Windows 上无法判断 UDP 端口有没有程序。
+- 断线：本机程序退出时立即转回原 Pod；睡眠或断网时每个请求最多等 5 秒，10 秒判定断线。10 分钟没有重连，中继用带 `test` 的 JSON Patch 还原 selector，被别人改过就整个失败、不覆盖，然后删掉自己的 ServiceAccount。中继被正常停止（节点排空、被删除）时先还原再退出，新的中继 Pod 起来后 Theseus 重新接管。中继崩溃时约 1 秒内新连接会失败。
+- 接管期间重新应用 Service：`kubectl apply`、`helm upgrade` 和 Argo CD 的三方合并只把原来的标签加回 selector，不删中继的标签，合并后没有 Pod 匹配，服务会中断。中继每秒检查一次并去掉自己的标签（没有 Role 时由 Theseus 每 5 秒做一次），实测约 0.8 秒恢复；之后接管结束，Service 按新的 selector 工作。
+- 停止、断开连接、退出 Theseus：告诉中继自己离开，最后一个人离开时由中继还原，所以退出不用等；有人只是断线、可能回来时不提前还原。
+- 自己结束的情况：别人恢复了、selector 被 Helm 或 Argo CD 改了、连接被标为生产（这时会还原）、断开太久。状态保留到用户看过。
+- 没有创建 Role 的权限时也能用，但中继不能自己还原：Theseus 正常停止时由它还原，否则要手动恢复。清理失败时记录留在列表里并写明原因。
+- 残留：`TakenServices` 按标签列出每个中继和在线的人，以及指向已不存在的中继的 Service；`RestoreService` 恢复，有人在线或状态未知时要强制。
+- 拒绝：headless、ExternalName、没有 selector、含 SCTP 端口、流量策略为 `Local`（中继只在一个节点上）的 Service；各 Pod 里同名端口号不同的；已有中继但 Service 的端口变了的（先恢复）。提醒：Argo CD 或 Flux 管理、有 NetworkPolicy、有服务网格、开了会话保持。
+- 只读约束：生产和 `ssh-kubectl` 连接全部拒绝；其他连接也要用户先允许一次（`config.json` 的 `intercepts`；`preview` 不改已有的对象，不用），撤销时停掉该连接的全部接管。MCP、AI 对话和插件都不能使用。
+- 限制：接管前建立的长连接留在原 Pod；原 Pod 看到的来源 IP 是中继的；请求头要由上游服务一路传下来。
+- 镜像 `ghcr.io/fqix/theseus-relay`，标签跟随 Theseus 版本，设置里可改（`relay_image`）。非 root、只读文件系统、去掉全部 capabilities，符合 restricted 标准。协议版本（`relay.Version`）不同时拒绝连接。
 
 ---
 
@@ -747,7 +787,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | ssh-tunnel | 单元测试用假的 ssh 覆盖重启、出错和随 Theseus 退出；集成测试用真实 sshd 覆盖 exec、port-forward、Helm、ControlMaster 和断线恢复 |
 | 集成环境里的观测组件 | `test/integration/run.sh` 第 2 步在 kind 里装 metrics-server（`--kubelet-insecure-tls`）和精简版 Prometheus（prometheus-community chart，只留 server），已装则跳过；helm 用临时的空仓库配置，不碰用户自己的。kind 上 cAdvisor 指标的节点名在 `instance` 标签 |
 | 老版本与多节点 | `TestOldCluster` 需要设置 `THESEUS_IT_OLD_KUBECONFIG` / `THESEUS_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
-| 集群网络 | `internal/devnet` 单元测试覆盖每种名字、换 Pod 和缓存；`cmd/theseus-tun` 用两个内存里的网络协议栈代替虚拟网卡，覆盖会话、并发、半关闭和清理；集成测试在 direct 和 ssh-tunnel 上按名字和地址访问 kind 里的服务，本机装了 `theseus-tun` 时再用真实网卡走一遍。安装、睡眠唤醒、与其他 VPN 共存要在真机上手动测。Linux 和 Windows 的网卡、路由、DNS 和后台服务由 `TestSystem` 在真实系统上验证：安装、连接、切换域名、强制结束服务、卸载，每一步核对没有残留。它会改动系统，所以只在设了 `THESEUS_TUN_SYSTEM_TEST` 时运行（CI 的 `tun-system`） |
+| 集群网络 | `internal/devnet` 单元测试覆盖每种名字、换 Pod 和缓存；`cmd/theseus-tun` 用两个内存里的网络协议栈代替虚拟网卡，覆盖会话、并发、半关闭和清理；集成测试在 direct 和 ssh-tunnel 上按名字和地址访问 kind 里的服务，本机装了 `theseus-tun` 时再用真实网卡走一遍。安装、睡眠唤醒、与其他 VPN 共存要在真机上手动测。Linux 和 Windows 的网卡、路由、DNS 和后台服务由 `TestSystem` 在真实系统上验证：安装、连接、UDP、切换域名、切换集群、强制结束服务、卸载，每一步核对没有残留。它会改动系统，所以只在设了 `THESEUS_TUN_SYSTEM_TEST` 时运行（CI 的 `tun-system`） |
 | Pod 文件传输 | `internal/podfile` 单元测试覆盖路径穿越、链接逃逸、归档截断；`internal/service` 用本机的 sh 和 tar 代替容器，覆盖只读拒绝、冲突、续传、截断、取消、断开和退出；集成测试在 direct 和 ssh-tunnel 上对 BusyBox、GNU、没有 tar 和 distroless 的容器跑 |
 | 平台工具 | `internal/kmcp`、`internal/mcpserver` 单元测试用模拟的 API server 覆盖权限、打码、预演不落库、确认和后端发现。2026-12-23 在 Google Cloud Shell 的 kind 1.37 上对真实组件手工测过：Tekton、KubeVirt 1.10（软件模拟）、Istio 1.32 + Kiali 2.34、官方 chart 装的 Loki 3.6 和 Tempo 2.9；没测 Loki / Tempo operator 管理的实例和 SSH 连接 |
 | 插件 | `internal/plugin` 单元测试编译示例插件，走完整协议（面板、回调 kube.list、写动作只在确认期间可写、只读连接拒绝、权限外资源拒绝、命令、重启）；集成测试在 kind 上安装、批准、渲染、执行写动作、生产连接拒绝 |
@@ -783,10 +823,11 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | `k8s.io/client-go` `k8s.io/apimachinery` | v0.38.0（本机 kind 集群为 v1.37.0，相差一个次版本；集成测试已验证可用） | K8s 客户端 | 已加入 |
 | `github.com/zalando/go-keyring` | v0.2.9 | 系统密钥库 | 已加入 |
 | `golang.org/x/net` | v0.65.0 | `http2`（h2c 通道）；集群网络的 DNS 报文、公共域名列表和 macOS 路由表 | 已加入 |
-| `github.com/spf13/cobra`、`github.com/spf13/viper` | v1.10.2（原来就是间接依赖）、v1.21.0 | 三个程序的命令行和参数（`cmd/*/root.go`；Theseus 和 theseus-mcp 共用 `internal/cli`）。Theseus 忽略 macOS 自己加的单横线参数 | 2026-12-25 |
+| `github.com/spf13/cobra`、`github.com/spf13/viper` | v1.10.2（原来就是间接依赖）、v1.21.0 | 四个程序的命令行和参数（`cmd/*/root.go`；Theseus 和 theseus-mcp 共用 `internal/cli`）。Theseus 忽略 macOS 自己加的单横线参数 | 2026-12-25 |
 | `github.com/xjasonlyu/tun2socks/v2` | v2.7.0（MIT；带入 gVisor 和 wireguard-go） | `theseus-tun` 的虚拟网卡和网络协议栈；Theseus 和 theseus-mcp 不依赖 | 2026-12-25 |
 | `golang.zx2c4.com/wireguard` | tun2socks 带入的版本（MIT） | 设定 Wintun 网卡的 GUID | 2026-12-25 |
 | Wintun（`wintun.dll`） | 0.14.1，官方签名的预编译文件，打包时下载并核对 SHA-256 | Windows 的虚拟网卡驱动，只随 `theseus-tun.exe` 分发 | 2026-12-25 |
+| `github.com/xtaci/smux` | v1.5.63（MIT；带入 xlib-go、xsync、pion/transport） | 中继隧道里的多路复用（§10.3）；只有 GUI 和 `theseus-relay` 引入 | 2026-12-25 |
 | `github.com/wailsapp/wails/v3` | v3.1.0 | 桌面框架 | 已加入 |
 | 前端：react 19、vite 8、typescript 7、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |
 | 前端：recharts 3.11（及 peer 依赖 react-is 19） | 见 frontend/package-lock.json | 概览页图表 | M7 |
