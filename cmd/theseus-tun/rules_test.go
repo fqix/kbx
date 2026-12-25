@@ -63,3 +63,18 @@ func TestAllowedZone(t *testing.T) {
 		}
 	}
 }
+
+func TestToMany(t *testing.T) {
+	cidr := netip.MustParsePrefix("198.19.0.0/16")
+	for ip, want := range map[string]bool{
+		"198.19.255.255": true, "255.255.255.255": true, "224.0.0.251": true, "239.255.255.250": true,
+		"198.19.0.10": false, "198.19.1.255": false, "10.213.0.6": false,
+	} {
+		if toMany(netip.MustParseAddr(ip), cidr) != want {
+			t.Errorf("%s: want %v", ip, want)
+		}
+	}
+	if !toMany(netip.MustParseAddr("198.19.0.127"), netip.MustParsePrefix("198.19.0.0/25")) {
+		t.Error("the broadcast address of a smaller network was not recognized")
+	}
+}

@@ -11,7 +11,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/xjasonlyu/tun2socks/v2/core"
 	"github.com/xjasonlyu/tun2socks/v2/core/adapter"
 	"github.com/xjasonlyu/tun2socks/v2/core/device"
 	"github.com/xjasonlyu/tun2socks/v2/core/device/tun"
@@ -51,7 +50,7 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 			n.Close()
 		}
 	}()
-	if n.stack, err = core.CreateStack(&core.Config{LinkEndpoint: dev, TransportHandler: h}); err != nil {
+	if n.stack, err = newStack(dev, h); err != nil {
 		return nil, fmt.Errorf("create the network stack: %w", err)
 	}
 	addr := cfg.CIDR.Addr().Next().String()

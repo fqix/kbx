@@ -10,7 +10,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/xjasonlyu/tun2socks/v2/core"
 	"github.com/xjasonlyu/tun2socks/v2/core/adapter"
 	"github.com/xjasonlyu/tun2socks/v2/core/device"
 	"github.com/xjasonlyu/tun2socks/v2/core/device/tun"
@@ -66,7 +65,7 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 			n.Close()
 		}
 	}()
-	if n.stack, err = core.CreateStack(&core.Config{LinkEndpoint: dev, TransportHandler: newDNSRelay(h, cfg.CIDR, cfg.DNSPort)}); err != nil {
+	if n.stack, err = newStack(dev, newDNSRelay(h, cfg.CIDR, cfg.DNSPort)); err != nil {
 		return nil, fmt.Errorf("create the network stack: %w", err)
 	}
 	for try := 0; ; try++ { // Windows takes a moment to bring IPv4 to the interface
