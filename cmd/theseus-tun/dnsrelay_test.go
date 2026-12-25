@@ -22,18 +22,30 @@ type others struct {
 func (o others) HandleTCP(c adapter.TCPConn) { o.tcp <- c.ID(); c.Close() }
 func (o others) HandleUDP(c adapter.UDPConn) { o.udp <- c.ID(); c.Close() }
 
+// listenDNS listens on the same port for UDP and TCP, as Theseus's DNS server
+// does. Another program may have the TCP port, so it tries a few.
+func listenDNS(t *testing.T) (net.PacketConn, net.Listener) {
+	t.Helper()
+	var err error
+	for range 10 {
+		var pc net.PacketConn
+		if pc, err = net.ListenPacket("udp4", "127.0.0.1:0"); err != nil {
+			break
+		}
+		var l net.Listener
+		if l, err = net.Listen("tcp4", pc.LocalAddr().String()); err == nil {
+			t.Cleanup(func() { pc.Close(); l.Close() })
+			return pc, l
+		}
+		pc.Close()
+	}
+	t.Fatal(err)
+	return nil, nil
+}
+
 func TestDNSRelay(t *testing.T) {
 	// a server that answers with the question in capitals
-	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pc.Close()
-	l, err := net.Listen("tcp4", pc.LocalAddr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
+	pc, l := listenDNS(t)
 	go func() {
 		for buf := make([]byte, 5000); ; {
 			n, from, err := pc.ReadFrom(buf)

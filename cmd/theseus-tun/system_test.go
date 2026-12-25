@@ -282,16 +282,7 @@ func serveCluster(t *testing.T, name string, addrs *devnet.Addresses, namespaces
 	if err != nil {
 		t.Fatal(err)
 	}
-	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { pc.Close() })
-	l, err := net.Listen("tcp4", pc.LocalAddr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { l.Close() })
+	pc, l := listenDNS(t)
 	go n.ServeDNS(pc)
 	go n.ServeDNSOverTCP(l)
 	return n, tunctl.Config{CIDR: addrs.CIDR, Routes: []netip.Prefix{netip.MustParsePrefix("10.213.0.0/16")}, Zones: zones,
