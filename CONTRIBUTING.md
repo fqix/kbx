@@ -35,6 +35,8 @@ Requirements: Go 1.27, Node.js 22, [wails3](https://v3.wails.io) v3.1.0 (`go ins
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`: GoReleaser publishes `theseus-mcp` for all platforms, then the desktop app is packaged for macOS, Linux and Windows (each amd64 and arm64; Windows is cross-compiled on Linux) with that same `theseus-mcp` bundled and attached to the (draft) release. A last job signs the update archives and the files next to the executable and uploads `theseus-update.json`; installed apps see the release once the draft is published.
 
+A tag such as `v1.2.0-beta.1` makes a pre-release: installed apps and the install scripts are not offered it. The same workflow pushes the relay's image as `ghcr.io/fqix/theseus-relay:<version>`, and as `latest` unless it is a pre-release. GitHub creates a new package as private, so after its first push, make it public in the package's settings, or clusters cannot pull it.
+
 In-app updates need a signing key. Create it once, keep the private key out of Git, and store it as the `THESEUS_UPDATE_SIGNING_KEY` repository secret; commit the public key the command writes to `internal/update/update_key.pub` (builds without it don't update):
 
 ```bash

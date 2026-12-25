@@ -51,3 +51,5 @@ release:
     owner: fqix
     name: theseus
   draft: true
+  # a version such as 1.2.0-beta.1 must not become the latest release, which installed apps update to
+  prerelease: auto
