@@ -2,6 +2,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { AlertCircleIcon, CableIcon, CheckCircle2Icon, LoaderCircleIcon, ServerIcon, SquareTerminalIcon, TriangleAlertIcon } from "lucide-react";
 import { Label } from "@/components/ui/label";
+import { ColoredLine, useTokens } from "@/components/common/HighlightedText";
 import { t, useT } from "@/i18n";
 import { cn } from "@/utils";
 import type { Change } from "@/api";
@@ -119,23 +120,27 @@ export function SuggestInput(props: { id: string; value: string; options: string
   );
 }
 
-/** A unified diff with added and removed lines colored. */
+/** A unified diff of YAML: added and removed lines are marked, their text has the colors of the YAML editor. */
 export function DiffView(props: { diff: string; className?: string }) {
+  const tokens = useTokens(props.diff, "diff");
   return (
     <pre className={cn("selectable overflow-auto rounded-md border bg-muted/30 py-2 font-mono text-xs leading-relaxed [font-variant-ligatures:none]", props.className)}>
-      {props.diff.split("\n").map((line, i) => (
-        <div
-          key={i}
-          className={cn(
-            "px-3",
-            line.startsWith("+") && "bg-success/10 text-success",
-            line.startsWith("-") && "bg-destructive/10 text-destructive",
-            line.startsWith("@@") && "text-muted-foreground",
-          )}
-        >
-          {line || " "}
-        </div>
-      ))}
+      {props.diff.split("\n").map((line, i) => {
+        const color = line.startsWith("+") ? "text-success" : line.startsWith("-") ? "text-destructive" : line.startsWith("@@") ? "text-muted-foreground" : "";
+        const yaml = tokens?.[i];
+        return (
+          <div key={i} className={cn("px-3", line.startsWith("+") && "bg-success/10", line.startsWith("-") && "bg-destructive/10", !yaml && color)}>
+            {yaml ? (
+              <>
+                <span className={color}>{line[0]}</span>
+                <ColoredLine line={line.slice(1)} tokens={yaml} />
+              </>
+            ) : (
+              line || " "
+            )}
+          </div>
+        );
+      })}
     </pre>
   );
 }
