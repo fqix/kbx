@@ -91,6 +91,13 @@ func (g *Gateway) serve(c io.ReadWriteCloser) {
 	case subtle.ConstantTimeCompare([]byte(HashToken(h.Token)), []byte(g.tokenHash)) != 1:
 		w.Error = "this relay belongs to somebody else"
 	}
+	if w.Error == "" { // before the answer, after which Theseus takes itself as connected
+		g.sessions.Add(1)
+		defer func() {
+			g.last.Store(time.Now().UnixNano())
+			g.sessions.Add(-1)
+		}()
+	}
 	if err := json.NewEncoder(st).Encode(w); err != nil {
 		return
 	}
@@ -100,11 +107,6 @@ func (g *Gateway) serve(c io.ReadWriteCloser) {
 	}
 	_ = st.Close()
 	_ = m.SetDeadline(time.Time{})
-	g.sessions.Add(1)
-	defer func() {
-		g.last.Store(time.Now().UnixNano())
-		g.sessions.Add(-1)
-	}()
 	for {
 		st, err := m.AcceptStream()
 		if err != nil {
