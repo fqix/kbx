@@ -24,7 +24,7 @@ end run`
 	}
 	msg := strings.TrimSpace(string(out))
 	if strings.Contains(msg, "(-128)") {
-		return errors.New("cancelled")
+		return errors.New("cancelled") // which the frontend knows
 	}
 	return fmt.Errorf("%w: %s", err, msg)
 }

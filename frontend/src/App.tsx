@@ -18,7 +18,7 @@ import { AppToolbar } from "@/components/layout/AppToolbar";
 import { ConnectionNotice } from "@/components/layout/ConnectionNotice";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { CommandPalette, type Command } from "@/components/layout/CommandPalette";
-import { DevNetworkPanel, useDevNetwork } from "@/components/layout/DevNetwork";
+import { DevNetworkPanel, UninstallServiceDialog, useDevNetwork } from "@/components/layout/DevNetwork";
 import { InterceptsProvider } from "@/components/layout/Intercepts";
 import { ForwardsList, useForwards } from "@/components/layout/PortForwards";
 import { ASK_AI_EVENT } from "@/utils/askAI";
@@ -141,6 +141,7 @@ export default function App() {
   const forwards = useForwards();
   const transfers = useTransfers();
   const devnet = useDevNetwork();
+  const [uninstalling, setUninstalling] = useState(false); // the background service of the cluster network
   const [settingsRev, setSettingsRev] = useState(0); // counts saved settings
   useEffect(() => {
     if (!notice) return;
@@ -723,7 +724,8 @@ export default function App() {
                 termOpen={termOpen}
                 termCount={terms.length}
                 onToggleTerminal={toggleTerminal}
-                activity={forwards.running.length + transfers.filter((v) => v.state === "running").length + (devnet?.state === "on" ? 1 : 0)}
+                activity={forwards.running.length + transfers.filter((v) => v.state === "running").length}
+                networkOn={devnet?.state === "on"}
                 onTogglePanel={togglePanel}
                 dark={dark}
                 onToggleTheme={toggle}
@@ -803,12 +805,23 @@ export default function App() {
                   />
                   {panelView === "forwards" && <ForwardsList connections={conns} running={forwards.running} saved={forwards.saved} />}
                   {panelView === "transfers" && <TransfersList list={transfers} connections={conns} />}
-                  {panelView === "devnet" && <DevNetworkPanel status={devnet} connections={conns} selected={selected?.id} />}
+                  {panelView === "devnet" && <DevNetworkPanel status={devnet} connections={conns} selected={selected?.id} onUninstall={() => setUninstalling(true)} />}
                 </SidePanel>
               </div>
             </div>
           </div>
         </InterceptsProvider>
+        {uninstalling && (
+          <UninstallServiceDialog
+            status={devnet}
+            connections={conns}
+            onDone={() => {
+              setUninstalling(false);
+              setNotice(t("devnet.service.uninstalled"));
+            }}
+            onClose={() => setUninstalling(false)}
+          />
+        )}
 
         {dialog?.kind === "connection" && (
           <ConnectionDialog initial={dialog.conn} env={dialog.env} envs={envs.data ?? []} onClose={() => setDialog(null)} onSaved={onConnectionSaved} />
