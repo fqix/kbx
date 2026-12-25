@@ -73,6 +73,7 @@ export const intercept: Messages["intercept"] = {
     tryLocal: "在本机终端或集群里的 Pod 中都可以运行。",
     passOn: "请求如果先经过别的服务，那个服务要把请求头继续传下去，才会到你这里。",
     longConnections: "之前已经建立的长连接仍留在原来的 Pod，要等对方重连才会过来。",
+    over: "访问 {service} 的请求不再到本机。",
     done: "完成",
   },
   test: {

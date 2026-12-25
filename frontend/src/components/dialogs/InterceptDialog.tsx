@@ -5,7 +5,7 @@ import { ArrowRightIcon, CheckCircle2Icon, CircleAlertIcon, CircleHelpIcon } fro
 import { DevService, errorMessage, newOpId, onProgress, type ConnectionView, type InterceptOptions, type InterceptPlan, type InterceptView, type LocalPort, type TakenService } from "@/api";
 import { Notice, ProgressSteps } from "@/components/common";
 import { CopyButton } from "@/components/common/Copy";
-import { TestResult, useTest } from "@/components/layout/Intercepts";
+import { TestResult, useIntercepts, useTest } from "@/components/layout/Intercepts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -53,6 +53,10 @@ export function InterceptDialog(props: {
   const inBackground = useRef(false);
   const cancelled = useRef(false);
   const test = useTest(started?.id);
+  // what was started may end while this is open: stopped elsewhere, or by itself, which stays in the list with why
+  const { list } = useIntercepts();
+  const now = started && list.find((v) => v.id === started.id);
+  const over = !!started && (!now || now.state === "ended" || now.state === "stopping");
 
   useEffect(() => {
     let current = true;
@@ -154,7 +158,12 @@ export function InterceptDialog(props: {
           <DialogTitle>{t("intercept.dialog.title", { service })}</DialogTitle>
           <DialogDescription>{t("intercept.dialog.where", { connection: connLabel(conn), namespace })}</DialogDescription>
         </DialogHeader>
-        {started ? (
+        {over ? (
+          <Notice kind="warning">
+            {t("intercept.dialog.over", { service })}
+            {now?.error && <div className="mt-1 opacity-80">{now.error}</div>}
+          </Notice>
+        ) : started ? (
           <Started v={started} header={headerText} conn={conn} inNetwork={props.inNetwork} test={test} />
         ) : running ? (
           <ProgressSteps steps={steps} running />

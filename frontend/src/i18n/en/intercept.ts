@@ -71,6 +71,7 @@ export const intercept = {
     tryLocal: "Runs on this computer and in the cluster's pods.",
     passOn: "If a request goes through other services first, they have to pass the header on.",
     longConnections: "Connections from before stay with the pods until their clients connect again.",
+    over: "Requests to {service} no longer come to this computer.",
     done: "Done",
   },
   test: {
