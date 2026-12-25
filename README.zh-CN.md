@@ -167,7 +167,7 @@ Kubernetes RBAC 仍是最后一道防线：以上限制只管得住经过 Theseu
 
 Theseus 还处于早期阶段，设置项和插件协议都可能变化。所有连接方式都有针对真实集群的集成测试；Windows 和 Linux 上的应用用得还不多，特别欢迎反馈。
 
-连接集群网络在 Windows 和 Linux 上是实验性支持，目前只在 Windows Server 2025 和 Ubuntu 24.04 上通过了自动测试。还没有试过：Windows 10 和 11、其他 Linux 发行版、ARM 电脑、睡眠唤醒、和其他 VPN 同时使用，以及系统弹出的管理员授权。
+连接集群网络在 Windows 和 Linux 上是实验性支持，目前在 Windows Server 2025 和 Ubuntu 24.04 上通过了自动测试，并在虚拟机里的 ARM 版 Windows 11 和 Ubuntu 24.04 上试用过。还没有试过：Windows 10、其他处理器上的 Windows 11、其他 Linux 发行版、睡眠唤醒、和其他 VPN 同时使用，以及在 Linux 弹出的管理员授权框里输入密码。
 
 ## 参与贡献
 

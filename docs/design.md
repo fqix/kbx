@@ -662,7 +662,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 ### 10.2 连接集群网络（本地联调）
 
-右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字、Pod IP 和 Service IP 访问集群，不用配置代理。支持 macOS、Linux 和 Windows，同一时间只连接一个集群。Linux 和 Windows 是实验性支持（2026-12-25）：只在 CI 的 Ubuntu 24.04 和 Windows Server 2025 上跑过 `TestSystem`，界面上有标记并写明没试过的情况，在真机上测过后再去掉。只用 TCP 访问有 Pod 的 Service 时，集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
+右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字、Pod IP 和 Service IP 访问集群，不用配置代理。支持 macOS、Linux 和 Windows，同一时间只连接一个集群。Linux 和 Windows 是实验性支持（2026-12-25）：只在 CI 的 Ubuntu 24.04 和 Windows Server 2025 上跑过 `TestSystem`，2026-12-26 又在 UTM 虚拟机里的 ARM 版 Windows 11 和 Ubuntu 24.04 上试用过（安装后台服务、按名字和地址访问、UDP、断开和强制结束后的清理；Linux 的授权框没有输过密码）。界面上有标记并写明没试过的情况，在真机上测过后再去掉。只用 TCP 访问有 Pod 的 Service 时，集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
 
 ```
 程序 ──DNS──▶ 系统解析 ──按域名分流──▶ Theseus（internal/devnet）──▶ 虚拟地址 198.19.x.x

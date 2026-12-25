@@ -5,8 +5,8 @@ export const devnet: Messages["devnet"] = {
   title: "连接集群网络",
   intro: "连接后，本机的程序（IDE、浏览器、数据库客户端等）可以直接用服务名、Pod IP 和 Service IP 访问集群，不用配置代理。",
   experimental: "实验性支持",
-  untriedWindows: "目前只在 Windows Server 2025 上通过了自动测试。还没有在 Windows 10 和 11、ARM 版 Windows 上试过，也没有试过睡眠唤醒，以及和其他 VPN 同时使用。",
-  untriedLinux: "目前只在 Ubuntu 24.04 上通过了自动测试。还没有在其他发行版和 ARM 电脑上试过，也没有试过睡眠唤醒，以及和其他 VPN 同时使用。",
+  untriedWindows: "目前在 Windows Server 2025 上通过了自动测试，并在虚拟机里的 ARM 版 Windows 11 上试用过。还没有在 Windows 10 和其他处理器上的 Windows 11 上试过，也没有试过睡眠唤醒，以及和其他 VPN 同时使用。",
+  untriedLinux: "目前在 Ubuntu 24.04 上通过了自动测试，并在虚拟机里的 ARM 版 Ubuntu 24.04 上试用过。还没有在其他发行版上试过，也没有试过睡眠唤醒，以及和其他 VPN 同时使用。",
   unsupported: "这个操作系统不支持连接集群网络，可以使用端口转发。",
   service: {
     missing: "需要先安装一个后台服务。系统会要求管理员授权，只需要这一次。",

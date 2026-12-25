@@ -4,9 +4,9 @@ export const devnet = {
   intro: "Programs on this computer, such as your IDE, browser and database client, then reach the cluster's Services by name, and its Services and pods by address. They need no proxy settings.",
   experimental: "Experimental",
   untriedWindows:
-    "So far this has only passed automated tests on Windows Server 2025. Windows 10 and 11, Windows on ARM, sleep and wake, and other VPNs have not been tried.",
+    "So far this has passed automated tests on Windows Server 2025 and a trial on Windows 11 on ARM in a virtual machine. Windows 10, Windows 11 on other processors, sleep and wake, and other VPNs have not been tried.",
   untriedLinux:
-    "So far this has only passed automated tests on Ubuntu 24.04. Other distributions, ARM computers, sleep and wake, and other VPNs have not been tried.",
+    "So far this has passed automated tests on Ubuntu 24.04 and a trial there on ARM in a virtual machine. Other distributions, sleep and wake, and other VPNs have not been tried.",
   unsupported: "This does not work on this operating system. Port forwards do.",
   service: {
     missing: "A small background service has to be installed first. The system asks for an administrator's permission, only this once.",
