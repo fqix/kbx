@@ -4,8 +4,8 @@
 /**
  * UpdateService checks for new versions of Theseus and installs them in place:
  * the Wails updater swaps the app (or executable) and restarts it; on Linux
- * and Windows Theseus first installs the theseus-mcp that sits next to the
- * executable.
+ * and Windows Theseus first installs the programs that sit next to the
+ * executable, theseus-mcp and theseus-tun.
  * @module
  */
 

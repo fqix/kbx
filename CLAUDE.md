@@ -50,7 +50,7 @@ Plugins (`internal/plugin`; those we ship are in `plugins/`) are local processes
 
 The AI chat (`internal/chat`, `ChatService`, design doc §10.1) answers through a model API or an agent CLI found on the computer. It runs `internal/mcpserver`'s tools inside the GUI with its own permissions (`chat` in `config.json`); every write goes through `chatTools.write`, which refuses it in plan mode and has the user confirm a dry run in execute mode. Agent CLIs get them over a token-protected MCP endpoint on 127.0.0.1 with their built-in tools switched off and keep no session: Theseus's own encrypted transcript (`chathistory.go`) is the only record and is retold to the model when needed. Chats run concurrently; plan and execute mode use separate tool servers.
 
-The cluster network (`DevService`, `internal/devnet`, design doc §10.2) lets programs on this computer reach Services by name through a virtual interface. `cmd/theseus-tun`, a launchd service that runs as root (macOS only so far), owns the interface, routes and DNS files; it never gets cluster credentials and must refuse whatever could take over more than a cluster's network. Raise `tunctl.Version` whenever `cmd/theseus-tun` or `internal/tunctl` change, or users keep the old service.
+The cluster network (`DevService`, `internal/devnet`, design doc §10.2) lets programs on this computer reach Services by name through a virtual interface. `cmd/theseus-tun`, a launchd, systemd or Windows service that runs as root, owns the interface, routes and DNS files; it never gets cluster credentials and must refuse whatever could take over more than a cluster's network. Raise `tunctl.Version` whenever `cmd/theseus-tun` or `internal/tunctl` change, or users keep the old service.
 
 ### Safety invariants
 

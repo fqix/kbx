@@ -1,11 +1,11 @@
 // Package update holds what Theseus adds to Wails' in-app updater: the update
 // manifest each release publishes, its ed25519 signatures, and the files that
-// ship next to the executable on Linux and Windows (theseus-mcp), which the updater
-// itself does not replace.
+// ship next to the executable on Linux and Windows (theseus-mcp, theseus-tun),
+// which the updater itself does not replace.
 //
 // The manifest is the Wails update manifest (schema 1) as read by
 // github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint, with the extra
-// files under metadata.files. Every artifact and file carries the SHA-256 of
+// files under metadata.files and metadata.moreFiles. Every artifact and file carries the SHA-256 of
 // its bytes and an ed25519 signature of that digest; Theseus only installs what
 // verifies against the public key compiled into it.
 package update
@@ -23,6 +23,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -132,6 +133,9 @@ type Artifact struct {
 // Metadata is the manifest's metadata object.
 type Metadata struct {
 	Files []File `json:"files,omitempty"`
+	// MoreFiles are those that came after theseus-mcp. Up to v0.11.0, Theseus
+	// refuses an update with others in Files, and ignores this field.
+	MoreFiles []File `json:"moreFiles,omitempty"`
 }
 
 // File is a file Theseus installs next to its executable before restarting into
@@ -149,26 +153,22 @@ type File struct {
 
 // filePathRE lists what a manifest may place next to the executable; anything
 // else is refused, so a manifest cannot write elsewhere.
-var filePathRE = regexp.MustCompile(`^theseus-mcp(\.exe)?$`)
+var filePathRE = regexp.MustCompile(`^(theseus-(mcp|tun)(\.exe)?|wintun\.dll)$`)
 
 // FilesFrom reads the files of a release from the metadata the Wails updater
 // hands back (the manifest's metadata object) and keeps those for the given
 // platform and architecture.
 func FilesFrom(metadata map[string]any, platform, arch string) ([]File, error) {
-	raw, ok := metadata["files"]
-	if !ok {
-		return nil, nil
-	}
-	b, err := json.Marshal(raw)
+	b, err := json.Marshal(metadata)
 	if err != nil {
 		return nil, err
 	}
-	var all []File
-	if err := json.Unmarshal(b, &all); err != nil {
+	var m Metadata
+	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, fmt.Errorf("update manifest: files: %w", err)
 	}
 	var out []File
-	for _, f := range all {
+	for _, f := range slices.Concat(m.Files, m.MoreFiles) {
 		if f.Platform != "" && f.Platform != platform || f.Arch != "" && f.Arch != arch {
 			continue
 		}
@@ -185,6 +185,7 @@ type asset struct {
 	name     string // file name in the release
 	artifact bool   // swapped in by the Wails updater; otherwise installed next to the executable
 	path     string // for files: where it goes, relative to the executable's directory
+	more     bool   // whether it is one of Metadata.MoreFiles
 	platform string
 	arch     string
 }
@@ -202,6 +203,12 @@ func releaseAssets(v string) []asset {
 		{name: "theseus-mcp-" + v + "-linux-arm64", path: "theseus-mcp", platform: "linux", arch: "arm64"},
 		{name: "theseus-mcp-" + v + "-windows-amd64.exe", path: "theseus-mcp.exe", platform: "windows", arch: "amd64"},
 		{name: "theseus-mcp-" + v + "-windows-arm64.exe", path: "theseus-mcp.exe", platform: "windows", arch: "arm64"},
+		{name: "theseus-tun-" + v + "-linux-amd64", path: "theseus-tun", more: true, platform: "linux", arch: "amd64"},
+		{name: "theseus-tun-" + v + "-linux-arm64", path: "theseus-tun", more: true, platform: "linux", arch: "arm64"},
+		{name: "theseus-tun-" + v + "-windows-amd64.exe", path: "theseus-tun.exe", more: true, platform: "windows", arch: "amd64"},
+		{name: "theseus-tun-" + v + "-windows-arm64.exe", path: "theseus-tun.exe", more: true, platform: "windows", arch: "arm64"},
+		{name: "wintun-" + v + "-windows-amd64.dll", path: "wintun.dll", more: true, platform: "windows", arch: "amd64"},
+		{name: "wintun-" + v + "-windows-arm64.dll", path: "wintun.dll", more: true, platform: "windows", arch: "arm64"},
 	}
 }
 
@@ -233,7 +240,11 @@ func BuildManifest(key ed25519.PrivateKey, version, dir, baseURL, notes string, 
 			})
 			continue
 		}
-		m.Metadata.Files = append(m.Metadata.Files, File{
+		files := &m.Metadata.Files
+		if a.more {
+			files = &m.Metadata.MoreFiles
+		}
+		*files = append(*files, File{
 			Path: a.path, URL: url, Size: size, Platform: a.platform, Arch: a.arch, Digest: digest, Signature: sig,
 		})
 	}

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Package Theseus for Windows, cross-compiled (runs on macOS or Linux): for each
 # architecture a per-user installer, a zip of the app folder, the update
-# archive in-app updates install, and theseus-mcp on its own.
+# archive in-app updates install, and theseus-mcp, theseus-tun and wintun.dll on
+# their own.
 #
 # Usage: scripts/package-windows.sh [version, default dev] [arch ..., default amd64 arm64]
 # Output: dist/package/theseus-<version>-windows-<arch>-setup.exe, theseus-<version>-windows-<arch>.zip,
-#         theseus-<version>-windows-<arch>-update.zip, theseus-mcp-<version>-windows-<arch>.exe
+#         theseus-<version>-windows-<arch>-update.zip, theseus-mcp-<version>-windows-<arch>.exe,
+#         theseus-tun-<version>-windows-<arch>.exe, wintun-<version>-windows-<arch>.dll
 # Environment:
 #   THESEUS_MCP_DIR  use prebuilt theseus-mcp archives (theseus-mcp_<version>_windows_<arch>.zip) instead of building it
-# Requires: Go, Node.js, wails3, zip, unzip; on Linux makensis (NSIS 3), elsewhere podman,
+# Requires: Go, Node.js, wails3, curl, zip, unzip; on Linux makensis (NSIS 3), elsewhere podman,
 # which runs Ubuntu's NSIS in a container (Homebrew's makensis 3.13 crashes on recent macOS).
 set -euo pipefail
 VERSION=${1:-dev}
@@ -27,7 +29,7 @@ ok()   { echo "[$N/$TOTAL] ✅ $1  $(( $(date +%s) - STEP_START ))s"; }
 
 NSIS_IMAGE=localhost/theseus-nsis:ubuntu-24.04
 [ "$(uname -s)" = Linux ] && NSIS_TOOL=makensis || NSIS_TOOL=podman
-for tool in "$NSIS_TOOL" zip unzip wails3; do
+for tool in "$NSIS_TOOL" curl zip unzip wails3; do
   command -v "$tool" >/dev/null || { echo "❌ $tool not found"; exit 1; }
 done
 
@@ -46,6 +48,12 @@ makensis() {
   podman run --rm -v "$PWD:$PWD" -v "$WORK:$WORK" -w "$PWD" "$NSIS_IMAGE" makensis "$@"
 }
 
+# the signed driver of theseus-tun's network interface; WireGuard allows shipping it unchanged
+WINTUN_VERSION=0.14.1
+WINTUN_SHA256=07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
+curl -fsSL -o "$WORK/wintun.zip" "https://www.wintun.net/builds/wintun-$WINTUN_VERSION.zip"
+[ "$(openssl dgst -sha256 -r "$WORK/wintun.zip" | cut -d' ' -f1)" = "$WINTUN_SHA256" ] || { echo "❌ wintun-$WINTUN_VERSION.zip is not the expected file"; exit 1; }
+
 # the installer's version resource must be four numbers
 VIVERSION=$(printf '%s' "$VERSION" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || echo 0.0.0).0
 LDFLAGS="-s -w -X main.version=$VERSION"
@@ -63,7 +71,7 @@ for arch in $ARCHS; do
   pkg="$WORK/$name"
   mkdir -p "$pkg"
 
-  step "theseus.exe and theseus-mcp.exe ($arch)"
+  step "theseus.exe, theseus-mcp.exe and theseus-tun.exe ($arch)"
   # Wails needs no cgo on Windows; rsrc_windows_<arch>.syso, when present, adds the icon and manifest
   CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -tags production -trimpath \
     -ldflags "$LDFLAGS -H windowsgui" -o "$pkg/theseus.exe" ./cmd/theseus
@@ -72,14 +80,18 @@ for arch in $ARCHS; do
   else
     CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$pkg/theseus-mcp.exe" ./cmd/theseus-mcp
   fi
-  ok "theseus.exe and theseus-mcp.exe ($arch)"
+  CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$pkg/theseus-tun.exe" ./cmd/theseus-tun
+  unzip -q -o -j "$WORK/wintun.zip" "wintun/bin/$arch/wintun.dll" -d "$pkg"
+  ok "theseus.exe, theseus-mcp.exe and theseus-tun.exe ($arch)"
 
   step "zip archives ($arch)"
   rm -f "$OUT/$name.zip" "$OUT/$name-update.zip"
   (cd "$WORK" && zip -qr "$OLDPWD/$OUT/$name.zip" "$name")
-  # in-app updates: the executable alone, and theseus-mcp to put next to it
+  # in-app updates: the executable alone, and the files to put next to it
   (cd "$pkg" && zip -q "$OLDPWD/$OUT/$name-update.zip" theseus.exe)
   cp "$pkg/theseus-mcp.exe" "$OUT/theseus-mcp-$VERSION-windows-$arch.exe"
+  cp "$pkg/theseus-tun.exe" "$OUT/theseus-tun-$VERSION-windows-$arch.exe"
+  cp "$pkg/wintun.dll" "$OUT/wintun-$VERSION-windows-$arch.dll"
   ok "zip archives ($arch)"
 
   step "installer ($arch)"
@@ -91,4 +103,4 @@ for arch in $ARCHS; do
 done
 
 echo "total $(( $(date +%s) - T0 ))s"
-ls -lh "$OUT"/theseus*-"$VERSION"-windows-*
+ls -lh "$OUT"/{theseus*,wintun}-"$VERSION"-windows-*

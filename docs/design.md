@@ -571,7 +571,7 @@ namespace / 资源类型命中限制 ──▶ DENIED
 - 更新源：最新正式 release 的 `theseus-update.json`（`releases/latest/download/`，草稿和预发布不会被看到）。格式是 Wails 的 update manifest（schema 1），由 `scripts/update-manifest` 生成。
 - 签名：每个更新包和附带文件都带 SHA-256 和对该摘要的 ed25519 签名。公钥编译进 Theseus（`internal/update/update_key.pub`），私钥只在 Actions secret `THESEUS_UPDATE_SIGNING_KEY` 里。配置了公钥后，没有签名的清单一律拒绝；没有公钥的构建和开发版不开放更新。
 - 更新包（每个平台都是 amd64、arm64 各一份，按运行中的 Theseus 的架构选）：macOS 是 `theseus-<ver>-macos-<arch>.app.zip`（`ditto --norsrc --noextattr`，否则 `._` 文件会破坏包签名），替换整个 .app，Resources 里的 theseus-mcp 随之更新；Linux 和 Windows 是只含可执行文件的 `-update.tar.gz` / `.zip`。deb / rpm 安装的副本不走应用内更新。
-- 附带文件：Linux 和 Windows 上 theseus-mcp 放在可执行文件旁边，updater 不会替换它。所以清单的 `metadata.files` 列出它（路径限定为 `theseus-mcp[.exe]`），Theseus 在重启前校验签名后放到位。`~/.theseus/bin/theseus-mcp` 已安装且版本不一致时自动重新安装。
+- 附带文件：Linux 和 Windows 上 theseus-mcp、theseus-tun（Windows 还有 `wintun.dll`）放在可执行文件旁边，updater 不会替换它们。所以清单的 `metadata.files` 列出 theseus-mcp，`metadata.moreFiles` 列出其余的（路径只允许这几个文件名；分成两个字段，是因为 v0.11.0 及以前的版本遇到 `files` 里有别的文件会拒绝更新），Theseus 在重启前校验签名后放到位。`~/.theseus/bin/theseus-mcp` 已安装且版本不一致时自动重新安装。
 - 时机：启动 15 秒后检查一次，之后每 24 小时检查一次，设置 → About 可以关闭。发现新版本只提示，用户点「Update and restart」后才下载、安装并重启。工具栏的云下载图标打开更新中心，有可更新的内容时变成「Update」按钮；更新中心分 Theseus、MCP（已安装的 `theseus-mcp` 与本版本不一致时可更新）和更新日志三页，「Update all」先更新 theseus-mcp 再更新 Theseus，更新过程中关闭弹窗不会中断。
 - 失败处理：替换前先确认安装目录可写（例如从只读的 dmg 里直接运行时会提示先移到 Applications）。新版本校验或启动失败时 updater 会还原旧版本，Theseus 用重启前写下的 `update-pending.json` 在下次启动时提示「未安装」，并给出 updater 的日志路径。
 - macOS 用 ad-hoc 签名时，每个版本的代码签名都不同，更新后第一次读取钥匙串里的主密钥，系统可能会再问一次密码。用 Developer ID 签名则不会。
@@ -657,14 +657,14 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 
 ### 10.2 连接集群网络（本地联调）
 
-右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字访问集群，不用配置代理。第一版只支持 macOS，同一时间只连接一个集群。集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
+右侧面板的「本地联调」页签把本机接入一个集群的网络：之后本机所有程序都能直接用 Service 的名字访问集群，不用配置代理。支持 macOS、Linux 和 Windows，同一时间只连接一个集群。集群里不新增任何东西，用户需要 `pods/portforward` 权限，以及 Service 和 Pod 的读权限。
 
 ```
-程序 ──DNS──▶ 系统解析 ──/etc/resolver──▶ Theseus（internal/devnet）──▶ 虚拟地址 198.19.x.x
-程序 ──TCP──▶ utun ──▶ theseus-tun ──本地套接字──▶ Theseus ──▶ 选 Pod ──端口转发──▶ Pod
+程序 ──DNS──▶ 系统解析 ──按域名分流──▶ Theseus（internal/devnet）──▶ 虚拟地址 198.19.x.x
+程序 ──TCP──▶ 虚拟网卡 ──▶ theseus-tun ──本地套接字──▶ Theseus ──▶ 选 Pod ──端口转发──▶ Pod
 ```
 
-- 分工：`cmd/theseus-tun` 是 root 运行的 launchd 服务，只管虚拟网卡、路由和 `/etc/resolver`，不接触集群凭据；解析名字、选 Pod、建立连接都在 Theseus 里（`internal/devnet`，由 `DevService` 开关）。网络协议栈用 tun2socks，只编进 `theseus-tun`。
+- 分工：`cmd/theseus-tun` 是以 root（Windows 上是 LocalSystem）运行的后台服务，只管虚拟网卡、路由和 DNS 分流，不接触集群凭据；解析名字、选 Pod、建立连接都在 Theseus 里（`internal/devnet`，由 `DevService` 开关）。网络协议栈用 tun2socks，只编进 `theseus-tun`。
 - 名字：`order`（面板选中的 namespace）、`order.dev`、`order.dev.svc`、`order.dev.svc.cluster.local`，以及 StatefulSet 的 `mysql-0.mysql.dev`。和公网顶级域重名的 namespace（`dev`、`app`、`data` 等，用 `golang.org/x/net/publicsuffix` 判断）除了当前选中的，要用户勾选才接管 `order.dev` 这种写法，避免集群里的服务冒充公网网站。不是集群的名字转给系统原来的 DNS（UDP 和 TCP 都支持）。浏览器只用 HTTPS 打开 `.dev`、`.app`，所以界面给浏览器用的地址一律写 `.svc` 结尾的。
 - 地址：每个名字分到 `198.19.0.0/16`（可改）里的一个虚拟地址，只给这一段加路由，不碰默认路由。用户可以另外接管集群自己的 Pod / Service 网段（Nacos、Dubbo 会直接连 Pod IP），和现有路由重叠，或包含 API server、它前面的代理或 SSH 主机时拒绝。虚拟地址在切换集群后不会改给别的 Service，因为程序会缓存解析结果。
 - 查询集群：按 namespace 用普通的 List，结果用 5 秒；查询可能触发登录，所以不随 DNS 请求的 5 秒超时一起取消；不用 informer，因为经 Teleport 时它的首次同步不会结束。连不上的 Pod 会重新查一次再换一个 Pod。
@@ -675,6 +675,26 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - 自检：开启后用一个集群里不存在的名字 `theseus-check.svc.cluster.local` 走一遍系统解析和连接，不通就全部撤销，并说明可能是 VPN 或代理软件接管了 DNS 或路由。开着系统代理时提示把 `*.svc` 加入排除列表。
 - 只读约束：生产和 `ssh-kubectl` 连接不能开启；开启期间连接被改成生产时，新连接立即拒绝，会话在 2 秒内断开。断开连接和退出 Theseus 会先撤销网络再关闭集群连接。MCP、AI 对话和插件都不能开启它。
 - 限制：只支持 TCP；端口转发连的是 Pod 里的 `localhost`，只监听 Pod IP 的程序连不上；没有 selector 的 Service（包括 ExternalName）没有 Pod 可转发，连接会报错；不经过 Service，所以 NetworkPolicy 不生效；`dig` 等不走系统解析的程序查不到集群域名。
+
+各系统的做法（以上没有注明的地方按 macOS 写）：
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| 网卡 | utun | TUN，固定叫 `theseus0` | Wintun，固定叫 `Theseus`，GUID 也固定，免得每次都被当成新网络 |
+| DNS 分流 | `/etc/resolver` 下每个域名一个文件 | systemd-resolved 给这块网卡的 DNS 服务器和域名（`resolvectl`） | NRPT 规则（注册表，每条最多 50 个域名） |
+| 只写服务名（`order`） | 每个 Service 一个域名 | 搜索域 `<namespace>.svc.cluster.local`（`tunctl.Config.Search`） | 同 Linux，设为网卡的 DNS 后缀 |
+| 后台服务 | launchd | systemd，`theseus-tun.service` | Windows 服务 `theseus-tun` |
+| 程序位置 | `/Library/PrivilegedHelperTools` | `/usr/local/sbin/theseus-tun` | `%ProgramFiles%\theseus-tun`（含 `wintun.dll`、日志和套接字） |
+| 授权 | `osascript` 的密码框 | `pkexec` | UAC |
+| 只认安装它的用户 | `--uid`，核对套接字对端的 UID | 同 macOS | `--sid`，套接字所在目录的权限，加上对端进程的用户 |
+| 被强制结束后 | 重启时删掉自己写的文件 | 网卡、路由和分流随进程消失；重启时让 systemd-resolved 重写 resolv.conf，去掉残留的搜索域 | 网卡和路由随进程消失；重启时删掉自己的规则 |
+
+- Linux 只支持 systemd 加 systemd-resolved，并且 `/etc/resolv.conf` 要指向它。不满足时直接报错并说明怎么启用，不去改 `/etc/resolv.conf`。systemd-resolved 不会把不带点的名字原样发给 DNS 服务器，所以要用搜索域；它每块网卡最多收 256 个域名（换域名时旧的也算在内），超出的 namespace 列为没有接管，`*.svc` 和 `*.cluster.local` 总是保留。
+- Linux 上关闭时要先让网络协议栈停止读网卡，再关设备，否则内核会一直留着网卡；还要先 `resolvectl revert`，因为网卡消失时 systemd-resolved 不会重写它生成的 resolv.conf。
+- Windows 的 DNS 服务器只能用 53 端口，所以规则指向虚拟网段里的第 3 个地址，`theseus-tun` 把发到那里的查询转给 Theseus（`dnsrelay.go`），不占用本机的 53 端口。
+- Windows 上组织的组策略里有 NRPT 规则时，系统会忽略其他规则，这时拒绝开启并说明原因。别人的规则已经用了的域名不接管；只删除带自己标记的规则。只写服务名需要 Windows 10 2004 以上。
+- 转发给原来 DNS 的查询，在 Linux 上读 `/run/systemd/resolve/resolv.conf`，在 Windows 上读各网卡的设置：再问系统会绕回 Theseus。
+- 卸载 Theseus 时，deb、rpm 和 Windows 安装程序会一并卸载后台服务；tar.gz、zip 和 macOS 需要先在面板里卸载。
 
 ---
 
@@ -727,7 +747,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | ssh-tunnel | 单元测试用假的 ssh 覆盖重启、出错和随 Theseus 退出；集成测试用真实 sshd 覆盖 exec、port-forward、Helm、ControlMaster 和断线恢复 |
 | 集成环境里的观测组件 | `test/integration/run.sh` 第 2 步在 kind 里装 metrics-server（`--kubelet-insecure-tls`）和精简版 Prometheus（prometheus-community chart，只留 server），已装则跳过；helm 用临时的空仓库配置，不碰用户自己的。kind 上 cAdvisor 指标的节点名在 `instance` 标签 |
 | 老版本与多节点 | `TestOldCluster` 需要设置 `THESEUS_IT_OLD_KUBECONFIG` / `THESEUS_IT_OLD_CONTEXT` 指向一个 1.29 多节点集群才跑：exec、port-forward 回退到 SPDY，drain 在 PDB 下把 Pod 赶到另一个节点 |
-| 集群网络 | `internal/devnet` 单元测试覆盖每种名字、换 Pod 和缓存；`cmd/theseus-tun` 用两个内存里的网络协议栈代替虚拟网卡，覆盖会话、并发、半关闭和清理；集成测试在 direct 和 ssh-tunnel 上按名字和地址访问 kind 里的服务，本机装了 `theseus-tun` 时再用真实网卡走一遍。安装、睡眠唤醒、与其他 VPN 共存要在真机上手动测 |
+| 集群网络 | `internal/devnet` 单元测试覆盖每种名字、换 Pod 和缓存；`cmd/theseus-tun` 用两个内存里的网络协议栈代替虚拟网卡，覆盖会话、并发、半关闭和清理；集成测试在 direct 和 ssh-tunnel 上按名字和地址访问 kind 里的服务，本机装了 `theseus-tun` 时再用真实网卡走一遍。安装、睡眠唤醒、与其他 VPN 共存要在真机上手动测。Linux 和 Windows 的网卡、路由、DNS 和后台服务由 `TestSystem` 在真实系统上验证：安装、连接、切换域名、强制结束服务、卸载，每一步核对没有残留。它会改动系统，所以只在设了 `THESEUS_TUN_SYSTEM_TEST` 时运行（CI 的 `tun-system`） |
 | Pod 文件传输 | `internal/podfile` 单元测试覆盖路径穿越、链接逃逸、归档截断；`internal/service` 用本机的 sh 和 tar 代替容器，覆盖只读拒绝、冲突、续传、截断、取消、断开和退出；集成测试在 direct 和 ssh-tunnel 上对 BusyBox、GNU、没有 tar 和 distroless 的容器跑 |
 | 平台工具 | `internal/kmcp`、`internal/mcpserver` 单元测试用模拟的 API server 覆盖权限、打码、预演不落库、确认和后端发现。2026-12-23 在 Google Cloud Shell 的 kind 1.37 上对真实组件手工测过：Tekton、KubeVirt 1.10（软件模拟）、Istio 1.32 + Kiali 2.34、官方 chart 装的 Loki 3.6 和 Tempo 2.9；没测 Loki / Tempo operator 管理的实例和 SSH 连接 |
 | 插件 | `internal/plugin` 单元测试编译示例插件，走完整协议（面板、回调 kube.list、写动作只在确认期间可写、只读连接拒绝、权限外资源拒绝、命令、重启）；集成测试在 kind 上安装、批准、渲染、执行写动作、生产连接拒绝 |
@@ -765,6 +785,8 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 | `golang.org/x/net` | v0.65.0 | `http2`（h2c 通道）；集群网络的 DNS 报文、公共域名列表和 macOS 路由表 | 已加入 |
 | `github.com/spf13/cobra`、`github.com/spf13/viper` | v1.10.2（原来就是间接依赖）、v1.21.0 | 三个程序的命令行和参数（`cmd/*/root.go`；Theseus 和 theseus-mcp 共用 `internal/cli`）。Theseus 忽略 macOS 自己加的单横线参数 | 2026-12-25 |
 | `github.com/xjasonlyu/tun2socks/v2` | v2.7.0（MIT；带入 gVisor 和 wireguard-go） | `theseus-tun` 的虚拟网卡和网络协议栈；Theseus 和 theseus-mcp 不依赖 | 2026-12-25 |
+| `golang.zx2c4.com/wireguard` | tun2socks 带入的版本（MIT） | 设定 Wintun 网卡的 GUID | 2026-12-25 |
+| Wintun（`wintun.dll`） | 0.14.1，官方签名的预编译文件，打包时下载并核对 SHA-256 | Windows 的虚拟网卡驱动，只随 `theseus-tun.exe` 分发 | 2026-12-25 |
 | `github.com/wailsapp/wails/v3` | v3.1.0 | 桌面框架 | 已加入 |
 | 前端：react 19、vite 8、typescript 7、@wailsio/runtime 3.1.0、tailwindcss 4.3、radix-ui 1.9、lucide-react、class-variance-authority、clsx、tailwind-merge、tw-animate-css、Geist 字体 | 见 frontend/package-lock.json | GUI（复刻 DBX 风格） | 已加入 |
 | 前端：recharts 3.11（及 peer 依赖 react-is 19） | 见 frontend/package-lock.json | 概览页图表 | M7 |

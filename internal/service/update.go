@@ -70,8 +70,8 @@ type UpdateBytes struct {
 
 // UpdateService checks for new versions of Theseus and installs them in place:
 // the Wails updater swaps the app (or executable) and restarts it; on Linux
-// and Windows Theseus first installs the theseus-mcp that sits next to the
-// executable.
+// and Windows Theseus first installs the programs that sit next to the
+// executable, theseus-mcp and theseus-tun.
 type UpdateService struct {
 	core  *Core
 	every time.Duration // time between automatic checks
@@ -290,7 +290,7 @@ func (s *UpdateService) install(upd Updater, rel *updater.Release, pub ed25519.P
 	if s.platform != "darwin" && len(files) > 0 {
 		s.setStage("files")
 		if err := update.InstallFiles(ctx, s.client, files, s.core.opts.BundleDir, pub); err != nil {
-			return fmt.Errorf("update theseus-mcp: %w", err)
+			return fmt.Errorf("update the programs next to Theseus: %w", err)
 		}
 	}
 	if err := s.checkTransfers(); err != nil { // one may have started during the download

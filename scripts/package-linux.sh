@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Package Theseus for Linux: for each architecture a .deb, an .rpm, a tar.gz of
-# the app folder, the update archive in-app updates install, and theseus-mcp on
-# its own. The .deb and .rpm are named theseus-desktop, as Debian and Ubuntu have
+# the app folder, the update archive in-app updates install, and theseus-mcp and
+# theseus-tun on their own. The .deb and .rpm are named theseus-desktop, as Debian and Ubuntu have
 # another package and command named theseus. They install to /opt/theseus with
 # /usr/bin/theseus-desktop linking to it; Theseus leaves updating those to the
 # package manager.
 #
 # Usage: scripts/package-linux.sh [version, default dev] [arch ..., default: this machine's]
 # Output: dist/package/theseus-<version>-linux-<arch>.deb, .rpm, .tar.gz, theseus-<version>-linux-<arch>-update.tar.gz,
-#         theseus-mcp-<version>-linux-<arch>
+#         theseus-mcp-<version>-linux-<arch>, theseus-tun-<version>-linux-<arch>
 # Environment:
 #   THESEUS_MCP_DIR  use prebuilt theseus-mcp archives (theseus-mcp_<version>_linux_<arch>.tar.gz) instead of building it
 # Requires: Go, Node.js, wails3. The app needs cgo with GTK 4 and WebKitGTK 6.0: on Linux of the same
@@ -81,20 +81,22 @@ for arch in $ARCHS; do
   pkg="$WORK/$name"
   mkdir -p "$pkg"
 
-  step "Theseus and theseus-mcp ($arch)"
+  step "Theseus, theseus-mcp and theseus-tun ($arch)"
   build_theseus "$arch" "$pkg/theseus"
   if [ -n "${THESEUS_MCP_DIR:-}" ]; then
     tar -xzf "$THESEUS_MCP_DIR/theseus-mcp_${VERSION}_linux_${arch}.tar.gz" -C "$pkg" theseus-mcp
   else
     CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$pkg/theseus-mcp" ./cmd/theseus-mcp
   fi
-  ok "Theseus and theseus-mcp ($arch)"
+  CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$pkg/theseus-tun" ./cmd/theseus-tun
+  ok "Theseus, theseus-mcp and theseus-tun ($arch)"
 
   step "tar.gz archives ($arch)"
   tar ${TAR_FLAGS[@]+"${TAR_FLAGS[@]}"} -czf "$OUT/$name.tar.gz" -C "$WORK" "$name"
-  # in-app updates: the executable alone, and theseus-mcp to put next to it
+  # in-app updates: the executable alone, and the programs to put next to it
   tar ${TAR_FLAGS[@]+"${TAR_FLAGS[@]}"} -czf "$OUT/$name-update.tar.gz" -C "$pkg" theseus
   cp "$pkg/theseus-mcp" "$OUT/theseus-mcp-$VERSION-linux-$arch"
+  cp "$pkg/theseus-tun" "$OUT/theseus-tun-$VERSION-linux-$arch"
   ok "tar.gz archives ($arch)"
 
   step "deb and rpm ($arch)"
@@ -125,6 +127,9 @@ contents:
   - src: $pkg/theseus-mcp
     dst: /opt/theseus/theseus-mcp
     file_info: {mode: 0755}
+  - src: $pkg/theseus-tun
+    dst: /opt/theseus/theseus-tun
+    file_info: {mode: 0755}
   - src: $WORK/packaged-by.deb
     dst: /opt/theseus/packaged-by
     packager: deb
@@ -136,6 +141,8 @@ contents:
     type: symlink
   - src: $PWD/build/linux/theseus-desktop.desktop
     dst: /usr/share/applications/theseus-desktop.desktop$icons
+scripts:
+  preremove: $PWD/build/linux/preremove.sh
 overrides:
   deb:
     depends: [libgtk-4-1, libwebkitgtk-6.0-4]

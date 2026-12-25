@@ -2,11 +2,11 @@
 export const devnet = {
   title: "Connect to a cluster's network",
   intro: "Programs on this computer, such as your IDE, browser and database client, then reach the cluster's Services by name. They need no proxy settings.",
-  unsupported: "This works only on macOS yet. Port forwards work on every system.",
+  unsupported: "This does not work on this operating system. Port forwards do.",
   service: {
-    missing: "A small background service has to be installed first. macOS asks for an administrator's password, only this once.",
-    outdated: "This version of Theseus comes with a new background service. macOS asks for an administrator's password to replace the old one.",
-    unavailable: "This copy of Theseus comes without its background service, theseus-tun. Use a released version.",
+    missing: "A small background service has to be installed first. The system asks for an administrator's permission, only this once.",
+    outdated: "This version of Theseus comes with a new background service. The system asks for an administrator's permission to replace the old one.",
+    unavailable: "This copy of Theseus comes without its background service, theseus-tun. Download and install the latest version again.",
     install: "Install",
     update: "Update",
     uninstall: "Uninstall the background service…",

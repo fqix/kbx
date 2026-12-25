@@ -4,11 +4,11 @@ import type { Messages } from "..";
 export const devnet: Messages["devnet"] = {
   title: "连接集群网络",
   intro: "连接后，本机的程序（IDE、浏览器、数据库客户端等）可以直接用服务名访问集群，不用配置代理。",
-  unsupported: "目前只支持 macOS。其他系统可以使用端口转发。",
+  unsupported: "这个操作系统不支持连接集群网络，可以使用端口转发。",
   service: {
-    missing: "需要先安装一个后台服务。macOS 会要求输入管理员密码，只需要这一次。",
-    outdated: "这个版本的 Theseus 带有新的后台服务，替换旧的需要再输入一次管理员密码。",
-    unavailable: "这份 Theseus 没有附带后台服务 theseus-tun，请使用正式发布的版本。",
+    missing: "需要先安装一个后台服务。系统会要求管理员授权，只需要这一次。",
+    outdated: "这个版本的 Theseus 带有新的后台服务，替换旧的需要管理员再授权一次。",
+    unavailable: "这份 Theseus 没有附带后台服务 theseus-tun，请重新下载并安装最新版本。",
     install: "安装",
     update: "更新",
     uninstall: "卸载后台服务…",

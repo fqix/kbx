@@ -122,6 +122,13 @@ func (n *windowsNetwork) Close() {
 		n.stack.Close()
 	}
 	reloadDNS()
+	for range 100 { // Theseus may connect to the next cluster right after this
+		if _, err := net.InterfaceByName(interfaceName); err != nil {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	log.Printf("clean up: %s is still there", interfaceName)
 }
 
 // routes returns the networks in the computer's IPv4 routing table.
