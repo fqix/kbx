@@ -79,11 +79,8 @@ func (c *Config) Connection(id string) (*model.Connection, bool) {
 	return nil, false
 }
 
-// DefaultDir returns the data directory: THESEUS_DATA_DIR, or os.UserConfigDir()/theseus.
+// DefaultDir returns the data directory when the user names no other: os.UserConfigDir()/theseus.
 func DefaultDir() (string, error) {
-	if d := os.Getenv("THESEUS_DATA_DIR"); d != "" {
-		return d, nil
-	}
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("get user config directory: %w", err)

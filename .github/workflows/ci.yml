@@ -19,7 +19,7 @@ jobs:
       - name: go vet
         run: go vet ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun
       - name: go test
-        run: go test -race ./internal/... ./plugins/... ./cmd/theseus-tun
+        run: go test -race ./internal/... ./plugins/... ./cmd/theseus-mcp ./cmd/theseus-tun
 
   # theseus-mcp ships for every platform, so it must build without cgo; so must theseus-tun
   cross:
@@ -67,3 +67,5 @@ jobs:
         run: cd frontend && npm ci --no-audit --no-fund && npm run typecheck
       - name: build
         run: scripts/build-gui.sh ci "dist/theseus${{ runner.os == 'Windows' && '.exe' || '' }}"
+      - name: go test
+        run: go test ./cmd/theseus

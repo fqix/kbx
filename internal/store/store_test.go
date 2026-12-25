@@ -130,13 +130,6 @@ func TestSecrets(t *testing.T) {
 	}
 }
 
-func TestDefaultDir(t *testing.T) {
-	t.Setenv("THESEUS_DATA_DIR", "/x/y")
-	if d, _ := DefaultDir(); d != "/x/y" {
-		t.Fatalf("should use THESEUS_DATA_DIR, got %s", d)
-	}
-}
-
 func TestEmptyToolListSurvives(t *testing.T) {
 	s := newStore(t)
 	cfg := &Config{MCP: model.MCPPolicy{AllowedTools: []string{}}}
