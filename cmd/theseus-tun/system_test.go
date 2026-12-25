@@ -102,15 +102,24 @@ func TestSystem(t *testing.T) {
 	if _, err := net.LookupHost("nothing.team-a.svc.cluster.local"); err == nil {
 		t.Error("a Service that does not exist was found")
 	}
-	var wg sync.WaitGroup
-	for range 50 {
-		wg.Go(func() {
-			if got := get("order.team-a.svc.cluster.local", "8080"); got != "team-a" {
-				t.Errorf("one of many answered %q", got)
+	// many at once, with and without DNS
+	for _, host := range []string{"order.team-a.svc.cluster.local", "10.213.0.6"} {
+		for range 10 {
+			var wg sync.WaitGroup
+			for range 50 {
+				wg.Go(func() {
+					began := time.Now()
+					if got, err := fetch(host, "8080"); got != "team-a" {
+						t.Errorf("one of many to %s answered %q after %s: %v", host, got, time.Since(began), err)
+					}
+				})
 			}
-		})
+			wg.Wait()
+		}
 	}
-	wg.Wait()
+	if t.Failed() {
+		t.Logf("the service's log:\n%s", serviceLog())
+	}
 	if got := len(get("order.team-a.svc.cluster.local", "9000")); got != bigAnswer {
 		t.Errorf("a large answer has %d bytes, want %d", got, bigAnswer)
 	}
@@ -182,16 +191,21 @@ func serviceRuns() bool {
 
 // get returns what a server sends, or "".
 func get(host, port string) string {
+	s, _ := fetch(host, port)
+	return s
+}
+
+func fetch(host, port string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	c, err := (&net.Dialer{}).DialContext(ctx, "tcp4", net.JoinHostPort(host, port))
 	if err != nil {
-		return ""
+		return "", err
 	}
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
-	b, _ := io.ReadAll(c)
-	return string(b)
+	b, err := io.ReadAll(c)
+	return string(b), err
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {

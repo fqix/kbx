@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -172,5 +174,63 @@ func TestSocket(t *testing.T) {
 	}
 	if err := checkUser(s, other); err == nil || !strings.Contains(err.Error(), "it is from user") {
 		t.Errorf("another user: %v", err)
+	}
+}
+
+// Theseus closes a connection as soon as the cluster's side has: what it sent
+// must arrive all the same, and the check must still find out who it was.
+func TestSocketBurst(t *testing.T) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("unix", filepath.Join(t.TempDir(), "s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	const count = 500
+	results := make(chan error, 2*count)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				if err := checkUser(c, u.User.Sid); err != nil {
+					results <- err
+					return
+				}
+				if b, err := io.ReadAll(c); err != nil || string(b) != "hello" {
+					results <- fmt.Errorf("got %q: %w", b, err)
+					return
+				}
+				results <- nil
+			}()
+		}
+	}()
+	for range count {
+		go func() {
+			c, err := net.Dial("unix", l.Addr().String())
+			if err == nil {
+				_, err = io.WriteString(c, "hello")
+				c.Close()
+			}
+			if err != nil {
+				results <- fmt.Errorf("connect: %w", err)
+			}
+		}()
+	}
+	for range count {
+		select {
+		case err := <-results:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("a connection never arrived")
+		}
 	}
 }
