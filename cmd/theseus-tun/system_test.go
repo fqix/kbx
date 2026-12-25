@@ -91,7 +91,7 @@ func TestSystem(t *testing.T) {
 			for range 50 {
 				wg.Go(func() {
 					began := time.Now()
-					if got, err := fetch(host, "8080"); got != "team-a" {
+					if got, err := fetch(host, "8080"); got != "team-a" || err != nil {
 						t.Errorf("one of many to %s answered %q after %s: %v", host, got, time.Since(began), err)
 					}
 				})

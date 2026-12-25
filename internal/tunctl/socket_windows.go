@@ -1,6 +1,7 @@
 package tunctl
 
 import (
+	"errors"
 	"path/filepath"
 
 	"golang.org/x/sys/windows"
@@ -27,3 +28,7 @@ func programFiles() string {
 	}
 	return p
 }
+
+// busy says that too many programs connect to the service at the same moment.
+// Other systems let them wait.
+func busy(err error) bool { return errors.Is(err, windows.WSAENOBUFS) }

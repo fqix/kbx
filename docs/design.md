@@ -701,6 +701,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - Linux 上关闭时要先让网络协议栈停止读网卡，再关设备，否则内核会一直留着网卡；还要先 `resolvectl revert`，因为网卡消失时 systemd-resolved 不会重写它生成的 resolv.conf。
 - UDP：发给广播和组播地址的包（Windows 会在每块网卡上找打印机等设备）由 `theseus-tun` 直接丢掉，不交给 Theseus，否则会为它们在集群里建中继 Pod。回给程序的大包要拆成几个 IP 分片，gVisor 默认给它们的编号都是 0，同时到达时会被系统拼错，所以 `newStack`（`stack.go`）改掉了这个设置。
 - Windows 的 DNS 服务器只能用 53 端口，所以规则指向虚拟网段里的第 3 个地址，`theseus-tun` 把发到那里的查询转给 Theseus（`dnsrelay.go`），不占用本机的 53 端口。
+- Theseus 和 `theseus-tun` 之间的本地套接字（AF_UNIX）在 Windows 上有两处不同（2026-12-25 在 Windows Server 2025 上测得）：同时连进来的太多时，系统直接拒绝而不是排队，所以遇到 `WSAENOBUFS` 要重试；一方发完数据马上关闭时，另一方偶尔（约千分之四）永远收不到关闭的通知，程序会一直等，所以在 Windows 上数据分段发送、用空的一段表示结束（`tunctl.Stream`），不依赖关闭通知。
 - Windows 上只要有 NRPT 的组策略（注册表键存在，哪怕是空的），系统就忽略其他规则，这时拒绝开启并说明原因，不去改组策略。别人的规则已经用了的域名不接管；只删除带自己标记的规则。只写服务名需要 Windows 10 2004 以上。
 - 转发给原来 DNS 的查询，在 Linux 上读 `/run/systemd/resolve/resolv.conf`，在 Windows 上读各网卡的设置：再问系统会绕回 Theseus。
 - 卸载 Theseus 时，deb、rpm 和 Windows 安装程序会一并卸载后台服务；tar.gz、zip 和 macOS 需要先在面板里卸载。

@@ -23,7 +23,7 @@ import (
 // Version is that of theseus-tun and of what it is asked. Raise it whenever
 // cmd/theseus-tun or this package change: Theseus then asks the user for
 // permission to replace the installed service, and only then.
-const Version = 2
+const Version = 3
 
 // What a Request can ask for.
 const (
@@ -91,6 +91,10 @@ const callTimeout = 20 * time.Second
 // call opens a connection to the service with a request.
 func call(socket string, r Request) (net.Conn, error) {
 	c, err := net.DialTimeout("unix", socket, callTimeout)
+	for start := time.Now(); err != nil && busy(err) && time.Since(start) < callTimeout; {
+		time.Sleep(10 * time.Millisecond)
+		c, err = net.DialTimeout("unix", socket, callTimeout)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w (%v)", ErrNotRunning, err)
 	}
@@ -180,7 +184,7 @@ func (s *Session) serve(br *bufio.Reader, handle func(Open, net.Conn)) {
 		}
 		go func() {
 			if c, err := call(s.socket, Request{Op: OpAccept, ID: r.Open.ID}); err == nil {
-				handle(*r.Open, c)
+				handle(*r.Open, Stream(c, bufio.NewReader(c)))
 			}
 		}()
 	}

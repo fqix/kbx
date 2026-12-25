@@ -252,8 +252,10 @@ func (s *session) take(id string) net.Conn {
 }
 
 // accept carries a connection between the program and Theseus. br has read
-// from theirs already.
-func (s *session) accept(id string, theirs net.Conn, br *bufio.Reader) {
+// from conn already.
+func (s *session) accept(id string, conn net.Conn, br *bufio.Reader) {
+	theirs := tunctl.Stream(conn, br)
+	defer theirs.Close()
 	c := s.take(id)
 	if c == nil {
 		return
@@ -273,7 +275,7 @@ func (s *session) accept(id string, theirs net.Conn, br *bufio.Reader) {
 		s.mu.Unlock()
 	}()
 	if _, ok := c.(adapter.UDPConn); ok {
-		packets.Pipe(idleConn{c}, packets.Conn{Conn: readerConn{theirs, br}})
+		packets.Pipe(idleConn{c}, packets.Conn{Conn: theirs})
 		return
 	}
 	var wg sync.WaitGroup
@@ -288,18 +290,10 @@ func (s *session) accept(id string, theirs net.Conn, br *bufio.Reader) {
 			_ = h.CloseWrite()
 		}
 	}
-	wg.Go(func() { carry(c, br) })
+	wg.Go(func() { carry(c, theirs) })
 	wg.Go(func() { carry(theirs, c) })
 	wg.Wait()
 }
-
-// readerConn is a connection that something has read from already.
-type readerConn struct {
-	net.Conn
-	r io.Reader
-}
-
-func (c readerConn) Read(b []byte) (int, error) { return c.r.Read(b) }
 
 // idleConn is a UDP connection that ends when no packet has come for a while in either direction.
 type idleConn struct{ net.Conn }
