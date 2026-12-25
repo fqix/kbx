@@ -3,7 +3,7 @@
 // switched by its tabs. Resizable by its left edge (the width is remembered), or in place of
 // the main area when maximized. What it shows stays mounted while hidden.
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ArrowRightLeftIcon, BotMessageSquareIcon, LoaderCircleIcon, Maximize2Icon, Minimize2Icon, NetworkIcon, UploadIcon, XIcon } from "lucide-react";
+import { ArrowRightLeftIcon, BotMessageSquareIcon, LoaderCircleIcon, Maximize2Icon, Minimize2Icon, MonitorCloudIcon, UploadIcon, XIcon } from "lucide-react";
 import { useDeveloping } from "@/components/layout/Intercepts";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
@@ -53,7 +53,7 @@ export function SidePanel(props: {
   };
   const tabs: { view: PanelView; label: string; icon: ReactNode; count?: number; dot?: boolean }[] = [
     { view: "chat", label: t("shell.panel.chat"), icon: <BotMessageSquareIcon /> },
-    { view: "devnet", label: t("shell.panel.devnet"), icon: <NetworkIcon />, dot: developing },
+    { view: "devnet", label: t("shell.panel.devnet"), icon: <MonitorCloudIcon />, dot: developing },
     { view: "forwards", label: t("shell.panel.forwards"), icon: <ArrowRightLeftIcon />, count: props.counts.forwards },
     { view: "transfers", label: t("shell.panel.transfers"), icon: props.busy ? <LoaderCircleIcon className="animate-spin" /> : <UploadIcon />, count: props.counts.transfers },
   ];
