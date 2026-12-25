@@ -1,0 +1,261 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/netip"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/xjasonlyu/tun2socks/v2/core"
+	"github.com/xjasonlyu/tun2socks/v2/core/adapter"
+	"github.com/xjasonlyu/tun2socks/v2/core/device"
+	"github.com/xjasonlyu/tun2socks/v2/core/device/tun"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
+
+	"github.com/fqix/theseus/internal/tunctl"
+)
+
+const (
+	mtu           = 1500
+	interfaceName = "theseus0"
+	// maxDomains is how many domains systemd-resolved takes for an interface.
+	maxDomains = 256
+)
+
+// linuxNetwork is a TUN interface with its routes, and the settings by which
+// systemd-resolved sends the DNS queries for some domains to Theseus. All of
+// them belong to the interface, which goes when this process closes it or
+// ends. Nothing else on the computer is changed.
+type linuxNetwork struct {
+	dev    device.Device
+	stack  *stack.Stack
+	search string // see tunctl.Config
+}
+
+func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error) {
+	conf, err := os.ReadFile("/etc/resolv.conf")
+	if err != nil {
+		return nil, err
+	}
+	if !usesResolved(string(conf)) {
+		return nil, errors.New("this computer does not use systemd-resolved, which is needed to send only the cluster's names to Theseus: " +
+			"enable the systemd-resolved service and make /etc/resolv.conf a link to /run/systemd/resolve/stub-resolv.conf")
+	}
+	existing, err := routes()
+	if err != nil {
+		return nil, err
+	}
+	if err := conflict(existing, append([]netip.Prefix{cfg.CIDR}, cfg.Routes...)); err != nil {
+		return nil, err
+	}
+	if exists() { // opening it would take it over
+		return nil, fmt.Errorf("there is already a network interface %s", interfaceName)
+	}
+	dev, err := tun.Open(interfaceName, mtu)
+	if err != nil {
+		return nil, err
+	}
+	n := &linuxNetwork{dev: dev, search: cfg.Search}
+	defer func() {
+		if err != nil {
+			n.Close()
+		}
+	}()
+	if n.stack, err = core.CreateStack(&core.Config{LinkEndpoint: dev, TransportHandler: h}); err != nil {
+		return nil, fmt.Errorf("create the network stack: %w", err)
+	}
+	// no IPv6 address; it fails where the kernel has no IPv6, and none is needed
+	_ = run("ip", "link", "set", "dev", interfaceName, "addrgenmode", "none")
+	commands := [][]string{
+		// the route to the virtual addresses comes with the address
+		{"ip", "address", "add", netip.PrefixFrom(cfg.CIDR.Addr().Next(), cfg.CIDR.Bits()).String(), "dev", interfaceName},
+		{"ip", "link", "set", "dev", interfaceName, "up"},
+	}
+	for _, p := range cfg.Routes {
+		commands = append(commands, []string{"ip", "route", "add", p.String(), "dev", interfaceName})
+	}
+	for _, c := range commands {
+		if err := run(c[0], c[1:]...); err != nil {
+			return nil, err
+		}
+	}
+	if err := whenKnown("dns", interfaceName, net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.DNSPort))); err != nil {
+		return nil, err
+	}
+	for _, setting := range []string{"default-route", "dnssec", "dnsovertls", "llmnr", "mdns"} {
+		if err := run("resolvectl", setting, interfaceName, "no"); err != nil {
+			return nil, err
+		}
+	}
+	return n, nil
+}
+
+// whenKnown runs resolvectl for a new interface, which systemd-resolved takes
+// a moment to notice.
+func whenKnown(args ...string) error {
+	var err error
+	for range 20 {
+		if err = run("resolvectl", args...); err == nil {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return err
+}
+
+func (n *linuxNetwork) Name() string { return interfaceName }
+
+func (n *linuxNetwork) SetZones(zones []string) ([]string, error) {
+	domains, skipped := resolvedDomains(n.search, zones)
+	set := func() error { return run("resolvectl", append([]string{"domain", interfaceName}, domains...)...) }
+	err := set()
+	if err != nil {
+		// the domains from before count for the limit as well until the new ones are set
+		if err = run("resolvectl", "domain", interfaceName, ""); err == nil {
+			err = set()
+		}
+	}
+	return skipped, err
+}
+
+// resolvedDomains returns the arguments of resolvectl domain for DNS domains,
+// and those of them that are left out. A ~ says that a domain is only for
+// choosing the DNS server. Without one it also completes bare names, which
+// systemd-resolved never asks a DNS server for as they are.
+func resolvedDomains(search string, zones []string) (domains, skipped []string) {
+	if search != "" {
+		domains = append(domains, search)
+	}
+	add := func(z string) {
+		if !allowedZone(z) || len(domains) == maxDomains {
+			skipped = append(skipped, z)
+			return
+		}
+		domains = append(domains, "~"+z)
+	}
+	isMain := func(z string) bool { return z == "cluster.local" || z == "svc" }
+	for _, z := range zones { // these work for every namespace, so they must not be left out
+		if isMain(z) {
+			add(z)
+		}
+	}
+	for _, z := range zones {
+		if !isMain(z) {
+			add(z)
+		}
+	}
+	return domains, skipped
+}
+
+func (n *linuxNetwork) Close() {
+	if exists() { // see cleanUpAll
+		if err := run("resolvectl", "revert", interfaceName); err != nil {
+			log.Print("clean up: ", err)
+		}
+	}
+	if n.stack == nil {
+		n.dev.Close()
+	} else {
+		n.stack.Close()
+		// This also closes the device, whose routes and DNS settings go with it.
+		// It must come from here, after the stack has stopped waiting for
+		// packets: until then, the kernel keeps the interface.
+		for id := range n.stack.NICInfo() {
+			if err := n.stack.RemoveNIC(id); err != nil {
+				log.Print("clean up: ", err)
+			}
+		}
+	}
+	for range 50 {
+		if !exists() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	log.Printf("clean up: %s is still there", interfaceName)
+}
+
+func exists() bool {
+	_, err := net.InterfaceByName(interfaceName)
+	return err == nil
+}
+
+// usesResolved reports whether programs ask systemd-resolved, by the contents
+// of /etc/resolv.conf.
+func usesResolved(resolvConf string) bool {
+	for line := range strings.Lines(resolvConf) {
+		if f := strings.Fields(line); len(f) >= 2 && f[0] == "nameserver" {
+			return slices.Contains([]string{"127.0.0.53", "127.0.0.54"}, f[1])
+		}
+	}
+	return false
+}
+
+// routes returns the networks in the computer's IPv4 routing tables, also in
+// those that VPNs have for themselves.
+func routes() ([]netip.Prefix, error) {
+	rib, err := syscall.NetlinkRIB(syscall.RTM_GETROUTE, syscall.AF_INET)
+	if err != nil {
+		return nil, fmt.Errorf("read the routing table: %w", err)
+	}
+	msgs, err := syscall.ParseNetlinkMessage(rib)
+	if err != nil {
+		return nil, fmt.Errorf("read the routing table: %w", err)
+	}
+	var out []netip.Prefix
+	for _, m := range msgs {
+		if m.Header.Type != syscall.RTM_NEWROUTE || len(m.Data) < syscall.SizeofRtMsg {
+			continue
+		}
+		attrs, err := syscall.ParseNetlinkRouteAttr(&m)
+		if err != nil {
+			return nil, fmt.Errorf("read the routing table: %w", err)
+		}
+		bits := int(m.Data[1]) // rtm_dst_len
+		for _, a := range attrs {
+			if a.Attr.Type == syscall.RTA_DST && len(a.Value) == 4 {
+				out = append(out, netip.PrefixFrom(netip.AddrFrom4([4]byte(a.Value)), bits).Masked())
+			}
+		}
+	}
+	return out, nil
+}
+
+const resolvedConf = "/run/systemd/resolve/stub-resolv.conf"
+
+// cleanUpAll removes what a service that was killed left behind. Its interface
+// went with it, but systemd-resolved does not write its resolv.conf again then,
+// which still has our search domain. It does so when the settings of an
+// interface are reverted.
+func cleanUpAll() {
+	b, err := os.ReadFile(resolvedConf)
+	if err != nil || !searchesCluster(string(b)) || exists() {
+		return
+	}
+	dev, err := tun.Open(interfaceName, mtu)
+	if err == nil {
+		err = whenKnown("revert", interfaceName)
+		dev.Close()
+	}
+	if err != nil {
+		log.Print("clean up: ", err)
+	}
+}
+
+// searchesCluster reports whether a resolv.conf completes names with the
+// domain of a namespace.
+func searchesCluster(resolvConf string) bool {
+	for line := range strings.Lines(resolvConf) {
+		if f := strings.Fields(line); len(f) > 0 && f[0] == "search" && slices.ContainsFunc(f[1:], searchRE.MatchString) {
+			return true
+		}
+	}
+	return false
+}

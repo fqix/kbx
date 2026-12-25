@@ -47,6 +47,10 @@ type Config struct {
 	Routes  []netip.Prefix `json:"routes,omitempty"` // networks of the cluster to take over as well
 	Zones   []string       `json:"zones"`            // DNS domains to ask Theseus for
 	DNSPort int            `json:"dns_port"`         // where Theseus answers, on 127.0.0.1
+	// Search is the domain that completes bare names, such as
+	// dev.svc.cluster.local, on Linux and Windows: they send no such name to a
+	// DNS server as it is. macOS does, for the Zones that are the names of Services.
+	Search string `json:"search,omitempty"`
 }
 
 // Reply is a message from the service: the answer to a request, or after

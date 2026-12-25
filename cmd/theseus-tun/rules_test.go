@@ -33,6 +33,12 @@ func TestValidate(t *testing.T) {
 	if validate(tunctl.Config{CIDR: netip.MustParsePrefix("198.19.0.0/16"), DNSPort: 53}) == nil {
 		t.Error("DNS port 53 was allowed")
 	}
+	for search, ok := range map[string]bool{"": true, "team-a.svc.cluster.local": true, "example.com": false, "svc.cluster.local": false,
+		"a.b.svc.cluster.local": false, "a.svc.cluster.local ~.": false, "-a.svc.cluster.local": false} {
+		if err := validate(tunctl.Config{CIDR: netip.MustParsePrefix("198.19.0.0/16"), DNSPort: 5353, Search: search}); (err == nil) != ok {
+			t.Errorf("search %q: %v", search, err)
+		}
+	}
 }
 
 func TestConflict(t *testing.T) {

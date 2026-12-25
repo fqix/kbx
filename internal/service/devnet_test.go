@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -159,7 +160,11 @@ func TestDevNetwork(t *testing.T) {
 		t.Errorf("status: %+v", st)
 	}
 	cfg := tun.config()
-	if cfg.CIDR != devnet.DefaultCIDR || len(cfg.Routes) != 1 || !slices.Equal(cfg.Zones, []string{"cluster.local", "order", "svc", "team-a"}) {
+	zones := []string{"cluster.local", "svc", "team-a"}
+	if runtime.GOOS == "darwin" { // elsewhere, Search is for the names of Services
+		zones = []string{"cluster.local", "order", "svc", "team-a"}
+	}
+	if cfg.CIDR != devnet.DefaultCIDR || len(cfg.Routes) != 1 || !slices.Equal(cfg.Zones, zones) || cfg.Search != "team-a.svc.cluster.local" {
 		t.Errorf("config: %+v", cfg)
 	}
 	// queries and connections are answered here

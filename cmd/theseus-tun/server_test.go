@@ -23,6 +23,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 
 	"github.com/fqix/theseus/internal/tunctl"
 )
@@ -43,7 +44,7 @@ func newMemNetwork(h adapter.TransportHandler) (*memNetwork, error) {
 	if n.service, err = core.CreateStack(&core.Config{LinkEndpoint: ours, TransportHandler: h}); err != nil {
 		return nil, err
 	}
-	n.programs = stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol}})
+	n.programs = stack.New(stack.Options{NetworkProtocols: []stack.NetworkProtocolFactory{ipv4.NewProtocol}, TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol}})
 	if err := n.programs.CreateNIC(1, theirs); err != nil {
 		return nil, errors.New(err.String())
 	}

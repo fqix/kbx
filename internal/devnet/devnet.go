@@ -68,8 +68,11 @@ type Options struct {
 	// Hosts are the names of the cluster's server and what is on the way to
 	// it. They are never looked up in the cluster, which cannot be asked
 	// before they are found.
-	Hosts    []string
-	OnChange func() // called when Connections or Errors have changed
+	Hosts []string
+	// SearchDomain says that the system completes the bare names of the
+	// Namespace's Services (see tunctl.Config), so that Zones leaves them out.
+	SearchDomain bool
+	OnChange     func() // called when Connections or Errors have changed
 }
 
 // Network is the use of one cluster from this computer.
@@ -206,8 +209,10 @@ func (n *Network) Zones(ctx context.Context) ([]string, error) {
 		known[ns] = true
 		zones = append(zones, ns)
 	}
-	for name := range inNamespace.services {
-		zones = append(zones, name)
+	if !n.opts.SearchDomain {
+		for name := range inNamespace.services {
+			zones = append(zones, name)
+		}
 	}
 	n.mu.Lock()
 	n.namespaces = known

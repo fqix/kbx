@@ -286,5 +286,8 @@ func validate(cfg tunctl.Config) error {
 			return err
 		}
 	}
+	if cfg.Search != "" && !searchRE.MatchString(cfg.Search) {
+		return fmt.Errorf("%q cannot complete names", cfg.Search)
+	}
 	return nil
 }

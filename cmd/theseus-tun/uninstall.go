@@ -6,7 +6,7 @@ func newUninstallCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:     "uninstall",
 		Short:   "Remove the service without a trace",
-		Example: "  sudo theseus-tun uninstall",
+		Example: "  " + removeExample,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireRoot(cmd); err != nil {

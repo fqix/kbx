@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -115,7 +114,7 @@ type DevOptions struct {
 // NewDevService creates a DevService. It ends the cluster network when its
 // connection is disconnected and when b shuts down.
 func NewDevService(c *Core, b *BrowseService) *DevService {
-	return &DevService{core: c, browse: b, supported: runtime.GOOS == "darwin", socket: tunctl.Socket, elevate: elevate, check: checkDevNetwork}
+	return &DevService{core: c, browse: b, supported: slices.Contains([]string{"darwin", "linux", "windows"}, runtime.GOOS), socket: tunctl.Socket, elevate: elevate, check: checkDevNetwork}
 }
 
 // WatchDevNetwork calls f with the name of the connection whose network is
@@ -177,7 +176,11 @@ func (s *DevService) program() string {
 // InstallService installs the background service or replaces an older one. The
 // system asks the user for an administrator's password.
 func (s *DevService) InstallService(ctx context.Context) error {
-	return s.runService(ctx, "install", "--uid", strconv.Itoa(os.Getuid()))
+	user, err := tunUser()
+	if err != nil {
+		return err
+	}
+	return s.runService(ctx, append([]string{"install"}, user...)...)
 }
 
 // UninstallService removes the background service without a trace. The system
@@ -314,7 +317,7 @@ func (s *DevService) start(ctx context.Context, d DevNetwork, cidr netip.Prefix,
 	ses := &devSession{settings: d, name: conn.Name, cancel: cancel, done: make(chan struct{})}
 	ses.network = devnet.New(devnet.Options{
 		Namespace: d.Namespace, PublicNamespaces: d.PublicNamespaces, Addresses: s.addrs, Scope: d.ConnID, Hosts: hosts,
-		Upstream: devnet.SystemDNS, OnChange: s.changedSoon,
+		SearchDomain: runtime.GOOS != "darwin", Upstream: devnet.SystemDNS, OnChange: s.changedSoon,
 		Cluster: func(ctx context.Context) (devnet.Cluster, error) {
 			if sctx.Err() != nil { // or it would connect again
 				return nil, errDisconnected
@@ -383,7 +386,7 @@ func (s *DevService) start(ctx context.Context, d DevNetwork, cidr netip.Prefix,
 	undo = append(undo, func() { pc.Close(); l.Close() })
 	go ses.network.ServeDNS(pc)
 	go ses.network.ServeDNSOverTCP(l)
-	tun, skipped, err := tunctl.Start(s.socket, tunctl.Config{CIDR: cidr, Routes: networks, Zones: zones, DNSPort: pc.LocalAddr().(*net.UDPAddr).Port},
+	tun, skipped, err := tunctl.Start(s.socket, tunctl.Config{CIDR: cidr, Routes: networks, Zones: zones, DNSPort: pc.LocalAddr().(*net.UDPAddr).Port, Search: d.Namespace + ".svc.cluster.local"},
 		func(dst netip.AddrPort, c net.Conn) { _ = ses.network.Connect(sctx, dst, c) })
 	if err != nil {
 		return err
