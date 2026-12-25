@@ -214,6 +214,10 @@ install_tar() {
   if command -v ldconfig > /dev/null 2>&1 && ! ldconfig -p 2> /dev/null | grep -q 'libwebkitgtk-6\.0'; then
     say "Theseus needs GTK 4 and WebKitGTK 6.0, which were not found: install them with your package manager."
   fi
+  # Ubuntu 24.04 and later: only the .deb brings the AppArmor profile that Theseus needs to start.
+  if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null)" = 1 ]; then
+    say "This system lets Theseus start only with an AppArmor profile: run $bin_dir/theseus-desktop in a terminal, it says how to add one. The .deb package brings it."
+  fi
 }
 
 # $format is set by main, before anything is downloaded.

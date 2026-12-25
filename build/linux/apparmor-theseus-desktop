@@ -1,0 +1,18 @@
+# Theseus shows its interface in WebKitGTK, which starts its web processes in a
+# sandbox made of user namespaces. Ubuntu 24.04 and later let only programs with
+# an AppArmor profile create those: without this one Theseus stops as it starts
+# ("bwrap: setting up uid map: Permission denied"). The profile confines
+# nothing; it names Theseus and allows the namespaces, as Ubuntu's own profiles
+# for such programs do. The .deb keeps it as /opt/theseus/apparmor-profile and
+# copies it to /etc/apparmor.d/theseus-desktop when it is installed: changes
+# belong in /etc/apparmor.d/local/theseus-desktop.
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile theseus-desktop /opt/theseus/theseus flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides. See local/README for details.
+  include if exists <local/theseus-desktop>
+}

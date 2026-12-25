@@ -62,6 +62,14 @@ func main() {
 
 func run(dir string) error {
 	logger := log.New(os.Stderr, "theseus: ", log.LstdFlags)
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("locate Theseus executable: %w", err)
+	}
+	// before anything else, also the keyring: a copy that cannot show its interface does nothing
+	if err := checkSandbox(exe); err != nil {
+		return err
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -82,10 +90,6 @@ func run(dir string) error {
 		st = store.New(dir, nil)
 	}
 
-	exe, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("locate Theseus executable: %w", err)
-	}
 	bundle := bundleDir(exe)
 	var app *application.App
 	var win *mainWindow
