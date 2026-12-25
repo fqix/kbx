@@ -15,11 +15,12 @@ func asAdmin(program string, args ...string) *exec.Cmd {
 	return exec.Command("sudo", append([]string{"-n", program}, args...)...)
 }
 
-// systemState returns everything that the service may change on the computer.
+// systemState returns everything that the service may change on the computer,
+// but for empty directories: a service that was killed leaves /etc/resolver.
 func systemState(t *testing.T) string {
 	t.Helper()
-	out, err := exec.Command("sh", "-c", `ifconfig -l; netstat -rnf inet | awk '$4 ~ /^utun/ {print $1, $4}'; ls -A /etc/resolver 2>&1
-ls /Library/PrivilegedHelperTools /Library/LaunchDaemons | grep theseus; ls /var/run/theseus-tun.sock 2>/dev/null; true`).CombinedOutput()
+	out, err := exec.Command("sh", "-c", `ifconfig -l; netstat -rnf inet | awk '$4 ~ /^utun/ {print $1, $4}'; ls -A /etc/resolver 2>/dev/null
+ls /Library/PrivilegedHelperTools /Library/LaunchDaemons 2>/dev/null | grep theseus; ls /var/run/theseus-tun.sock 2>/dev/null; true`).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
