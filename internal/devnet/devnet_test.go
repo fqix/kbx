@@ -300,6 +300,39 @@ func TestConnectAgain(t *testing.T) {
 	}
 }
 
+// Connections to a pod's own address do not each ask the cluster where it is.
+func TestByIPAsksOnce(t *testing.T) {
+	ctx := context.Background()
+	n, c, _ := newNetwork(t)
+	c.kc.ClearActions()
+	for _, dst := range []string{"10.244.0.7:3000", "10.96.0.9:80", "10.244.9.9:80"} {
+		for range 20 {
+			_ = n.Connect(ctx, netip.MustParseAddrPort(dst), &nopConn{})
+		}
+	}
+	// two at most for the owner of each address, and two for the Services and pods of backend
+	if l := len(c.kc.Actions()); l > 8 {
+		t.Errorf("%d requests for 60 connections: %v", l, c.kc.Actions())
+	}
+	// a pod that takes over the address in another namespace is found
+	if err := c.kc.CoreV1().Pods("dev").Delete(ctx, "order-dev", metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.kc.CoreV1().Pods("backend").Create(ctx, pod("backend", "moved", "x", "10.244.0.7", nil), metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	c.forward = func(p kstream.Pod, _ int) error {
+		if p.Name == "order-dev" {
+			return &kstream.ConnectError{Pod: p, Err: errors.New("not found")}
+		}
+		return nil
+	}
+	c.went = nil
+	if err := n.Connect(ctx, netip.MustParseAddrPort("10.244.0.7:3000"), &nopConn{}); err != nil || strings.Join(c.went, ",") != "order-dev:3000,moved:3000" {
+		t.Errorf("went to %v: %v", c.went, err)
+	}
+}
+
 // Many queries at once list a namespace only once.
 func TestCache(t *testing.T) {
 	n, c, _ := newNetwork(t)
@@ -337,21 +370,21 @@ func TestCache(t *testing.T) {
 func TestCacheOutlivesQuery(t *testing.T) {
 	n, c, _ := newNetwork(t)
 	asked, answer := make(chan context.Context, 1), make(chan struct{})
-	n.cache.cluster = func(ctx context.Context) (Cluster, error) {
+	n.opts.Cluster = func(ctx context.Context) (Cluster, error) {
 		asked <- ctx
 		<-answer
 		return c, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if _, err := n.cache.get(ctx, "backend", cacheFor); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := n.namespace(ctx, "backend", cacheFor); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("got %v", err)
 	}
 	if err := (<-asked).Err(); err != nil {
 		t.Errorf("the request ended with the query: %v", err)
 	}
 	close(answer)
-	in, err := n.cache.get(context.Background(), "backend", cacheFor)
+	in, err := n.namespace(context.Background(), "backend", cacheFor)
 	if err != nil || in.services["mysql"] == nil {
 		t.Errorf("%v %v", in, err)
 	}
@@ -389,8 +422,9 @@ func TestByIPForbidden(t *testing.T) {
 		}
 		return false, nil, nil
 	})
-	for addr, want := range map[string]string{"10.244.0.5:3000": "order-1:3000", "10.244.0.7:3000": "you may not look in the whole cluster"} {
+	for addr, want := range map[string]string{"10.244.0.5:3000": "order-1:3000", "10.96.0.1:8080": "order-2:3000", "10.244.0.7:3000": "no running pod or service has the address"} {
 		c.went = nil
+		n.turn.Store(1)
 		err := n.Connect(context.Background(), netip.MustParseAddrPort(addr), &nopConn{})
 		if got := strings.Join(c.went, ","); err == nil && got != want || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%s went to %q: %v", addr, got, err)

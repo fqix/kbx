@@ -74,9 +74,12 @@ type Options struct {
 
 // Network is the use of one cluster from this computer.
 type Network struct {
-	opts  Options
-	cache cache
-	turn  atomic.Uint32
+	opts Options
+	// cache has the Services and pods of the namespaces in use, owners what
+	// has a pod's or Service's own address.
+	cache  memo[string, contents]
+	owners memo[netip.Addr, owner]
+	turn   atomic.Uint32
 
 	mu         sync.Mutex
 	namespaces map[string]bool // that exist, as far as known
@@ -117,7 +120,9 @@ func New(o Options) *Network {
 	if o.Addresses == nil {
 		o.Addresses = NewAddresses(DefaultCIDR)
 	}
-	return &Network{opts: o, cache: cache{cluster: o.Cluster}, namespaces: map[string]bool{}, conns: map[*Connection]struct{}{}}
+	n := &Network{opts: o, namespaces: map[string]bool{}, conns: map[*Connection]struct{}{}}
+	n.cache.load, n.owners.load = n.list, n.findOwner
+	return n
 }
 
 // Addresses hands out virtual addresses. Networks that follow one another
@@ -188,7 +193,7 @@ func (n *Network) Zones(ctx context.Context) ([]string, error) {
 	case !apierrors.IsForbidden(err): // many users may only see their own namespaces
 		return nil, fmt.Errorf("list namespaces: %w", err)
 	}
-	inNamespace, err := n.cache.get(ctx, n.opts.Namespace, cacheFor)
+	inNamespace, err := n.namespace(ctx, n.opts.Namespace, cacheFor)
 	if err != nil {
 		return nil, err
 	}
@@ -265,9 +270,9 @@ func (n *Network) lookup(ctx context.Context, name string) (addr netip.Addr, fou
 			return addr, false, false, nil
 		}
 	}
-	in, err := n.cache.get(ctx, t.namespace, cacheFor)
+	in, err := n.namespace(ctx, t.namespace, cacheFor)
 	if err == nil && !in.has(t) { // it may be new
-		in, err = n.cache.get(ctx, t.namespace, cacheMissFor)
+		in, err = n.namespace(ctx, t.namespace, cacheMissFor)
 	}
 	if err != nil || !in.has(t) {
 		return addr, false, mine, err
@@ -315,9 +320,9 @@ func (n *Network) connect(ctx context.Context, dst netip.AddrPort, t target, nam
 	turn := int(n.turn.Add(1) - 1)
 	pick := func(maxAge time.Duration) (*corev1.Pod, int, error) {
 		if t.namespace == "" {
-			return n.byIP(ctx, cl.Kube(), dst, turn, maxAge)
+			return n.byIP(ctx, dst, turn, maxAge)
 		}
-		in, err := n.cache.get(ctx, t.namespace, maxAge)
+		in, err := n.namespace(ctx, t.namespace, maxAge)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -381,40 +386,73 @@ func (n *Network) Errors() []Failure {
 	return slices.Clone(n.errors)
 }
 
+// owner is what has an address in the cluster: a pod, a Service, or nothing.
+type owner struct {
+	pod     *corev1.Pod
+	service target
+}
+
 // byIP finds the pod behind a pod's or a Service's own address.
-func (n *Network) byIP(ctx context.Context, kc kubernetes.Interface, dst netip.AddrPort, turn int, maxAge time.Duration) (*corev1.Pod, int, error) {
-	ip := dst.Addr().String()
-	pods, err := kc.CoreV1().Pods("").List(ctx, metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("status.podIP", ip).String()})
-	if apierrors.IsForbidden(err) { // many users may only see their own namespaces
-		return n.byIPInNamespace(ctx, dst, turn, maxAge)
-	}
-	if err != nil {
-		return nil, 0, fmt.Errorf("find the pod with address %s: %w", ip, err)
-	}
-	if p := podWithIP(pods.Items, ip); p != nil {
-		return p, int(dst.Port()), nil
-	}
-	svcs, err := kc.CoreV1().Services("").List(ctx, metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("spec.clusterIP", ip).String()})
-	if apierrors.IsBadRequest(err) { // older servers cannot select by it
-		svcs, err = kc.CoreV1().Services("").List(ctx, metav1.ListOptions{})
-	}
-	if apierrors.IsForbidden(err) {
-		return n.byIPInNamespace(ctx, dst, turn, maxAge)
-	}
-	if err != nil {
-		return nil, 0, fmt.Errorf("find the service with address %s: %w", ip, err)
-	}
-	for _, s := range svcs.Items {
-		if s.Spec.ClusterIP != ip {
-			continue
+func (n *Network) byIP(ctx context.Context, dst netip.AddrPort, turn int, maxAge time.Duration) (*corev1.Pod, int, error) {
+	o, err := n.owners.get(ctx, dst.Addr(), func(o owner) time.Duration {
+		if maxAge > 0 && o != (owner{}) {
+			// addresses rarely move, and when a pod is gone, connecting to it fails
+			return ownerFor
 		}
-		in, err := n.cache.get(ctx, s.Namespace, maxAge)
+		return maxAge
+	})
+	switch {
+	case err != nil:
+		return nil, 0, err
+	case o.pod != nil:
+		return o.pod, int(dst.Port()), nil
+	case o.service != (target{}):
+		in, err := n.namespace(ctx, o.service.namespace, maxAge)
 		if err != nil {
 			return nil, 0, err
 		}
-		return in.pick(target{namespace: s.Namespace, service: s.Name}, int(dst.Port()), turn)
+		return in.pick(o.service, int(dst.Port()), turn)
 	}
-	return nil, 0, fmt.Errorf("no running pod or service has the address %s", ip)
+	return nil, 0, fmt.Errorf("no running pod or service has the address %s", dst.Addr())
+}
+
+// findOwner asks the cluster what has an address. Users who may not look in
+// the whole cluster find what is in the current namespace.
+func (n *Network) findOwner(ctx context.Context, addr netip.Addr) (owner, error) {
+	cl, err := n.opts.Cluster(ctx)
+	if err != nil {
+		return owner{}, err
+	}
+	kc, ip := cl.Kube(), addr.String()
+	podOpts := metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("status.podIP", ip).String()}
+	pods, err := kc.CoreV1().Pods("").List(ctx, podOpts)
+	if apierrors.IsForbidden(err) {
+		pods, err = kc.CoreV1().Pods(n.opts.Namespace).List(ctx, podOpts)
+	}
+	if err != nil {
+		return owner{}, fmt.Errorf("find the pod with address %s: %w", ip, err)
+	}
+	if p := podWithIP(pods.Items, ip); p != nil {
+		return owner{pod: p}, nil
+	}
+	svcOpts := metav1.ListOptions{FieldSelector: fields.OneTermEqualSelector("spec.clusterIP", ip).String()}
+	svcs, err := kc.CoreV1().Services("").List(ctx, svcOpts)
+	if apierrors.IsBadRequest(err) { // older servers cannot select by it
+		svcOpts = metav1.ListOptions{}
+		svcs, err = kc.CoreV1().Services("").List(ctx, svcOpts)
+	}
+	if apierrors.IsForbidden(err) {
+		svcs, err = kc.CoreV1().Services(n.opts.Namespace).List(ctx, metav1.ListOptions{})
+	}
+	if err != nil {
+		return owner{}, fmt.Errorf("find the service with address %s: %w", ip, err)
+	}
+	for _, s := range svcs.Items {
+		if s.Spec.ClusterIP == ip {
+			return owner{service: target{namespace: s.Namespace, service: s.Name}}, nil
+		}
+	}
+	return owner{}, nil
 }
 
 // podWithIP finds a running pod by its address. A pod on the host's network
@@ -428,25 +466,6 @@ func podWithIP(pods []corev1.Pod, ip string) *corev1.Pod {
 	return nil
 }
 
-// byIPInNamespace is byIP for users who may not list the whole cluster: it
-// looks in the current namespace only.
-func (n *Network) byIPInNamespace(ctx context.Context, dst netip.AddrPort, turn int, maxAge time.Duration) (*corev1.Pod, int, error) {
-	in, err := n.cache.get(ctx, n.opts.Namespace, maxAge)
-	if err != nil {
-		return nil, 0, err
-	}
-	ip := dst.Addr().String()
-	if p := podWithIP(in.pods, ip); p != nil {
-		return p, int(dst.Port()), nil
-	}
-	for _, s := range in.services {
-		if s.Spec.ClusterIP == ip {
-			return in.pick(target{namespace: s.Namespace, service: s.Name}, int(dst.Port()), turn)
-		}
-	}
-	return nil, 0, fmt.Errorf("no running pod or service in %s has the address %s, and you may not look in the whole cluster", n.opts.Namespace, ip)
-}
-
 const (
 	// cacheFor is how long the Services and pods of a namespace are used
 	// before they are listed again. They are not watched: client-go's
@@ -455,31 +474,13 @@ const (
 	cacheFor = 5 * time.Second
 	// cacheMissFor is the same when something was not among them.
 	cacheMissFor = time.Second
+	// ownerFor is how long the owner of an address is.
+	ownerFor = time.Minute
 	// listTimeout is how long listing may take. It can include a login that
 	// waits for the user, so it goes on when a DNS query has given up:
 	// a login that is cut short counts as failed, and is not tried again for a while.
 	listTimeout = 3 * time.Minute
 )
-
-// cache holds the Services and pods of the namespaces in use.
-type cache struct {
-	cluster func(context.Context) (Cluster, error)
-	mu      sync.Mutex
-	entries map[string]*entry
-}
-
-type entry struct {
-	contents
-	at      time.Time // when the listing began
-	listing *listing  // nil when none runs
-}
-
-// listing is one request for the contents, which all wait for that need them.
-type listing struct {
-	done chan struct{}
-	contents
-	err error
-}
 
 // contents are the Services and pods of a namespace, not to be changed.
 type contents struct {
@@ -487,50 +488,14 @@ type contents struct {
 	pods     []corev1.Pod
 }
 
-// get returns the Services and pods of a namespace as they were at most maxAge ago.
-func (c *cache) get(ctx context.Context, namespace string, maxAge time.Duration) (contents, error) {
-	c.mu.Lock()
-	e := c.entries[namespace]
-	if e == nil {
-		if c.entries == nil {
-			c.entries = map[string]*entry{}
-		}
-		e = &entry{}
-		c.entries[namespace] = e
-	}
-	if !e.at.IsZero() && time.Since(e.at) < maxAge {
-		defer c.mu.Unlock()
-		return e.contents, nil
-	}
-	l := e.listing
-	if l == nil {
-		l = &listing{done: make(chan struct{})}
-		e.listing = l
-		go func() {
-			lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), listTimeout)
-			defer cancel()
-			at := time.Now()
-			l.contents, l.err = c.list(lctx, namespace)
-			c.mu.Lock()
-			if l.err == nil {
-				e.contents, e.at = l.contents, at
-			}
-			e.listing = nil
-			c.mu.Unlock()
-			close(l.done)
-		}()
-	}
-	c.mu.Unlock()
-	select {
-	case <-l.done:
-		return l.contents, l.err
-	case <-ctx.Done():
-		return contents{}, ctx.Err()
-	}
+// namespace returns the Services and pods of a namespace as they were at most maxAge ago.
+func (n *Network) namespace(ctx context.Context, name string, maxAge time.Duration) (contents, error) {
+	return n.cache.get(ctx, name, func(contents) time.Duration { return maxAge })
 }
 
-func (c *cache) list(ctx context.Context, namespace string) (contents, error) {
-	cl, err := c.cluster(ctx)
+// list loads the Services and pods of a namespace.
+func (n *Network) list(ctx context.Context, namespace string) (contents, error) {
+	cl, err := n.opts.Cluster(ctx)
 	if err != nil {
 		return contents{}, err
 	}
