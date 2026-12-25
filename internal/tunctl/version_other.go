@@ -2,5 +2,5 @@
 
 package tunctl
 
-// systemVersion counts the changes to theseus-tun that only this system has.
+// systemVersion is for the changes to theseus-tun that only Windows has.
 const systemVersion = 0

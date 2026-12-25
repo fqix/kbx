@@ -26,27 +26,20 @@ const (
 	interfaceName = "Theseus"
 )
 
-// interfaceID is tunctl.InterfaceID.
+// interfaceID is always the same, or Windows would take the interface for that
+// of a new network each time, and number them.
 var interfaceID = windows.GUID{Data1: 0x6f0c1b52, Data2: 0x7d0e, Data3: 0x4c39, Data4: [8]byte{0x9d, 0x55, 0x7e, 0x5e, 0x05, 0xff, 0xff, 0xff}}
-
-// interfaceMetric puts the interface behind every other when Windows chooses
-// whose DNS server to believe: it asks them all and waits for that of the
-// interface with the lowest metric, and Windows gives a new interface like
-// this one 5. Every name would then wait for Theseus (2 to 5 seconds for
-// public ones, tried on Windows 11). The routes are not affected: no other
-// interface has routes to these networks. The metric is that for IPv4 only:
-// with the one for IPv6 raised as well, bare names take 2.7 seconds again.
-const interfaceMetric = 9000
 
 // windowsNetwork is a Wintun interface with its routes, and the rules that
 // send the DNS queries for some domains to Theseus. Windows removes the
-// interface when this process ends, however it does; the rules stay until the
-// service starts again.
+// interface when this process ends, however it does; the rules and our entry
+// in the DNS suffix search list stay until the service starts again.
 type windowsNetwork struct {
-	dev   device.Device
-	stack *stack.Stack
-	dns   *dnsRules
-	extra *sparingRoutes
+	dev    device.Device
+	stack  *stack.Stack
+	dns    *dnsRules
+	search *searchList
+	extra  *sparingRoutes
 }
 
 func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error) {
@@ -73,7 +66,7 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 			return netsh(command, "route", "prefix="+p.String(), "interface="+interfaceName, "store=active")
 		}
 	}
-	n := &windowsNetwork{dev: dev, dns: &dnsRules{root: registry.LOCAL_MACHINE, path: rulesKey, server: dnsAddress(cfg.CIDR).String()},
+	n := &windowsNetwork{dev: dev, dns: &dnsRules{root: registry.LOCAL_MACHINE, path: rulesKey, server: dnsAddress(cfg.CIDR).String()}, search: systemSearchList(),
 		extra: &sparingRoutes{others: func() ([]netip.Prefix, error) { return othersRoutes(interfaceName) }, add: route("add"), remove: route("delete")}}
 	defer func() {
 		if err != nil {
@@ -84,7 +77,7 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 		return nil, fmt.Errorf("create the network stack: %w", err)
 	}
 	for try := 0; ; try++ { // Windows takes a moment to bring IPv4 to the interface
-		if err = netsh("set", "interface", "interface="+interfaceName, fmt.Sprintf("mtu=%d", mtu), fmt.Sprintf("metric=%d", interfaceMetric), "dadtransmits=0", "store=active"); err == nil {
+		if err = netsh("set", "interface", "interface="+interfaceName, fmt.Sprintf("mtu=%d", mtu), "dadtransmits=0", "store=active"); err == nil {
 			break
 		}
 		if try == 20 {
@@ -103,9 +96,13 @@ func setUp(cfg tunctl.Config, h adapter.TransportHandler) (_ network, err error)
 		}
 	}
 	if cfg.Search != "" {
-		if err := setDNSSuffix(interfaceID, cfg.Search, dnsAddress(cfg.CIDR).String()); err != nil {
+		if err := setDNSSuffix(interfaceID, cfg.Search); err != nil {
 			// only bare names need it, and it takes Windows 10 2004
 			log.Print("bare names will not work: ", err)
+		} else if others, err := interfaceSuffixes(); err != nil {
+			log.Print("bare names take seconds to be found: ", err)
+		} else if err := n.search.add(cfg.Search, others); err != nil {
+			log.Print("bare names take seconds to be found: ", err)
 		}
 	}
 	return n, nil
@@ -130,6 +127,9 @@ func (n *windowsNetwork) SetRoutes(l []netip.Prefix) []tunctl.SkippedRoute { ret
 
 func (n *windowsNetwork) Close() {
 	n.dns.remove()
+	if err := n.search.remove(); err != nil {
+		log.Print("clean up: ", err)
+	}
 	n.dev.Close() // the routes and the DNS suffix go with it
 	if n.stack != nil {
 		n.stack.Close()
@@ -177,20 +177,12 @@ type dnsInterfaceSettings struct {
 	profileNameServer   *uint16
 }
 
-const (
-	dnsSettingNameServer   = 0x02
-	dnsSettingRegistration = 0x08 // that registrationEnabled is set
-	dnsSettingDomain       = 0x20
-)
+const dnsSettingDomain = 0x20
 
 var setInterfaceDNS = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("SetInterfaceDnsSettings")
 
-// setDNSSuffix sets the domain that completes bare names, and the DNS server
-// to ask for the completed name. The rules send it there anyway, but Windows
-// only completes a name at once with the domain of an interface that has a
-// DNS server: without one it first waits for the answers it will not get by
-// broadcast, 2.7 seconds for every name that is not in its cache (Windows 11).
-func setDNSSuffix(id windows.GUID, domain, server string) error {
+// setDNSSuffix sets the domain that completes bare names.
+func setDNSSuffix(id windows.GUID, domain string) error {
 	if err := setInterfaceDNS.Find(); err != nil {
 		return err
 	}
@@ -198,23 +190,15 @@ func setDNSSuffix(id windows.GUID, domain, server string) error {
 	if err != nil {
 		return err
 	}
-	ns, err := windows.UTF16PtrFromString(server)
-	if err != nil {
-		return err
-	}
-	// registrationEnabled stays 0: with a DNS server, Windows would otherwise
-	// tell the computer's own domain that it has the interface's address
-	s := dnsInterfaceSettings{version: 1, flags: dnsSettingDomain | dnsSettingNameServer | dnsSettingRegistration, domain: d, nameServer: ns}
+	s := dnsInterfaceSettings{version: 1, flags: dnsSettingDomain, domain: d}
 	// the GUID is passed by value: in two registers on ARM, by a pointer to it on x64
-	var code uintptr
+	args := []uintptr{uintptr(unsafe.Pointer(&id)), uintptr(unsafe.Pointer(&s))}
 	if runtime.GOARCH == "arm64" {
 		words := *(*[2]uintptr)(unsafe.Pointer(&id))
-		code, _, _ = setInterfaceDNS.Call(words[0], words[1], uintptr(unsafe.Pointer(&s)))
-	} else {
-		code, _, _ = setInterfaceDNS.Call(uintptr(unsafe.Pointer(&id)), uintptr(unsafe.Pointer(&s)))
+		args = []uintptr{words[0], words[1], uintptr(unsafe.Pointer(&s))}
 	}
-	if code != 0 {
-		return fmt.Errorf("set the interface's DNS suffix and server: %w", windows.Errno(code))
+	if code, _, _ := setInterfaceDNS.Call(args...); code != 0 {
+		return fmt.Errorf("set the interface's DNS suffix: %w", windows.Errno(code))
 	}
 	return nil
 }

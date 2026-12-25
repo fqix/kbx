@@ -96,6 +96,9 @@ func (h *handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 // listen answers Theseus until stop. It calls ready once it can be reached.
 func listen(sid user, stop <-chan os.Signal, ready func()) error {
 	cleanUp(registry.LOCAL_MACHINE, rulesKey)
+	if err := systemSearchList().remove(); err != nil {
+		log.Print("clean up: ", err)
+	}
 	reloadDNS()
 	if err := makeSocketDir(tunctl.SocketDir, sid); err != nil {
 		return err
@@ -326,6 +329,10 @@ func uninstall() (err error) {
 	}
 	defer m.Disconnect()
 	err = stopService(m)
+	// in case it was killed; before the service's key goes, which says what to remove
+	if serr := systemSearchList().remove(); serr != nil {
+		return errors.Join(err, serr)
+	}
 	if s, oerr := m.OpenService(serviceName); oerr == nil {
 		err = errors.Join(err, s.Delete())
 		s.Close()

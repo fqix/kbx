@@ -3,12 +3,9 @@ package devnet
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-
-	"github.com/fqix/theseus/internal/tunctl"
 )
 
 // systemServers returns the addresses of the computer's DNS servers, those of
@@ -34,8 +31,7 @@ func systemServers() ([]string, error) {
 	}
 	var found []server
 	for a := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0])); a != nil; a = a.Next {
-		// not the cluster network's own interface, whose DNS server is Theseus
-		if a.OperStatus != windows.IfOperStatusUp || strings.EqualFold(windows.BytePtrToString(a.AdapterName), tunctl.InterfaceID) {
+		if a.OperStatus != windows.IfOperStatusUp {
 			continue
 		}
 		for d := a.FirstDnsServerAddress; d != nil; d = d.Next {

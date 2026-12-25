@@ -54,6 +54,7 @@ func systemState(t *testing.T) string {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	fmt.Fprintln(&b, "search list", registryString(registry.LOCAL_MACHINE, tcpipKey, "SearchList"))
 	_, err = os.Stat(tunctl.Dir)
 	fmt.Fprintln(&b, "installed", err == nil)
 	fmt.Fprintln(&b, "service", exec.Command("sc.exe", "query", serviceName).Run() == nil)

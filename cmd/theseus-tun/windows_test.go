@@ -19,17 +19,7 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
-
-	"github.com/fqix/theseus/internal/tunctl"
 )
-
-// Theseus knows the interface by tunctl.InterfaceID, to keep its DNS server
-// out of those it forwards other names to.
-func TestInterfaceID(t *testing.T) {
-	if id, err := windows.GUIDFromString(tunctl.InterfaceID); err != nil || id != interfaceID {
-		t.Errorf("tunctl.InterfaceID = %s (%v), the interface has %s", tunctl.InterfaceID, err, interfaceID)
-	}
-}
 
 func TestCommandLine(t *testing.T) {
 	if windows.GetCurrentProcessToken().IsElevated() {
@@ -134,6 +124,92 @@ func TestDNSRules(t *testing.T) {
 	if !slices.Equal(state(), []string{"[.dev]10.0.0.18"}) {
 		t.Errorf("after the clean-up: %q", state())
 	}
+}
+
+// The search list is the computer's: after us it has to be as it was, and a
+// computer where it means more than ours is left alone.
+func TestSearchList(t *testing.T) {
+	root := registry.Key(registry.CURRENT_USER)
+	base := fmt.Sprintf(`Software\theseus-tun-test-%d`, os.Getpid())
+	l := &searchList{root: root, tcpip: base + `\tcpip`, policy: base + `\policy`, state: base + `\service\SearchList`}
+	for _, p := range []string{l.tcpip, l.policy} {
+		k, _, err := registry.CreateKey(root, p, registry.SET_VALUE)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k.Close()
+	}
+	defer func() {
+		for _, p := range []string{l.state, base + `\service`, l.tcpip, l.policy, base} {
+			_ = registry.DeleteKey(root, p)
+		}
+	}()
+	list := func() string { return registryString(root, l.tcpip, "SearchList") }
+	set := func(path, name, value string) {
+		t.Helper()
+		if err := setRegistryString(root, path, name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := func(when string) {
+		t.Helper()
+		if k, err := registry.OpenKey(root, l.state, registry.QUERY_VALUE); !errors.Is(err, registry.ErrNotExist) {
+			k.Close()
+			t.Errorf("%s: our note of what to remove was left behind", when)
+		}
+	}
+	const domain = "team-a.svc.cluster.local"
+
+	// no list: ours and the interfaces' suffixes, and nothing afterwards
+	if err := l.add(domain, []string{"lan", domain, "LAN", "home.arpa"}); err != nil || list() != domain+",lan,home.arpa" {
+		t.Fatalf("add without a list: %v, %q", err, list())
+	}
+	if err := l.remove(); err != nil || list() != "" {
+		t.Errorf("after removing, the list is %q: %v", list(), err)
+	}
+	gone("after removing")
+
+	// their list stays behind ours, and is theirs again afterwards
+	set(l.tcpip, "SearchList", "corp.example.com,example.com")
+	if err := l.add(domain, []string{"lan"}); err != nil || list() != domain+",corp.example.com,example.com" {
+		t.Fatalf("add to their list: %v, %q", err, list())
+	}
+	// one that was killed leaves the list; the next one puts it right first
+	if err := (&searchList{root: root, tcpip: l.tcpip, policy: l.policy, state: l.state}).add("team-b.svc.cluster.local", nil); err != nil || list() != "team-b.svc.cluster.local,corp.example.com,example.com" {
+		t.Fatalf("add after a killed one: %v, %q", err, list())
+	}
+	// changed meanwhile: only ours goes
+	set(l.tcpip, "SearchList", "team-b.svc.cluster.local,corp.example.com,new.example.com")
+	if err := l.remove(); err != nil || list() != "corp.example.com,new.example.com" {
+		t.Errorf("after removing from a changed list: %q, %v", list(), err)
+	}
+	gone("after removing from a changed list")
+	set(l.tcpip, "SearchList", "")
+
+	// changed where there was none: what we copied from the interfaces goes too
+	if err := l.add(domain, []string{"lan", "home.arpa"}); err != nil {
+		t.Fatal(err)
+	}
+	set(l.tcpip, "SearchList", domain+",lan,home.arpa,vpn.example.com")
+	if err := l.remove(); err != nil || list() != "vpn.example.com" {
+		t.Errorf("after removing where there was no list: %q, %v", list(), err)
+	}
+	set(l.tcpip, "SearchList", "")
+
+	// a computer in a domain keeps completing names with its own domain
+	set(l.tcpip, "Domain", "corp.example.com")
+	if err := l.add(domain, nil); err == nil || list() != "" {
+		t.Errorf("add on a computer in a domain: %v, %q", err, list())
+	}
+	gone("in a domain")
+	set(l.tcpip, "Domain", "")
+
+	// a group policy's list is the one Windows uses
+	set(l.policy, "SearchList", "corp.example.com")
+	if err := l.add(domain, nil); err == nil || list() != "" {
+		t.Errorf("add with a group policy: %v, %q", err, list())
+	}
+	gone("with a group policy")
 }
 
 func TestWindowsRoutes(t *testing.T) {

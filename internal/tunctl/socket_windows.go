@@ -20,11 +20,6 @@ var (
 	InstallLog = filepath.Join(Dir, "install.log")
 )
 
-// InterfaceID is the GUID of the service's network interface. It is always the
-// same, or Windows would take the interface for that of a new network each
-// time, and number them.
-const InterfaceID = "{6F0C1B52-7D0E-4C39-9D55-7E5E05FFFFFF}"
-
 func programFiles() string {
 	// not from the environment, which any program can change for those it starts
 	p, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
