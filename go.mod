@@ -3,12 +3,12 @@ module github.com/fqix/theseus
 go 1.27.5
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.24.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.27.0
 	github.com/aymanbagabas/go-pty v0.2.3
 	github.com/containers/kubernetes-mcp-server v0.2.0
 	github.com/go-logr/logr v1.4.4
 	github.com/godbus/dbus/v5 v5.2.4
-	github.com/google/jsonschema-go v0.4.3
+	github.com/google/jsonschema-go v0.4.4
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
