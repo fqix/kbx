@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import { connLabel } from "@/utils/connection";
+import { namespaceOf } from "@/utils/namespaces";
 
 export function PreviewDialog(props: { connections: ConnectionView[]; connID?: string; namespace?: string; onStarted: () => void; onClose: () => void }) {
   const t = useT();
@@ -23,7 +24,7 @@ export function PreviewDialog(props: { connections: ConnectionView[]; connID?: s
 
   useEffect(() => {
     if (props.namespace) return;
-    setNamespace(props.connections.find((c) => c.id === connID)?.default_namespace || "default");
+    setNamespace(namespaceOf(props.connections.find((c) => c.id === connID)));
   }, [connID]); // eslint-disable-line react-hooks/exhaustive-deps -- only another connection has another namespace
   useEffect(() => {
     if (!connID) return;

@@ -43,6 +43,7 @@ import { cn } from "@/utils";
 import { resourceIcon } from "@/utils/resourceIcons";
 import { connLabel, isReadOnly } from "@/utils/connection";
 import { envOf, findEnv } from "@/utils/environment";
+import { chooseNamespaces } from "@/utils/namespaces";
 import { loadWorkspace, saveWorkspace } from "@/utils/workspace";
 
 const isMac = System.IsMac();
@@ -603,7 +604,10 @@ export default function App() {
           connections={conns.filter((c) => envOf(c) === t.env)}
           connected={connected}
           onConnect={loadTypes}
-          onOpen={openHealth}
+          onOpen={(c) => {
+            chooseNamespaces(c.id, []); // the problems counted here are those of the whole cluster
+            openHealth(c);
+          }}
         />
       );
     const c = connById(t.connId);
@@ -635,10 +639,8 @@ export default function App() {
             resource={t.resource}
             title={t.title}
             namespaced={t.namespaced}
-            namespaces={t.namespaces}
             reconnects={reconnects[c.id] ?? 0}
             onLost={(error) => lost(c, error)}
-            onNamespaces={(namespaces) => setTabs((ts) => ts.map((x) => (x.id === t.id ? { ...x, namespaces } : x)))}
           />
         );
       case "overview":

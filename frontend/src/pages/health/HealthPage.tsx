@@ -17,6 +17,7 @@ import { TableCard } from "@/pages/overview/OverviewPage";
 import { cn } from "@/utils";
 import { statusTone, TONE_TEXT, type ObjectTarget, type Tone } from "@/utils/k8s";
 import { ALERTS, EVENTS, useCheckLabel, verdict } from "./checks";
+import { forgetMissingNamespaces, useNamespace } from "@/utils/namespaces";
 
 const ALL = "__all__";
 
@@ -24,7 +25,7 @@ export function HealthPage({ conn }: { conn: ConnectionView }) {
   const t = useT();
   const label = useCheckLabel();
   const [namespaces, setNamespaces] = useState<string[]>([]);
-  const [ns, setNs] = useState(ALL);
+  const [namespace, setNamespace] = useNamespace(conn); // the same on every page of the connection; "" is all
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -33,11 +34,13 @@ export function HealthPage({ conn }: { conn: ConnectionView }) {
   const [diagnose, setDiagnose] = useState<HealthProblem | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const request = useRef(0);
-  const namespace = ns === ALL ? "" : ns;
 
   useEffect(() => {
     BrowseService.Namespaces(conn.id)
-      .then((l) => setNamespaces(l ?? []))
+      .then((l) => {
+        setNamespaces(l ?? []);
+        forgetMissingNamespaces(conn.id, l ?? []);
+      })
       .catch(() => setNamespaces([conn.default_namespace || "default"])); // may not list them: the one it is meant for
   }, [conn.id, conn.default_namespace]);
 
@@ -110,13 +113,13 @@ export function HealthPage({ conn }: { conn: ConnectionView }) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2.5 border-b border-border/75 bg-muted/20 px-4 py-2">
         <span className="text-[13.5px] font-semibold tracking-tight">{t("health.title")}</span>
-        <Select value={ns} onValueChange={setNs}>
+        <Select value={namespace || ALL} onValueChange={(ns) => setNamespace(ns === ALL ? "" : ns)}>
           <SelectTrigger className="h-8 w-52">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>{t("common.allNamespaces")}</SelectItem>
-            {namespaces.map((n) => (
+            {(!namespace || namespaces.includes(namespace) ? namespaces : [namespace, ...namespaces]).map((n) => (
               <SelectItem key={n} value={n}>
                 {n}
               </SelectItem>

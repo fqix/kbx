@@ -22,6 +22,7 @@ import { useT } from "@/i18n";
 import { cn } from "@/utils";
 import { age, timeWithAge, type ObjectTarget } from "@/utils/k8s";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
+import { forgetMissingNamespaces, useNamespaces } from "@/utils/namespaces";
 
 const key = (r: { namespace: string; name: string }) => `${r.namespace}/${r.name}`;
 
@@ -31,7 +32,7 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
   const [installing, setInstalling] = useState<{ chart: string; version: string } | null>(null);
   const [changed, setChanged] = useState(0); // bumped after a Helm change, to reload
   const [namespaces, setNamespaces] = useState<string[]>([]);
-  const [selectedNS, setSelectedNS] = useState<string[]>([]);
+  const [selectedNS, setSelectedNS] = useNamespaces(conn); // the same on every page of the connection
   const [releases, setReleases] = useState<HelmRelease[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -43,9 +44,12 @@ export function HelmPage({ conn, initialView }: { conn: ConnectionView; initialV
 
   useEffect(() => {
     BrowseService.Namespaces(conn.id)
-      .then((l) => setNamespaces(l ?? []))
-      .catch(() => setNamespaces([]));
-  }, [conn.id]);
+      .then((l) => {
+        setNamespaces(l ?? []);
+        forgetMissingNamespaces(conn.id, l ?? []);
+      })
+      .catch(() => setNamespaces([conn.default_namespace || "default"])); // may not list them: the one it is meant for
+  }, [conn.id, conn.default_namespace]);
 
   const load = useCallback(async () => {
     const id = ++request.current;
