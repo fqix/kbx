@@ -9,6 +9,8 @@
 # on monaco-editor, so they are upgraded and tested together; @tailwindcss/vite
 # follows tailwindcss, and @vitejs/plugin-react pins the vite major it supports.
 # The Go version (go.mod, the workflows read it from there) is bumped by hand.
+# smux's v2.0.x tags are from 2019 and older than the v1.5.x releases we use,
+# so its "major updates" are downgrades that do not compile.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -17,6 +19,8 @@ updates:
       interval: weekly
     ignore:
       - dependency-name: github.com/wailsapp/wails/v3
+      - dependency-name: github.com/xtaci/smux
+        update-types: ["version-update:semver-major"]
     groups:
       kubernetes:
         patterns: ["k8s.io/*"]
