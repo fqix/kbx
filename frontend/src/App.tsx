@@ -141,7 +141,7 @@ export default function App() {
   }, []);
   const forwards = useForwards();
   const transfers = useTransfers();
-  const devnet = useDevNetwork();
+  const devnet = useDevNetwork(panelOpen && panelView === "devnet");
   const [uninstalling, setUninstalling] = useState(false); // the background service of the cluster network
   const [settingsRev, setSettingsRev] = useState(0); // counts saved settings
   useEffect(() => {

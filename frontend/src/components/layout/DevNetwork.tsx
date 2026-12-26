@@ -31,14 +31,28 @@ const DEFAULT_CIDR = "198.19.0.0/16"; // devnet.DefaultCIDR
 
 const words = (s: string) => s.split(/[\s,，]+/).filter(Boolean);
 
-/** The state of the cluster network, kept current. */
-export function useDevNetwork(): DevStatus | null {
+/**
+ * The state of the cluster network, kept current. Theseus tells of what it
+ * does itself; the background service can also be installed or removed from a
+ * terminal, which shows when the panel opens and when the window is used again.
+ */
+export function useDevNetwork(shown: boolean): DevStatus | null {
   const [status, setStatus] = useState<DevStatus | null>(null);
   useEffect(() => {
-    const load = () => void DevService.Status().then(setStatus, () => {});
+    let asked = 0; // an answer that comes after a later one is out of date
+    const load = () => {
+      const n = ++asked;
+      void DevService.Status().then((s) => n === asked && setStatus(s), () => {});
+    };
     load();
-    return onDevNetwork(load);
-  }, []);
+    window.addEventListener("focus", load);
+    const off = onDevNetwork(load);
+    return () => {
+      asked++;
+      off();
+      window.removeEventListener("focus", load);
+    };
+  }, [shown]);
   return status;
 }
 

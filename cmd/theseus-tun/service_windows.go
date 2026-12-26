@@ -314,6 +314,30 @@ func stopService(m *mgr.Mgr) error {
 	return waitForState(s, svc.Stopped)
 }
 
+// moveAway takes this program out of the installed files when it runs from
+// there, as it does for whoever has removed Theseus first: Windows does not
+// delete a program that runs, but it moves one, and deletes it at the next
+// start. Until then it lies next to the folder: on the same volume, and where
+// only administrators can write as well.
+func moveAway() {
+	self, err := os.Executable()
+	if err != nil {
+		return
+	}
+	running, err1 := os.Stat(self)
+	installed, err2 := os.Stat(binary)
+	if err1 != nil || err2 != nil || !os.SameFile(running, installed) {
+		return
+	}
+	away := fmt.Sprintf("%s-%d.old", tunctl.Dir, os.Getpid())
+	if err := os.Rename(self, away); err != nil {
+		return // removing the files says what is left
+	}
+	if p, err := windows.UTF16PtrFromString(away); err == nil {
+		_ = windows.MoveFileEx(p, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
+	}
+}
+
 func uninstall() (err error) {
 	defer func() {
 		if err != nil {
@@ -332,6 +356,9 @@ func uninstall() (err error) {
 	}
 	cleanUp(registry.LOCAL_MACHINE, rulesKey) // in case it was killed
 	reloadDNS()
+	if err == nil { // or this program is still needed to try again
+		moveAway()
+	}
 	return errors.Join(err, retry(func() error {
 		if rerr := os.RemoveAll(tunctl.Dir); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 			return rerr
