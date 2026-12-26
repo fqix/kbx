@@ -752,12 +752,15 @@ func (ses *devSession) find(ctx context.Context) (devFound, error) {
 
 // takeOver has the background service take the networks over that were found,
 // but for those that something else on the computer uses.
-func (s *DevService) takeOver(ses *devSession, tun *tunctl.Session, f devFound) {
+func (s *DevService) takeOver(ctx context.Context, ses *devSession, tun *tunctl.Session, f devFound) {
 	var want []netip.Prefix
 	for _, n := range f.networks {
 		want = append(want, n.Prefix)
 	}
-	skipped, err := tun.SetRoutes(want)
+	skipped, err := tun.SetRoutes(ctx, want)
+	if ctx.Err() != nil {
+		return // the session ends
+	}
 	routes := []netip.Prefix{ses.addrs.CIDR}
 	var networks []DevRoute
 	var left []DevLeftOut
@@ -840,9 +843,6 @@ func (s *DevService) start(ctx context.Context, p *devPlan) (err error) {
 		}
 	}()
 
-	tctx, stopTimeout := context.WithTimeout(ctx, time.Minute)
-	defer stopTimeout()
-	defer context.AfterFunc(sctx, stopTimeout)()
 	if err := sctx.Err(); err != nil {
 		return err
 	}
@@ -853,7 +853,7 @@ func (s *DevService) start(ctx context.Context, p *devPlan) (err error) {
 	undo = append(undo, func() { pc.Close(); l.Close() })
 	go ses.network.ServeDNS(pc)
 	go ses.network.ServeDNSOverTCP(l)
-	tun, skipped, err := tunctl.Start(s.socket, tunctl.Config{CIDR: p.routes[0], Routes: p.routes[1:], Zones: p.zones, DNSPort: pc.LocalAddr().(*net.UDPAddr).Port,
+	tun, skipped, err := tunctl.Start(sctx, s.socket, tunctl.Config{CIDR: p.routes[0], Routes: p.routes[1:], Zones: p.zones, DNSPort: pc.LocalAddr().(*net.UDPAddr).Port,
 		Search: ses.settings.Namespace + ".svc.cluster.local"},
 		func(o tunctl.Open, c net.Conn) { _ = ses.network.Connect(sctx, o.Network(), o.Dst, c) })
 	if err != nil {
@@ -861,11 +861,17 @@ func (s *DevService) start(ctx context.Context, p *devPlan) (err error) {
 	}
 	started = true
 	undo = append(undo, tun.Close)
+	tctx, stopTimeout := context.WithTimeout(ctx, time.Minute)
+	defer stopTimeout()
+	defer context.AfterFunc(sctx, stopTimeout)()
 	if err := s.check(tctx); err != nil {
 		return err
 	}
 	if ses.auto {
-		s.takeOver(ses, tun, ses.found)
+		s.takeOver(sctx, ses, tun, ses.found)
+		if err := sctx.Err(); err != nil {
+			return err
+		}
 	}
 	proxy := systemProxy()
 	s.mu.Lock()
@@ -911,9 +917,32 @@ func (f devFound) findAgainAfter() time.Duration {
 }
 
 // keep looks after a session until it ends, and returns why when it was not asked to.
-func (s *DevService) keep(ctx context.Context, ses *devSession, tun *tunctl.Session, zones []string) error {
-	check, refresh := time.NewTicker(devCheckEvery), time.NewTicker(devZonesEvery)
-	defer check.Stop()
+func (s *DevService) keep(asked context.Context, ses *devSession, tun *tunctl.Session, zones []string) error {
+	// on its own, as the background service can take minutes over routes and zones
+	ctx, readOnly := context.WithCancelCause(asked)
+	defer readOnly(nil)
+	go func() {
+		check := time.NewTicker(devCheckEvery)
+		defer check.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-check.C:
+				if err := s.browse.checkWritable(ses.settings.ConnID); err != nil {
+					readOnly(err)
+					return
+				}
+			}
+		}
+	}()
+	ended := func() error {
+		if asked.Err() != nil {
+			return nil
+		}
+		return context.Cause(ctx)
+	}
+	refresh := time.NewTicker(devZonesEvery)
 	defer refresh.Stop()
 	found := make(chan []string, 1)
 	finding := false
@@ -926,13 +955,15 @@ func (s *DevService) keep(ctx context.Context, ses *devSession, tun *tunctl.Sess
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			return ended()
 		case <-tun.Done():
-			return errors.New("the background service stopped")
-		case <-check.C:
-			if err := s.browse.checkWritable(ses.settings.ConnID); err != nil {
+			if ctx.Err() != nil { // which is why it is gone
+				return ended()
+			}
+			if err := tun.Err(); err != nil {
 				return err
 			}
+			return errors.New("the background service stopped")
 		case <-refresh.C:
 			if finding {
 				continue
@@ -962,7 +993,7 @@ func (s *DevService) keep(ctx context.Context, ses *devSession, tun *tunctl.Sess
 			if f == nil { // the cluster does not answer, but other routes may have changed, and be why
 				f = &ses.found
 			}
-			s.takeOver(ses, tun, *f)
+			s.takeOver(ctx, ses, tun, *f)
 			s.changed()
 			again.Reset(ses.found.findAgainAfter())
 		case now := <-found:
@@ -970,7 +1001,7 @@ func (s *DevService) keep(ctx context.Context, ses *devSession, tun *tunctl.Sess
 			if now == nil || slices.Equal(now, zones) {
 				continue
 			}
-			skipped, err := tun.SetZones(now)
+			skipped, err := tun.SetZones(ctx, now)
 			if err != nil {
 				continue // tun.Done tells when it is gone
 			}

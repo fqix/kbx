@@ -143,7 +143,7 @@ func TestSession(t *testing.T) {
 		t.Fatalf("status before: %+v %v", r, err)
 	}
 	stalled := make(chan struct{})
-	sess, skipped, err := tunctl.Start(socket, config, func(o tunctl.Open, c net.Conn) {
+	sess, skipped, err := tunctl.Start(context.Background(), socket, config, func(o tunctl.Open, c net.Conn) {
 		defer c.Close()
 		dst := o.Dst
 		if o.UDP {
@@ -231,19 +231,19 @@ func TestSession(t *testing.T) {
 		t.Error("the connection of a program that is gone is still open")
 	}
 
-	if skipped, err := sess.SetZones([]string{"local", "prod-a"}); err != nil || !slices.Equal(skipped, []string{"local"}) || !slices.Equal(n.zones, []string{"prod-a"}) {
+	if skipped, err := sess.SetZones(context.Background(), []string{"local", "prod-a"}); err != nil || !slices.Equal(skipped, []string{"local"}) || !slices.Equal(n.zones, []string{"prod-a"}) {
 		t.Errorf("zones: %v %v, set %v", skipped, err, n.zones)
 	}
 	l := prefixes("10.96.0.0/12 10.244.0.0/16 10.1.2.3/32")
-	if skipped, err := sess.SetRoutes(l); err != nil || len(skipped) != 1 || skipped[0].Network != l[0] || skipped[0].Used != prefixes("10.0.0.0/8")[0] || !slices.Equal(n.routes, l[1:]) {
+	if skipped, err := sess.SetRoutes(context.Background(), l); err != nil || len(skipped) != 1 || skipped[0].Network != l[0] || skipped[0].Used != prefixes("10.0.0.0/8")[0] || !slices.Equal(n.routes, l[1:]) {
 		t.Errorf("routes: %+v %v, set %v", skipped, err, n.routes)
 	}
 	for _, bad := range []string{"8.8.8.0/24", "10.0.0.0/8", "198.19.5.0/24"} {
-		if _, err := sess.SetRoutes(prefixes(bad)); err == nil {
+		if _, err := sess.SetRoutes(context.Background(), prefixes(bad)); err == nil {
 			t.Errorf("%s was taken over", bad)
 		}
 	}
-	if _, _, err := tunctl.Start(socket, config, hangUp); err == nil || !strings.Contains(err.Error(), "in use by another Theseus") {
+	if _, _, err := tunctl.Start(context.Background(), socket, config, hangUp); err == nil || !strings.Contains(err.Error(), "in use by another Theseus") {
 		t.Errorf("a second session: %v", err)
 	}
 
@@ -256,7 +256,7 @@ func TestSession(t *testing.T) {
 	_, _ = io.ReadAll(open)
 
 	// and again; this time the service stops
-	sess, _, err = tunctl.Start(socket, config, hangUp)
+	sess, _, err = tunctl.Start(context.Background(), socket, config, hangUp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,9 @@ func TestSession(t *testing.T) {
 		t.Error("the network is still there after the service stopped")
 	}
 	<-sess.Done()
-	if _, _, err := tunctl.Start(socket, config, hangUp); err == nil {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second) // Start waits for a service that is busy
+	defer cancel()
+	if _, _, err := tunctl.Start(ctx, socket, config, hangUp); err == nil {
 		t.Error("started while the service stops")
 	}
 }

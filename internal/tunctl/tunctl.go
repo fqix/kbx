@@ -10,12 +10,14 @@ package tunctl
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/netip"
+	"os"
 	"sync"
 	"time"
 )
@@ -99,7 +101,14 @@ func (o Open) Network() string {
 // ErrNotRunning says that the service is not installed or does not run.
 var ErrNotRunning = errors.New("the theseus-tun service is not running")
 
-const callTimeout = 20 * time.Second
+// How long the service may take to answer: callTimeout for what is no work,
+// setUpTimeout for the interface, the routes and the DNS settings, for which
+// it runs the system's programs. A busy Windows took 75 seconds to make the
+// interface. They are variables for the tests.
+var (
+	callTimeout  = 20 * time.Second
+	setUpTimeout = 3 * time.Minute
+)
 
 // call opens a connection to the service with a request.
 func call(socket string, r Request) (net.Conn, error) {
@@ -153,21 +162,57 @@ type Session struct {
 	mu      sync.Mutex // one request at a time
 	replies chan Reply
 	done    chan struct{}
+	silent  error // set before conn is closed for an answer that did not come
 }
+
+// inUse is what the service answers while it has a session, also one that is
+// setting up the interface or taking it away.
+const inUse = "the virtual network is already in use by another Theseus"
 
 // Start sets up the interface and calls handle, each time in its own
 // goroutine, with the connections that programs make to it; handle closes
-// them. It also returns the zones that were skipped.
-func Start(socket string, cfg Config, handle func(o Open, conn net.Conn)) (*Session, []string, error) {
+// them. It also returns the zones that were skipped. It waits for the
+// interface until ctx is done.
+func Start(ctx context.Context, socket string, cfg Config, handle func(o Open, conn net.Conn)) (*Session, []string, error) {
+	for timeout := time.After(setUpTimeout); ; {
+		s, skipped, err := start(ctx, socket, cfg, handle)
+		if err == nil || err.Error() != inUse {
+			return s, skipped, err
+		}
+		// Without an interface, the service is busy with one that it makes
+		// for a Start that was given up, or takes away after a Close: it
+		// cannot be interrupted, and is free soon.
+		if r, serr := Status(socket); serr != nil || r.Interface != "" {
+			return nil, nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		case <-timeout:
+			return nil, nil, err
+		case <-time.After(callTimeout / 20):
+		}
+	}
+}
+
+func start(ctx context.Context, socket string, cfg Config, handle func(o Open, conn net.Conn)) (*Session, []string, error) {
 	c, err := call(socket, Request{Op: OpStart, Config: &cfg})
 	if err != nil {
 		return nil, nil, err
 	}
-	_ = c.SetReadDeadline(time.Now().Add(callTimeout))
+	stop := context.AfterFunc(ctx, func() { c.Close() })
+	_ = c.SetReadDeadline(time.Now().Add(setUpTimeout))
 	br := bufio.NewReader(c)
 	r, err := read(br)
+	if !stop() { // ctx is done
+		c.Close()
+		return nil, nil, ctx.Err()
+	}
 	if err != nil {
 		c.Close()
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			err = fmt.Errorf("theseus-tun has not set up the network interface in %s", setUpTimeout)
+		}
 		return nil, nil, err
 	}
 	_ = c.SetReadDeadline(time.Time{})
@@ -204,42 +249,66 @@ func (s *Session) serve(br *bufio.Reader, handle func(Open, net.Conn)) {
 }
 
 // SetZones replaces the DNS domains. It returns those that were skipped.
-func (s *Session) SetZones(zones []string) ([]string, error) {
-	r, err := s.ask(Request{Op: OpZones, Zones: zones})
+func (s *Session) SetZones(ctx context.Context, zones []string) ([]string, error) {
+	r, err := s.ask(ctx, Request{Op: OpZones, Zones: zones})
 	return r.Skipped, err
 }
 
 // SetRoutes replaces the networks that are taken over besides those in the
 // Config. It returns those that were skipped, because something else on the
 // computer uses them. That can change: ask again from time to time.
-func (s *Session) SetRoutes(routes []netip.Prefix) ([]SkippedRoute, error) {
-	r, err := s.ask(Request{Op: OpRoutes, Routes: routes})
+func (s *Session) SetRoutes(ctx context.Context, routes []netip.Prefix) ([]SkippedRoute, error) {
+	r, err := s.ask(ctx, Request{Op: OpRoutes, Routes: routes})
 	return r.SkippedRoutes, err
 }
 
-// ask sends a request on the session's own connection.
-func (s *Session) ask(r Request) (Reply, error) {
+// ask sends a request on the session's own connection. Once ctx is done it
+// waits for the answer only a little longer: the service is not interrupted,
+// and Close finds it idle when the answer still comes. Without it, the
+// session is over.
+func (s *Session) ask(ctx context.Context, r Request) (Reply, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return Reply{}, err
+	}
 	if err := json.NewEncoder(s.conn).Encode(r); err != nil {
 		return Reply{}, fmt.Errorf("write to theseus-tun: %w", err)
 	}
-	select {
-	case r := <-s.replies:
-		if r.Error != "" {
-			return Reply{}, errors.New(r.Error)
+	gaveUp, timeout := ctx.Done(), time.After(setUpTimeout)
+	for {
+		select {
+		case r := <-s.replies:
+			if r.Error != "" {
+				return Reply{}, errors.New(r.Error)
+			}
+			return r, nil
+		case <-s.done:
+			return Reply{}, fmt.Errorf("read from theseus-tun: %w", io.ErrUnexpectedEOF)
+		case <-gaveUp:
+			gaveUp, timeout = nil, time.After(callTimeout)
+		case <-timeout:
+			err := ctx.Err()
+			if err == nil {
+				err = fmt.Errorf("theseus-tun has not answered for %s", setUpTimeout)
+				s.silent = err
+			}
+			s.conn.Close() // what comes next could be the answer to this request
+			return Reply{}, err
 		}
-		return r, nil
-	case <-s.done:
-		return Reply{}, fmt.Errorf("read from theseus-tun: %w", io.ErrUnexpectedEOF)
-	case <-time.After(callTimeout):
-		s.conn.Close() // what comes next could be the answer to this request
-		return Reply{}, errors.New("theseus-tun does not answer")
 	}
 }
 
 // Done is closed when the interface is gone, also when the service ended.
 func (s *Session) Done() <-chan struct{} { return s.done }
+
+// Err says, once Done is closed, whether the session ended because the
+// service did not answer a request.
+func (s *Session) Err() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.silent
+}
 
 // Close gives the interface back and waits until the service has taken it away.
 func (s *Session) Close() {
