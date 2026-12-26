@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import { connLabel, isReadOnly } from "@/utils/connection";
+import { namespaceOf } from "@/utils/namespaces";
 
 /**
  * What has not been tried yet where this is experimental. Asked when the panel
@@ -219,7 +220,7 @@ function SwitchTo({ conn, current, onError }: { conn: ConnectionView; current: s
     onError("");
     try {
       const o = await DevService.Options(conn.id);
-      await DevService.Start({ ...o.settings, conn_id: conn.id, namespace: o.settings.namespace || conn.default_namespace || "default" });
+      await DevService.Start({ ...o.settings, conn_id: conn.id, namespace: o.settings.namespace || namespaceOf(conn) });
     } catch (e) {
       onError(errorMessage(e));
     }
@@ -379,7 +380,7 @@ function Settings(props: { st: DevStatus; connections: ConnectionView[]; selecte
         if (!current) return;
         const s = o.settings;
         setOptions(o);
-        setNamespace(s.namespace || connections.find((c) => c.id === connID)?.default_namespace || "default");
+        setNamespace(s.namespace || namespaceOf(connections.find((c) => c.id === connID)));
         setPicked(s.public_namespaces ?? []);
         setOthers((s.public_namespaces ?? []).join(", "));
         setManual(!!s.manual_networks || !!s.networks?.length);

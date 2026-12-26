@@ -12,11 +12,12 @@ import { YamlEditor } from "@/components/common/YamlEditor";
 import { useT } from "@/i18n";
 import { TEMPLATES, templateLabel } from "@/utils/templates";
 import { connLabel } from "@/utils/connection";
+import { namespaceOf } from "@/utils/namespaces";
 
 /** The manifest and default namespace being applied to conn; editing either drops the preview. */
 export function useApply(conn: ConnectionView, initialNamespace: string, initialManifest = "") {
   const [manifest, setManifestRaw] = useState(initialManifest);
-  const [namespace, setNamespaceRaw] = useState(initialNamespace || conn.default_namespace || "default");
+  const [namespace, setNamespaceRaw] = useState(initialNamespace || namespaceOf(conn));
   const [preview, setPreview] = useState<Change[] | null>(null);
   const [done, setDone] = useState<Change[] | null>(null);
   const [busy, setBusy] = useState(false);

@@ -22,6 +22,7 @@ import { DebugTerminal, NodeTerminal, TerminalSession, TerminalView, type DebugO
 import { CreateResourceView } from "@/pages/resource/CreateResourceView";
 import { cn } from "@/utils";
 import { connLabel, isReadOnly } from "@/utils/connection";
+import { forgetMissingNamespaces, useNamespaces } from "@/utils/namespaces";
 
 /** A tab in the panel. */
 export type TerminalEntry =
@@ -293,16 +294,20 @@ export function TerminalPanel(props: {
   );
 }
 
-/** The namespaces of a connection, the default first, each opening its running pods. */
+/** The namespaces of a connection, the chosen ones (or the default) first, each opening its running pods. */
 function NamespaceItems({ conn, onPick }: { conn: ConnectionView; onPick: (namespace: string, pod: string) => void }) {
   const t = useT();
   const [list, setList] = useState<string[] | null>(null);
+  const [chosen] = useNamespaces(conn);
+  const first = chosen.length ? chosen : [conn.default_namespace || "default"];
   useEffect(() => {
-    const own = conn.default_namespace || "default";
     BrowseService.Namespaces(conn.id)
-      .then((all) => setList([own, ...(all ?? []).filter((ns) => ns !== own)]))
-      .catch(() => setList([own])); // namespaces that cannot be listed: the default still works
-  }, [conn.id, conn.default_namespace]);
+      .then((all) => {
+        forgetMissingNamespaces(conn.id, all ?? []); // a chosen one that is gone: this runs again without it
+        setList([...first, ...(all ?? []).filter((ns) => !first.includes(ns))]);
+      })
+      .catch(() => setList(first)); // namespaces that cannot be listed: these still work
+  }, [conn.id, first.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!list) return <DropdownMenuItem disabled>{t("shell.terminal.loading")}</DropdownMenuItem>;
   return list.map((ns) => (
     <DropdownMenuSub key={ns}>

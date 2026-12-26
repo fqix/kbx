@@ -528,7 +528,8 @@ namespace / 资源类型命中限制 ──▶ DENIED
   - 自动启动：连接开始被使用（展开侧栏、打开会连集群的标签页、打开终端，或有转发在运行）时，前端调用 `AutoStartForwards` 启动它设了自动启动且没在运行的转发；断开后再使用会再启动一次。失败的逐条列出，其余照常启动。
   - 只读：生产和 ssh-kubectl 连接不能保存，也不能启动。
   - 从连接页启动的转发可能没有任何标签页在用这个连接，所以正在运行的转发也算连接在用：连接页显示「关闭连接」，关闭时一并停止。
-- 工作区恢复（`frontend/src/utils/workspace.ts`）：打开的标签页、当前标签页和每个资源列表选的 namespace 存在 localStorage（`theseus.workspace`），重启后恢复；连接已删除的标签页丢弃，选的 namespace 不存在了就退回默认 namespace。主区只渲染当前标签页，所以只有它会连集群；恢复出来、还没打开过的标签页不算在用（`dormant`），不会让侧栏把它的连接显示为已连接，也不触发自动启动。namespace 记在标签页上，所以切换标签页也不再丢。终端、抽屉里打开的对象和侧栏的展开状态不恢复：终端要重新 exec，展开会加载资源类型。
+- 工作区恢复（`frontend/src/utils/workspace.ts`）：打开的标签页和当前标签页存在 localStorage（`theseus.workspace`），重启后恢复；连接已删除的标签页丢弃。主区只渲染当前标签页，所以只有它会连集群；恢复出来、还没打开过的标签页不算在用（`dormant`），不会让侧栏把它的连接显示为已连接，也不触发自动启动。终端、抽屉里打开的对象和侧栏的展开状态不恢复：终端要重新 exec，展开会加载资源类型。
+- 选的 namespace（`frontend/src/utils/namespaces.ts`）：每个连接只有一份，存在 localStorage（`theseus.namespaces`），这个连接的资源列表、Helm 的 Releases、概览页和健康检查都显示它，在任何一处改了，其余的跟着变，重启后也还在；没选过时是连接的默认 namespace，没有默认 namespace 就是全部；选的 namespace 不存在了就去掉，一个都不剩时退回默认。概览页和健康检查只能看一个 namespace 或全部，选了多个时显示第一个，在这两页上改选会把选择换成那一个；环境健康页数的是整个集群的问题，所以从那里打开某个集群的健康检查时，把这个连接的选择改成全部。需要填一个 namespace 的地方拿第一个选中的（没有就用连接的默认 namespace）作默认值：应用 YAML、新建资源、安装 chart、把本机程序暴露成新的 Service、还没保存过设置的集群网络，以及查不了整个集群时清理中继的对话框；终端面板新建 Pod Shell 的菜单把选中的排在最前。集群网络保存过的 namespace 不跟着变：它决定哪些 Service 可以只写名字，只在集群网络的面板里改，免得切换 namespace 时动到正在用的网络。
 - Helm（只读）：侧栏每个连接下的「Helm releases」。直接读 Helm 3 存在集群里的 release 记录（`owner=helm` 的 `helm.sh/release.v1` Secret，以及 ConfigMap 驱动），解 base64 + gzip + JSON，不引入 Helm SDK。列表显示每个 release 的最新版本；抽屉显示状态、chart、notes、manifest 里的资源（可点开）、hooks、用户 values 与 chart 默认 values、渲染后的 manifest（其中 Secret 的值默认打码，二次确认后显示）、历史版本，以及任意两个版本的 values + manifest diff。卸载、回滚、升级不做。
 
 对齐 Lens（M9 实现）：
