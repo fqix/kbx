@@ -90,8 +90,8 @@ func otherPrograms(names ...string) error {
 // local port to give it: Go binds a socket before it connects, and Windows
 // refuses that now and then when many connections begin at once.
 func noLocalPort(err error) bool {
-	var op *net.OpError
-	return errors.As(err, &op) && op.Op == "dial" && errors.Is(err, windows.WSAENOBUFS)
+	var call *os.SyscallError
+	return errors.As(err, &call) && call.Syscall == "bind" && errors.Is(err, windows.WSAENOBUFS)
 }
 
 // portState tells how the computer's ports are used.
