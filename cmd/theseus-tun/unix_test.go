@@ -37,3 +37,8 @@ func TestCheckUser(t *testing.T) {
 		t.Error("another user was let in")
 	}
 }
+
+// noLocalPort and portState are for Windows.
+func noLocalPort(error) bool { return false }
+
+func portState() string { return "" }
