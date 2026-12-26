@@ -69,6 +69,10 @@ export const settings = {
     defaultImage: "default",
     addImage: "Add image…",
     add: "Add",
+    relayImage: "Relay image",
+    relayImageHint:
+      "The image of theseus-relay, the pod that Theseus runs in a cluster to send a Service's requests to this computer, and for what the cluster network cannot reach by port forwarding, such as UDP. Leave it empty for {image}. Where the cluster's nodes cannot pull from ghcr.io, use its copy in the Aliyun registry, or one in your own registry. An image without a tag gets the tag of this version of Theseus, so it need not be changed after an update. It applies to relays started from now on; connect to the cluster's network again for it.",
+    relayImageMirror: "Use the Aliyun copy",
   },
   plugins: {
     title: "Plugins",

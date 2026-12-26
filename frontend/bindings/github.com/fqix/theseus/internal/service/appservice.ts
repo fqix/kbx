@@ -19,19 +19,12 @@ import * as model$0 from "../model/models.js";
 import * as $models from "./models.js";
 
 /**
- * SaveSettings saves the settings of the General page: the node shell images
- * and the kubeconfig files to sync.
+ * SaveSettings saves the settings of the General page: the node shell images,
+ * the kubeconfig files to sync and the image of theseus-relay ("" for the one
+ * that belongs to this version of Theseus).
  */
 export function SaveSettings(a: model$0.AppSettings): $CancellablePromise<void> {
     return $Call.ByID(390702652, a);
-}
-
-/**
- * SetRelayImage sets the image of theseus-relay, or with "" the one that
- * belongs to this version of Theseus.
- */
-export function SetRelayImage(image: string): $CancellablePromise<void> {
-    return $Call.ByID(4044648178, image);
 }
 
 /**

@@ -633,7 +633,7 @@ func (s *DevService) prepare(ctx context.Context, d DevNetwork, cidr netip.Prefi
 		cl, err := s.browse.clients(ctx, d.ConnID)
 		return devCluster{cl}, err
 	}
-	p.access = access.New(access.Options{Namespace: d.Namespace, Image: s.relayImage(cfg), User: localUser(), ID: accessID(d.ConnID), OnChange: s.changedSoon,
+	p.access = access.New(access.Options{Namespace: d.Namespace, Image: s.core.relayImage(cfg.App), User: localUser(), ID: accessID(d.ConnID), OnChange: s.changedSoon,
 		Cluster: func(ctx context.Context) (access.Cluster, error) { return clients(ctx) }})
 	p.network = devnet.New(devnet.Options{
 		Namespace: d.Namespace, PublicNamespaces: d.PublicNamespaces, Addresses: addrs, Scope: d.ConnID, Hosts: names,

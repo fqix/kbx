@@ -128,6 +128,14 @@ var DefaultNodeShellImages = []string{
 	"registry.cn-beijing.aliyuncs.com/gh-mirror/netshoot:latest",
 }
 
+// RelayRepository has the images of theseus-relay, with the versions of
+// Theseus as tags. RelayMirror is its copy in the Aliyun registry, for clusters
+// that cannot reach ghcr.io (sync-images.yml copies every tag).
+const (
+	RelayRepository = "ghcr.io/fqix/theseus-relay"
+	RelayMirror     = "registry.cn-beijing.aliyuncs.com/gh-mirror/theseus-relay"
+)
+
 // ShellImages returns the images node shells can run, the default first.
 func (a AppSettings) ShellImages() []string {
 	switch {

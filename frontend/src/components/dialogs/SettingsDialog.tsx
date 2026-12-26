@@ -303,13 +303,14 @@ function AboutSection({ status, onChanged }: { status?: MCPStatus; onChanged: ()
   );
 }
 
-/** Theseus's own settings: the node shell image and the kubeconfigs to keep in sync. */
+/** Theseus's own settings: the kubeconfigs to keep in sync, the node shell images and the relay's image. */
 function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; theme: Theme; onTheme: (id: string) => void }) {
   const t = useT();
   const { setting: langSetting, setLang } = useI18n();
   const settings = useLoad(() => AppService.Settings());
   const [images, setImages] = useState<string[]>([]); // node shell images, the default first
   const [paths, setPaths] = useState("");
+  const [relayImage, setRelayImage] = useState(""); // empty: the one of this version
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -320,12 +321,13 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
     if (!settings.data) return;
     setImages(settings.data.shell_images ?? []);
     setPaths((settings.data.kubeconfig_sync ?? []).join("\n"));
+    setRelayImage(settings.data.relay_image ?? "");
   }, [settings.data]);
 
   const save = async () => {
     setError("");
     try {
-      await AppService.SaveSettings({ node_shell_images: images.map((s) => s.trim()).filter(Boolean), kubeconfig_sync: splitList(paths) });
+      await AppService.SaveSettings({ node_shell_images: images.map((s) => s.trim()).filter(Boolean), kubeconfig_sync: splitList(paths), relay_image: relayImage.trim() });
       setDirty(false);
       setSaved(true);
       onSaved();
@@ -351,6 +353,12 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
 
   if (settings.error) return <Notice kind="error">{settings.error}</Notice>;
   if (!settings.data) return <p className="text-muted-foreground">{t("common.loading")}</p>;
+  const mirror = settings.data.relay_image_mirror;
+  const changeRelayImage = (image: string) => {
+    setRelayImage(image);
+    setDirty(true);
+    setSaved(false);
+  };
   const langs: { id: LangSetting; label: string }[] = [
     { id: "system", label: t("settings.general.languageSystem") },
     { id: "en", label: "English" },
@@ -434,6 +442,22 @@ function GeneralSection({ onSaved, theme, onTheme }: { onSaved: () => void; them
             setSaved(false);
           }}
         />
+      </div>
+      <div>
+        <h3 className="font-semibold">{t("settings.general.relayImage")}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{t("settings.general.relayImageHint", { image: settings.data.default_relay_image })}</p>
+        <div className="mt-2 flex gap-1.5">
+          <Input
+            className="font-mono text-xs"
+            aria-label={t("settings.general.relayImage")}
+            placeholder={settings.data.default_relay_image}
+            value={relayImage}
+            onChange={(e) => changeRelayImage(e.target.value)}
+          />
+          <Button variant="outline" disabled={relayImage.trim() === mirror} onClick={() => changeRelayImage(mirror)}>
+            {t("settings.general.relayImageMirror")}
+          </Button>
+        </div>
       </div>
       <div className="flex items-center gap-2 border-t pt-4">
         {error && <Notice kind="error" className="flex-1 py-1">{error}</Notice>}

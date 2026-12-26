@@ -33,6 +33,8 @@ type AppSettingsView struct {
 	model.AppSettings
 	DefaultNodeShellImage string   `json:"default_node_shell_image"`
 	ShellImages           []string `json:"shell_images"` // the node shell images in use, the default first
+	DefaultRelayImage     string   `json:"default_relay_image"`
+	RelayImageMirror      string   `json:"relay_image_mirror"` // a copy of the default one in another registry, without a tag
 }
 
 // Settings returns Theseus's settings.
@@ -41,11 +43,15 @@ func (s *AppService) Settings() (AppSettingsView, error) {
 	if err != nil {
 		return AppSettingsView{}, err
 	}
-	return AppSettingsView{AppSettings: cfg.App, DefaultNodeShellImage: model.DefaultNodeShellImage, ShellImages: cfg.App.ShellImages()}, nil
+	return AppSettingsView{
+		AppSettings: cfg.App, DefaultNodeShellImage: model.DefaultNodeShellImage, ShellImages: cfg.App.ShellImages(),
+		DefaultRelayImage: s.core.relayImage(model.AppSettings{}), RelayImageMirror: model.RelayMirror,
+	}, nil
 }
 
-// SaveSettings saves the settings of the General page: the node shell images
-// and the kubeconfig files to sync.
+// SaveSettings saves the settings of the General page: the node shell images,
+// the kubeconfig files to sync and the image of theseus-relay ("" for the one
+// that belongs to this version of Theseus).
 func (s *AppService) SaveSettings(a model.AppSettings) error {
 	a.NodeShellImages = cleanList(a.NodeShellImages)
 	for _, img := range a.NodeShellImages {
@@ -58,22 +64,14 @@ func (s *AppService) SaveSettings(a model.AppSettings) error {
 		a.NodeShellImages = nil // the built-in list, which a later version may change
 	}
 	a.KubeconfigSync = cleanList(a.KubeconfigSync)
+	a.RelayImage = strings.TrimSpace(a.RelayImage)
+	if err := checkImage(a.RelayImage); err != nil {
+		return err
+	}
 	// only what the settings page edits: plugins and the update check are set elsewhere
 	return s.core.update(func(cfg *store.Config) error {
 		cfg.App.NodeShellImages, cfg.App.NodeShellImage, cfg.App.KubeconfigSync = a.NodeShellImages, a.NodeShellImage, a.KubeconfigSync
-		return nil
-	})
-}
-
-// SetRelayImage sets the image of theseus-relay, or with "" the one that
-// belongs to this version of Theseus.
-func (s *AppService) SetRelayImage(image string) error {
-	image = strings.TrimSpace(image)
-	if err := checkImage(image); err != nil {
-		return err
-	}
-	return s.core.update(func(cfg *store.Config) error {
-		cfg.App.RelayImage = image
+		cfg.App.RelayImage = a.RelayImage
 		return nil
 	})
 }
