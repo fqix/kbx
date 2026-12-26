@@ -715,7 +715,7 @@ API key、附加请求头的值和 CLI 环境变量的值都存在 `secrets.json
 - 等 `theseus-tun` 的时间：建网卡、改路由和 DNS 设置都要运行系统的程序（Windows 上是 netsh），系统忙时很慢，一台刚装完更新的 Windows 11 虚拟机建网卡用了 75 秒（2026-12-25）。原先每个请求一律只等 20 秒：建网卡超过了就报 `read from theseus-tun: … i/o timeout`；连上以后加路由超过了，Theseus 就断开并报「the background service stopped」，其实服务没有停（2026-12-26 在虚拟机里把 netsh 放慢后两种都能复现）。现在这两类请求等 3 分钟（`tunctl` 的 `setUpTimeout`）；还是等不到就照实说是服务没有应答。建网卡时点取消立刻返回；改路由、改 DNS 设置时断开，再等服务 20 秒，让它做完，网卡才拆得干净。连接变成只读的检查从此单独进行，不被这些等待挡住。只改了 Theseus 这一侧，`theseus-tun` 不变，所以 `tunctl.Version` 不升。取消以后服务仍会把那次网卡建完再拆掉，慢机器上拆网卡也可能要一分钟；这期间再连，服务答的是「already in use by another Theseus」，Theseus 看到服务没有网卡就知道它只是在收尾，等它忙完再连，有网卡（真的被另一个 Theseus 用着）才报错。
 - Windows 上只要有 NRPT 的组策略（注册表键存在，哪怕是空的），系统就忽略其他规则，这时拒绝开启并说明原因，不去改组策略。别人的规则已经用了的域名不接管；只删除带自己标记的规则。只写服务名需要 Windows 10 2004 以上。
 - 转发给原来 DNS 的查询，在 Linux 上读 `/run/systemd/resolve/resolv.conf`，在 Windows 上读各网卡的设置：再问系统会绕回 Theseus。
-- 卸载 Theseus 时，deb、rpm 和 Windows 安装程序会一并卸载后台服务；tar.gz、zip 和 macOS 需要先在面板里卸载。
+- 卸载 Theseus 时，deb、rpm 和 Windows 安装程序会一并卸载后台服务；tar.gz、zip 和 macOS 需要先在面板里卸载。没先卸载就删了 Theseus 的，只剩装好的那份 `theseus-tun` 可以用来卸载：Windows 不让删正在运行的程序，所以它从 `C:\Program Files\theseus-tun` 里运行时，在服务停掉并删除之后先把自己挪到旁边（`C:\Program Files\theseus-tun-<进程号>.old`，同一个盘，也只有管理员能写），登记成下次开机时删除，再删目录（2026-12-26 之前会报删不掉自己，目录留着）。rpm 只删它名下的目录，所以包里把 `/opt/theseus` 也算上；dpkg 会自己删空目录。面板在打开时和窗口重新获得焦点时重新查后台服务的状态，这样从终端装上或卸掉的服务也看得到。
 
 ### 10.3 转到本机
 

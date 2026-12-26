@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { CloudDownloadIcon, RefreshCwIcon } from "lucide-react";
 import { UpdateService, errorMessage, onUpdate, type MCPStatus, type UpdateStatus } from "@/api";
 import { Notice } from "@/components/common";
+import { Markdown } from "@/components/common/Markdown";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -117,7 +118,11 @@ export function UpdatesPanel() {
       </div>
       {avail && (
         <div className="flex flex-col gap-2 rounded-md border p-3">
-          {avail.notes?.trim() && <div className="selectable max-h-48 overflow-y-auto whitespace-pre-wrap text-xs text-muted-foreground">{avail.notes.trim()}</div>}
+          {avail.notes?.trim() && (
+            <div className="selectable max-h-48 overflow-y-auto text-muted-foreground [&>div]:text-xs">
+              <Markdown text={avail.notes.trim()} />
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <Button size="sm" disabled={busy} onClick={() => void run(() => UpdateService.Install())}>
               {t("settings.updates.install")}

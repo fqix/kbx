@@ -121,6 +121,11 @@ description: Desktop app for Kubernetes connections, with an MCP server for Clau
 vendor: Theseus
 homepage: https://github.com/fqix/theseus
 contents:
+  # rpm removes only the directories that a package owns; dpkg removes empty ones by itself
+  - dst: /opt/theseus
+    type: dir
+    file_info: {mode: 0755}
+    packager: rpm
   - src: $pkg/theseus
     dst: /opt/theseus/theseus
     file_info: {mode: 0755}
