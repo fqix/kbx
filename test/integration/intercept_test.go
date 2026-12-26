@@ -31,6 +31,7 @@ import (
 
 	"github.com/fqix/theseus/internal/intercept"
 	"github.com/fqix/theseus/internal/kstream"
+	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/relay"
 	"github.com/fqix/theseus/internal/secret"
 	"github.com/fqix/theseus/internal/service"
@@ -75,7 +76,7 @@ func newTheseus(t *testing.T, name string, viaSSH bool) theseus {
 	u.connID = cfg.Connections[0].ID
 	u.dev = service.NewDevService(core, u.browse)
 	t.Cleanup(func() { _ = u.browse.ServiceShutdown() })
-	if err := service.NewAppService(core).SetRelayImage(env(t, "THESEUS_IT_RELAY_IMAGE")); err != nil {
+	if err := service.NewAppService(core).SaveSettings(model.AppSettings{RelayImage: env(t, "THESEUS_IT_RELAY_IMAGE")}); err != nil {
 		t.Fatal(err)
 	}
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, name) }))

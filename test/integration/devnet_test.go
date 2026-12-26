@@ -216,7 +216,7 @@ func TestDevNetworkLimited(t *testing.T) {
 	}
 	st := store.New(t.TempDir(), c)
 	core := service.NewCore(service.Options{Store: st, Home: t.TempDir()})
-	if err := service.NewAppService(core).SetRelayImage(env(t, "THESEUS_IT_RELAY_IMAGE")); err != nil {
+	if err := service.NewAppService(core).SaveSettings(model.AppSettings{RelayImage: env(t, "THESEUS_IT_RELAY_IMAGE")}); err != nil {
 		t.Fatal(err)
 	}
 	conns := service.NewConnectionService(core)

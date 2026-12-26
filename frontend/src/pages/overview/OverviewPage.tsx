@@ -15,6 +15,7 @@ import { ObjectDrawer } from "@/pages/object/ObjectDrawer";
 import { MetricsCharts } from "@/pages/object/details/MetricsCharts";
 import { cn } from "@/utils";
 import { formatBytes, formatCores, TONE_TEXT, TONE_VAR, type ObjectTarget, type Tone } from "@/utils/k8s";
+import { forgetMissingNamespaces, useNamespace } from "@/utils/namespaces";
 
 const ALL = "__all__";
 const REFRESH_MS = 30_000;
@@ -40,20 +41,22 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
   const t = useT();
   const { conn } = props;
   const [namespaces, setNamespaces] = useState<string[]>([]);
-  const [ns, setNs] = useState(ALL);
+  const [namespace, setNamespace] = useNamespace(conn); // the same on every page of the connection; "" is all
   const [ov, setOv] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [drawer, setDrawer] = useState<ObjectTarget[]>([]);
   const [version, setVersion] = useState(0);
   const request = useRef(0);
-  const namespace = ns === ALL ? "" : ns;
 
   useEffect(() => {
     BrowseService.Namespaces(conn.id)
-      .then((l) => setNamespaces(l ?? []))
-      .catch(() => setNamespaces([]));
-  }, [conn.id]);
+      .then((l) => {
+        setNamespaces(l ?? []);
+        forgetMissingNamespaces(conn.id, l ?? []);
+      })
+      .catch(() => setNamespaces([conn.default_namespace || "default"])); // may not list them: the one it is meant for
+  }, [conn.id, conn.default_namespace]);
 
   const load = useCallback(async () => {
     const id = ++request.current;
@@ -83,13 +86,13 @@ export function OverviewPage(props: { conn: ConnectionView; onOpenList: (resourc
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2.5 border-b border-border/75 bg-muted/20 px-4 py-2">
         <span className="text-[13.5px] font-semibold tracking-tight">{t("overview.title")}</span>
-        <Select value={ns} onValueChange={setNs}>
+        <Select value={namespace || ALL} onValueChange={(ns) => setNamespace(ns === ALL ? "" : ns)}>
           <SelectTrigger className="h-8 w-52">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>{t("common.allNamespaces")}</SelectItem>
-            {namespaces.map((n) => (
+            {(!namespace || namespaces.includes(namespace) ? namespaces : [namespace, ...namespaces]).map((n) => (
               <SelectItem key={n} value={n}>
                 {n}
               </SelectItem>

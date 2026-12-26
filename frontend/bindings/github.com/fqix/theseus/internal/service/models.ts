@@ -82,6 +82,12 @@ export interface AppSettingsView {
      * the node shell images in use, the default first
      */
     "shell_images": string[] | null;
+    "default_relay_image": string;
+
+    /**
+     * a copy of the default one in another registry, without a tag
+     */
+    "relay_image_mirror": string;
 }
 
 /**

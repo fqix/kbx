@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { dateLocale, useT } from "@/i18n";
 import { connLabel } from "@/utils/connection";
+import { namespaceOf } from "@/utils/namespaces";
 
 const time = (iso: string) => new Date(iso).toLocaleString(dateLocale(), { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const keyOf = (s: TakenService) => `${s.namespace}/${s.service}`;
@@ -20,7 +21,7 @@ export function InterceptCleanDialog({ conn, onRestored, onClose }: { conn: Conn
   const load = useCallback(async () => {
     try {
       // the whole cluster, or what the user may see of it
-      const l = await DevService.TakenServices(conn.id, "").catch(() => DevService.TakenServices(conn.id, conn.default_namespace || "default"));
+      const l = await DevService.TakenServices(conn.id, "").catch(() => DevService.TakenServices(conn.id, namespaceOf(conn)));
       setList(l ?? []);
     } catch (e) {
       setList([]);

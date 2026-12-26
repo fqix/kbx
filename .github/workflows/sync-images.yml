@@ -1,8 +1,9 @@
 name: sync images
 
-# Copies images that node shells and debug containers can run to the Aliyun
-# registry every week, for clusters that cannot reach docker.io or ghcr.io:
-# their linux/amd64 and linux/arm64 images, checked by digest after the copy.
+# Copies images that node shells and debug containers can run, and that of
+# theseus-relay, to the Aliyun registry every week and after a release, for
+# clusters that cannot reach docker.io or ghcr.io: their linux/amd64 and
+# linux/arm64 images, checked by digest after the copy.
 # Only those two: the registry refuses newer build attestations (an OCI
 # artifact whose config is application/vnd.oci.empty.v1+json), so the copied
 # list has its own digest, while each image keeps the source's. Needs the
@@ -11,6 +12,9 @@ name: sync images
 on:
   schedule:
     - cron: "17 3 * * 1" # Mondays, 03:17 UTC
+  workflow_run: # a release pushes the image of theseus-relay with a new tag
+    workflows: [release]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -43,6 +47,8 @@ jobs:
           - docker.io/library/alpine:latest
           - docker.io/library/ubuntu:latest
           - docker.io/nicolaka/netshoot:latest
+          # without a tag: each of its tags, as Theseus asks for that of its own version
+          - ghcr.io/fqix/theseus-relay
     runs-on: ubuntu-24.04 # comes with skopeo, jq and docker
     timeout-minutes: 30
     steps:
@@ -60,41 +66,60 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          dst=$REGISTRY/$NAMESPACE/${SRC##*/}
           # the "<os>/<arch> <digest>" of each wanted platform in a reference's list
           platforms() {
             skopeo inspect --retry-times 3 --raw "docker://$1" |
               jq -r --arg want "$PLATFORMS" '.manifests[] | "\(.platform.os)/\(.platform.architecture)" as $p
                 | select($want | split(",") | index($p)) | "\($p) \(.digest)"' | sort
           }
-          want=$(platforms "$SRC")
-          echo "$SRC -> $dst"
-          echo "$want"
-          if [ -z "$want" ]; then
-            echo "::error::$SRC has none of $PLATFORMS"
-            exit 1
-          fi
-          # a tag that is moved changes what every deployment using it runs: say what it was
-          if had=$(platforms "$dst" 2>/dev/null) && [ -n "$had" ]; then
-            if [ "$had" = "$want" ]; then
-              echo "$dst is already the same: nothing to copy" # and no pull against Docker Hub's limit
-              printf -- '- `%s`: unchanged\n' "$dst" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
+          # copies a reference, unless the registry has the same already
+          sync() {
+            local src=$1 dst=$REGISTRY/$NAMESPACE/${1##*/} want had got
+            want=$(platforms "$src")
+            echo "$src -> $dst"
+            echo "$want"
+            if [ -z "$want" ]; then
+              echo "::error::$src has none of $PLATFORMS"
+              exit 1
             fi
-            printf '%s was:\n%s\n' "$dst" "$had"
-          fi
-          if [ "$DRY_RUN" = true ]; then
-            echo "dry run: nothing copied"
-            exit 0
-          fi
-          # the list keeps only the copied platforms (else it names images the registry lacks),
-          # which skopeo allows only without the list's own signatures
-          docker run --rm -v "$REGISTRY_AUTH_FILE:/auth.json:ro" "$SKOPEO" copy --dest-authfile /auth.json \
-            --multi-arch "$PLATFORMS" --strip-removed-platforms --remove-list-signatures \
-            --retry-times 3 "docker://$SRC" "docker://$dst"
-          got=$(platforms "$dst")
-          if [ "$got" != "$want" ]; then
-            printf '::error::%s has\n%s\nnot\n%s\n' "$dst" "$got" "$want"
-            exit 1
-          fi
-          printf -- '- `%s`: %s\n' "$dst" "$(echo "$got" | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+            # a tag that is moved changes what every deployment using it runs: say what it was
+            if had=$(platforms "$dst" 2>/dev/null) && [ -n "$had" ]; then
+              if [ "$had" = "$want" ]; then
+                echo "$dst is already the same: nothing to copy" # and no pull against Docker Hub's limit
+                printf -- '- `%s`: unchanged\n' "$dst" >> "$GITHUB_STEP_SUMMARY"
+                return
+              fi
+              printf '%s was:\n%s\n' "$dst" "$had"
+            fi
+            if [ "$DRY_RUN" = true ]; then
+              echo "dry run: nothing copied"
+              return
+            fi
+            # the list keeps only the copied platforms (else it names images the registry lacks),
+            # which skopeo allows only without the list's own signatures
+            docker run --rm -v "$REGISTRY_AUTH_FILE:/auth.json:ro" "$SKOPEO" copy --dest-authfile /auth.json \
+              --multi-arch "$PLATFORMS" --strip-removed-platforms --remove-list-signatures \
+              --retry-times 3 "docker://$src" "docker://$dst"
+            got=$(platforms "$dst")
+            if [ "$got" != "$want" ]; then
+              printf '::error::%s has\n%s\nnot\n%s\n' "$dst" "$got" "$want"
+              exit 1
+            fi
+            printf -- '- `%s`: %s\n' "$dst" "$(echo "$got" | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+          }
+          case ${SRC##*/} in
+            *:*) sync "$SRC" ;;
+            *)
+              tags=$(skopeo list-tags --retry-times 3 "docker://$SRC" | jq -r '.Tags[]')
+              failed=0
+              for tag in $tags; do
+                # one tag failing does not stop the others: in a subshell of its own,
+                # and not before ||, which would turn off its set -e
+                set +e
+                (set -e; sync "$SRC:$tag")
+                [ $? = 0 ] || failed=1
+                set -e
+              done
+              exit $failed
+              ;;
+          esac

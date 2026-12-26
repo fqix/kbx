@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/store"
 )
 
@@ -53,7 +54,7 @@ func TestInterceptsAreRefused(t *testing.T) {
 	if err := s.AllowIntercepts("c1", true); err != nil {
 		t.Fatal(err)
 	}
-	if o, err := s.InterceptOptions("c1"); err != nil || !o.Allowed || o.User == "" || o.Image != relayRepository+":latest" {
+	if o, err := s.InterceptOptions("c1"); err != nil || !o.Allowed || o.User == "" || o.Image != model.RelayRepository+":latest" {
 		t.Errorf("options %+v, %v", o, err)
 	}
 	if err := core.update(func(cfg *store.Config) error { cfg.Connections[0].Production = true; return nil }); err != nil {
@@ -118,5 +119,39 @@ func TestLocalPort(t *testing.T) {
 	pc.Close()
 	if p := localPort(t.Context(), port, true); p.State != free {
 		t.Errorf("udp closed: %+v", p)
+	}
+}
+
+// The relay's image is ours or the one of the settings, with the tag of this
+// version of Theseus unless it names one.
+func TestRelayImage(t *testing.T) {
+	for _, tc := range []struct{ version, set, want string }{
+		{"dev", "", model.RelayRepository + ":latest"},
+		{"1.2.3", "", model.RelayRepository + ":1.2.3"},
+		{"1.2.3", model.RelayMirror, model.RelayMirror + ":1.2.3"},
+		{"1.2.3-beta.1", "registry.example:5000/relay", "registry.example:5000/relay:1.2.3-beta.1"},
+		{"dev", "registry.example:5000/relay", "registry.example:5000/relay:latest"},
+		{"1.2.3", "registry.example:5000/relay:mine", "registry.example:5000/relay:mine"},
+		{"1.2.3", "registry.example/relay@sha256:0123", "registry.example/relay@sha256:0123"},
+	} {
+		core, _ := newCore(t, func(o *Options) { o.Version = tc.version })
+		app := NewAppService(core)
+		if err := app.SaveSettings(model.AppSettings{RelayImage: " " + tc.set + " "}); err != nil {
+			t.Fatal(err)
+		}
+		v, err := app.Settings()
+		if err != nil || v.RelayImage != tc.set || v.RelayImageMirror != model.RelayMirror {
+			t.Errorf("%s with %q: settings %+v, %v", tc.version, tc.set, v, err)
+		}
+		if tc.set == "" && v.DefaultRelayImage != tc.want {
+			t.Errorf("%s: the default is %s, want %s", tc.version, v.DefaultRelayImage, tc.want)
+		}
+		if got := core.relayImage(v.AppSettings); got != tc.want {
+			t.Errorf("%s with %q: %s, want %s", tc.version, tc.set, got, tc.want)
+		}
+	}
+	core, _ := newCore(t, nil)
+	if err := NewAppService(core).SaveSettings(model.AppSettings{RelayImage: "two words"}); err == nil || !strings.Contains(err.Error(), "invalid image") {
+		t.Errorf("bad image: %v", err)
 	}
 }

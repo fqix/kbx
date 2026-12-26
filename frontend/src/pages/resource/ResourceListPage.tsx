@@ -53,6 +53,7 @@ import { availableColumns, isShown, loadColumns, orderColumns, saveColumns, type
 import { cellTone, formatBytes, formatCores, targetKey, TONE_TEXT, type DrawerTab, type ObjectTarget } from "@/utils/k8s";
 import { isReadOnly, readOnlyReason } from "@/utils/connection";
 import { interceptOf } from "@/utils/intercept";
+import { forgetMissingNamespaces, useNamespaces } from "@/utils/namespaces";
 
 /** A row of the merged table. */
 interface Row {
@@ -80,8 +81,6 @@ export function ResourceListPage(props: {
   resource: string;
   title: string;
   namespaced: boolean;
-  namespaces?: string[]; // chosen before, e.g. in the last session; [] is all
-  onNamespaces?: (namespaces: string[]) => void;
   reconnects: number; // how often the lost connection has come back
   onLost: (error: string) => void; // the cluster cannot be reached
 }) {
@@ -91,12 +90,14 @@ export function ResourceListPage(props: {
   const terminals = useTerminals();
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [nsError, setNsError] = useState("");
-  // the namespaces shown; empty means all
-  const defaultNS = conn.default_namespace ? [conn.default_namespace] : [];
-  const [selectedNS, setSelectedNS] = useState<string[]>(props.namespaces ?? defaultNS);
-  const [nsInput, setNsInput] = useState((props.namespaces ?? defaultNS).join(", "));
-  const remembered = useRef(props.namespaces); // checked once the namespaces are known
-  useEffect(() => props.onNamespaces?.(selectedNS), [selectedNS]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the namespaces shown, the same on every page of the connection; empty means all
+  const [selectedNS, setSelectedNS] = useNamespaces(conn);
+  const [nsInput, setNsInput] = useState(selectedNS.join(", "));
+  useEffect(() => setNsInput(selectedNS.join(", ")), [selectedNS]); // chosen on another page
+  const typeNS = () => {
+    const typed = splitNS(nsInput);
+    if (typed.join() !== selectedNS.join()) setSelectedNS(typed); // leaving the field alone chooses nothing
+  };
   const [labelInput, setLabelInput] = useState("");
   const [labels, setLabels] = useState("");
   const [filter, setFilter] = useState("");
@@ -138,17 +139,7 @@ export function ResourceListPage(props: {
       .then((list) => {
         setNamespaces(list ?? []);
         setNsError("");
-        // remembered namespaces that are gone are dropped; with none left, the default is shown
-        const before = remembered.current;
-        remembered.current = undefined;
-        if (before?.length && list?.length) {
-          const left = before.filter((ns) => list.includes(ns));
-          if (left.length < before.length) {
-            const next = left.length ? left : defaultNS;
-            setSelectedNS(next);
-            setNsInput(next.join(", "));
-          }
-        }
+        forgetMissingNamespaces(conn.id, list ?? []);
       })
       .catch((e) => {
         setNamespaces([]);
@@ -344,10 +335,10 @@ export function ResourceListPage(props: {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                setSelectedNS(splitNS(nsInput));
+                typeNS();
               }}
             >
-              <Input className="h-8 w-44" placeholder={t("resource.list.nsPlaceholder")} value={nsInput} onChange={(e) => setNsInput(e.target.value)} onBlur={() => setSelectedNS(splitNS(nsInput))} />
+              <Input className="h-8 w-44" placeholder={t("resource.list.nsPlaceholder")} value={nsInput} onChange={(e) => setNsInput(e.target.value)} onBlur={typeNS} />
             </form>
           </Tip>
         )}
