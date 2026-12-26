@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -84,19 +85,34 @@ func TestSystem(t *testing.T) {
 		t.Error("a Service that does not exist was found")
 	}
 	// many at once, with and without DNS
+	var noPort sync.Once
+	var noPorts atomic.Int32
 	for _, host := range []string{"order.team-a.svc.cluster.local", "10.213.0.6"} {
 		for range 50 {
 			var wg sync.WaitGroup
 			for range 50 {
 				wg.Go(func() {
 					began := time.Now()
-					if got, err := fetch(host, "8080"); got != "team-a" || err != nil {
+					got, err := fetch(host, "8080")
+					if noLocalPort(err) {
+						// it did not get as far as the interface: say how the ports stand, and try once more
+						noPorts.Add(1)
+						noPort.Do(func() { t.Logf("the system had no local port for a connection to %s: %v\n%s", host, err, portState()) })
+						began = time.Now()
+						got, err = fetch(host, "8080")
+					}
+					if got != "team-a" || err != nil {
 						t.Errorf("one of many to %s answered %q after %s: %v", host, got, time.Since(began), err)
 					}
 				})
 			}
 			wg.Wait()
 		}
+	}
+	if n := noPorts.Load(); n > 5 { // now and then is the system's own trouble; more would be ours
+		t.Errorf("the system had no local port for %d of 5000 connections", n)
+	} else if n > 0 {
+		t.Logf("the system had no local port for %d of 5000 connections, which were made again", n)
 	}
 	// from the same port again, as the system does when it has used them all
 	from := &net.TCPAddr{}

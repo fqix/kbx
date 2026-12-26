@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -82,4 +84,34 @@ func otherPrograms(names ...string) error {
 		}
 	}
 	return nil
+}
+
+// noLocalPort reports whether a connection failed because Windows had no
+// local port to give it: Go binds a socket before it connects, and Windows
+// refuses that now and then when many connections begin at once.
+func noLocalPort(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial" && errors.Is(err, windows.WSAENOBUFS)
+}
+
+// portState tells how the computer's ports are used.
+func portState() string {
+	out, nerr := exec.Command("netstat.exe", "-anoq", "-p", "tcp").Output()
+	if nerr != nil {
+		return nerr.Error()
+	}
+	all, cluster := map[string]int{}, map[string]int{}
+	for _, l := range strings.Split(string(out), "\n") {
+		f := strings.Fields(l) // TCP, local address, remote address, state, process
+		if len(f) < 4 || f[0] != "TCP" {
+			continue
+		}
+		all[f[3]]++
+		if strings.HasPrefix(f[2], "10.213.") || strings.HasPrefix(f[2], "198.19.") {
+			cluster[f[3]]++
+		}
+	}
+	dynamic, _ := exec.Command("netsh.exe", "interface", "ipv4", "show", "dynamicport", "tcp").Output()
+	excluded, _ := exec.Command("netsh.exe", "interface", "ipv4", "show", "excludedportrange", "tcp").Output()
+	return fmt.Sprintf("connections by state: %v\nof them to the cluster: %v\n%s\n%s", all, cluster, bytes.TrimSpace(dynamic), bytes.TrimSpace(excluded))
 }
