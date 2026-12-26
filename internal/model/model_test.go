@@ -10,7 +10,8 @@ import (
 )
 
 // The default node shell images in the Aliyun registry are the copies that
-// .github/workflows/sync-images.yml makes of the others.
+// .github/workflows/sync-images.yml makes of the others, and RelayMirror is
+// the one it makes of RelayRepository.
 func TestDefaultImagesAreSynced(t *testing.T) {
 	b, err := os.ReadFile("../../.github/workflows/sync-images.yml")
 	if err != nil {
@@ -35,7 +36,7 @@ func TestDefaultImagesAreSynced(t *testing.T) {
 		copies = append(copies, mirror+src[strings.LastIndex(src, "/")+1:]) // the last part of the source
 		sources = append(sources, src)
 	}
-	var mirrored, upstream []string
+	mirrored, upstream := []string{RelayMirror}, []string{RelayRepository}
 	for _, img := range DefaultNodeShellImages {
 		if strings.HasPrefix(img, mirror) {
 			mirrored = append(mirrored, img)

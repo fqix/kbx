@@ -22,6 +22,7 @@ import (
 	"github.com/fqix/theseus/internal/cluster"
 	"github.com/fqix/theseus/internal/intercept"
 	"github.com/fqix/theseus/internal/kstream"
+	"github.com/fqix/theseus/internal/model"
 	"github.com/fqix/theseus/internal/relay"
 	"github.com/fqix/theseus/internal/store"
 	"github.com/fqix/theseus/internal/update"
@@ -43,7 +44,6 @@ const (
 const (
 	// DefaultRouteHeader is the header that tells whose computer gets a request.
 	DefaultRouteHeader = "X-Theseus-Route"
-	relayRepository    = "ghcr.io/fqix/theseus-relay"
 
 	// relayGrace is how long a relay waits for somebody to connect again
 	// before it puts the Service back.
@@ -132,7 +132,7 @@ func (s *DevService) InterceptOptions(connID string) (InterceptOptions, error) {
 	if err != nil {
 		return InterceptOptions{}, err
 	}
-	o := InterceptOptions{Allowed: slices.Contains(cfg.Intercepts, connID), Header: DefaultRouteHeader, Image: s.relayImage(cfg)}
+	o := InterceptOptions{Allowed: slices.Contains(cfg.Intercepts, connID), Header: DefaultRouteHeader, Image: s.core.relayImage(cfg.App)}
 	o.User = localUser()
 	o.Value = headerValue(o.User)
 	return o, nil
@@ -160,14 +160,19 @@ func localUser() string {
 	return u.Username[strings.LastIndex(u.Username, `\`)+1:] // Windows has the domain before it
 }
 
-// relayImage is the image of the relay: the one of this version, or the
-// newest for a development build.
-func (s *DevService) relayImage(cfg *store.Config) string {
-	tag := "latest"
-	if update.IsRelease(s.core.opts.Version) {
-		tag = s.core.opts.Version
+// relayImage is the image of the relay: the one of the settings, or ours. One
+// without a tag gets that of this version, or the newest for a development
+// build, so that a copy in another registry need not be set again after an
+// update.
+func (c *Core) relayImage(a model.AppSettings) string {
+	image := cmp.Or(a.RelayImage, model.RelayRepository)
+	if strings.ContainsAny(image[strings.LastIndex(image, "/")+1:], ":@") {
+		return image // names its tag or digest
 	}
-	return cmp.Or(cfg.App.RelayImage, relayRepository+":"+tag)
+	if update.IsRelease(c.opts.Version) {
+		return image + ":" + c.opts.Version
+	}
+	return image + ":latest"
 }
 
 // AllowIntercepts sets whether requests of a connection's cluster may be sent
@@ -409,7 +414,7 @@ func (s *DevService) startIntercept(ctx, rctx context.Context, cfg *store.Config
 	run.cl, run.plan = cl, plan
 	s.intercepts.mu.Unlock()
 	progress("creating the relay")
-	if err := plan.Create(ctx, cl.Kube, intercept.Relay{Image: s.relayImage(cfg), User: r.User, Grace: relayGrace}); err != nil {
+	if err := plan.Create(ctx, cl.Kube, intercept.Relay{Image: s.core.relayImage(cfg.App), User: r.User, Grace: relayGrace}); err != nil {
 		return nil, err
 	}
 	wctx, cancel := context.WithTimeout(ctx, relayReady)

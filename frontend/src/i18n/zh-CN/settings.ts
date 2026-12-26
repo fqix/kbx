@@ -71,6 +71,10 @@ export const settings: Messages["settings"] = {
     defaultImage: "默认",
     addImage: "添加镜像…",
     add: "添加",
+    relayImage: "中继镜像",
+    relayImageHint:
+      "Theseus 在集群里运行的中继 Pod（theseus-relay）的镜像，「转到本机」和集群网络里端口转发到不了的部分（比如 UDP）都要用它。留空时用 {image}。集群节点拉不到 ghcr.io 时，可以改用它在阿里云镜像仓库的副本，或者你自己仓库里的副本。不写标签时用当前 Theseus 版本对应的标签，更新后不用再改。改动对之后新建的中继生效，已连接的集群网络要重新连接。",
+    relayImageMirror: "使用阿里云副本",
   },
   plugins: {
     title: "插件",
