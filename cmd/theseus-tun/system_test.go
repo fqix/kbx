@@ -60,7 +60,7 @@ func TestSystem(t *testing.T) {
 	n, cfg := serveCluster(t, "", addrs, "team-a", "team-b")
 	start := func(n *devnet.Network, cfg tunctl.Config) *tunctl.Session {
 		t.Helper()
-		s, skipped, err := tunctl.Start(tunctl.Socket, cfg, func(o tunctl.Open, c net.Conn) { _ = n.Connect(context.Background(), o.Network(), o.Dst, c) })
+		s, skipped, err := tunctl.Start(context.Background(), tunctl.Socket, cfg, func(o tunctl.Open, c net.Conn) { _ = n.Connect(context.Background(), o.Network(), o.Dst, c) })
 		if err != nil || len(skipped) > 0 {
 			t.Fatalf("start: skipped %q: %v", skipped, err)
 		}
@@ -144,7 +144,7 @@ func TestSystem(t *testing.T) {
 	}
 
 	// namespaces come and go
-	if skipped, err := s.SetZones([]string{"cluster.local", "svc", "team-b", "com"}); err != nil || !slices.Equal(skipped, []string{"com"}) {
+	if skipped, err := s.SetZones(context.Background(), []string{"cluster.local", "svc", "team-b", "com"}); err != nil || !slices.Equal(skipped, []string{"com"}) {
 		t.Errorf("zones: %q %v", skipped, err)
 	}
 	waitFor(t, "a domain to be given back", func() bool { return get("order.team-a", "8080") == "" })
@@ -156,7 +156,7 @@ func TestSystem(t *testing.T) {
 	for i := range 400 {
 		many = slices.Insert(many, 0, "a-"+strings.Repeat("x", i%20)+string(rune('a'+i%26))+string(rune('a'+i/26)))
 	}
-	if _, err := s.SetZones(many); err != nil {
+	if _, err := s.SetZones(context.Background(), many); err != nil {
 		t.Errorf("many domains: %v", err)
 	}
 	if got := get("order.team-b.svc.cluster.local", "8080"); got != "team-b" {
@@ -260,7 +260,7 @@ func allNamesAtOnce(t *testing.T, start func(*devnet.Network, tunctl.Config) *tu
 			}
 			t.Errorf("connection %d: %s was found after %s, but not %q, the first of them only after %s", i+1, devnet.CheckName, first, missing, time.Since(began))
 		}
-		if _, err := s.SetZones(slices.DeleteFunc(slices.Clone(cfg.Zones), func(z string) bool { return z == "many-1" || z == "many-7" })); err != nil {
+		if _, err := s.SetZones(context.Background(), slices.DeleteFunc(slices.Clone(cfg.Zones), func(z string) bool { return z == "many-1" || z == "many-7" })); err != nil {
 			t.Error(err)
 		}
 		for began := time.Now(); found("order.many-7"); time.Sleep(20 * time.Millisecond) {
@@ -297,7 +297,7 @@ func takeOver(t *testing.T, s *tunctl.Session) {
 			t.Errorf("%s: skipped %+v, %v", when, skipped, err)
 		}
 	}
-	skipped, err := s.SetRoutes(want)
+	skipped, err := s.SetRoutes(context.Background(), want)
 	check("taking networks over", skipped, err)
 	for _, ip := range []string{"10.214.0.9", "10.215.0.1"} {
 		if got := get(ip, "8080"); got != "team-a" {
@@ -305,12 +305,12 @@ func takeOver(t *testing.T, s *tunctl.Session) {
 		}
 	}
 	// those that are used by now must not be taken for someone else's
-	skipped, err = s.SetRoutes(want)
+	skipped, err = s.SetRoutes(context.Background(), want)
 	check("the same networks again", skipped, err)
 	if got := get("10.214.0.9", "8080"); got != "team-a" {
 		t.Errorf("the same networks again: got %q", got)
 	}
-	if skipped, err := s.SetRoutes(nil); err != nil || len(skipped) != 0 {
+	if skipped, err := s.SetRoutes(context.Background(), nil); err != nil || len(skipped) != 0 {
 		t.Errorf("giving networks back: %+v %v", skipped, err)
 	}
 	for _, ip := range []string{"10.214.0.9", "10.215.0.1"} {
